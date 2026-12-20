@@ -3,6 +3,40 @@ import XCTest
 @testable import CatCafeKit
 
 final class QuoteSelectionTests: XCTestCase {
+    func testRepeatedWordInMultilineMarkdownRetainsTheOriginalSelection() throws {
+        for source in ["> same\n> same", "> 🐈 same\n> same", "- 🐈 same\n    same", "🐈 same\r\nsame",
+                       "  12) same\r\n    same", "| same | x |\n|---|---|\n| same | y |\n\n  ## same ##"] {
+            let last = try XCTUnwrap(MarkdownBlock.located(source).last)
+            let raw: String
+            switch last.block {
+            case .paragraph(let text), .quote(let text), .listItem(_, _, let text), .heading(_, let text):
+                raw = text
+            default: return XCTFail("Expected selectable text")
+            }
+            let word = (raw as NSString).range(of: "same", options: .backwards)
+            let selected = QuoteSelection.select(word, rendered: raw, markdown: raw).inBody(last.spans)
+            let expected = (source as NSString).range(of: "same", options: .backwards)
+            XCTAssertEqual(selected.text, "same")
+            XCTAssertEqual(selected.range, expected, source)
+            let sent = DraftQuote(messageId: "original", text: selected.text, range: selected.range).outgoing
+            XCTAssertEqual(sent.selectionStart, expected.location)
+            XCTAssertEqual(sent.selectionEnd, expected.upperBound)
+        }
+    }
+
+    func testInlineSelectionAcrossQuotedLinesAndFoldedBody() throws {
+        let source = "> 🐈 **same**\r\n> [same](https://example.org)"
+        let last = try XCTUnwrap(MarkdownBlock.located(source).last)
+        guard case .quote(let raw) = last.block else { return XCTFail("Expected quote") }
+        let rendered = "🐈 same\nsame"
+        let range = (rendered as NSString).range(of: "same\nsame")
+        let selected = QuoteSelection.select(range, rendered: rendered, markdown: raw)
+            .inBody(last.spans).inBody([.init(start: 0, end: source.utf16.count, source: 21)])
+        XCTAssertEqual(selected.text, "same\nsame")
+        let original = (source as NSString).range(of: "same**\r\n> [same")
+        XCTAssertEqual(selected.range, NSRange(location: 21 + original.location, length: original.length))
+    }
+
     func testSecondBubbleAndSecondSelectionCarryBodyOffsetsAfterDraftRestore() throws {
         let body = "🐱\n\nsame\n\nsame same"
         let bubbles = QuoteSelection.ranges(for: ["🐱", "same", "same same"], in: body)

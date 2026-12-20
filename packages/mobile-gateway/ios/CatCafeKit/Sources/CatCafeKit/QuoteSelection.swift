@@ -87,13 +87,3 @@ public struct QuoteSelection: Sendable {
         return Self(text: selected.text, range: first.map { NSRange(location: $0, length: i - $0) })
     }
 }
-
-public extension MarkdownBlock {
-    var quoteSource: String {
-        switch self {
-        case .paragraph(let s), .heading(_, let s), .quote(let s), .code(_, let s), .listItem(_, _, let s): s
-        case .table(let table): table.headers.first ?? ""
-        case .rule: ""
-        }
-    }
-}

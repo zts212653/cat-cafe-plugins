@@ -55,9 +55,12 @@ final class PhoneLearningUITests: XCTestCase {
         let retry = app.buttons["重试"]
         wait(retry)
         XCTAssertTrue(element("workRow-" + document).exists)
+        let htmlRows = app.buttons.matching(identifier: "workRow-" + html)
+        wait(htmlRows.matching(NSPredicate(format: "label CONTAINS %@", "初稿")).firstMatch)
         try shot("works-retry")
         retry.tap()
-        wait(element("workRow-" + html))
+        wait(htmlRows.matching(NSPredicate(format: "label CONTAINS %@", "最终稿")).firstMatch)
+        XCTAssertEqual(htmlRows.count, 1)
         XCTAssertEqual(app.buttons.matching(identifier: "workRow-" + document).count, 1)
         try shot("works-recovered")
         openRow(document)
@@ -208,13 +211,15 @@ final class PhoneLearningUITests: XCTestCase {
         // cannot push the word away from the second tap.
         let reply = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", "有不顺手的地方直接跟我说")).firstMatch
         wait(reply, seconds: 24)
-        let wordID = try insertMessage("Select these words")
-        let selectable = app.textViews.matching(NSPredicate(format:"value == %@", "Select these words")).firstMatch
+        let line = "Select these words"
+        let wordID = try insertMessage("> " + line + "\n> " + line)
+        let visible = line + "\n" + line
+        let selectable = app.textViews.matching(NSPredicate(format: "value == %@", visible)).firstMatch
         wait(selectable)
         XCTAssertTrue(selectable.isHittable)
         // XCUIElement.doubleTap() can choose the first glyph as its hit point.
-        // Aim at the middle word, then verify the actual transmitted range.
-        selectable.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).doubleTap()
+        // Select the second line's middle word. The rendered quote omits two prefixes.
+        selectable.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75)).doubleTap()
         let selection = app.menuItems["引用回复"]
         if !selection.waitForExistence(timeout: 5) {
             try shot("selection-menu-missing")
@@ -231,8 +236,9 @@ final class PhoneLearningUITests: XCTestCase {
         let selected = try sendQuote()
         XCTAssertEqual(selected["messageId"] as? String, wordID)
         XCTAssertEqual(selected["text"] as? String, "these")
-        XCTAssertEqual(selected["selectionStart"] as? Int, "Select ".utf16.count)
-        XCTAssertEqual(selected["selectionEnd"] as? Int, "Select these".utf16.count)
+        let start = ("> " + line + "\n> Select ").utf16.count
+        XCTAssertEqual(selected["selectionStart"] as? Int, start)
+        XCTAssertEqual(selected["selectionEnd"] as? Int, start + "these".utf16.count)
     }
 
     private func insertMessage(_ text: String) throws -> String {

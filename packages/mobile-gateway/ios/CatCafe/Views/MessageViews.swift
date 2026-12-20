@@ -7,13 +7,13 @@ import UIKit
 /// `openURL`, which the conversation screen routes to in-app links or Safari.
 @MainActor
 enum MessageText {
-    private static var blockCache: [String: [MarkdownBlock]] = [:]
+    private static var blockCache: [String: [MarkdownBlock.Located]] = [:]
     private static var inlineCache: [String: AttributedString] = [:]
 
     /// Parsed once per text: the list re-renders on every streamed word.
-    static func blocks(_ text: String) -> [MarkdownBlock] {
+    static func blocks(_ text: String) -> [MarkdownBlock.Located] {
         if let cached = blockCache[text] { return cached }
-        let parsed = MarkdownBlock.parse(text)
+        let parsed = MarkdownBlock.located(text)
         if blockCache.count > 400 { blockCache.removeAll(keepingCapacity: true) }
         blockCache[text] = parsed
         return parsed
@@ -70,11 +70,10 @@ struct MarkdownView: View {
 
     var body: some View {
         let streaming = caret != nil
-        let blocks = streaming ? MarkdownBlock.parse(MarkdownBlock.trimDanglingInline(text)) : MessageText.blocks(text)
-        let spans = onQuote == nil ? [] : QuoteSelection.ranges(for: blocks.map(\.quoteSource), in: text)
+        let blocks = streaming ? MarkdownBlock.located(MarkdownBlock.trimDanglingInline(text)) : MessageText.blocks(text)
         VStack(alignment: .leading, spacing: 9) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                blockView(block, origin: spans.indices.contains(index) ? spans[index] : nil, last: index == blocks.count - 1)
+                blockView(block.block, origin: block.spans, last: index == blocks.count - 1)
             }
             if blocks.isEmpty, let caret { caretText(caret) }
         }
@@ -82,7 +81,7 @@ struct MarkdownView: View {
         .modifier(TextSelectionFallback(enabled: onQuote == nil || streaming))
     }
 
-    @ViewBuilder private func blockView(_ block: MarkdownBlock, origin: NSRange?, last: Bool) -> some View {
+    @ViewBuilder private func blockView(_ block: MarkdownBlock, origin: [ReplyPositions.Span], last: Bool) -> some View {
         switch block {
         case .paragraph(let text):
             selectableOrInline(text, origin: origin, fontSize: fontSize, lineSpacing: fontSize * 0.38, weight: .regular, color: Palette.ink, last: last, fillWidth: fill)
@@ -130,7 +129,7 @@ struct MarkdownView: View {
     @ViewBuilder
     private func selectableOrInline(
         _ text: String,
-        origin: NSRange?,
+        origin: [ReplyPositions.Span],
         fontSize: CGFloat,
         lineSpacing: CGFloat,
         weight: UIFont.Weight,
@@ -150,7 +149,7 @@ struct MarkdownView: View {
                 attributedText: attr,
                 cacheKey: key,
                 fill: fillWidth,
-                onQuote: { selected in onQuote(selected.inParent(origin)) },
+                onQuote: { selected in onQuote(selected.inBody(origin)) },
                 markdown: text,
                 onOpenURL: { url in openURL(url) }
             )

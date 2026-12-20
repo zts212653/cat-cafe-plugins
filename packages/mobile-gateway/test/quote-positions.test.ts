@@ -5,7 +5,7 @@ import { buildQuoteContextAttachment, sendQuoteOf } from '../src/http/send-image
 test('quote targets the selected occurrence after a non-BMP character even on replay', () => {
   const message = 'same\n\n🐱 same';
   const quote = sendQuoteOf({ messageId: 'm', text: 'same', selectionStart: 9, selectionEnd: 13 })!;
-  for (const body of [message, null]) {
+  for (const body of [message, '> same\n> same', null]) {
     const attachment = buildQuoteContextAttachment('t', quote, body);
     assert.equal(attachment.text, 'same');
     assert.equal(attachment.selectionStart, 9);

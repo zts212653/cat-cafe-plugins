@@ -3,6 +3,34 @@ import XCTest
 @testable import CatCafeKit
 
 final class PhoneReadingTests: XCTestCase {
+    func testLaterPageUpgradesTheDeliveredWorkWithoutDroppingItsMessageOrTime() throws {
+        let old = WorkSummary(contentRef: "work:a", ownerRevision: 1, currentOwnerRevision: 2,
+                              title: "Old", kind: .html, threadId: "delivered", threadTitle: "Review",
+                              updatedAt: 300, sourceMessageId: "delivery")
+        let latest = WorkSummary(contentRef: "work:a", ownerRevision: 2,
+                                 title: "Updated", kind: .html, threadId: "saved", threadTitle: "Saved",
+                                 updatedAt: 200, coverSrc: "cover-2")
+        let middle = WorkSummary(contentRef: "work:b", ownerRevision: 1,
+                                 title: "Middle", kind: .image, threadId: "other", threadTitle: "Other", updatedAt: 250)
+        for order in [[old, latest], [latest, old]] {
+            var rows = [order[0], middle]
+            WorksPage(works: [order[1], old]).merge(into: &rows)
+            XCTAssertEqual(rows.map(\.contentRef), ["work:a", "work:b"])
+            let first = try XCTUnwrap(rows.first)
+            XCTAssertEqual(first.ownerRevision, 2)
+            XCTAssertEqual(first.title, "Updated")
+            XCTAssertEqual(first.coverSrc, "cover-2")
+            XCTAssertEqual(first.updatedAt, 300)
+            XCTAssertEqual(first.sourceMessageId, "delivery")
+            XCTAssertEqual(first.threadId, "delivered")
+            var hint = old
+            hint.currentOwnerRevision = 3
+            WorksPage(works: [hint]).merge(into: &rows)
+            XCTAssertEqual(rows.first?.ownerRevision, 2)
+            XCTAssertEqual(rows.first?.currentOwnerRevision, 3)
+        }
+    }
+
     func testAttentionOnlyAnnouncesNewAsksAndPendingDecisionsOnce() throws {
         func row(_ id: String, _ group: String = "mentions", kind: String = "mention") throws -> OwnerAttentionItem {
             let json = #"{"id":"\#(id)","kind":"\#(kind)","group":"\#(group)","version":"v1","ask":"Open this"}"#

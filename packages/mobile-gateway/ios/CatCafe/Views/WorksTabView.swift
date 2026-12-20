@@ -286,12 +286,10 @@ struct WorksTabView: View {
         }
         var cursor = nextCursor
         do {
-            var seen = Set(works.map(\.contentRef))
             repeat {
                 let page = try await client.works(filter: activeFilter, cursor: cursor, query: query)
                 guard app.isCurrent(client), gen == loadGeneration, key == queryKey, !Task.isCancelled else { return }
                 partial = partial || page.incompleteSources == true
-                let added = page.works.filter { seen.insert($0.contentRef).inserted }
                 if !page.complete {
                     guard let next = page.nextCursor, !next.isEmpty, !visited.contains(next), next != cursor else {
                         throw URLError(.cannotParseResponse)
@@ -299,8 +297,9 @@ struct WorksTabView: View {
                 }
                 if let cursor { visited.insert(cursor) }
                 cursor = page.complete ? nil : page.nextCursor
-                if !added.isEmpty || cursor == nil {
-                    works.append(contentsOf: added)
+                let priorCount = works.count
+                page.merge(into: &works)
+                if works.count > priorCount || cursor == nil {
                     nextCursor = cursor
                     if partial && cursor == nil { errorMessage = app.todo.t("workspaceV3Copy.worksUnavailable") }
                     return

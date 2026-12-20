@@ -2924,6 +2924,12 @@ class Handler(BaseHTTPRequestHandler):
             cursor = query.get("cursor")
             if cursor == "next":
                 first = [item for item in items if item["contentRef"] == DEMO_DOC_REF]
+                # The newer delivery references an older revision. A later page
+                # supplies the saved second revision with its own title and body.
+                for item in items:
+                    if item["contentRef"] == DEMO_HTML_REF:
+                        first.append({**item, "title": "手机端信息架构（初稿）", "ownerRevision": 1,
+                                      "sourceMessageId": "demo-delivery", "updatedAt": item["updatedAt"] + 60_000})
                 return self.send_json(200, {"works": first, "nextCursor": "materials", "complete": False})
             if cursor in ("materials", "duplicates"):
                 page = "duplicates" if cursor == "materials" else "more"
