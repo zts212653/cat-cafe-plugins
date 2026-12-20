@@ -144,6 +144,10 @@ final class PhoneLearningUITests: XCTestCase {
         wait(quote)
         quote.tap()
         wait(element("composerQuoteBar"))
+        // A new simulator presents the keyboard's one-time slide-to-type sheet.
+        // Clear it as a user would before exercising native selection.
+        let tip = app.buttons["Continue"]
+        if tip.waitForExistence(timeout: 2) { tip.tap() }
         try shot("quote-bubble")
         let seq = mock.lastSeq()
         let editor = element("composerField")
@@ -161,6 +165,10 @@ final class PhoneLearningUITests: XCTestCase {
         XCTAssertEqual(sent?["text"] as? String, second)
         XCTAssertEqual(sent?["selectionStart"] as? Int, first.utf16.count + 2)
         XCTAssertEqual(sent?["selectionEnd"] as? Int, first.utf16.count + 2 + second.utf16.count)
+        // DevMock streams a reply to our send. Wait for its final bubble so it
+        // cannot push the word away from the second tap.
+        let reply = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", "有不顺手的地方直接跟我说")).firstMatch
+        wait(reply, seconds: 24)
         mock.call("POST", "dev/new-message", body: ["text": "Select these words"])
         let selectable = app.textViews.matching(NSPredicate(format:"value == %@", "Select these words")).firstMatch
         wait(selectable)
@@ -174,6 +182,7 @@ final class PhoneLearningUITests: XCTestCase {
             add(diagnostic)
         }
         wait(selection)
+        try shot("selection-handles")
         selection.tap()
         wait(element("composerQuoteBar"))
         wait(element("composerQuoteBar").staticTexts["these"])
@@ -209,8 +218,8 @@ final class PhoneLearningUITests: XCTestCase {
         wait(field)
         XCTAssertTrue((field.value as? String)?.contains("Keep this draft") == true)
         XCTAssertEqual(button.value as? String, "0")
+        try shot("inbox-return")
         mock.call("POST", "dev/inbox-arrival")
         XCTAssertFalse(banner.waitForExistence(timeout: 3), "A replay cannot announce the same row again")
-        try shot("inbox-return")
     }
 }

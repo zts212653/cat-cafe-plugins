@@ -849,6 +849,13 @@ struct HTMLWorkWebView: UIViewRepresentable {
         '.cc-pin-badge { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-left: 3px; border-radius: 999px; border: 1.5px solid #fff; background: #C64545; color: #fff; font: 700 11px/1 -apple-system, sans-serif; vertical-align: middle; box-shadow: 0 1px 4px rgba(0,0,0,0.22); padding: 0; cursor: pointer; }',
         '.cc-pin-badge.cc-resolved { background: #8A867E; }'
       ].join('\\n');
+      // WebKit can render missing glyphs in a Chinese page using only the
+      // system stack. Keep authored typefaces and traditional Chinese intact.
+      var stack = document.body && getComputedStyle(document.body).fontFamily;
+      if (stack && /^(?:-apple-system|system-ui)(?:, *sans-serif)?$/i.test(stack.replace(/['"]/g, '')) &&
+          /^(?:zh|zh-Hans|zh-CN|zh-Hans-CN)$/i.test(document.documentElement.lang)) {
+        style.textContent += '\\nbody { font-family: "PingFang SC", -apple-system, sans-serif; }';
+      }
       document.head && document.head.appendChild(style);
 
       function collapse(s) {
