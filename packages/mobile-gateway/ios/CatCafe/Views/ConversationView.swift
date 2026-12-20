@@ -531,8 +531,13 @@ struct ConversationScreen: View {
             })
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
-            // Tapping the history puts the keyboard away (buttons and links inside still work).
-            .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
+            // A first tap must not move the bubble under the second tap while
+            // UIKit is selecting a word. Only a completed single tap dismisses.
+            .simultaneousGesture(
+                TapGesture(count: 2).exclusively(before: TapGesture()).onEnded { taps in
+                    if case .second = taps { composerFocused = false }
+                }
+            )
             .onChange(of: store.version) {
                 guard atBottom, highlightId == nil else { return }
                 withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("bottom", anchor: .bottom) }

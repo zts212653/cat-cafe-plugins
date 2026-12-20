@@ -21,6 +21,8 @@ struct InboxButton: View {
                     .frame(width: 34, height: 34)
                     .background(Palette.surface2, in: Circle())
                     .overlay(Circle().strokeBorder(Palette.hairline, lineWidth: 1))
+                    .padding(.top, 3)
+                    .padding(.trailing, 4)
                 if let count = app.todo.badgeCount, count > 0 {
                     Text(count > 99 ? "99+" : "\(count)")
                         .font(.system(size: 10, weight: .bold))
@@ -28,12 +30,12 @@ struct InboxButton: View {
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1.5)
                         .background(Palette.primary, in: Capsule())
-                        .offset(x: 6, y: -4)
+                        .fixedSize()
                 } else if app.todo.badgeHasUnknownItems {
                     Circle()
                         .fill(Palette.waitingDot)
                         .frame(width: 8, height: 8)
-                        .offset(x: 2, y: -1)
+                        .padding(.trailing, 4)
                 }
             }
         }

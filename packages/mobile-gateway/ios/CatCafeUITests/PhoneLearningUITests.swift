@@ -25,6 +25,7 @@ final class PhoneLearningUITests: XCTestCase {
         mock = try XCTUnwrap(MockGateway(link: link))
         mock.call("POST", "dev/inbox-arrival", body: ["reset": true])
         mock.call("POST", "dev/learning")
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans,en)", "-AppleLocale", "zh_CN"]
         app.launchEnvironment["CATCAFE_UI_LANGUAGE"] = "zh"
         app.launch()
         if element("pairLinkField").waitForExistence(timeout: 3) {
@@ -55,6 +56,7 @@ final class PhoneLearningUITests: XCTestCase {
         try shot("works-table")
         app.buttons["listenWork"].tap()
         wait(app.buttons["listen-pause"])
+        XCTAssertEqual(app.buttons.matching(identifier: "listen-pause").count, 1)
         app.buttons["listen-pause"].tap()
         wait(app.buttons["listen-play"])
         app.buttons["listen-nextSentence"].tap()
@@ -77,6 +79,7 @@ final class PhoneLearningUITests: XCTestCase {
         app.buttons["workViewerClose"].tap()
         openRow(html)
         wait(app.webViews.firstMatch)
+        wait(app.webViews.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "底栏保持三格")).firstMatch)
         try shot("works-html")
         app.buttons["workViewerClose"].tap()
     }
@@ -93,6 +96,7 @@ final class PhoneLearningUITests: XCTestCase {
         try shot("works-thread")
         openRow(html)
         wait(app.webViews.firstMatch)
+        wait(app.webViews.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "底栏保持三格")).firstMatch)
         app.buttons["workViewerClose"].tap()
         wait(element("composerField"))
         mock.call("POST", "dev/new-message", body: ["workCard": true, "text": "Open the page"])
@@ -100,6 +104,7 @@ final class PhoneLearningUITests: XCTestCase {
         wait(work)
         work.tap()
         wait(app.webViews.firstMatch)
+        wait(app.webViews.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "底栏保持三格")).firstMatch)
         try shot("message-work")
     }
 
@@ -118,10 +123,12 @@ final class PhoneLearningUITests: XCTestCase {
         wait(listen)
         listen.tap()
         wait(app.staticTexts["家里的 Mac 没连上，现在听不了"])
+        XCTAssertTrue(app.buttons["openTodoButton"].isHittable)
         try shot("message-listen-offline")
         let beforeListening = mock.lastSeq()
         app.buttons["listenRetry"].tap()
         wait(app.buttons["listen-pause"])
+        XCTAssertEqual(app.buttons.matching(identifier: "listen-pause").count, 1)
         app.buttons["listen-pause"].tap()
         wait(app.buttons["listen-play"])
         let audio = try XCTUnwrap(mock.requests(since: beforeListening).first {
@@ -129,6 +136,7 @@ final class PhoneLearningUITests: XCTestCase {
         })
         XCTAssertEqual(audio.body?["catId"] as? String, "opus55")
         XCTAssertEqual(audio.body?["text"] as? String, first)
+        XCTAssertTrue(app.buttons["openTodoButton"].isHittable)
         try shot("message-listen")
         app.buttons["listen-closeListen"].tap()
         text.press(forDuration: 1)
@@ -156,9 +164,17 @@ final class PhoneLearningUITests: XCTestCase {
         mock.call("POST", "dev/new-message", body: ["text": "Select these words"])
         let selectable = app.textViews.matching(NSPredicate(format:"value == %@", "Select these words")).firstMatch
         wait(selectable)
+        XCTAssertTrue(selectable.isHittable)
         selectable.doubleTap()
-        wait(app.menuItems["引用回复"])
-        app.menuItems["引用回复"].tap()
+        let selection = app.menuItems["引用回复"]
+        if !selection.waitForExistence(timeout: 5) {
+            try shot("selection-menu-missing")
+            let diagnostic = XCTAttachment(string: app.debugDescription)
+            diagnostic.name = "Text selection after double tap"
+            add(diagnostic)
+        }
+        wait(selection)
+        selection.tap()
         wait(element("composerQuoteBar"))
         wait(element("composerQuoteBar").staticTexts["these"])
         try shot("quote-selection")
