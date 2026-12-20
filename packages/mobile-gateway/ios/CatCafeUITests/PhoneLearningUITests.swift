@@ -114,7 +114,7 @@ final class PhoneLearningUITests: XCTestCase {
         wait(element("composerField"))
         let first = "Do not include this part. 🐈"
         let second = "Only quote this bubble"
-        mock.call("POST", "dev/new-message", body: ["text": first + "\n\n" + second])
+        let bubbleID = try insertMessage(first + "\n\n" + second)
         let text = app.textViews.matching(NSPredicate(format: "value == %@", second)).firstMatch
         wait(text)
         mock.call("POST", "dev/learning", body: ["disconnectNextStream": true])
@@ -149,31 +149,22 @@ final class PhoneLearningUITests: XCTestCase {
         let tip = app.buttons["Continue"]
         if tip.waitForExistence(timeout: 2) { tip.tap() }
         try shot("quote-bubble")
-        let seq = mock.lastSeq()
-        let editor = element("composerField")
-        editor.tap()
-        editor.typeText(" Continue")
-        let send = app.buttons["composerSend"]
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format:"enabled == true"), object: send)],timeout:8), .completed)
-        send.tap()
-        var sent: [String: Any]?
-        let deadline = Date().addingTimeInterval(10)
-        while sent == nil && Date() < deadline {
-            sent = mock.requests(since: seq).first { $0.method == "POST" && $0.path.hasSuffix("/messages") }?.body?["quote"] as? [String: Any]
-            if sent == nil { usleep(200_000) }
-        }
-        XCTAssertEqual(sent?["text"] as? String, second)
-        XCTAssertEqual(sent?["selectionStart"] as? Int, first.utf16.count + 2)
-        XCTAssertEqual(sent?["selectionEnd"] as? Int, first.utf16.count + 2 + second.utf16.count)
+        let sent = try sendQuote()
+        XCTAssertEqual(sent["messageId"] as? String, bubbleID)
+        XCTAssertEqual(sent["text"] as? String, second)
+        XCTAssertEqual(sent["selectionStart"] as? Int, first.utf16.count + 2)
+        XCTAssertEqual(sent["selectionEnd"] as? Int, first.utf16.count + 2 + second.utf16.count)
         // DevMock streams a reply to our send. Wait for its final bubble so it
         // cannot push the word away from the second tap.
         let reply = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", "有不顺手的地方直接跟我说")).firstMatch
         wait(reply, seconds: 24)
-        mock.call("POST", "dev/new-message", body: ["text": "Select these words"])
+        let wordID = try insertMessage("Select these words")
         let selectable = app.textViews.matching(NSPredicate(format:"value == %@", "Select these words")).firstMatch
         wait(selectable)
         XCTAssertTrue(selectable.isHittable)
-        selectable.doubleTap()
+        // XCUIElement.doubleTap() can choose the first glyph as its hit point.
+        // Aim at the middle word, then verify the actual transmitted range.
+        selectable.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).doubleTap()
         let selection = app.menuItems["引用回复"]
         if !selection.waitForExistence(timeout: 5) {
             try shot("selection-menu-missing")
@@ -187,6 +178,33 @@ final class PhoneLearningUITests: XCTestCase {
         wait(element("composerQuoteBar"))
         wait(element("composerQuoteBar").staticTexts["these"])
         try shot("quote-selection")
+        let selected = try sendQuote()
+        XCTAssertEqual(selected["messageId"] as? String, wordID)
+        XCTAssertEqual(selected["text"] as? String, "these")
+        XCTAssertEqual(selected["selectionStart"] as? Int, "Select ".utf16.count)
+        XCTAssertEqual(selected["selectionEnd"] as? Int, "Select these".utf16.count)
+    }
+
+    private func insertMessage(_ text: String) throws -> String {
+        let result = mock.call("POST", "dev/new-message", body: ["text": text]) as? [String: String]
+        return try XCTUnwrap(result?["id"])
+    }
+
+    private func sendQuote() throws -> [String: Any] {
+        let seq = mock.lastSeq()
+        let editor = element("composerField")
+        editor.tap()
+        editor.typeText(" Continue")
+        let send = app.buttons["composerSend"]
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: send)], timeout: 8), .completed)
+        send.tap()
+        var sent: [String: Any]?
+        let deadline = Date().addingTimeInterval(10)
+        while sent == nil && Date() < deadline {
+            sent = mock.requests(since: seq).first { $0.method == "POST" && $0.path.hasSuffix("/messages") }?.body?["quote"] as? [String: Any]
+            if sent == nil { usleep(200_000) }
+        }
+        return try XCTUnwrap(sent)
     }
 
     func testIncomingMentionDuringDraft() throws {

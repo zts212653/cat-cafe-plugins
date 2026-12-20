@@ -55,10 +55,18 @@ struct SelectableTextView: UIViewRepresentable {
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: QuoteTextView, context: Context) -> CGSize? {
-        let maxWidth = proposal.width ?? UIScreen.main.bounds.width
-        let fitted = uiView.sizeThatFits(CGSize(width: maxWidth, height: .greatestFiniteMagnitude))
-        let width = fill ? maxWidth : min(maxWidth, ceil(fitted.width))
-        return CGSize(width: max(1, width), height: max(1, ceil(fitted.height)))
+        // Measuring the live UITextView runs TextKit layout, which can invalidate
+        // the same lazy row while the scroll view is placing it. Its insets and
+        // line padding are zero, so we can measure the attributed content alone.
+        let proposed = proposal.width ?? UIScreen.main.bounds.width
+        let width = proposed.isFinite ? max(1, proposed) : UIScreen.main.bounds.width
+        let bounds = attributedText.boundingRect(
+            with: CGSize(width: width, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            context: nil
+        )
+        let fitted = fill ? width : min(width, max(1, ceil(bounds.width)))
+        return CGSize(width: fitted, height: max(1, ceil(bounds.height)))
     }
 
     final class QuoteTextView: UITextView {
@@ -72,7 +80,6 @@ struct SelectableTextView: UIViewRepresentable {
             if previousSelection.location + previousSelection.length <= attributed.length {
                 selectedRange = previousSelection
             }
-            invalidateIntrinsicContentSize()
         }
     }
 

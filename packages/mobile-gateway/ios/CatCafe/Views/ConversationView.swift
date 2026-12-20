@@ -33,13 +33,17 @@ struct ConversationScreen: View {
     /// These layouts present the same group conversation. Neither applies a single-cat filter.
     @State private var showOriginal = false
     @State private var afterSheet: Route?
-    @State private var atBottom = true
-    /// Rows with any part on screen (ids as in `store.rows`); kept while the owner is away from the end.
-    @State private var visibleRows: Set<String> = []
+    /// Scroll observations feed read receipts, paging and auto-follow. None of
+    /// them draws a row. Publishing them back into the layout that produced them
+    /// can keep the lazy stack resizing while scrolling to an older message.
+    private final class Viewport {
+        var visibleRows: Set<String> = []
+        var atBottom = true
+        var pagingReady = false
+        var nearTop = false
+    }
+    @State private var viewport = Viewport()
     @Environment(\.scenePhase) private var scenePhase
-    @State private var pagingReady = false
-    /// Only crossing the older-history threshold changes paging behavior.
-    @State private var nearTop = false
     @State private var highlightId: String?
     @FocusState private var composerFocused: Bool
 
@@ -209,7 +213,7 @@ struct ConversationScreen: View {
     /// nil when another screen, sheet, dialog or the background is in the way.
     private var readWhileViewing: [String]? {
         guard !showChildren, !showTasks, scenePhase == .active, app.isForegroundVisible(store.id) else { return nil }
-        var ids = store.messageIds(inRows: visibleRows)
+        var ids = store.messageIds(inRows: viewport.visibleRows)
         if let latest = store.messages.last?.id, !ids.contains(latest) {
             ids.append(latest)
         }
@@ -522,11 +526,13 @@ struct ConversationScreen: View {
             // Any part on screen counts: a reply taller than the screen never shows half of itself at once.
             .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { ids in
                 let next = Set(ids)
-                if next != visibleRows { visibleRows = next }
+                guard next != viewport.visibleRows else { return }
+                viewport.visibleRows = next
+                if let shown = readWhileViewing { store.showed(shown) }
             }
             .modifier(ScrollEdges { top, bottom in
-                nearTop = top
-                atBottom = bottom
+                viewport.nearTop = top
+                viewport.atBottom = bottom
                 maybeLoadOlder(proxy)
             })
             .defaultScrollAnchor(.bottom)
@@ -539,7 +545,7 @@ struct ConversationScreen: View {
                 }
             )
             .onChange(of: store.version) {
-                guard atBottom, highlightId == nil else { return }
+                guard viewport.atBottom, highlightId == nil else { return }
                 withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("bottom", anchor: .bottom) }
             }
             .onChange(of: store.pending.count) { old, new in
@@ -559,7 +565,7 @@ struct ConversationScreen: View {
                         guard !Task.isCancelled else { return }
                         proxy.scrollTo("bottom", anchor: .bottom)
                     }
-                    atBottom = true
+                    viewport.atBottom = true
                     // Content shown from the cache is refreshed in the background.
                     let hadMessages = !store.messages.isEmpty
                     await store.loadIfNeeded()
@@ -571,14 +577,14 @@ struct ConversationScreen: View {
                             guard !Task.isCancelled else { return }
                             proxy.scrollTo("bottom", anchor: .bottom)
                         }
-                        atBottom = true
+                        viewport.atBottom = true
                     }
                 }
                 try? await Task.sleep(for: .milliseconds(700))
                 guard !Task.isCancelled else { return }
-                pagingReady = true
+                viewport.pagingReady = true
                 // Only a short conversation that fits on screen pages right away.
-                if atBottom { maybeLoadOlder(proxy) }
+                if viewport.atBottom { maybeLoadOlder(proxy) }
             }
         }
     }
@@ -602,7 +608,7 @@ struct ConversationScreen: View {
 
     /// Scrolling up near the oldest loaded message fetches the page before it.
     private func maybeLoadOlder(_ proxy: ScrollViewProxy) {
-        guard pagingReady, store.hasMore, !store.loadingOlder, nearTop else { return }
+        guard viewport.pagingReady, store.hasMore, !store.loadingOlder, viewport.nearTop else { return }
         Task { await loadOlder(proxy) }
     }
 
