@@ -22,7 +22,7 @@ final class ShellCopyTests: XCTestCase {
         XCTAssertTrue(restEn.contains("3"), "Expected count in en copy, got: \(restEn)")
         XCTAssertNotEqual(restZh, restEn)
 
-        XCTAssertEqual(store.currentVersion, "88e5a864d0f239cb578975b865ebcc733511f132d2db1fffe4d057a1defdb06c")
+        XCTAssertEqual(store.currentVersion, "3a86e5e259e3848d57e7ea6ed364b039910aebaec6b3915f832ba851a5c3395e")
         XCTAssertEqual(store.text("trajectoryCopy.triggerInput", language: .zh), "触发输入")
         XCTAssertEqual(store.text("trajectoryCopy.toolDetails", language: .en), "View input and result")
         XCTAssertEqual(store.text("headerCountsCopy.subThreads", language: .zh), "子对话")

@@ -1,6 +1,6 @@
 {
   "v": 1,
-  "version": "88e5a864d0f239cb578975b865ebcc733511f132d2db1fffe4d057a1defdb06c",
+  "version": "3a86e5e259e3848d57e7ea6ed364b039910aebaec6b3915f832ba851a5c3395e",
   "entries": {
     "approvalEffectCopy.effects.entity-written": {
       "parameters": [],
@@ -2911,6 +2911,61 @@
       "en": {
         "op": "literal",
         "value": "Send to"
+      }
+    },
+    "composerRoutingCopy.singleCatView": {
+      "parameters": [
+        "names"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "当前只看"
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": "，这条没 @ 人，会默认发给"
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Viewing only "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": "; this message calls nobody, so it goes to "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
       }
     },
     "composerRoutingCopy.threadPolicy": {

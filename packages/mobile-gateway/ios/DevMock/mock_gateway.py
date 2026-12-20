@@ -390,6 +390,7 @@ class State:
         self.full_page_cids = set()     # dev: conversations whose GET returns all messages (e.g. 250-msg scroll test)
         self.listen_position = {}
         self.learning = False
+        self.continuation = None
         self.disconnect_next_stream = False
         self.works = {}               # contentRef -> dict with summary/revisions/contents
         self.work_annotations = {}    # (contentRef, revision) -> [WorkAnnotation]
@@ -2341,6 +2342,7 @@ class Handler(BaseHTTPRequestHandler):
         body = self.body()
         if parts == ["dev", "learning"]:
             STATE.learning = True
+            STATE.continuation = "fail-once" if body.get("interruptWorks") else None
             STATE.disconnect_next_stream = bool(body.get("disconnectNextStream"))
             STATE.listen_position = {}
             doc = "# Reading plan\n\n| 大问题 | 原来的题目 | 笔记 |\n|---|---|---|\n| 为什么 | 1、4 | **问题 A** |\n| 怎么做 | 2、3 | 练习 B |\n\n> Check this example.\n\n- First\n  - Nested\n\n```\nlet answer = 42\n```"
@@ -2912,6 +2914,17 @@ class Handler(BaseHTTPRequestHandler):
                         continue
                 items.append(summary)
             items.sort(key=lambda x: -x["updatedAt"])
+        if STATE.continuation and not query.get("threadId") and flt == "recent":
+            cursor = query.get("cursor")
+            if cursor == "next":
+                first = [item for item in items if item["contentRef"] == DEMO_DOC_REF]
+                return self.send_json(200, {"works": first, "nextCursor": "materials", "complete": False})
+            if cursor in ("materials", "duplicates"):
+                page = "duplicates" if cursor == "materials" else "more"
+                return self.send_json(200, {"works": [], "nextCursor": page, "complete": False})
+            if cursor == "more" and STATE.continuation == "fail-once":
+                STATE.continuation = "ready"
+                return self.error(502, "upstream_error", "Could not load the next works")
         self.send_json(200, {"works": items, "total": len(items), "complete": True})
 
     def work_detail(self, ref, query):

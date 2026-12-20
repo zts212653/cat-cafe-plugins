@@ -19,12 +19,12 @@ final class PhoneLearningUITests: XCTestCase {
         try XCUIScreen.main.screenshot().pngRepresentation.write(to: file)
     }
 
-    private func launch() throws {
+    private func launch(interruptWorks: Bool = false) throws {
         continueAfterFailure = false
         guard let link = env["CATCAFE_PAIR_LINK"] else { throw XCTSkip("Requires the local DevMock") }
         mock = try XCTUnwrap(MockGateway(link: link))
         mock.call("POST", "dev/inbox-arrival", body: ["reset": true])
-        mock.call("POST", "dev/learning")
+        mock.call("POST", "dev/learning", body: ["interruptWorks": interruptWorks])
         app.launchArguments = ["-AppleLanguages", "(zh-Hans,en)", "-AppleLocale", "zh_CN"]
         app.launchEnvironment["CATCAFE_UI_LANGUAGE"] = "zh"
         app.launch()
@@ -47,9 +47,19 @@ final class PhoneLearningUITests: XCTestCase {
     }
 
     func testWorksAndProgress() throws {
-        try launch()
+        try launch(interruptWorks: true)
         app.buttons["tabWorks"].tap()
-        // A material-only page precedes the first result.
+        // A material-only page precedes the document. Two empty continuations
+        // later a read fails once. Retry must preserve the document and advance.
+        wait(element("workRow-" + document))
+        let retry = app.buttons["重试"]
+        wait(retry)
+        XCTAssertTrue(element("workRow-" + document).exists)
+        try shot("works-retry")
+        retry.tap()
+        wait(element("workRow-" + html))
+        XCTAssertEqual(app.buttons.matching(identifier: "workRow-" + document).count, 1)
+        try shot("works-recovered")
         openRow(document)
         wait(element("markdownTable"))
         wait(app.staticTexts["大问题"])
@@ -106,6 +116,40 @@ final class PhoneLearningUITests: XCTestCase {
         wait(app.webViews.firstMatch)
         wait(app.webViews.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "底栏保持三格")).firstMatch)
         try shot("message-work")
+        app.buttons["workViewerClose"].tap()
+        wait(element("composerField"))
+
+        // Move the card out of the viewport. Scroll the actual conversation
+        // back to it, so the test exercises layout during native text sizing.
+        let paragraphs = (1...19).map { "Follow-up paragraph \($0)" }
+        _ = try insertMessage(paragraphs.joined(separator: "\n\n"))
+        let end = app.textViews.matching(NSPredicate(format: "value == %@", "Follow-up paragraph 19")).firstMatch
+        let cards = app.buttons.matching(identifier: "messageWork-" + html)
+        let height = app.frame.height
+        func visibleCard() -> XCUIElement? {
+            cards.allElementsBoundByIndex.last {
+                $0.isHittable && (height * 0.22 ... height * 0.81).contains($0.frame.midY)
+            }
+        }
+        let upper = app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.30))
+        let lower = app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.67))
+        for _ in 0..<6 {
+            if end.exists && end.isHittable && visibleCard() == nil { break }
+            lower.press(forDuration: 0.05, thenDragTo: upper, withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        wait(end)
+        XCTAssertTrue(end.isHittable)
+        XCTAssertNil(visibleCard())
+        try shot("message-work-below")
+        for _ in 0..<6 {
+            upper.press(forDuration: 0.05, thenDragTo: lower, withVelocity: .slow, thenHoldForDuration: 0.2)
+            if visibleCard() != nil { break }
+        }
+        let scrolled = try XCTUnwrap(visibleCard())
+        try shot("message-work-scrolled")
+        scrolled.tap()
+        wait(app.webViews.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "底栏保持三格")).firstMatch)
+        try shot("message-work-reopened")
     }
 
     func testBubbleAndSelectedQuote() throws {

@@ -284,8 +284,8 @@ struct WorksTabView: View {
             errorMessage = app.todo.t("workspaceV3Copy.worksUnavailable")
             return
         }
+        var cursor = nextCursor
         do {
-            var cursor = nextCursor
             var seen = Set(works.map(\.contentRef))
             repeat {
                 let page = try await client.works(filter: activeFilter, cursor: cursor, query: query)
@@ -308,6 +308,9 @@ struct WorksTabView: View {
             } while !Task.isCancelled
         } catch {
             guard app.isCurrent(client), gen == loadGeneration, key == queryKey, !Task.isCancelled else { return }
+            // Earlier pages may have contained only materials or duplicates.
+            // Retry the first unread page, keeping the cycle check for prior pages.
+            nextCursor = cursor
             app.handle(error)
             errorMessage = app.todo.t("workspaceV3Copy.worksUnavailable")
         }
