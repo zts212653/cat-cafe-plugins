@@ -62,7 +62,14 @@ struct ConversationScreen: View {
             } else if !embeddedInWorkSheet {
                 titleStrip
             }
-            childrenRow
+            HStack(spacing: 0) {
+                childrenRow
+                if !embeddedInWorkSheet {
+                    ConversationWorks(store: store)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.surface2)
             messages
         }
         .background(Palette.surface1.ignoresSafeArea())
@@ -128,9 +135,13 @@ struct ConversationScreen: View {
                     if let status = store.conversation?.status, status.stoppableRun != nil {
                         stopButton
                     }
+                    InboxButton()
                     moreMenuButton
                 }
             }
+        }
+        .overlay(alignment: .top) {
+            if !embeddedInWorkSheet { ConversationInboxBanner(conversationId: store.id) }
         }
         .toast($store.toast)
         // Links in Markdown: in-app ones push a conversation or group, the rest open Safari.
@@ -229,7 +240,7 @@ struct ConversationScreen: View {
             }
 
             Spacer(minLength: 4)
-
+            InboxButton()
             Menu {
                 if let status = store.conversation?.status, status.stoppableRun != nil {
                     Button(app.todo.t("chatComposerCopy.stop"), systemImage: "stop.fill") { Task { await store.stop() } }
@@ -651,7 +662,7 @@ struct ConversationScreen: View {
 
     @ViewBuilder private func messageView(_ message: Message, previous: ConversationRow?) -> some View {
         let highlighted = highlightId == message.id
-        let quoteHandler: (String) -> Void = { excerpt in
+        let quoteHandler: (QuoteSelection) -> Void = { excerpt in
             store.quoteMessage(message, excerpt: excerpt)
             composerFocused = true
         }

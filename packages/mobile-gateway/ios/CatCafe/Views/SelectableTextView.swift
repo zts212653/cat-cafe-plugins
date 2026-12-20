@@ -11,7 +11,8 @@ struct SelectableTextView: UIViewRepresentable {
     let cacheKey: String
     /// True fills the available width (plain messages); false hugs its text width (chat bubbles).
     var fill: Bool = true
-    var onQuote: ((String) -> Void)?
+    var onQuote: ((QuoteSelection) -> Void)?
+    var markdown: String? = nil
     var onOpenURL: ((URL) -> Void)?
 
     func makeCoordinator() -> Coordinator {
@@ -33,6 +34,7 @@ struct SelectableTextView: UIViewRepresentable {
             .underlineStyle: NSUnderlineStyle.single.rawValue,
         ]
         view.delegate = context.coordinator
+        context.coordinator.markdown = markdown
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         view.setContentHuggingPriority(fill ? .defaultLow : .required, for: .horizontal)
         view.setContentHuggingPriority(.required, for: .vertical)
@@ -43,6 +45,7 @@ struct SelectableTextView: UIViewRepresentable {
     func updateUIView(_ uiView: QuoteTextView, context: Context) {
         context.coordinator.quoteTitle = app.todo.t("messageActionsCopy.reply")
         context.coordinator.onQuote = onQuote
+        context.coordinator.markdown = markdown
         context.coordinator.onOpenURL = onOpenURL
         uiView.setContentHuggingPriority(fill ? .defaultLow : .required, for: .horizontal)
         uiView.apply(attributedText, key: cacheKey)
@@ -71,12 +74,13 @@ struct SelectableTextView: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject, UITextViewDelegate {
-        var onQuote: ((String) -> Void)?
+        var onQuote: ((QuoteSelection) -> Void)?
         var onOpenURL: ((URL) -> Void)?
 
+        var markdown: String?
         var quoteTitle: String
 
-        init(quoteTitle: String, onQuote: ((String) -> Void)?, onOpenURL: ((URL) -> Void)?) {
+        init(quoteTitle: String, onQuote: ((QuoteSelection) -> Void)?, onOpenURL: ((URL) -> Void)?) {
             self.quoteTitle = quoteTitle
             self.onQuote = onQuote
             self.onOpenURL = onOpenURL
@@ -92,8 +96,8 @@ struct SelectableTextView: UIViewRepresentable {
             else {
                 return UIMenu(children: suggestedActions)
             }
-            let selected = full.substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !selected.isEmpty else { return UIMenu(children: suggestedActions) }
+            let selected = QuoteSelection.select(range, rendered: full as String, markdown: markdown ?? (full as String))
+            guard !selected.text.isEmpty else { return UIMenu(children: suggestedActions) }
             let quoteAction = UIAction(title: quoteTitle, image: UIImage(systemName: "quote.opening")) { _ in
                 textView.selectedRange = NSRange(location: 0, length: 0)
                 onQuote(selected)

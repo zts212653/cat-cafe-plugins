@@ -1,0 +1,200 @@
+import XCTest
+
+final class PhoneLearningUITests: XCTestCase {
+    private let app = XCUIApplication()
+    private var mock: MockGateway!
+    private var env: [String: String] { ProcessInfo.processInfo.environment }
+
+    private func element(_ id: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    private func wait(_ e: XCUIElement, seconds: TimeInterval = 12, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(e.waitForExistence(timeout: seconds), "Expected \(e)", file: file, line: line)
+    }
+
+    private func shot(_ label: String) throws {
+        guard let directory = env["CATCAFE_SCREENSHOT_DIR"] else { return }
+        let file = URL(fileURLWithPath: directory).appendingPathComponent(label + ".png")
+        try XCUIScreen.main.screenshot().pngRepresentation.write(to: file)
+    }
+
+    private func launch() throws {
+        continueAfterFailure = false
+        guard let link = env["CATCAFE_PAIR_LINK"] else { throw XCTSkip("Requires the local DevMock") }
+        mock = try XCTUnwrap(MockGateway(link: link))
+        mock.call("POST", "dev/inbox-arrival", body: ["reset": true])
+        mock.call("POST", "dev/learning")
+        app.launchEnvironment["CATCAFE_UI_LANGUAGE"] = "zh"
+        app.launch()
+        if element("pairLinkField").waitForExistence(timeout: 3) {
+            app.open(try XCTUnwrap(URL(string: link)))
+            if app.buttons["pairConnect"].waitForExistence(timeout: 4) { app.buttons["pairConnect"].tap() }
+        }
+        wait(element("star-thread_demo_main"), seconds: 20)
+    }
+
+    private var html: String { "work:" + String(repeating: "aa11", count: 16) }
+    private var picture: String { "work:" + String(repeating: "bb22", count: 16) }
+    private var document: String { "entry:" + String(repeating: "dd44", count: 16) }
+
+    private func openRow(_ ref: String) {
+        let item = element("workRow-" + ref)
+        wait(item)
+        item.tap()
+        wait(element("workViewerClose"))
+    }
+
+    func testWorksAndProgress() throws {
+        try launch()
+        app.buttons["tabWorks"].tap()
+        // A material-only page precedes the first result.
+        openRow(document)
+        wait(element("markdownTable"))
+        wait(app.staticTexts["大问题"])
+        try shot("works-table")
+        app.buttons["listenWork"].tap()
+        wait(app.buttons["listen-pause"])
+        app.buttons["listen-pause"].tap()
+        wait(app.buttons["listen-play"])
+        app.buttons["listen-nextSentence"].tap()
+        wait(app.staticTexts["Sentence 1"])
+        try shot("listen-paused")
+        let slider = app.sliders["listenProgress"]
+        wait(slider)
+        slider.adjust(toNormalizedSliderPosition: 1)
+        wait(app.staticTexts["Sentence 7"])
+        app.buttons["listen-closeListen"].tap()
+        app.buttons["workViewerClose"].tap()
+        openRow(document)
+        app.buttons["listenWork"].tap()
+        wait(app.staticTexts["Sentence 7"])
+        app.buttons["listen-closeListen"].tap()
+        app.buttons["workViewerClose"].tap()
+        openRow(picture)
+        wait(element("workImage"))
+        try shot("works-image")
+        app.buttons["workViewerClose"].tap()
+        openRow(html)
+        wait(app.webViews.firstMatch)
+        try shot("works-html")
+        app.buttons["workViewerClose"].tap()
+    }
+
+    func testThreadShelfAndMessageWork() throws {
+        try launch()
+        element("star-thread_demo_main").tap()
+        let works = app.buttons["conversationWorks"]
+        wait(works)
+        XCTAssertTrue(works.label.contains("2"))
+        works.tap()
+        wait(element("workRow-" + document))
+        XCTAssertFalse(element("workRow-" + picture).exists)
+        try shot("works-thread")
+        openRow(html)
+        wait(app.webViews.firstMatch)
+        app.buttons["workViewerClose"].tap()
+        wait(element("composerField"))
+        mock.call("POST", "dev/new-message", body: ["workCard": true, "text": "Open the page"])
+        let work = element("messageWork-" + html)
+        wait(work)
+        work.tap()
+        wait(app.webViews.firstMatch)
+        try shot("message-work")
+    }
+
+    func testBubbleAndSelectedQuote() throws {
+        try launch()
+        element("star-thread_demo_main").tap()
+        wait(element("composerField"))
+        let first = "Do not include this part. 🐈"
+        let second = "Only quote this bubble"
+        mock.call("POST", "dev/new-message", body: ["text": first + "\n\n" + second])
+        let text = app.textViews.matching(NSPredicate(format: "value == %@", second)).firstMatch
+        wait(text)
+        mock.call("POST", "dev/learning", body: ["disconnectNextStream": true])
+        text.press(forDuration: 1)
+        let listen = app.buttons["听"]
+        wait(listen)
+        listen.tap()
+        wait(app.staticTexts["家里的 Mac 没连上，现在听不了"])
+        try shot("message-listen-offline")
+        let beforeListening = mock.lastSeq()
+        app.buttons["listenRetry"].tap()
+        wait(app.buttons["listen-pause"])
+        app.buttons["listen-pause"].tap()
+        wait(app.buttons["listen-play"])
+        let audio = try XCTUnwrap(mock.requests(since: beforeListening).first {
+            $0.method == "POST" && $0.path.hasSuffix("/speech/stream")
+        })
+        XCTAssertEqual(audio.body?["catId"] as? String, "opus55")
+        XCTAssertEqual(audio.body?["text"] as? String, first)
+        try shot("message-listen")
+        app.buttons["listen-closeListen"].tap()
+        text.press(forDuration: 1)
+        let quote = app.buttons["引用回复"]
+        wait(quote)
+        quote.tap()
+        wait(element("composerQuoteBar"))
+        try shot("quote-bubble")
+        let seq = mock.lastSeq()
+        let editor = element("composerField")
+        editor.tap()
+        editor.typeText(" Continue")
+        let send = app.buttons["composerSend"]
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format:"enabled == true"), object: send)],timeout:8), .completed)
+        send.tap()
+        var sent: [String: Any]?
+        let deadline = Date().addingTimeInterval(10)
+        while sent == nil && Date() < deadline {
+            sent = mock.requests(since: seq).first { $0.method == "POST" && $0.path.hasSuffix("/messages") }?.body?["quote"] as? [String: Any]
+            if sent == nil { usleep(200_000) }
+        }
+        XCTAssertEqual(sent?["text"] as? String, second)
+        XCTAssertEqual(sent?["selectionStart"] as? Int, first.utf16.count + 2)
+        XCTAssertEqual(sent?["selectionEnd"] as? Int, first.utf16.count + 2 + second.utf16.count)
+        mock.call("POST", "dev/new-message", body: ["text": "Select these words"])
+        let selectable = app.textViews.matching(NSPredicate(format:"value == %@", "Select these words")).firstMatch
+        wait(selectable)
+        selectable.doubleTap()
+        wait(app.menuItems["引用回复"])
+        app.menuItems["引用回复"].tap()
+        wait(element("composerQuoteBar"))
+        wait(element("composerQuoteBar").staticTexts["these"])
+        try shot("quote-selection")
+    }
+
+    func testIncomingMentionDuringDraft() throws {
+        try launch()
+        for tab in ["tabWorks", "tabGeneral", "tabHome"] {
+            app.buttons[tab].tap()
+            wait(app.buttons["openTodoButton"])
+        }
+        element("star-thread_demo_main").tap()
+        let field = element("composerField")
+        wait(field)
+        field.tap()
+        field.typeText("Keep this draft")
+        let button = app.buttons["openTodoButton"]
+        wait(button)
+        XCTAssertEqual(button.value as? String, "0")
+        mock.call("POST", "dev/inbox-arrival")
+        let banner = app.buttons["inboxArrival-mention:msg_demo_live_mention"]
+        wait(banner)
+        XCTAssertEqual(button.value as? String, "1")
+        try shot("inbox-live")
+        banner.tap()
+        let done = app.buttons["todoMentionDone-mention:msg_demo_live_mention"]
+        wait(done)
+        XCTAssertTrue(done.isHittable)
+        done.tap()
+        wait(element("todoMentionReceipt-mention:msg_demo_live_mention"))
+        app.buttons["todoCloseButton"].tap()
+        wait(field)
+        XCTAssertTrue((field.value as? String)?.contains("Keep this draft") == true)
+        XCTAssertEqual(button.value as? String, "0")
+        mock.call("POST", "dev/inbox-arrival")
+        XCTAssertFalse(banner.waitForExistence(timeout: 3), "A replay cannot announce the same row again")
+        try shot("inbox-return")
+    }
+}

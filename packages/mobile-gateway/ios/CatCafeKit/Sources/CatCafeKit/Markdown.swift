@@ -45,6 +45,7 @@ public enum MarkdownBlock: Hashable, Sendable {
     case listItem(number: Int?, depth: Int, text: String)
     case code(language: String?, text: String)
     case quote(String)
+    case table(MarkdownTable)
     case rule
 
     public static func parse(_ markdown: String) -> [MarkdownBlock] {
@@ -64,7 +65,10 @@ public enum MarkdownBlock: Hashable, Sendable {
         }
 
         let lines = markdown.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n", omittingEmptySubsequences: false)
-        for raw in lines {
+        var index = 0
+        while index < lines.count {
+            let raw = lines[index]
+            index += 1
             let line = String(raw)
             let trimmed = line.trimmingCharacters(in: .whitespaces)
 
@@ -100,6 +104,12 @@ public enum MarkdownBlock: Hashable, Sendable {
             }
             flushQuote()
 
+            if let table = MarkdownTable.read(lines, at: index - 1) {
+                flushParagraph()
+                blocks.append(.table(table))
+                index += 1 + table.rows.count
+                continue
+            }
             if let heading = headingLine(trimmed) {
                 flushParagraph()
                 blocks.append(heading)

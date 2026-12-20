@@ -90,6 +90,7 @@ struct RootView: View {
                         }
                     }
                 }
+                .safeAreaInset(edge: .top, spacing: 0) { ListenBar() }
                 .fullScreenCover(item: $app.presentedWork) { work in
                     WorkViewerScreen(work: work)
                         .id(work.id)
