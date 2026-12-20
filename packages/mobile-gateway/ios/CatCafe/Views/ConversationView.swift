@@ -38,8 +38,8 @@ struct ConversationScreen: View {
     @State private var visibleRows: Set<String> = []
     @Environment(\.scenePhase) private var scenePhase
     @State private var pagingReady = false
-    /// Points between the top of the visible area and the top of the content.
-    @State private var distanceFromTop: CGFloat = .infinity
+    /// Only crossing the older-history threshold changes paging behavior.
+    @State private var nearTop = false
     @State private var highlightId: String?
     @FocusState private var composerFocused: Bool
 
@@ -394,16 +394,17 @@ struct ConversationScreen: View {
         Button {
             Task { await store.stop() }
         } label: {
-            HStack(spacing: 5) {
+            // The inbox and the menu share this toolbar. Keep the cat's name visible.
+            ZStack {
                 if store.stopping {
                     ProgressView().controlSize(.mini)
                 } else {
-                    RoundedRectangle(cornerRadius: 2).fill(Palette.info).frame(width: 8, height: 8)
+                    Image(systemName: "stop.fill").font(.system(size: 15))
                 }
-                Text(app.todo.t("chatComposerCopy.stop")).font(.system(size: 14, weight: .medium))
             }
-            .foregroundStyle(Palette.body)
-            .padding(.horizontal, 4)
+            .frame(width: 28, height: 34)
+            .foregroundStyle(Palette.info)
+            .contentShape(Rectangle())
         }
         .disabled(store.stopping)
         .accessibilityLabel(app.todo.t("chatComposerCopy.stop"))
@@ -502,7 +503,7 @@ struct ConversationScreen: View {
         ScrollViewReader { proxy in
             ScrollView {
                 // LazyVStack keeps 200-300 message threads smooth with read-only UITextView cells;
-                // older paging is gated by ScrollEdges geometry (distanceFromTop < 240 + pagingReady).
+                // older paging is gated by ScrollEdges geometry (nearTop + pagingReady).
                 LazyVStack(alignment: .leading, spacing: 16) {
                     if store.hasMore { olderRow(proxy) }
                     let rows = store.rows
@@ -519,11 +520,13 @@ struct ConversationScreen: View {
                 .padding(.bottom, 10)
             }
             // Any part on screen counts: a reply taller than the screen never shows half of itself at once.
-            .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { visibleRows = Set($0) }
+            .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { ids in
+                let next = Set(ids)
+                if next != visibleRows { visibleRows = next }
+            }
             .modifier(ScrollEdges { top, bottom in
-                distanceFromTop = top
-                // Follow the newest only while the end of the list is (nearly) on screen.
-                atBottom = bottom < 120
+                nearTop = top
+                atBottom = bottom
                 maybeLoadOlder(proxy)
             })
             .defaultScrollAnchor(.bottom)
@@ -594,7 +597,7 @@ struct ConversationScreen: View {
 
     /// Scrolling up near the oldest loaded message fetches the page before it.
     private func maybeLoadOlder(_ proxy: ScrollViewProxy) {
-        guard pagingReady, store.hasMore, !store.loadingOlder, distanceFromTop < 240 else { return }
+        guard pagingReady, store.hasMore, !store.loadingOlder, nearTop else { return }
         Task { await loadOlder(proxy) }
     }
 
@@ -649,9 +652,8 @@ struct ConversationScreen: View {
                 items.isEmpty ? [] : [.files(.init(items: items.map { .init(name: $0.name, mimeType: $0.type, size: $0.data.count) }))]
             } ?? []
             OwnerBubble(text: pending.text, quote: pendingQuote, meta: pendingMeta(pending), fill: ownerFill,
-                        blocks: pendingBlocks, localPictures: pending.images?.map(\.data) ?? []) {
-                store.retry(pending.clientId)
-            }
+                        blocks: pendingBlocks, localPictures: pending.images?.map(\.data) ?? [],
+                        onRetry: { store.retry(pending.clientId) })
         case .stream(let stream):
             StreamingText(text: stream.text, author: streamAuthor(stream, previous: previous),
                           live: store.conversation?.status.kind.isActive ?? false, lead: presentation == .lead)
@@ -744,28 +746,29 @@ struct ConversationScreen: View {
     }
 }
 
-/// Reports how far the visible area is from the top and the bottom of the content.
+/// A lazy stack revises its estimated height as native text cells are measured.
+/// Feed only edge crossings back into the conversation, never every intermediate height.
 /// iOS 18 can observe the scroll position; on iOS 17 nothing is reported (paging is a button).
 private struct ScrollEdges: ViewModifier {
-    var onChange: (_ fromTop: CGFloat, _ fromBottom: CGFloat) -> Void
+    var onChange: (_ nearTop: Bool, _ nearBottom: Bool) -> Void
 
     static var observable: Bool {
         if #available(iOS 18.0, *) { return true }
         return false
     }
 
-    private struct Distances: Equatable {
-        var top: CGFloat
-        var bottom: CGFloat
+    private struct Edges: Equatable {
+        let top: Bool
+        let bottom: Bool
     }
 
     func body(content: Content) -> some View {
         if #available(iOS 18.0, *) {
-            content.onScrollGeometryChange(for: Distances.self) { geometry in
-                Distances(top: geometry.visibleRect.minY,
-                          bottom: geometry.contentSize.height - geometry.visibleRect.maxY)
-            } action: { _, distances in
-                onChange(distances.top, distances.bottom)
+            content.onScrollGeometryChange(for: Edges.self) { geometry in
+                Edges(top: geometry.visibleRect.minY < 240,
+                      bottom: geometry.contentSize.height - geometry.visibleRect.maxY < 120)
+            } action: { _, edges in
+                onChange(edges.top, edges.bottom)
             }
         } else {
             content

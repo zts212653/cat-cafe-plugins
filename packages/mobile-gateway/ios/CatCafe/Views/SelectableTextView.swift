@@ -47,7 +47,10 @@ struct SelectableTextView: UIViewRepresentable {
         context.coordinator.onQuote = onQuote
         context.coordinator.markdown = markdown
         context.coordinator.onOpenURL = onOpenURL
-        uiView.setContentHuggingPriority(fill ? .defaultLow : .required, for: .horizontal)
+        let priority: UILayoutPriority = fill ? .defaultLow : .required
+        if uiView.contentHuggingPriority(for: .horizontal) != priority {
+            uiView.setContentHuggingPriority(priority, for: .horizontal)
+        }
         uiView.apply(attributedText, key: cacheKey)
     }
 
