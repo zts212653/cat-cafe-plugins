@@ -478,8 +478,8 @@ All operations use the paired phone key. Audio is synthesized on the paired Mac.
 | `GET /v1/speech/voices` | Current Mac voices. The app passes a cat ID to use its configured voice. |
 | `POST /v1/speech/stream` | `{text,catId?}` to the host read-aloud stream. SSE `chunk` events carry playable WAV fragments. A cached `asset` without prior chunks is fetched once. |
 | `GET /v1/speech/audio/:asset` | One host audio asset, named by 64 hex digits and a `.wav` or `.mp3` extension. |
-| `POST /v1/speech/prepare` | Resolves `{threadId,contentRef,revision}` from an authorized work. Returns desktop document identity, sentences, position and playback rate. |
-| `PUT /v1/speech/document` | Saves `{progressOnly:true,identity,position,updatedAt,anchorOrder?}` to the same owner document. The first save includes ordered sentence anchors, later writes move only the playhead. |
+| `POST /v1/speech/prepare` | Resolves `{threadId,contentRef,revision}` from an authorized work. Returns desktop document identity, sentences, position and playback rate. When the saved version differs, `replacesDigest` names the saved version observed at preparation. |
+| `PUT /v1/speech/document` | Saves `{progressOnly:true,identity,position,updatedAt,anchorOrder?,replacesDigest?}` to the same owner document. The first save includes ordered anchors and echoes any `replacesDigest` supplied at preparation. An unrelated version returns 409 even on retry. Later writes move only the playhead. |
 
 ## Works, Annotations, Tasks, and Rename (v6 PR2)
 

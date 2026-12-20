@@ -8,7 +8,7 @@ import { call } from './https-client.ts';
 test('paired speech: only listen progress can be saved', async () => {
   const fake = state();
   fake.todoRoute = ({ path, body }) => {
-    if (path === '/api/tts/listen/document') return { status: 200, body: { position: body.position } };
+    if (path === '/api/tts/listen/document') return { status: 200, body: { position: body.position, replacesDigest: body.replacesDigest } };
     return undefined;
   };
   const g = await boot(fake);
@@ -21,6 +21,10 @@ test('paired speech: only listen progress can be saved', async () => {
     const position = { anchor: 'a', offsetSeconds: 1.2 };
     const saved = await call(g.port, 'PUT', '/v1/speech/document', { key, body: { progressOnly: true, position } });
     assert.deepEqual(saved.body, { position });
+    const change = await call(g.port, 'PUT', '/v1/speech/document', {
+      key, body: { progressOnly: true, position, anchorOrder: ['a'], replacesDigest: 'old-version' },
+    });
+    assert.deepEqual(change.body, { position, replacesDigest: 'old-version' });
     assert.equal((await call(g.port, 'PUT', '/v1/speech/document', { key, body: { retention: '7d' } })).status, 400);
     assert.ok(g.upstream.todoCalls.filter(c => c.method !== 'GET').every(c => c.csrf && c.origin));
     assert.equal((await post('stream', { text: '' })).status, 400);

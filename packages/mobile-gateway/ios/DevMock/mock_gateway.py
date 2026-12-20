@@ -2517,6 +2517,7 @@ class Handler(BaseHTTPRequestHandler):
                 "identity": {"projectPath": "demo", "relativePath": source, "contentDigest": "demo"},
                 "sentences": [{"text": "Sentence %d" % i, "anchor": str(i)} for i in range(8)],
                 "position": STATE.listen_position.get(source),
+                "replacesDigest": None if source in STATE.listen_position else "previous-version",
             })
         if parts == ["v1", "speech", "stream"]:
             if STATE.disconnect_next_stream:
@@ -2711,7 +2712,12 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorized():
             return
         if parts == ["v1", "speech", "document"]:
-            STATE.listen_position[body["identity"]["relativePath"]] = body["position"]
+            source = body["identity"]["relativePath"]
+            if source not in STATE.listen_position and (
+                body.get("replacesDigest") != "previous-version" or not body.get("anchorOrder")
+            ):
+                return self.error(409, "document_changed", "Document has changed")
+            STATE.listen_position[source] = body["position"]
             return self.send_json(200, {"ok": True})
         if len(parts) == 4 and parts[:2] == ["v1", "conversations"]:
             if parts[2] not in STATE.conversations:

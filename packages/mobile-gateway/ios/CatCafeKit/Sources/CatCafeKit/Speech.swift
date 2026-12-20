@@ -19,6 +19,9 @@ public struct ListeningDocument: Decodable, Sendable {
     public var sentences: [Sentence]
     public var position: Position?
     public var playbackRate: Double?
+    /// Only a fresh read of a different version can authorize replacing it.
+    /// Keep the original value across retries. Never infer it from a failed save.
+    public var replacesDigest: String?
     public var startIndex: Int {
         sentences.firstIndex { $0.anchor == position?.anchor } ?? 0
     }
@@ -80,10 +83,12 @@ extension GatewayClient {
             var position: ListeningDocument.Position
             var updatedAt: Int64
             var anchorOrder: [String]?
+            var replacesDigest: String?
             let progressOnly = true
         }
         let body = try encoder.encode(Update(identity: document.identity, position: position, updatedAt: updatedAt,
-                                              anchorOrder: includeAnchors ? document.sentences.map(\.anchor) : nil))
+                                              anchorOrder: includeAnchors ? document.sentences.map(\.anchor) : nil,
+                                              replacesDigest: includeAnchors ? document.replacesDigest : nil))
         _ = try await perform("PUT", path: ["v1", "speech", "document"], body: body)
     }
 
