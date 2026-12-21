@@ -573,11 +573,11 @@ final class PhoneTodoBilingualUITests: XCTestCase {
             XCTAssertEqual(group.label, zh ? "执行记录" : "Activity")
             let text = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", "目标是单卡")).firstMatch
             must(text, 8)
-            text.doubleTap()
+            // A long-press in the middle of the words selects one and opens the edit menu, 「引用回复」 first.
+            // (XCUIElement's own hit point can be the first glyph, which selects nothing.)
+            text.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1)
             let quoteTitle = zh ? "引用回复" : "Reply"
-            let quote = app.menuItems[quoteTitle]
-            if !quote.waitForExistence(timeout: 4) { text.press(forDuration: 1) }
-            let button = quote.exists ? quote : app.buttons[quoteTitle]
+            let button = app.menuItems[quoteTitle]
             must(button, 6)
             shot("conversation-\(language)-quote")
             let seq = mock.lastSeq()

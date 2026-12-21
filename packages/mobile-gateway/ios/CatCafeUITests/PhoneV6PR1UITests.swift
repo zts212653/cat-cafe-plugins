@@ -164,16 +164,14 @@ final class PhoneV6PR1UITests: XCTestCase {
         let fallbackTextView = app.textViews.firstMatch
         let targetTV = msgTextView.waitForExistence(timeout: 5) ? msgTextView : fallbackTextView
         must(targetTV, 5)
-        targetTV.doubleTap()
+        // XCUIElement.doubleTap() can pick the first glyph as its hit point, which selects nothing (it failed here
+        // on main); press the middle of the words instead. A long-press selects the word under the finger and
+        // opens the edit menu, 「引用回复」 first.
+        targetTV.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.0)
         let quoteMenuItem = app.menuItems["引用回复"]
-        if !quoteMenuItem.waitForExistence(timeout: 4) {
-            // Fallback: long-press whole message context menu if doubleTap didn't open edit menu on this line.
-            targetTV.press(forDuration: 1.0)
-        }
-        let quoteBtn = quoteMenuItem.exists ? quoteMenuItem : app.buttons["引用回复"]
-        must(quoteBtn, 5)
+        must(quoteMenuItem, 6)
         shot("v6-05c-quote-menu")
-        quoteBtn.tap()
+        quoteMenuItem.tap()
 
         // Verify grey quote bar appears above composer.
         must(element("composerQuoteBar"), 5)
