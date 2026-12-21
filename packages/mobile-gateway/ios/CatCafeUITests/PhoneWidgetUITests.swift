@@ -19,10 +19,32 @@ final class PhoneWidgetUITests: XCTestCase {
         XCTAssertTrue(e.waitForExistence(timeout: seconds), "Expected \(e)", file: file, line: line)
     }
 
-    /// Scrolls the conversation up until `e` can be tapped.
+    /// Scrolls the conversation until `e` sits between the top bar and the composer. On screen is not enough: the top
+    /// bar and its strips float over the top of the list and the composer over its bottom, a tap there lands on them,
+    /// and an element in a widget's page reports itself hittable under them too. The drag starts at the right edge,
+    /// beside the widgets, so the list takes it.
     private func reveal(_ e: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
-        for _ in 0..<8 where !(e.exists && e.isHittable) { app.swipeDown() }
-        XCTAssertTrue(e.isHittable, "Could not reach \(e)", file: file, line: line)
+        let composer = element("composerField")
+        func inView() -> Bool {
+            guard e.exists, e.isHittable else { return false }
+            let bottom = composer.exists ? composer.frame.minY - 20 : app.frame.maxY
+            return e.frame.minY >= 200 && e.frame.maxY <= bottom
+        }
+        var tries = 0
+        while tries < 14, !inView() { // stop as soon as it is in view
+            tries += 1
+            guard e.exists, e.isHittable else {
+                app.swipeDown() // earlier messages
+                continue
+            }
+            // A slow drag, so the list stops where the finger does: up when it sits too low, down when too high.
+            let bottom = composer.exists ? composer.frame.minY - 20 : app.frame.maxY
+            let dy: CGFloat = e.frame.maxY > bottom ? -0.2 : 0.2
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: dy * app.frame.height)),
+                        withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
+        XCTAssertTrue(inView(), "Could not bring \(e) between the top bar and the composer", file: file, line: line)
     }
 
     private func shot(_ label: String) throws {
@@ -58,7 +80,8 @@ final class PhoneWidgetUITests: XCTestCase {
         let expand = element("widgetExpand-widget_tall")
         wait(expand)
         XCTAssertEqual(expand.label, "展开完整内容")
-        try shot("widgets-open")
+        reveal(expand)
+        try shot("widgets-folded")
 
         // The short page's own script runs: its button changes its words.
         let more = app.webViews.buttons["示例：再读一篇"]
@@ -67,6 +90,7 @@ final class PhoneWidgetUITests: XCTestCase {
         XCTAssertTrue(pageText("示例：今天读了 3 篇").exists)
         more.tap()
         wait(pageText("示例：今天读了 4 篇"), seconds: 5)
+        try shot("widgets-open")
 
         // Each page was read when its widget showed, by message and block.
         let paths = requestedPaths()
@@ -74,12 +98,11 @@ final class PhoneWidgetUITests: XCTestCase {
         XCTAssertTrue(paths.contains("/v1/conversations/thread_demo_main/messages/\(tall)/widgets/widget_tall"), "\(paths.suffix(8))")
 
         // Opened in full, the fold says so and offers to close.
-        for _ in 0..<8 where !(expand.exists && expand.isHittable) { app.swipeUp() }
+        reveal(expand)
         expand.tap()
         wait(element("widgetExpand-widget_tall"))
         XCTAssertEqual(element("widgetExpand-widget_tall").label, "收起完整内容")
-        for _ in 0..<6 where !pageText("示例：最底下").isHittable { app.swipeUp() }
-        XCTAssertTrue(pageText("示例：最底下").exists)
+        reveal(pageText("示例：最底下"))
         try shot("widgets-expanded")
     }
 }

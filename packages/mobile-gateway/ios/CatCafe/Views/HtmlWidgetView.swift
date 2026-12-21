@@ -12,10 +12,13 @@ final class WidgetPageCache {
     static func key(_ messageId: String, _ blockId: String) -> String { "\(messageId)\u{1F}\(blockId)" }
 }
 
-/// A cat's HTML widget, as the web chat shows it (`HtmlWidgetBlock`): the page runs in its own web view, first at the
-/// height the cat asked for (300 when it asked none, at most 720), then at the page's own height; a page taller than
-/// 720 folds, with 「展开完整内容」. The page gets nothing of the app (no script message handler). A link to a web page
-/// opens in the browser.
+/// A cat's HTML widget, as the web chat shows it (`HtmlWidgetBlock`): one bordered box with the title in a strip on top,
+/// the page in its own web view, first at the height the cat asked for (300 when it asked none, at most 720), then at
+/// the page's own height. A page taller than 720 folds under a fade, with 「展开完整内容」 in a row at the bottom. The page
+/// gets nothing of the app (no script message handler). A link to a web page opens in the browser.
+///
+/// The phone reads the page when it shows the widget, so it has two states the web chat has not: those take the words
+/// of the web's Works page, which reads a widget the same way.
 struct HtmlWidgetView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.openURL) private var openURL
@@ -31,49 +34,93 @@ struct HtmlWidgetView: View {
 
     /// Web `resolveWidgetPresentation`: at most 720 before the page is opened in full.
     static let cap: CGFloat = 720
+    /// Web: the fade over a folded page (`h-24`).
+    static let fade: CGFloat = 96
 
     private var cache: WidgetPageCache { app.store(for: conversationId).widgetPages }
     private var key: String { WidgetPageCache.key(messageId, widget.id) }
     private var asked: CGFloat { min(Self.cap, CGFloat(widget.height ?? 300)) }
     private var full: CGFloat { measured ?? asked }
+    /// A page past the cap, shown: it folds, with the open/close row.
+    private var folds: Bool {
+        guard case .ready = page else { return false }
+        return full > Self.cap
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(spacing: 0) {
             if let title = widget.title, !title.isEmpty {
-                Text(title).font(.system(size: 14.5, weight: .semibold)).foregroundStyle(Palette.body)
+                Text(title)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Palette.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(Palette.canvas)
+                rule
             }
-            switch page {
-            case .loading:
-                ProgressView()
+            content
+            if folds {
+                rule
+                Button(expanded ? String(localized: "收起完整内容") : String(localized: "展开完整内容")) { expanded.toggle() }
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Palette.warningText)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .accessibilityIdentifier("widgetExpand-\(widget.id)")
                     .frame(maxWidth: .infinity)
-                    .frame(height: asked)
-            case .ready(let html):
-                WidgetWebView(html: html, onHeight: measuredHeight, onOpen: open)
-                    .frame(height: expanded ? full : min(full, Self.cap))
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.hairline, lineWidth: 1))
-                    .accessibilityIdentifier("widgetPage-\(widget.id)")
-                if full > Self.cap {
-                    Button(expanded ? String(localized: "收起完整内容") : String(localized: "展开完整内容")) { expanded.toggle() }
-                        .font(.system(size: 13.5, weight: .medium))
-                        .foregroundStyle(Palette.warningText)
-                        .accessibilityIdentifier("widgetExpand-\(widget.id)")
-                }
-            case .unavailable:
-                Text(String(localized: "这个小工具已经看不到了")).font(.system(size: 13)).foregroundStyle(Palette.muted)
-            case .failed:
-                HStack(spacing: 12) {
-                    Text(String(localized: "小工具没读出来")).font(.system(size: 13)).foregroundStyle(Palette.muted)
-                    Button(String(localized: "重新读取")) { attempt += 1 }
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Palette.warningText)
-                        .accessibilityIdentifier("widgetRetry-\(widget.id)")
-                }
+                    .padding(.vertical, 2)
+                    .background(Palette.surface2)
             }
         }
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.hairline, lineWidth: 1))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("widget-\(widget.id)")
         .task(id: "\(key)\u{1F}\(attempt)") { await load() }
+    }
+
+    private var rule: some View { Rectangle().fill(Palette.hairline).frame(height: 1) }
+
+    @ViewBuilder private var content: some View {
+        switch page {
+        case .loading:
+            Text(String(localized: "正在准备完整内容…"))
+                .font(.system(size: 12))
+                .foregroundStyle(Palette.muted)
+                .frame(maxWidth: .infinity)
+                .frame(height: asked)
+                .background(Palette.surface2)
+        case .ready(let html):
+            WidgetWebView(html: html, onHeight: measuredHeight, onOpen: open)
+                .frame(height: expanded ? full : min(full, Self.cap))
+                .overlay(alignment: .bottom) {
+                    if full > Self.cap && !expanded {
+                        LinearGradient(colors: [Palette.surface2.opacity(0), Palette.surface2], startPoint: .top, endPoint: .bottom)
+                            .frame(height: Self.fade)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .accessibilityIdentifier("widgetPage-\(widget.id)")
+        case .unavailable:
+            Text(String(localized: "找不到这个 HTML 块，或你没有查看权限。"))
+                .font(.system(size: 12))
+                .foregroundStyle(Palette.muted)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 24)
+        case .failed:
+            VStack(spacing: 10) {
+                Text(String(localized: "读取 HTML 正文失败。")).font(.system(size: 12)).foregroundStyle(Palette.criticalText)
+                Button(String(localized: "重试")) { attempt += 1 }
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Palette.warningText)
+                    .accessibilityIdentifier("widgetRetry-\(widget.id)")
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 24)
+        }
     }
 
     private func measuredHeight(_ height: CGFloat) {

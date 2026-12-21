@@ -1025,15 +1025,19 @@ h1{font-size:21px;margin:0 0 8px}h2{font-size:16px;margin:20px 0 8px;color:#8F47
 
     def seed_widgets(self, cid="thread_demo_main"):
         """HTML widgets as the gateway passes them (no HTML in the list), their pages kept for the widget route: a short
-        one whose button changes its own words (the page's script runs), and a tall one past the 720 px fold."""
+        one whose button changes its own words (the page's script runs), and a tall one past the 720 px fold.
+
+        The pages name PingFang SC first, as the works viewer does for a Chinese page: the iOS 26.3 simulator's web
+        views cannot fall back to it from the system stack (its file sits in the Mac's font assets), so they would draw
+        the Chinese as boxes there. Real phones have it."""
         now = now_ms()
-        short_html = ("<!doctype html><html><body style='margin:0;font:16px -apple-system;padding:12px'>"
+        short_html = ("<!doctype html><html><body style='margin:0;font:16px PingFang SC,-apple-system;padding:12px'>"
                       "<p id='words'>示例：今天读了 3 篇</p>"
                       "<button id='more' style='font-size:16px'>示例：再读一篇</button>"
                       "<script>var n=3;document.getElementById('more').addEventListener('click',function(){"
                       "n+=1;document.getElementById('words').textContent='示例：今天读了 '+n+' 篇';});</script>"
                       "</body></html>")
-        tall_html = ("<!doctype html><html><body style='margin:0;font:16px -apple-system'>"
+        tall_html = ("<!doctype html><html><body style='margin:0;font:16px PingFang SC,-apple-system'>"
                      "<div style='height:1200px;background:linear-gradient(#f6efe3,#e9dcc6);padding:12px;box-sizing:border-box'>"
                      "<p>示例：很长的一页</p></div><p style='margin:8px 12px'>示例：最底下</p></body></html>")
         short = message(cid, "msg_demo_widget_short_%d" % now, author(XIANXIAN), "示例：今天的读书进度。", now - 2_000,
