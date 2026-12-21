@@ -94,9 +94,9 @@ final class PhoneChoiceUITests: XCTestCase {
         return seeded
     }
 
-    func testChoicesAnswerAsTheDesktopDoes() throws {
+    func testChoicesAreShownAndAnsweredOneAtATime() throws {
         let seeded = try launch()
-        let whisper = try XCTUnwrap(seeded["whisper"]), pair = try XCTUnwrap(seeded["pair"]), alone = try XCTUnwrap(seeded["alone"])
+        let whisper = try XCTUnwrap(seeded["whisper"]), alone = try XCTUnwrap(seeded["alone"])
         element("star-thread_demo_main").tap()
 
         // Bound to a runtime decision: shown, not answerable here.
@@ -126,27 +126,6 @@ final class PhoneChoiceUITests: XCTestCase {
         let locked = expectation(for: NSPredicate(format: "isEnabled == false"), evaluatedWith: element("choiceOption-choice_secret-no"))
         wait(for: [locked], timeout: 10)
 
-        // Two choices side by side are answered together, in one message, each state saved.
-        since = lastSeq()
-        let pen = element("choiceOption-choice_tools-pen")
-        reveal(pen)
-        pen.tap()
-        for id in ["choiceOption-choice_tools-ruler", "choiceOption-choice_tools-glue", "choiceOption-choice_ship-__confirm__"] {
-            // glue is over maxSelect 2: not taken.
-            reveal(element(id))
-            element(id).tap()
-        }
-        let groupSubmit = element("choiceGroupSubmit-__auto_choice_tools")
-        reveal(groupSubmit)
-        try shot("choices-pair-picked")
-        groupSubmit.tap()
-        let together = answer(of: pair, since: since, saves: 2)
-        XCTAssertEqual(together.send["text"] as? String, "我选了：✏️ 示例：笔, 示例：尺（示例：用哪些工具）\n确认 — 示例：今天上线？")
-        XCTAssertEqual(together.send["replyTo"] as? String, pair)
-        XCTAssertNil(together.send["whisperTo"], "an ordinary message's answer is not a whisper")
-        XCTAssertEqual(together.saves.map { $0["blockId"] as? String }, ["choice_tools", "choice_ship"])
-        XCTAssertEqual(together.saves.first?["selectedIds"] as? [String], ["pen", "ruler"])
-
         // A custom answer: its words are the option's label and what the owner typed, with the choice's title.
         since = lastSeq()
         let other = element("choiceOption-choice_lunch-other")
@@ -165,5 +144,33 @@ final class PhoneChoiceUITests: XCTestCase {
         XCTAssertEqual(custom.send["text"] as? String, "示例：别的：sushi（示例：午饭）")
         XCTAssertEqual(custom.saves.first?["selectedIds"] as? [String], ["other"])
         try shot("choices-answered")
+    }
+
+    func testSideBySideChoicesAreAnsweredTogether() throws {
+        let seeded = try launch()
+        let pair = try XCTUnwrap(seeded["pair"])
+        element("star-thread_demo_main").tap()
+        wait(element("choice-choice_runtime"))
+
+        // Two choices side by side are answered together, in one message, each state saved.
+        let since = lastSeq()
+        let pen = element("choiceOption-choice_tools-pen")
+        reveal(pen)
+        pen.tap()
+        for id in ["choiceOption-choice_tools-ruler", "choiceOption-choice_tools-glue", "choiceOption-choice_ship-__confirm__"] {
+            // glue is over maxSelect 2: not taken.
+            reveal(element(id))
+            element(id).tap()
+        }
+        let groupSubmit = element("choiceGroupSubmit-__auto_choice_tools")
+        reveal(groupSubmit)
+        try shot("choices-pair-picked")
+        groupSubmit.tap()
+        let together = answer(of: pair, since: since, saves: 2)
+        XCTAssertEqual(together.send["text"] as? String, "我选了：✏️ 示例：笔, 示例：尺（示例：用哪些工具）\n确认 — 示例：今天上线？")
+        XCTAssertEqual(together.send["replyTo"] as? String, pair)
+        XCTAssertNil(together.send["whisperTo"], "an ordinary message's answer is not a whisper")
+        XCTAssertEqual(together.saves.map { $0["blockId"] as? String }, ["choice_tools", "choice_ship"])
+        XCTAssertEqual(together.saves.first?["selectedIds"] as? [String], ["pen", "ruler"])
     }
 }
