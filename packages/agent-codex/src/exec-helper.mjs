@@ -202,7 +202,11 @@ async function dispatch(launch) {
   void closed.catch(() => undefined);
   child.stdin.on('error', () => {});
   child.stdin.end(text);
-  const diagnostics = forwardNativeDiagnostics(child.stderr, 'exec', observe);
+  const outputLifetime = new AbortController();
+  const lines = createInterface({ input: child.stdout, signal: outputLifetime.signal });
+  const diagnostics = forwardNativeDiagnostics(child.stderr, 'exec', observe, undefined, {
+    signal: outputLifetime.signal,
+  });
   void diagnostics.catch(() => undefined);
   let acceptedSession;
   let acceptedTurn;
@@ -212,7 +216,7 @@ async function dispatch(launch) {
   let drain;
   let drained = false;
   try {
-    for await (const line of createInterface({ input: child.stdout })) {
+    for await (const line of lines) {
       if (!line.trim()) continue;
       let value;
       try {
@@ -232,7 +236,20 @@ async function dispatch(launch) {
           (value.thread_id !== undefined && value.thread_id !== acceptedSession) ||
           (acceptedTurn !== undefined && value.turn_id !== undefined && value.turn_id !== acceptedTurn);
         completed = true;
-        if (!ambiguous) drain = setTimeout(() => { drained = child.kill(); }, completionGraceMs);
+        if (!ambiguous) drain = setTimeout(() => {
+          // A background process can inherit both pipes on Windows. Killing the
+          // CLI alone does not produce EOF; release the readers after its exit.
+          const closeOutput = () => {
+            outputLifetime.abort();
+            child.stdout.destroy();
+            child.stderr.destroy();
+          };
+          if (child.exitCode !== null || child.signalCode !== null) closeOutput();
+          else {
+            child.once('exit', closeOutput);
+            drained = child.kill();
+          }
+        }, completionGraceMs);
       } else if (value?.type === 'turn.failed') {
         ambiguous = true;
       }
@@ -244,6 +261,7 @@ async function dispatch(launch) {
     process.exitCode = drained && !ambiguous ? 0 : (code ?? 1);
   } finally {
     clearTimeout(drain);
+    outputLifetime.abort();
   }
 }
 

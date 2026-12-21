@@ -255,13 +255,14 @@ export function prepareNativeDiagnostics(env) {
 export const codexServedModelPrefix = 'agent-adapter:served-model:';
 
 export async function forwardNativeDiagnostics(stderr, carrier, observe,
-  publish = facts => process.stderr.write(codexServedModelPrefix + JSON.stringify(facts) + '\n')) {
+  publish = facts => process.stderr.write(codexServedModelPrefix + JSON.stringify(facts) + '\n'),
+  { signal } = {}) {
   const update = !observe
     ? undefined
     : carrier === 'exec'
       ? createCodexServedModelTracker().onStderrLine
       : createCodexHostServedModelRegistry().ingestStderrLine;
-  for await (const line of createInterface({ input: stderr })) {
+  for await (const line of createInterface({ input: stderr, signal })) {
     if (line.length > 32_768 || line.startsWith(codexServedModelPrefix)) continue;
     const latest = update?.(line);
     if (latest) {

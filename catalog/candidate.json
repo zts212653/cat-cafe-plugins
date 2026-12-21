@@ -690,16 +690,16 @@
       },
       "versions": [
         {
-          "version": "0.2.0-alpha.15",
+          "version": "0.2.0-alpha.16",
           "contractVersion": "0.4.0-candidate.2",
           "manifestPath": "plugin.yaml",
           "artifact": {
             "kind": "npm",
             "packageName": "@clowder-ai/agent-codex",
-            "version": "0.2.0-alpha.15",
-            "tarballUrl": "https://registry.npmjs.org/@clowder-ai/agent-codex/-/agent-codex-0.2.0-alpha.15.tgz",
-            "integrity": "sha512-0jyD1oGIpFPFATigWtgZnuDNZ0nDoF8fpEsMTMMfvwzr+r8hYwIJQGeN7Xv/EnLAXkixgpyXsLDMtCfAfSzeYw==",
-            "shasum": "e14bca1730d123f2fc5733fd036a18257d7026c5",
+            "version": "0.2.0-alpha.16",
+            "tarballUrl": "https://registry.npmjs.org/@clowder-ai/agent-codex/-/agent-codex-0.2.0-alpha.16.tgz",
+            "integrity": "sha512-MaZPptX6w0y0HZQo9lv4qgRmjGb2GYmTTQv+ahnSBcnDvNJ5xQz1wV8BK7Nb+PC3hdV1z2LNwRuQUrm+lmZZSA==",
+            "shasum": "89d59af20055832ed8d043dc70f93b5fc5033732",
             "provenance": {
               "repository": "https://github.com/zts212653/clowder-ai-plugins",
               "sourceDirectory": "packages/agent-codex"
