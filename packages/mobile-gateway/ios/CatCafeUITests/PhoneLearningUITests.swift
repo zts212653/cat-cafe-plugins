@@ -257,9 +257,9 @@ final class PhoneLearningUITests: XCTestCase {
         let selected = try sendQuote()
         XCTAssertEqual(selected["messageId"] as? String, wordID)
         XCTAssertEqual(selected["text"] as? String, "these")
-        let start = ("> " + line + "\n> Select ").utf16.count
-        XCTAssertEqual(selected["selectionStart"] as? Int, start)
-        XCTAssertEqual(selected["selectionEnd"] as? Int, start + "these".utf16.count)
+        let wordStart = ("> " + line + "\n> Select ").utf16.count
+        XCTAssertEqual(selected["selectionStart"] as? Int, wordStart)
+        XCTAssertEqual(selected["selectionEnd"] as? Int, wordStart + "these".utf16.count)
     }
 
     /// A paragraph and the list under it are one text, so a selection runs from one into the next; the light
