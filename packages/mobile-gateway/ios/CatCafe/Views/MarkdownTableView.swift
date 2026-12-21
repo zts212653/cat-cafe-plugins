@@ -5,6 +5,9 @@ import SwiftUI
 struct MarkdownTableView: View {
     let table: MarkdownTable
     let fontSize: CGFloat
+    /// Settled text: each cell is selectable with 「引用回复」 (the quote is the selected words; a cell is not
+    /// placed in the message body).
+    var onQuote: ((QuoteSelection) -> Void)? = nil
     @ScaledMetric(relativeTo: .body) private var unit: CGFloat = 15
 
     var body: some View {
@@ -34,17 +37,41 @@ struct MarkdownTableView: View {
         HStack(alignment: .top, spacing: 0) {
             ForEach(cells.indices, id: \.self) { column in
                 let alignment = table.alignments[column]
-                Text(MessageText.inline(cells[column], cache: true))
-                    .font(.system(size: max(fontSize - 1, unit), weight: header ? .semibold : .regular))
-                    .foregroundStyle(Palette.ink)
-                    .multilineTextAlignment(alignment == .center ? .center : alignment == .trailing ? .trailing : .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
+                cell(cells[column], header: header, alignment: alignment)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 8)
                     .frame(width: widths[column], alignment: alignment == .center ? .center : alignment == .trailing ? .trailing : .leading)
             }
         }
         .background(header ? Palette.surface2 : Color.clear)
+    }
+
+    @ViewBuilder
+    private func cell(_ text: String, header: Bool, alignment: MarkdownTable.Alignment) -> some View {
+        let size = max(fontSize - 1, unit)
+        if let onQuote {
+            let (attributed, key) = Self.cellText(text, size: size, header: header, alignment: alignment)
+            SelectableTextView(attributedText: attributed, cacheKey: key, fill: true,
+                               onQuote: { onQuote(QuoteSelection(text: $0.text, range: nil)) }, markdown: text)
+        } else {
+            Text(MessageText.inline(text, cache: true))
+                .font(.system(size: size, weight: header ? .semibold : .regular))
+                .foregroundStyle(Palette.ink)
+                .multilineTextAlignment(alignment == .center ? .center : alignment == .trailing ? .trailing : .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+        }
+    }
+
+    @MainActor
+    private static func cellText(_ text: String, size: CGFloat, header: Bool, alignment: MarkdownTable.Alignment) -> (NSAttributedString, String) {
+        let (words, key) = SelectableAttributed.inlineMarkdown(text, fontSize: size, lineSpacing: 2, weight: header ? .semibold : .regular)
+        guard alignment != .leading else { return (words, key) }
+        let aligned = NSMutableAttributedString(attributedString: words)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = 2
+        paragraph.alignment = alignment == .center ? .center : .right
+        aligned.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: aligned.length))
+        return (aligned, key + "|\(alignment)")
     }
 }

@@ -14,6 +14,10 @@ struct SelectableTextView: UIViewRepresentable {
     var onQuote: ((QuoteSelection) -> Void)?
     var markdown: String? = nil
     var onOpenURL: ((URL) -> Void)?
+    /// Maps a selected range to the quote, when the text is more than one block (`SelectableRun`).
+    var resolve: ((NSRange) -> QuoteSelection?)? = nil
+    /// False keeps each line whole (code): the view is as wide as its longest line and scrolls inside its parent.
+    var wraps: Bool = true
 
     func makeCoordinator() -> Coordinator {
         Coordinator(quoteTitle: app.todo.t("messageActionsCopy.reply"), onQuote: onQuote, onOpenURL: onOpenURL)
@@ -27,7 +31,8 @@ struct SelectableTextView: UIViewRepresentable {
         view.backgroundColor = .clear
         view.textContainerInset = .zero
         view.textContainer.lineFragmentPadding = 0
-        view.textContainer.lineBreakMode = .byWordWrapping
+        view.textContainer.lineBreakMode = wraps ? .byWordWrapping : .byClipping
+        if !wraps { view.textContainer.widthTracksTextView = false; view.textContainer.size.width = .greatestFiniteMagnitude }
         view.dataDetectorTypes = []
         view.linkTextAttributes = [
             .foregroundColor: UIColor(Palette.primaryActive),
@@ -35,6 +40,7 @@ struct SelectableTextView: UIViewRepresentable {
         ]
         view.delegate = context.coordinator
         context.coordinator.markdown = markdown
+        context.coordinator.resolve = resolve
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         view.setContentHuggingPriority(fill ? .defaultLow : .required, for: .horizontal)
         view.setContentHuggingPriority(.required, for: .vertical)
@@ -46,6 +52,7 @@ struct SelectableTextView: UIViewRepresentable {
         context.coordinator.quoteTitle = app.todo.t("messageActionsCopy.reply")
         context.coordinator.onQuote = onQuote
         context.coordinator.markdown = markdown
+        context.coordinator.resolve = resolve
         context.coordinator.onOpenURL = onOpenURL
         let priority: UILayoutPriority = fill ? .defaultLow : .required
         if uiView.contentHuggingPriority(for: .horizontal) != priority {
@@ -59,13 +66,13 @@ struct SelectableTextView: UIViewRepresentable {
         // the same lazy row while the scroll view is placing it. Its insets and
         // line padding are zero, so we can measure the attributed content alone.
         let proposed = proposal.width ?? UIScreen.main.bounds.width
-        let width = proposed.isFinite ? max(1, proposed) : UIScreen.main.bounds.width
+        let width = wraps ? (proposed.isFinite ? max(1, proposed) : UIScreen.main.bounds.width) : .greatestFiniteMagnitude
         let bounds = attributedText.boundingRect(
             with: CGSize(width: width, height: .greatestFiniteMagnitude),
             options: [.usesLineFragmentOrigin, .usesFontLeading],
             context: nil
         )
-        let fitted = fill ? width : min(width, max(1, ceil(bounds.width)))
+        let fitted = fill && wraps ? width : min(width, max(1, ceil(bounds.width)))
         return CGSize(width: fitted, height: max(1, ceil(bounds.height)))
     }
 
@@ -88,6 +95,7 @@ struct SelectableTextView: UIViewRepresentable {
         var onOpenURL: ((URL) -> Void)?
 
         var markdown: String?
+        var resolve: ((NSRange) -> QuoteSelection?)?
         var quoteTitle: String
 
         init(quoteTitle: String, onQuote: ((QuoteSelection) -> Void)?, onOpenURL: ((URL) -> Void)?) {
@@ -106,8 +114,12 @@ struct SelectableTextView: UIViewRepresentable {
             else {
                 return UIMenu(children: suggestedActions)
             }
-            let selected = QuoteSelection.select(range, rendered: full as String, markdown: markdown ?? (full as String))
-            guard !selected.text.isEmpty else { return UIMenu(children: suggestedActions) }
+            let selected: QuoteSelection? = if let resolve {
+                resolve(range)
+            } else {
+                QuoteSelection.select(range, rendered: full as String, markdown: markdown ?? (full as String))
+            }
+            guard let selected, !selected.text.isEmpty else { return UIMenu(children: suggestedActions) }
             let quoteAction = UIAction(title: quoteTitle, image: UIImage(systemName: "quote.opening")) { _ in
                 textView.selectedRange = NSRange(location: 0, length: 0)
                 onQuote(selected)

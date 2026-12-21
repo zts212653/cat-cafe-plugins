@@ -72,13 +72,38 @@ struct MarkdownView: View {
         let streaming = caret != nil
         let blocks = streaming ? MarkdownBlock.located(MarkdownBlock.trimDanglingInline(text)) : MessageText.blocks(text)
         VStack(alignment: .leading, spacing: 9) {
-            ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                blockView(block.block, origin: block.spans, last: index == blocks.count - 1)
+            if !streaming, let onQuote {
+                // Settled text: paragraphs, headings and list items in a row are one selectable text, so a
+                // selection runs across them; quotes, code and tables are selectable on their own.
+                ForEach(Array(Self.segments(blocks).enumerated()), id: \.offset) { _, segment in
+                    if segment.count > 1 || SelectableRun.joins(segment[0].block) {
+                        SelectableRun(blocks: segment, fontSize: fontSize, fill: fill, onQuote: onQuote)
+                    } else {
+                        blockView(segment[0].block, origin: segment[0].spans, last: false)
+                    }
+                }
+            } else {
+                ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
+                    blockView(block.block, origin: block.spans, last: index == blocks.count - 1)
+                }
             }
             if blocks.isEmpty, let caret { caretText(caret) }
         }
         .frame(maxWidth: fill ? .infinity : nil, alignment: .leading)
         .modifier(TextSelectionFallback(enabled: onQuote == nil || streaming))
+    }
+
+    /// Blocks in order, those that join a run (`SelectableRun.joins`) grouped with their neighbours.
+    static func segments(_ blocks: [MarkdownBlock.Located]) -> [[MarkdownBlock.Located]] {
+        var segments: [[MarkdownBlock.Located]] = []
+        for block in blocks {
+            if SelectableRun.joins(block.block), let last = segments.last?.last, SelectableRun.joins(last.block) {
+                segments[segments.count - 1].append(block)
+            } else {
+                segments.append([block])
+            }
+        }
+        return segments
     }
 
     @ViewBuilder private func blockView(_ block: MarkdownBlock, origin: [ReplyPositions.Span], last: Bool) -> some View {
@@ -107,11 +132,19 @@ struct MarkdownView: View {
             .padding(.leading, CGFloat(depth) * 16 + 2)
         case .code(_, let code):
             ScrollView(.horizontal, showsIndicators: false) {
-                (Text(code) + (last && caret != nil ? caretText(caret ?? true) : Text("")))
-                    .font(.system(size: 13.5, design: .monospaced))
-                    .foregroundStyle(Palette.ink)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
+                if caret == nil, let onQuote {
+                    let (attributed, key) = SelectableRunText.code(code)
+                    SelectableTextView(attributedText: attributed, cacheKey: key, fill: false,
+                                       onQuote: { onQuote($0.inBody(origin)) }, markdown: code, wraps: false)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                } else {
+                    (Text(code) + (last && caret != nil ? caretText(caret ?? true) : Text("")))
+                        .font(.system(size: 13.5, design: .monospaced))
+                        .foregroundStyle(Palette.ink)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                }
             }
             .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 10))
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.hairline))
@@ -120,7 +153,7 @@ struct MarkdownView: View {
                 .padding(.leading, 12)
                 .overlay(alignment: .leading) { Rectangle().fill(Palette.hairlineStrong).frame(width: 3) }
         case .table(let table):
-            MarkdownTableView(table: table, fontSize: fontSize)
+            MarkdownTableView(table: table, fontSize: fontSize, onQuote: caret == nil ? onQuote : nil)
         case .rule:
             Rectangle().fill(Palette.hairline).frame(height: 1).padding(.vertical, 4)
         }
@@ -223,8 +256,12 @@ struct OwnerBubble: View {
                 FileBlockView(files: files, trailing: true)
             }
             if quote != nil || !text.isEmpty {
-                bubble
-                    .contextMenu { MessageTextActions(text: text, onQuote: onQuote) }
+                if onQuote == nil {
+                    bubble.contextMenu { MessageTextActions(text: text) }
+                } else {
+                    // A long-press selects the words, with 「引用回复」 first in the edit menu.
+                    bubble
+                }
             }
             metaLine
         }
@@ -315,23 +352,13 @@ struct OwnerBubble: View {
     }
 }
 
-/// Shared by the owner's bubble, plain replies, other-cat folds and grouped bubbles.
+/// The long-press menu of a bubble whose words are not selectable (a message still on its way): copy.
+/// Settled messages select words on a long-press instead; cat replies have `MessageActionRow` below them.
 struct MessageTextActions: View {
     @Environment(AppModel.self) private var app
     let text: String
-    let onQuote: ((QuoteSelection) -> Void)?
-    var message: Message? = nil
 
     var body: some View {
-        if let onQuote, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            Button(app.todo.t("messageActionsCopy.reply"), systemImage: "quote.opening") { onQuote(QuoteSelection(text: text)) }
-        }
-        if let message, !message.text.isEmpty {
-            Button(app.todo.t("worksPanelCopy.listen"), systemImage: "headphones") {
-                app.listening.read(message.text, as: message.author.catId,
-                                   title: message.author.name ?? app.todo.t("messageActionsCopy.read"), via: app.client)
-            }.accessibilityIdentifier("listenMessage")
-        }
         if !text.isEmpty {
             Button(app.todo.t("clipboardCopy.copyMessageBody"), systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
         }
@@ -390,6 +417,7 @@ struct CatMessageView: View {
             if let author { AuthorLine(cat: author, at: message.at) }
             if let quote = message.quote { QuoteBlock(text: quote.text) }
             MessageContent(message: message, onLink: onLink, onQuote: onQuote)
+            MessageActionRow(message: message, onQuote: onQuote)
         }
         .padding(.vertical, 6)
         .padding(.horizontal, 10)
@@ -404,7 +432,6 @@ struct CatMessageView: View {
         }
         .padding(.horizontal, -10)
         .padding(.vertical, -6)
-        .contextMenu { MessageTextActions(text: message.text, onQuote: onQuote, message: message) }
     }
 }
 
@@ -521,6 +548,7 @@ struct OtherCatFold: View {
             .buttonStyle(.plain)
             if expanded {
                 MessageContent(message: message, fontSize: 15, onLink: onLink, onQuote: onQuote)
+                MessageActionRow(message: message, onQuote: onQuote)
             }
         }
         .padding(.horizontal, 10)
@@ -528,7 +556,6 @@ struct OtherCatFold: View {
         .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(highlighted ? Palette.warning : Palette.hairline, lineWidth: highlighted ? 1.5 : 1))
         .onAppear { if highlighted { expanded = true } }
-        .contextMenu { MessageTextActions(text: message.text, onQuote: onQuote, message: message) }
     }
 
     private static func blockTitle(_ block: MessageBlock) -> String {

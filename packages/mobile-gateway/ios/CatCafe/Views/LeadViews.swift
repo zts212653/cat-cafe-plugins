@@ -38,6 +38,7 @@ struct LeadReplyView: View {
                     choose: onChoose
                 )
             )
+            MessageActionRow(message: message, onQuote: onQuote)
         }
         // A run of one cat's replies reads as one turn.
         .padding(.top, startsRun ? 0 : -10)
@@ -106,7 +107,6 @@ struct BubbleStack: View {
                     }
                     MarkdownView(text: text, fill: false, onQuote: handler)
                         .bubble()
-                        .contextMenu { MessageTextActions(text: text, onQuote: handler, message: message) }
                 }
             }
         }

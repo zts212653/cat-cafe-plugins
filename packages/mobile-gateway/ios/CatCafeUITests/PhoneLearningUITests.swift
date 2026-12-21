@@ -188,8 +188,8 @@ final class PhoneLearningUITests: XCTestCase {
         let text = app.textViews.matching(NSPredicate(format: "value == %@", second)).firstMatch
         wait(text)
         mock.call("POST", "dev/learning", body: ["disconnectNextStream": true])
-        text.press(forDuration: 1)
-        let listen = app.buttons["听"]
+        // Whole-message listening sits in the light row under the reply.
+        let listen = app.buttons["listenMessage-\(bubbleID)"]
         wait(listen)
         listen.tap()
         wait(app.staticTexts["家里的 Mac 没连上，现在听不了"])
@@ -209,8 +209,9 @@ final class PhoneLearningUITests: XCTestCase {
         XCTAssertTrue(app.buttons["openTodoButton"].isHittable)
         try shot("message-listen")
         app.buttons["listen-closeListen"].tap()
+        // A long-press selects the word under the finger, 「引用回复」 first in the edit menu (as in ChatGPT).
         text.press(forDuration: 1)
-        let quote = app.buttons["引用回复"]
+        let quote = app.menuItems["引用回复"]
         wait(quote)
         quote.tap()
         wait(element("composerQuoteBar"))
@@ -221,9 +222,12 @@ final class PhoneLearningUITests: XCTestCase {
         try shot("quote-bubble")
         let sent = try sendQuote()
         XCTAssertEqual(sent["messageId"] as? String, bubbleID)
-        XCTAssertEqual(sent["text"] as? String, second)
-        XCTAssertEqual(sent["selectionStart"] as? Int, first.utf16.count + 2)
-        XCTAssertEqual(sent["selectionEnd"] as? Int, first.utf16.count + 2 + second.utf16.count)
+        let word = try XCTUnwrap(sent["text"] as? String)
+        XCTAssertTrue(second.split(separator: " ").contains(Substring(word)), "a word of the pressed bubble, saw \(word)")
+        let start = try XCTUnwrap(sent["selectionStart"] as? Int)
+        let end = try XCTUnwrap(sent["selectionEnd"] as? Int)
+        XCTAssertGreaterThanOrEqual(start, first.utf16.count + 2, "inside the second paragraph")
+        XCTAssertEqual(((first + "\n\n" + second) as NSString).substring(with: NSRange(location: start, length: end - start)), word)
         // DevMock streams a reply to our send. Wait for its final bubble so it
         // cannot push the word away from the second tap.
         let reply = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", "有不顺手的地方直接跟我说")).firstMatch
@@ -256,6 +260,44 @@ final class PhoneLearningUITests: XCTestCase {
         let start = ("> " + line + "\n> Select ").utf16.count
         XCTAssertEqual(selected["selectionStart"] as? Int, start)
         XCTAssertEqual(selected["selectionEnd"] as? Int, start + "these".utf16.count)
+    }
+
+    /// A paragraph and the list under it are one text, so a selection runs from one into the next; the light
+    /// row under the reply quotes all of it.
+    func testSelectionRunsAcrossBlocksAndTheRowQuotesTheWholeReply() throws {
+        try launch()
+        element("star-thread_demo_main").tap()
+        wait(element("composerField"))
+        let body = "Two steps:\n- Pull the branch\n- Run the tests"
+        let id = try insertMessage(body)
+        let run = app.textViews.matching(NSPredicate(format: "value CONTAINS %@ AND value CONTAINS %@", "Two steps:", "Run the tests")).firstMatch
+        wait(run)
+        XCTAssertTrue(app.buttons["copyMessage-\(id)"].exists)
+        try shot("selection-run")
+        // The second item's middle word, selected in the joined text, quotes that word at its place in the body.
+        run.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.84)).doubleTap()
+        let menu = app.menuItems["引用回复"]
+        wait(menu)
+        menu.tap()
+        wait(element("composerQuoteBar"))
+        let tip = app.buttons["Continue"]
+        if tip.waitForExistence(timeout: 2) { tip.tap() }
+        let selected = try sendQuote()
+        XCTAssertEqual(selected["messageId"] as? String, id)
+        let word = try XCTUnwrap(selected["text"] as? String)
+        let start = try XCTUnwrap(selected["selectionStart"] as? Int)
+        let end = try XCTUnwrap(selected["selectionEnd"] as? Int)
+        XCTAssertEqual((body as NSString).substring(with: NSRange(location: start, length: end - start)), word)
+        XCTAssertGreaterThanOrEqual(start, ("Two steps:\n- Pull the branch\n- ").utf16.count, "a word of the second item, saw \(word)")
+        // DevMock streams a reply to our send: let it settle before pressing the row.
+        wait(app.textViews.matching(NSPredicate(format: "value CONTAINS %@", "有不顺手的地方直接跟我说")).firstMatch, seconds: 24)
+
+        app.buttons["quoteMessage-\(id)"].tap()
+        wait(element("composerQuoteBar"))
+        let whole = try sendQuote()
+        XCTAssertEqual(whole["text"] as? String, body)
+        XCTAssertEqual(whole["selectionStart"] as? Int, 0)
+        XCTAssertEqual(whole["selectionEnd"] as? Int, body.utf16.count)
     }
 
     private func insertMessage(_ text: String) throws -> String {
