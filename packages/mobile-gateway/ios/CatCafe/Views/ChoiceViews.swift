@@ -48,9 +48,10 @@ struct ChoiceAnswering {
         var outcome = await store.sendAndAwait(words, replyTo: message.id, mentions: [cat],
                                                whisperTo: message.whisperTo == nil ? nil : [cat], clientId: clientId)
         if case .unsettled = outcome {
-            // Not confirmed yet: it stays in the outbox, which sends it again (or the owner taps 重试 there). The choice
-            // stays locked until it lands, then its state is saved as after a confirmed send; taken out of the outbox
-            // unsent, the choice opens again.
+            // Not confirmed yet: it stays in the outbox with 重试, which sends it again under the same client id (the
+            // outbox does not resend by itself). The choice stays locked until it lands, by that retry or because the
+            // host had it after all, then its state is saved as after a confirmed send; taken out of the outbox unsent,
+            // the choice opens again.
             guard await Self.landed(clientId, in: store) else { return }
             outcome = .admitted
         }

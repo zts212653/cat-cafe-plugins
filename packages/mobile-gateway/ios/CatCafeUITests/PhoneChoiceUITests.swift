@@ -180,4 +180,55 @@ final class PhoneChoiceUITests: XCTestCase {
         XCTAssertEqual(together.saves.map { $0["blockId"] as? String }, ["choice_tools", "choice_ship"])
         XCTAssertEqual(together.saves.first?["selectedIds"] as? [String], ["pen", "ruler"])
     }
+
+    /// An answer the host did not confirm (DevMock answers words with 失败 in them 503 the first time, as when the
+    /// network drops) stays in the outbox with 重试 and nothing is saved; 重试 sends the same message, not a second
+    /// answer, and once the host has it the choice's state is saved. No swipe back up after the answer.
+    func testAnAnswerNotConfirmedIsSentOnceAndSavedWhenItLands() throws {
+        let seeded = try launch()
+        let alone = try XCTUnwrap(seeded["alone"])
+        element("star-thread_demo_main").tap()
+        wait(element("choice-choice_runtime"))
+
+        let since = lastSeq()
+        let other = element("choiceOption-choice_lunch-other")
+        reveal(other)
+        other.tap()
+        let field = element("choiceCustom-choice_lunch")
+        wait(field)
+        reveal(field)
+        field.tap()
+        field.typeText("失败")
+        let submit = element("choiceSubmit-choice_lunch")
+        if submit.isHittable { submit.tap() } else { field.typeText("\n") }
+
+        let messages = "/v1/conversations/thread_demo_main/messages"
+        func sends() -> [[String: Any]] {
+            requests(since: since).filter { ($0["method"] as? String) == "POST" && ($0["path"] as? String) == messages }
+                .compactMap { $0["body"] as? [String: Any] }
+        }
+        func saved() -> Int {
+            requests(since: since).filter { ($0["path"] as? String) == "\(messages)/\(alone)/block-state" }.count
+        }
+        let retry = app.buttons["retryFailed"]
+        wait(retry, seconds: 10)
+        Thread.sleep(forTimeInterval: 3) // the choice is waiting on the outbox: nothing may be saved meanwhile
+        XCTAssertEqual(sends().count, 1)
+        XCTAssertEqual(saved(), 0, "no state saved while the answer is unconfirmed")
+
+        if app.keyboards.count > 0 { // a tap at the edge, not a swipe: no scroll after the answer
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.3)).tap()
+            Thread.sleep(forTimeInterval: 1)
+        }
+        retry.tap()
+        let landed = answer(of: alone, since: since, saves: 1)
+        let posted = sends()
+        XCTAssertEqual(posted.count, 2, "sent, then retried: one answer")
+        XCTAssertNil(posted.first?["retry"])
+        XCTAssertEqual(posted.last?["retry"] as? Bool, true)
+        XCTAssertEqual(posted.last?["clientId"] as? String, posted.first?["clientId"] as? String, "under the same id")
+        XCTAssertEqual(landed.send["text"] as? String, "示例：别的：失败（示例：午饭）")
+        XCTAssertEqual(landed.saves.first?["selectedIds"] as? [String], ["other"])
+        XCTAssertEqual(saved(), 1, "saved once")
+    }
 }
