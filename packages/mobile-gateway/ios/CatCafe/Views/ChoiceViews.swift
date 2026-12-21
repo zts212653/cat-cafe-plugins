@@ -41,8 +41,19 @@ struct ChoiceAnswering {
         let keys = answers.map { ChoiceAnswers.key(message.id, $0.choice.id) }
         store.choiceAnswers.begin(keys)
         defer { store.choiceAnswers.end(keys) }
-        let outcome = await store.sendAndAwait(words, replyTo: message.id, mentions: [cat],
-                                               whisperTo: message.whisperTo == nil ? nil : [cat])
+        // The same answer always goes out under the same client id: a second tap joins the first send, and a tap after
+        // one that was not confirmed retries that message instead of sending a second answer.
+        let clientId = Timeline.normalizedClientId(
+            Choices.answerClientId(messageId: message.id, picks: answers.map { ($0.choice.id, $0.ids) }, words: words))
+        var outcome = await store.sendAndAwait(words, replyTo: message.id, mentions: [cat],
+                                               whisperTo: message.whisperTo == nil ? nil : [cat], clientId: clientId)
+        if case .unsettled = outcome {
+            // Not confirmed yet: it stays in the outbox, which sends it again (or the owner taps 重试 there). The choice
+            // stays locked until it lands, then its state is saved as after a confirmed send; taken out of the outbox
+            // unsent, the choice opens again.
+            guard await Self.landed(clientId, in: store) else { return }
+            outcome = .admitted
+        }
         guard outcome == .admitted else {
             store.toast = app.todo.t("conversationViewCopy.replyNotSentTitle")
             return
@@ -51,6 +62,17 @@ struct ChoiceAnswering {
             store.choiceAnswers.record(key, answer.ids)
             await save(answer.choice, ids: answer.ids, store: store)
         }
+    }
+
+    /// Waits until the outbox's message `clientId` is confirmed (true) or taken out of the outbox unsent (false).
+    private static func landed(_ clientId: String, in store: ConversationStore) async -> Bool {
+        while !Task.isCancelled {
+            if store.messages.contains(where: { $0.clientId.map(Timeline.normalizedClientId) == clientId }) { return true }
+            guard let pending = store.pending.first(where: { $0.clientId == clientId }) else { return false }
+            if pending.state == .accepted { return true }
+            try? await Task.sleep(for: .seconds(1))
+        }
+        return false
     }
 
     private func save(_ choice: MessageBlock.Choice, ids: [String], store: ConversationStore) async {

@@ -126,4 +126,38 @@ final class ChoicesTests: XCTestCase {
         let plain = #"{"id":"m","conversationId":"t","author":{"kind":"cat","catId":"opus55"},"text":"x","at":1,"whisperTo":[]}"#
         XCTAssertNil(try JSONDecoder().decode(Message.self, from: Data(plain.utf8)).whisperTo)
     }
+
+    /// The web reads a title, description, template, option emoji or option description with JS truthiness: an empty
+    /// one counts as none, in the words and on screen. A custom-input placeholder is read with `??`: an empty one stays.
+    func testEmptyStringsCountAsNoneAsOnTheWeb() throws {
+        let json = """
+        {"kind":"interactive","id":"c","interactiveType":"select","title":"","description":"","messageTemplate":"",
+         "options":[{"id":"a","label":"A","emoji":"","description":"","customInputPlaceholder":""}]}
+        """
+        guard case .choice(let c) = try JSONDecoder().decode(MessageBlock.self, from: Data(json.utf8)) else { return XCTFail("not a choice") }
+        XCTAssertNil(c.title)
+        XCTAssertNil(c.description)
+        XCTAssertNil(c.messageTemplate)
+        XCTAssertNil(c.options[0].emoji)
+        XCTAssertNil(c.options[0].description)
+        XCTAssertEqual(c.options[0].customInputPlaceholder, "")
+        XCTAssertEqual(say(c, ["a"]), "我选了：A")
+        let confirm = #"{"kind":"interactive","id":"k","interactiveType":"confirm","title":"","options":[{"id":"__confirm__","label":"好"}]}"#
+        guard case .choice(let k) = try JSONDecoder().decode(MessageBlock.self, from: Data(confirm.utf8)) else { return XCTFail("not a choice") }
+        XCTAssertEqual(say(k, ["__confirm__"]), "确认")
+        XCTAssertEqual(say(choice(.select, [Option(id: "a", label: "A", emoji: "")], title: "", template: ""), ["a"]), "我选了：A")
+        XCTAssertEqual(say(choice(.select, [Option(id: "a", label: "A")], title: ""), ["a"], custom: "x"), "A：x")
+    }
+
+    /// The same answer always goes out under the same client id, so sending it again retries that one message.
+    func testTheSameAnswerIsSentUnderTheSameClientId() {
+        let picks: [(choiceId: String, ids: [String])] = [("tools", ["pen", "ruler"]), ("ship", ["__confirm__"])]
+        let one = Choices.answerClientId(messageId: "m", picks: picks, words: "w")
+        XCTAssertEqual(one, Choices.answerClientId(messageId: "m", picks: picks, words: "w"))
+        XCTAssertNotNil(UUID(uuidString: one), "UUID-shaped")
+        XCTAssertEqual(one, one.lowercased())
+        XCTAssertNotEqual(one, Choices.answerClientId(messageId: "m", picks: [("tools", ["pen"]), ("ship", ["__confirm__"])], words: "w"))
+        XCTAssertNotEqual(one, Choices.answerClientId(messageId: "m2", picks: picks, words: "w"))
+        XCTAssertNotEqual(one, Choices.answerClientId(messageId: "m", picks: picks, words: "w2"))
+    }
 }

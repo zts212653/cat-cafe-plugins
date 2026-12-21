@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 extension MessageBlock {
@@ -31,8 +32,8 @@ extension MessageBlock {
                         customInput: Bool? = nil, customInputPlaceholder: String? = nil) {
                 self.id = id
                 self.label = label
-                self.emoji = emoji
-                self.description = description
+                self.emoji = emoji.nonEmpty
+                self.description = description.nonEmpty
                 self.group = group
                 self.customInput = customInput
                 self.customInputPlaceholder = customInputPlaceholder
@@ -59,16 +60,57 @@ extension MessageBlock {
                     autoGroup: Bool? = nil, groupId: String? = nil) {
             self.id = id
             self.interactiveType = interactiveType
-            self.title = title
+            self.title = title.nonEmpty
             self.options = options
             self.maxSelect = maxSelect
-            self.messageTemplate = messageTemplate
+            self.messageTemplate = messageTemplate.nonEmpty
             self.disabled = disabled
             self.selectedIds = selectedIds
             self.autoGroup = autoGroup
             self.groupId = groupId
         }
     }
+}
+
+// The web reads these with JS truthiness (`title ? …`, `o.emoji ? …`, `messageTemplate ? …`, `block.title && …`,
+// `opt.description && …`): an empty string counts as none. Decoded as none here, so every word and view follows the web.
+// (`customInputPlaceholder` is read with `??` there, so an empty one stays.)
+extension MessageBlock.Choice {
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(id: try c.decode(String.self, forKey: .id),
+                  interactiveType: try c.decode(Kind.self, forKey: .interactiveType),
+                  title: try c.decodeIfPresent(String.self, forKey: .title),
+                  options: try c.decode([Option].self, forKey: .options),
+                  maxSelect: try c.decodeIfPresent(Int.self, forKey: .maxSelect),
+                  messageTemplate: try c.decodeIfPresent(String.self, forKey: .messageTemplate),
+                  disabled: try c.decodeIfPresent(Bool.self, forKey: .disabled),
+                  selectedIds: try c.decodeIfPresent([String].self, forKey: .selectedIds),
+                  autoGroup: try c.decodeIfPresent(Bool.self, forKey: .autoGroup),
+                  groupId: try c.decodeIfPresent(String.self, forKey: .groupId))
+        description = try c.decodeIfPresent(String.self, forKey: .description).nonEmpty
+        allowRandom = try c.decodeIfPresent(Bool.self, forKey: .allowRandom)
+        runtimeDecision = try c.decodeIfPresent(Bool.self, forKey: .runtimeDecision)
+    }
+}
+
+extension MessageBlock.Choice.Option {
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(id: try c.decode(String.self, forKey: .id),
+                  label: try c.decode(String.self, forKey: .label),
+                  emoji: try c.decodeIfPresent(String.self, forKey: .emoji),
+                  description: try c.decodeIfPresent(String.self, forKey: .description),
+                  group: try c.decodeIfPresent(String.self, forKey: .group),
+                  customInput: try c.decodeIfPresent(Bool.self, forKey: .customInput),
+                  customInputPlaceholder: try c.decodeIfPresent(String.self, forKey: .customInputPlaceholder))
+        icon = try c.decodeIfPresent(String.self, forKey: .icon)
+        action = try c.decodeIfPresent(Action.self, forKey: .action)
+    }
+}
+
+private extension Optional where Wrapped == String {
+    var nonEmpty: String? { flatMap { $0.isEmpty ? nil : $0 } }
 }
 
 /// The web chat's choice rules (`interactive-message.ts`, `InteractiveBlock`, `RichBlocks.groupBlocks`,
@@ -108,6 +150,16 @@ public enum Choices {
             return selectionMessage(choice, selectedIds: selected, customText: custom)
         }
         .joined(separator: "\n")
+    }
+
+    /// The client id an answer is sent under: the same answer to the same choices always gets the same one, so sending it
+    /// again (a second tap, or a tap after a send that was not confirmed) retries that one message instead of sending a
+    /// second answer. UUID-shaped, from a SHA-256 of the message, the choices, what was picked and the words.
+    public static func answerClientId(messageId: String, picks: [(choiceId: String, ids: [String])], words: String) -> String {
+        let parts = [messageId] + picks.map { "\($0.choiceId)=\($0.ids.joined(separator: ","))" } + [words]
+        let hex = SHA256.hash(data: Data(parts.joined(separator: "\u{1F}").utf8)).map { String(format: "%02x", $0) }.joined()
+        let h = Array(hex.prefix(32))
+        return [h[0..<8], h[8..<12], h[12..<16], h[16..<20], h[20..<32]].map { String($0) }.joined(separator: "-")
     }
 
     /// A choice that cannot be answered from the chat: the retired preview, or one answered through a runtime decision.
