@@ -95,6 +95,13 @@ final class PhoneChoiceUITests: XCTestCase {
     }
 
     func testChoicesAreShownAndAnsweredOneAtATime() throws {
+        #if targetEnvironment(simulator)
+        // Seen only here so far: after an answer, the test's swipe back up froze the app in 9 of 9 runs. The same answers
+        // and scrolls made from inside the app (no UI automation) did not freeze. Runs everywhere else, real phones too.
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        try XCTSkipIf(os.majorVersion == 26 && os.minorVersion == 3,
+                      "iOS 26.3 simulator: swiping back up after an answer froze the app under UI automation (9 of 9 runs)")
+        #endif
         let seeded = try launch()
         let whisper = try XCTUnwrap(seeded["whisper"]), alone = try XCTUnwrap(seeded["alone"])
         element("star-thread_demo_main").tap()
