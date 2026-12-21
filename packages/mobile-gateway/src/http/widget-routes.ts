@@ -1,8 +1,7 @@
 import type { ServerResponse } from 'node:http';
 import type { RawResponse } from '../upstream/http.js';
-import { HttpError } from './io.js';
+import { HttpError, safeId, sendUpstreamRaw } from './io.js';
 import type { RouteServices } from './routes.js';
-import { safeId, sendUpstreamRaw } from './todo-routes.js';
 
 /**
  * Reads one HTML widget's page when the phone shows it (Task 640 ④): the host's
