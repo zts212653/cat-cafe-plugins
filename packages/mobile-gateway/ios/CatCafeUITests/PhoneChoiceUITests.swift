@@ -19,10 +19,30 @@ final class PhoneChoiceUITests: XCTestCase {
         XCTAssertTrue(e.waitForExistence(timeout: seconds), "Expected \(e)", file: file, line: line)
     }
 
-    /// Scrolls the conversation up until `e` can be tapped.
+    /// Scrolls the conversation until `e` sits between the top bar and the composer: on screen is not enough, since the
+    /// composer floats over the bottom of the list and a tap there lands on the composer.
     private func reveal(_ e: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
-        for _ in 0..<8 where !(e.exists && e.isHittable) { app.swipeDown() }
-        XCTAssertTrue(e.isHittable, "Could not reach \(e)", file: file, line: line)
+        let composer = element("composerField")
+        func inView() -> Bool {
+            guard e.exists, e.isHittable else { return false }
+            let bottom = composer.exists ? composer.frame.minY - 20 : app.frame.maxY
+            return e.frame.minY >= 200 && e.frame.maxY <= bottom
+        }
+        var tries = 0
+        while tries < 12, !inView() { // stop as soon as it is in view
+            tries += 1
+            guard e.exists, e.isHittable else {
+                app.swipeDown() // earlier messages
+                continue
+            }
+            // A slow drag, so the list stops where the finger does: up when it sits too low, down when too high.
+            let bottom = composer.exists ? composer.frame.minY - 20 : app.frame.maxY
+            let dy: CGFloat = e.frame.maxY > bottom ? -0.2 : 0.2
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: dy * app.frame.height)),
+                        withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
+        XCTAssertTrue(inView(), "Could not bring \(e) between the top bar and the composer", file: file, line: line)
     }
 
     private func shot(_ label: String) throws {
@@ -92,7 +112,10 @@ final class PhoneChoiceUITests: XCTestCase {
         let secret = element("choiceOption-choice_secret-yes")
         reveal(secret)
         secret.tap()
-        element("choiceSubmit-choice_secret").tap()
+        let secretSubmit = element("choiceSubmit-choice_secret")
+        wait(secretSubmit, seconds: 5)
+        reveal(secretSubmit)
+        secretSubmit.tap()
         let whispered = answer(of: whisper, since: since, saves: 1)
         XCTAssertEqual(whispered.send["text"] as? String, "我选了：示例：好")
         XCTAssertEqual(whispered.send["replyTo"] as? String, whisper)
@@ -108,11 +131,15 @@ final class PhoneChoiceUITests: XCTestCase {
         let pen = element("choiceOption-choice_tools-pen")
         reveal(pen)
         pen.tap()
-        element("choiceOption-choice_tools-ruler").tap()
-        element("choiceOption-choice_tools-glue").tap() // over maxSelect 2: not taken
-        element("choiceOption-choice_ship-__confirm__").tap()
+        for id in ["choiceOption-choice_tools-ruler", "choiceOption-choice_tools-glue", "choiceOption-choice_ship-__confirm__"] {
+            // glue is over maxSelect 2: not taken.
+            reveal(element(id))
+            element(id).tap()
+        }
+        let groupSubmit = element("choiceGroupSubmit-__auto_choice_tools")
+        reveal(groupSubmit)
         try shot("choices-pair-picked")
-        element("choiceGroupSubmit-__auto_choice_tools").tap()
+        groupSubmit.tap()
         let together = answer(of: pair, since: since, saves: 2)
         XCTAssertEqual(together.send["text"] as? String, "我选了：✏️ 示例：笔, 示例：尺（示例：用哪些工具）\n确认 — 示例：今天上线？")
         XCTAssertEqual(together.send["replyTo"] as? String, pair)
@@ -127,6 +154,7 @@ final class PhoneChoiceUITests: XCTestCase {
         other.tap()
         let field = element("choiceCustom-choice_lunch")
         wait(field)
+        reveal(field)
         XCTAssertFalse(element("choiceSubmit-choice_lunch").isEnabled, "nothing typed yet")
         field.tap()
         field.typeText("sushi")
