@@ -45,6 +45,8 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
   turn) and a receipt with no reply to sit under; answers their ids. GET /v1/memory/matters/<id>/write-receipt reads them.
 - POST /dev/choices {"conversationId"?}: choices a cat asks (alone, a pair answered together, a whisper, a card grid,
   one bound to a runtime decision); answers their message ids. PATCH …/messages/<id>/block-state saves an answer.
+- POST /dev/widgets {"conversationId"?}: HTML widgets a cat made (a short one with a button, a tall one past 720 px);
+  answers their message ids. GET …/messages/<id>/widgets/<blockId> reads a widget's page as the host's block route does.
 - POST /dev/draft {"conversationId", "text"}: changes the host draft as the desktop
   would (bumps the revision), so the phone's next save gets 409 draft_changed.
 - POST /dev/process-fail {"messageId"}: the next process detail fetch of that
@@ -339,6 +341,8 @@ class State:
     def __init__(self):
         # Matter write receipts the phone reads for memory receipt rows: (matterId, actorKey, requestId) -> snapshot.
         self.matter_writes = {}
+        # HTML widget pages the phone reads when it shows a widget: (conversationId, messageId, blockId) -> host block.
+        self.widget_pages = {}
         self.lock = threading.Condition()
         self.home = load_fixture("home.json")
         self.home_removed = set()
@@ -1018,6 +1022,31 @@ h1{font-size:21px;margin:0 0 8px}h2{font-size:16px;margin:20px 0 8px;color:#8F47
         for msg in (alone, pair, whisper, grid, runtime):
             self.add_message(msg)
         return {"alone": alone["id"], "pair": pair["id"], "whisper": whisper["id"], "grid": grid["id"], "runtime": runtime["id"]}
+
+    def seed_widgets(self, cid="thread_demo_main"):
+        """HTML widgets as the gateway passes them (no HTML in the list), their pages kept for the widget route: a short
+        one whose button changes its own words (the page's script runs), and a tall one past the 720 px fold."""
+        now = now_ms()
+        short_html = ("<!doctype html><html><body style='margin:0;font:16px -apple-system;padding:12px'>"
+                      "<p id='words'>示例：今天读了 3 篇</p>"
+                      "<button id='more' style='font-size:16px'>示例：再读一篇</button>"
+                      "<script>var n=3;document.getElementById('more').addEventListener('click',function(){"
+                      "n+=1;document.getElementById('words').textContent='示例：今天读了 '+n+' 篇';});</script>"
+                      "</body></html>")
+        tall_html = ("<!doctype html><html><body style='margin:0;font:16px -apple-system'>"
+                     "<div style='height:1200px;background:linear-gradient(#f6efe3,#e9dcc6);padding:12px;box-sizing:border-box'>"
+                     "<p>示例：很长的一页</p></div><p style='margin:8px 12px'>示例：最底下</p></body></html>")
+        short = message(cid, "msg_demo_widget_short_%d" % now, author(XIANXIAN), "示例：今天的读书进度。", now - 2_000,
+                        blocks=[{"kind": "html_widget", "id": "widget_reading", "title": "示例：读书进度", "height": 160}])
+        tall = message(cid, "msg_demo_widget_tall_%d" % now, author(XIANXIAN), "示例：一张很长的图表。", now - 1_000,
+                       blocks=[{"kind": "html_widget", "id": "widget_tall", "height": 400}])
+        with self.lock:
+            for msg, html in ((short, short_html), (tall, tall_html)):
+                block = dict(msg["blocks"][0], v=1, html=html)
+                self.widget_pages[(cid, msg["id"], block["id"])] = {"threadId": cid, "messageId": msg["id"], "block": block}
+        for msg in (short, tall):
+            self.add_message(msg)
+        return {"short": short["id"], "tall": tall["id"]}
 
     def save_choice(self, cid, mid, body):
         """PATCH …/block-state: the host's answered state on the choice, as the web's patchBlockState leaves it."""
@@ -2407,6 +2436,11 @@ class Handler(BaseHTTPRequestHandler):
             with STATE.lock:
                 snapshot = STATE.matter_writes.get((parts[3], query.get("actorKey"), query.get("requestId")))
             return self.send_json(200, snapshot) if snapshot else self.send_json(404, {"code": "not_found", "message": "No such write"})
+        if len(parts) == 7 and parts[:2] == ["v1", "conversations"] and parts[3] == "messages" and parts[5] == "widgets":
+            # One HTML widget's page (gateway passthrough to the host's block route).
+            with STATE.lock:
+                found = STATE.widget_pages.get((parts[2], parts[4], parts[6]))
+            return self.send_json(200, found) if found else self.send_json(404, {"error": "widget_block_unavailable"})
         if len(parts) >= 3 and parts[:2] == ["v1", "works"]:
             ref = parts[2]
             if len(parts) == 3:
@@ -2562,6 +2596,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, STATE.seed_memory_receipts(body.get("conversationId") or "thread_demo_main"))
         if parts == ["dev", "choices"]:
             return self.send_json(200, STATE.seed_choices(body.get("conversationId") or "thread_demo_main"))
+        if parts == ["dev", "widgets"]:
+            return self.send_json(200, STATE.seed_widgets(body.get("conversationId") or "thread_demo_main"))
         if parts == ["dev", "long-thread"]:
             convo = STATE.seed_long_thread(body.get("conversationId") or "thread_demo_long", int(body.get("count") or 250))
             return self.send_json(200, {"conversation": convo})
