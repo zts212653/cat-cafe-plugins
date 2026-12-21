@@ -45,8 +45,9 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
   turn) and a receipt with no reply to sit under; answers their ids. GET /v1/memory/matters/<id>/write-receipt reads them.
 - POST /dev/choices {"conversationId"?}: choices a cat asks (alone, a pair answered together, a whisper, a card grid,
   one bound to a runtime decision); answers their message ids. PATCH …/messages/<id>/block-state saves an answer.
-- POST /dev/widgets {"conversationId"?}: HTML widgets a cat made (a short one with a button, a tall one past 720 px);
-  answers their message ids. GET …/messages/<id>/widgets/<blockId> reads a widget's page as the host's block route does.
+- POST /dev/widgets {"conversationId"?, "set"?}: HTML widgets a cat made (a short one with a button, a tall one past
+  720 px; with "set": "height", one whose height follows the box's and one whose button hides most of it, seeded once
+  per conversation); answers their message ids. GET …/messages/<id>/widgets/<blockId> reads a widget's page as the host's block route does.
 - POST /dev/draft {"conversationId", "text"}: changes the host draft as the desktop
   would (bumps the revision), so the phone's next save gets 409 draft_changed.
 - POST /dev/process-fail {"messageId"}: the next process detail fetch of that
@@ -343,6 +344,7 @@ class State:
         self.matter_writes = {}
         # HTML widget pages the phone reads when it shows a widget: (conversationId, messageId, blockId) -> host block.
         self.widget_pages = {}
+        self.height_widgets = {}
         self.lock = threading.Condition()
         self.home = load_fixture("home.json")
         self.home_removed = set()
@@ -1023,13 +1025,15 @@ h1{font-size:21px;margin:0 0 8px}h2{font-size:16px;margin:20px 0 8px;color:#8F47
             self.add_message(msg)
         return {"alone": alone["id"], "pair": pair["id"], "whisper": whisper["id"], "grid": grid["id"], "runtime": runtime["id"]}
 
-    def seed_widgets(self, cid="thread_demo_main"):
+    def seed_widgets(self, cid="thread_demo_main", which=None):
         """HTML widgets as the gateway passes them (no HTML in the list), their pages kept for the widget route: a short
         one whose button changes its own words (the page's script runs), and a tall one past the 720 px fold.
 
         The pages name PingFang SC first, as the works viewer does for a Chinese page: the iOS 26.3 simulator's web
         views cannot fall back to it from the system stack (its file sits in the Mac's font assets), so they would draw
         the Chinese as boxes there. Real phones have it."""
+        if which == "height":
+            return self.seed_height_widgets(cid)
         now = now_ms()
         short_html = ("<!doctype html><html><body style='margin:0;font:16px PingFang SC,-apple-system;padding:12px'>"
                       "<p id='words'>示例：今天读了 3 篇</p>"
@@ -1051,6 +1055,40 @@ h1{font-size:21px;margin:0 0 8px}h2{font-size:16px;margin:20px 0 8px;color:#8F47
         for msg in (short, tall):
             self.add_message(msg)
         return {"short": short["id"], "tall": tall["id"]}
+
+    def seed_height_widgets(self, cid):
+        """Two pages whose height the box must not simply follow: one at least as tall as the box (min-height:100vh with
+        the default margins, so always taller by its margins), and one whose button hides most of it. Both are the
+        conversation's own cat's: another cat's message is folded to a line, its widget not drawn until it is opened.
+        The first page says the viewport it is laid out in, and the width it was first laid out at. Seeded once per
+        conversation, so each test can ask for it."""
+        if cid in self.height_widgets:
+            return self.height_widgets[cid]
+        now = now_ms()
+        who = author(self.conversations.get(cid, {}).get("cat") or XIANXIAN)
+        screen_html = ("<!doctype html><html><head><script>var w0=innerWidth;</script></head>"
+                       "<body style='min-height:100vh;font:16px PingFang SC,-apple-system'>"
+                       "<p id='vp'>示例：铺满一屏的页面</p><script>setInterval(function(){"
+                       "document.getElementById('vp').textContent='示例：铺满一屏的页面，视口 '+innerHeight+'，起始宽 '+w0;},250);"
+                       "</script></body></html>")
+        shrink_html = ("<!doctype html><html><body style='margin:0;font:16px PingFang SC,-apple-system;padding:12px'>"
+                       "<button id='hide' style='font:inherit'>示例：收起这一段</button>"
+                       "<div id='part' style='height:400px;background:#f6efe3'>示例：可以收起的一段</div>"
+                       "<script>document.getElementById('hide').addEventListener('click',function(){"
+                       "document.getElementById('part').style.display='none';});</script>"
+                       "</body></html>")
+        screen = message(cid, "msg_demo_widget_screen_%d" % now, who, "示例：铺满一屏的小工具。", now - 2_000,
+                         blocks=[{"kind": "html_widget", "id": "widget_screen", "height": 200}])
+        shrink = message(cid, "msg_demo_widget_shrink_%d" % now, who, "示例：能收起一段的小工具。", now - 1_000,
+                         blocks=[{"kind": "html_widget", "id": "widget_shrink", "height": 120}])
+        with self.lock:
+            for msg, html in ((screen, screen_html), (shrink, shrink_html)):
+                block = dict(msg["blocks"][0], v=1, html=html)
+                self.widget_pages[(cid, msg["id"], block["id"])] = {"threadId": cid, "messageId": msg["id"], "block": block}
+        for msg in (screen, shrink):
+            self.add_message(msg)
+        self.height_widgets[cid] = {"screen": screen["id"], "shrink": shrink["id"]}
+        return self.height_widgets[cid]
 
     def save_choice(self, cid, mid, body):
         """PATCH …/block-state: the host's answered state on the choice, as the web's patchBlockState leaves it."""
@@ -2601,7 +2639,7 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["dev", "choices"]:
             return self.send_json(200, STATE.seed_choices(body.get("conversationId") or "thread_demo_main"))
         if parts == ["dev", "widgets"]:
-            return self.send_json(200, STATE.seed_widgets(body.get("conversationId") or "thread_demo_main"))
+            return self.send_json(200, STATE.seed_widgets(body.get("conversationId") or "thread_demo_main", body.get("set")))
         if parts == ["dev", "long-thread"]:
             convo = STATE.seed_long_thread(body.get("conversationId") or "thread_demo_long", int(body.get("count") or 250))
             return self.send_json(200, {"conversation": convo})

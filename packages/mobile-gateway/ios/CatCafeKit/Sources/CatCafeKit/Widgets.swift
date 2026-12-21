@@ -42,6 +42,70 @@ public struct WidgetPage: Hashable, Sendable {
     }
 }
 
+/// The height a widget's box takes, as the web chat's `reduceWidgetLayout` decides it: the page's own height, measured
+/// in the box, except when the page's height follows the box's (`min-height: 100vh`, or `height: 100%` with a margin).
+/// Then each height the box takes makes the page taller again, so the box keeps the height it has and the widget says
+/// so (web `viewport-feedback`).
+public struct WidgetHeight: Equatable, Sendable {
+    /// One measure of the page: its height, and the box it was laid out in (`innerHeight`, `innerWidth`).
+    public struct Sample: Equatable, Sendable {
+        public var content: Double
+        public var viewportHeight: Double
+        public var viewportWidth: Double
+
+        public init(content: Double, viewportHeight: Double, viewportWidth: Double) {
+            self.content = content
+            self.viewportHeight = viewportHeight
+            self.viewportWidth = viewportWidth
+        }
+    }
+
+    /// Web `HEIGHT_FEEDBACK_EPSILON`.
+    static let tolerance = 2.0
+
+    /// The box's height; nil until the page is measured.
+    public private(set) var height: Double?
+    /// The page's height follows the box's, so the box stopped following the page.
+    public private(set) var followsTheBox = false
+    /// The measure `height` came from.
+    private var basis: Sample?
+    /// The latest measure: a page that changes in a box that does not has changed itself.
+    private var latest: Sample?
+
+    public init() {}
+
+    public mutating func take(_ sample: Sample) {
+        // A web view not laid out yet measures in a box of nothing.
+        guard sample.content >= 1, sample.viewportHeight >= 1, sample.viewportWidth >= 1 else { return }
+        defer { latest = sample }
+        if let latest, Self.near(sample.viewportHeight, latest.viewportHeight),
+           Self.near(sample.viewportWidth, latest.viewportWidth), !Self.near(sample.content, latest.content) {
+            basis = nil // the web drops its last measure when the page's content changes
+        }
+        if let basis, let height, Self.feedsBack(from: basis, height: height, to: sample) {
+            followsTheBox = true
+            return
+        }
+        height = sample.content
+        basis = sample
+        followsTheBox = false
+    }
+
+    /// Web `parentChildFeedback`: the box took the last height, and the page then moved the same way, by at least as
+    /// much as the box did.
+    private static func feedsBack(from basis: Sample, height: Double, to sample: Sample) -> Bool {
+        let boxMoved = sample.viewportHeight - basis.viewportHeight
+        let pageMoved = sample.content - height
+        return near(sample.viewportWidth, basis.viewportWidth)
+            && near(sample.viewportHeight, height)
+            && abs(boxMoved) > tolerance && abs(pageMoved) > tolerance
+            && (boxMoved > 0) == (pageMoved > 0)
+            && abs(pageMoved) >= abs(boxMoved) - tolerance
+    }
+
+    private static func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) <= tolerance }
+}
+
 extension GatewayClient {
     /// `GET /v1/conversations/:id/messages/:messageId/widgets/:blockId`: one widget's page. The host answers 404 for a
     /// widget it will not show (`GatewayError.http(status: 404, …)`); an answer that is not this widget throws.

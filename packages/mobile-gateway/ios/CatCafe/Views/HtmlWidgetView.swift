@@ -2,12 +2,12 @@ import CatCafeKit
 import SwiftUI
 import WebKit
 
-/// Widget pages read in this conversation, and the height each page measured, so a row that scrolls away and back
-/// neither reads the page again nor jumps in height.
+/// Widget pages read in this conversation, and how each box follows its page's height, so a row that scrolls away and
+/// back neither reads the page again nor jumps in height.
 @MainActor
 final class WidgetPageCache {
     var pages: [String: String] = [:]
-    var heights: [String: CGFloat] = [:]
+    var heights: [String: WidgetHeight] = [:]
 
     static func key(_ messageId: String, _ blockId: String) -> String { "\(messageId)\u{1F}\(blockId)" }
 }
@@ -15,7 +15,8 @@ final class WidgetPageCache {
 /// A cat's HTML widget, as the web chat shows it (`HtmlWidgetBlock`): one bordered box with the title in a strip on top,
 /// the page in its own web view, first at the height the cat asked for (300 when it asked none, at most 720), then at
 /// the page's own height. A page taller than 720 folds under a fade, with 「展开完整内容」 in a row at the bottom. The page
-/// gets nothing of the app (no script message handler). A link to a web page opens in the browser.
+/// gets nothing of the app (no script message handler). A link to a web page opens in the browser. A page whose height
+/// follows the box's keeps the height it has, with the web's note under it (`WidgetHeight`).
 ///
 /// The phone reads the page when it shows the widget, so it has two states the web chat has not: those take the words
 /// of the web's Works page, which reads a widget the same way.
@@ -26,7 +27,7 @@ struct HtmlWidgetView: View {
     let conversationId: String
     let messageId: String
     @State private var page: Load = .loading
-    @State private var measured: CGFloat?
+    @State private var follow = WidgetHeight()
     @State private var expanded = false
     @State private var attempt = 0
 
@@ -40,7 +41,7 @@ struct HtmlWidgetView: View {
     private var cache: WidgetPageCache { app.store(for: conversationId).widgetPages }
     private var key: String { WidgetPageCache.key(messageId, widget.id) }
     private var asked: CGFloat { min(Self.cap, CGFloat(widget.height ?? 300)) }
-    private var full: CGFloat { measured ?? asked }
+    private var full: CGFloat { follow.height.map { CGFloat($0) } ?? asked }
     /// A page past the cap, shown: it folds, with the open/close row.
     private var folds: Bool {
         guard case .ready = page else { return false }
@@ -60,6 +61,16 @@ struct HtmlWidgetView: View {
                 rule
             }
             content
+            if case .ready = page, follow.followsTheBox {
+                rule
+                Text(String(localized: "内容高度依赖视口，无法确认完整内容可达。"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(Palette.warningText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .accessibilityIdentifier("widgetHeightNote-\(widget.id)")
+            }
             if folds {
                 rule
                 Button(expanded ? String(localized: "收起完整内容") : String(localized: "展开完整内容")) { expanded.toggle() }
@@ -92,7 +103,7 @@ struct HtmlWidgetView: View {
                 .frame(height: asked)
                 .background(Palette.surface2)
         case .ready(let html):
-            WidgetWebView(html: html, onHeight: measuredHeight, onOpen: open)
+            WidgetWebView(html: html, onMeasure: measured, onOpen: open)
                 .frame(height: expanded ? full : min(full, Self.cap))
                 .overlay(alignment: .bottom) {
                     if full > Self.cap && !expanded {
@@ -123,10 +134,12 @@ struct HtmlWidgetView: View {
         }
     }
 
-    private func measuredHeight(_ height: CGFloat) {
-        guard height > 0, height != measured else { return }
-        measured = height
-        cache.heights[key] = height
+    private func measured(_ sample: WidgetHeight.Sample) {
+        var next = follow
+        next.take(sample)
+        guard next != follow else { return }
+        follow = next
+        cache.heights[key] = next
     }
 
     private func open(_ url: URL) {
@@ -136,7 +149,7 @@ struct HtmlWidgetView: View {
 
     private func load() async {
         if let html = cache.pages[key] {
-            measured = cache.heights[key]
+            follow = cache.heights[key] ?? WidgetHeight()
             page = .ready(html)
             return
         }
@@ -159,22 +172,23 @@ struct HtmlWidgetView: View {
 }
 
 /// The widget's web view: scrolling off (the row grows instead), no pop-up windows (as in the web's sandbox), the page's
-/// height read from the page after it loads and whenever its content size changes.
+/// height and the box it was laid out in read from the page after it loads and whenever its content size changes.
 ///
-/// A page with no viewport of its own is laid out at the box's width, as the web's iframe lays it out: without one,
-/// iOS lays a page out 980 px wide and shrinks it into the box, so a cat's 16 px words came out about 6 pt tall.
+/// The page is laid out at the box's width, as the web's iframe lays it out: without a viewport, iOS lays a page out
+/// 980 px wide and shrinks it into the box, so a cat's 16 px words came out about 6 pt tall. The viewport is given
+/// before the page has any content, so the page is never laid out at 980 first: in that moment a page sized by its
+/// viewport (100vh) measured 562 in a 200 box (the 980 layout's 530, and its margins), and the box took it. A page's
+/// own viewport comes later and is the one that holds.
 private struct WidgetWebView: UIViewRepresentable {
     static let fitToBox = WKUserScript(source: """
-        if (!document.querySelector('meta[name="viewport" i]')) {
-          var m = document.createElement('meta');
-          m.name = 'viewport';
-          m.content = 'width=device-width, initial-scale=1';
-          (document.head || document.documentElement).appendChild(m);
-        }
-        """, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
+        var m = document.createElement('meta');
+        m.name = 'viewport';
+        m.content = 'width=device-width, initial-scale=1';
+        document.documentElement.appendChild(m);
+        """, injectionTime: .atDocumentStart, forMainFrameOnly: true)
 
     let html: String
-    var onHeight: (CGFloat) -> Void
+    var onMeasure: (WidgetHeight.Sample) -> Void
     var onOpen: (URL) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -224,9 +238,11 @@ private struct WidgetWebView: UIViewRepresentable {
         }
 
         @MainActor func measure(_ view: WKWebView) {
-            view.evaluateJavaScript("Math.ceil(document.documentElement.getBoundingClientRect().height)") { [weak self] value, _ in
-                guard let self, let height = (value as? NSNumber)?.doubleValue, height > 0 else { return }
-                self.parent.onHeight(CGFloat(height))
+            let read = "[Math.ceil(document.documentElement.getBoundingClientRect().height), innerHeight, innerWidth]"
+            view.evaluateJavaScript(read) { [weak self] value, _ in
+                guard let self, let numbers = value as? [NSNumber], numbers.count == 3 else { return }
+                self.parent.onMeasure(.init(content: numbers[0].doubleValue, viewportHeight: numbers[1].doubleValue,
+                                            viewportWidth: numbers[2].doubleValue))
             }
         }
 

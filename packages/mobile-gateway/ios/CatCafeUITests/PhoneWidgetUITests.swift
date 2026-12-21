@@ -1,7 +1,9 @@
 import XCTest
 
 /// A cat's HTML widget shows on the phone as on the desktop: its page runs (a button changes the page's own words), the
-/// box opens at the asked height and a page past 720 folds with 「展开完整内容」; the page is read when it is shown.
+/// box opens at the asked height and a page past 720 folds with 「展开完整内容」; the page is read when it is shown. A page
+/// whose height follows the box's keeps the height it has, with the desktop's note, and a page that gets shorter takes
+/// its box with it.
 final class PhoneWidgetUITests: XCTestCase {
     private let app = XCUIApplication()
     private var mock: MockGateway!
@@ -49,6 +51,12 @@ final class PhoneWidgetUITests: XCTestCase {
         XCTAssertTrue(inView(), "Could not bring \(e) between the top bar and the composer", file: file, line: line)
     }
 
+    /// The number a page wrote after `word`.
+    private func number(after word: String, in text: String) -> Double {
+        let tail = text.components(separatedBy: word).last ?? ""
+        return Double(String(tail.prefix(while: { $0.isNumber || $0 == "." }))) ?? -1
+    }
+
     private func shot(_ label: String) throws {
         guard let directory = env["CATCAFE_SCREENSHOT_DIR"] else { return }
         let file = URL(fileURLWithPath: directory).appendingPathComponent(label + ".png")
@@ -60,13 +68,12 @@ final class PhoneWidgetUITests: XCTestCase {
         return (answer?["requests"] as? [[String: Any]] ?? []).compactMap { $0["path"] as? String }
     }
 
-    func testWidgetsRunAndFoldAsTheDesktopShowsThem() throws {
-        continueAfterFailure = false
+    /// Seeds widgets, launches paired with the DevMock and opens the conversation they are in.
+    private func open(_ conversation: String, seeding body: [String: Any]) throws -> [String: String] {
         guard let link = env["CATCAFE_PAIR_LINK"] else { throw XCTSkip("Requires the local DevMock") }
         mock = try XCTUnwrap(MockGateway(link: link))
         mock.call("POST", "dev/inbox-arrival", body: ["reset": true])
-        let seeded = try XCTUnwrap(mock.call("POST", "dev/widgets", body: [:]) as? [String: String])
-        let short = try XCTUnwrap(seeded["short"]), tall = try XCTUnwrap(seeded["tall"])
+        let seeded = try XCTUnwrap(mock.call("POST", "dev/widgets", body: body) as? [String: String])
         app.launchArguments = ["-AppleLanguages", "(zh-Hans,en)", "-AppleLocale", "zh_CN"]
         app.launchEnvironment["CATCAFE_UI_LANGUAGE"] = "zh"
         app.launch()
@@ -74,8 +81,15 @@ final class PhoneWidgetUITests: XCTestCase {
             app.open(try XCTUnwrap(URL(string: link)))
             if app.buttons["pairConnect"].waitForExistence(timeout: 4) { app.buttons["pairConnect"].tap() }
         }
-        wait(element("star-thread_demo_main"), seconds: 20)
-        element("star-thread_demo_main").tap()
+        wait(element("star-\(conversation)"), seconds: 20)
+        element("star-\(conversation)").tap()
+        return seeded
+    }
+
+    func testWidgetsRunAndFoldAsTheDesktopShowsThem() throws {
+        continueAfterFailure = false
+        let seeded = try open("thread_demo_main", seeding: [:])
+        let short = try XCTUnwrap(seeded["short"]), tall = try XCTUnwrap(seeded["tall"])
 
         // The tall page folds at 720 with the desktop's words.
         wait(element("widget-widget_tall"))
@@ -106,5 +120,45 @@ final class PhoneWidgetUITests: XCTestCase {
         XCTAssertEqual(element("widgetExpand-widget_tall").label, "收起完整内容")
         reveal(pageText("示例：最底下"))
         try shot("widgets-expanded")
+    }
+
+    /// The desktop's `viewport-feedback`: a page at least as tall as its box would grow the box for ever. The box stops
+    /// at the first height, under the 720 fold, says why; the page is laid out in exactly the box, never at 980 first.
+    func testAPageAsTallAsItsBoxStopsTheBox() throws {
+        continueAfterFailure = false
+        _ = try open("thread_demo_garden", seeding: ["conversationId": "thread_demo_garden", "set": "height"])
+        let note = element("widgetHeightNote-widget_screen")
+        wait(note)
+        XCTAssertEqual(note.label, "内容高度依赖视口，无法确认完整内容可达。")
+        let screen = element("widgetPage-widget_screen")
+        let settled = screen.frame.height
+        sleep(2)
+        let says = pageText("示例：铺满一屏的页面，视口").label
+        print("widget heights: screen \(settled), 2 s later \(screen.frame.height), \(screen.frame.width) wide; the page says \(says)")
+        XCTAssertEqual(screen.frame.height, settled, "the box keeps the height it has")
+        XCTAssertLessThan(settled, 300, "the first height: the 200 asked and the page's margins")
+        XCTAssertEqual(number(after: "视口 ", in: says), Double(settled), accuracy: 1.5, "the page's viewport is the box")
+        XCTAssertEqual(number(after: "起始宽 ", in: says), Double(screen.frame.width), accuracy: 1.5,
+                       "the page was first laid out at the box's width")
+        XCTAssertFalse(element("widgetExpand-widget_screen").exists)
+        try shot("widgets-screen")
+    }
+
+    /// A page that gets shorter in its box takes the box down with it.
+    func testAPageThatGetsShorterTakesItsBoxDown() throws {
+        continueAfterFailure = false
+        _ = try open("thread_demo_garden", seeding: ["conversationId": "thread_demo_garden", "set": "height"])
+        let hide = app.webViews.buttons["示例：收起这一段"]
+        wait(hide)
+        reveal(hide)
+        let page = element("widgetPage-widget_shrink")
+        let before = page.frame.height
+        XCTAssertGreaterThan(before, 400)
+        hide.tap()
+        let deadline = Date().addingTimeInterval(5)
+        while page.frame.height > before - 300, Date() < deadline { usleep(200_000) }
+        print("widget heights: shrink \(before) -> \(page.frame.height)")
+        XCTAssertLessThan(page.frame.height, before - 300, "from \(before)")
+        try shot("widgets-shrunk")
     }
 }

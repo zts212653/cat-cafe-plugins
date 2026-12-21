@@ -43,4 +43,65 @@ final class WidgetsTests: XCTestCase {
         XCTAssertNil(page(["messageId": "m1", "block": noHTML]))
         XCTAssertNil(WidgetPage.parse(Data("not json".utf8), messageId: "m1", blockId: "w1"))
     }
+
+    /// The box takes each height the page measures, from 300, ten times over, in a 370 wide box.
+    private func settle(_ page: (Double) -> Double, from start: Double = 300) -> (WidgetHeight, [Double]) {
+        var follow = WidgetHeight()
+        var box = start, boxes: [Double] = []
+        for _ in 0..<10 {
+            follow.take(.init(content: page(box), viewportHeight: box, viewportWidth: 370))
+            box = follow.height ?? box
+            boxes.append(box)
+        }
+        return (follow, boxes)
+    }
+
+    func testBoxFollowsAPageOfItsOwnHeight() {
+        let (line, lineBoxes) = settle { _ in 50 } // <p>hi</p>
+        XCTAssertEqual(lineBoxes, Array(repeating: 50, count: 10))
+        XCTAssertFalse(line.followsTheBox)
+        let (tall, _) = settle { _ in 1236 }
+        XCTAssertEqual(tall.height, 1236)
+        XCTAssertFalse(tall.followsTheBox)
+    }
+
+    /// The pages a review measured in a web view: their height grows with the box, by the margin, every time.
+    func testBoxStopsWhenThePageFollowsIt() {
+        let (screen, screenBoxes) = settle { $0 + 32 } // body{min-height:100vh} with the default margins
+        XCTAssertEqual(screenBoxes, Array(repeating: 332, count: 10))
+        XCTAssertTrue(screen.followsTheBox)
+        let (full, fullBoxes) = settle { $0 + 16 } // html,body{height:100%} with 8px padding
+        XCTAssertEqual(fullBoxes.last, 316)
+        XCTAssertTrue(full.followsTheBox)
+        let (exact, _) = settle { $0 } // height:100vh, nothing around it: stays where it is
+        XCTAssertEqual(exact.height, 300)
+        XCTAssertFalse(exact.followsTheBox)
+    }
+
+    func testPageThatChangesInAStillBoxIsFollowedAgain() {
+        var (follow, _) = settle { $0 + 32 }
+        follow.take(.init(content: 1000, viewportHeight: 332, viewportWidth: 370)) // its button added a list
+        XCTAssertEqual(follow.height, 1000)
+        XCTAssertFalse(follow.followsTheBox)
+        follow.take(.init(content: 1000, viewportHeight: 720, viewportWidth: 370)) // folded at 720
+        XCTAssertEqual(follow.height, 1000)
+
+        var shrinks = WidgetHeight()
+        shrinks.take(.init(content: 500, viewportHeight: 500, viewportWidth: 370))
+        shrinks.take(.init(content: 100, viewportHeight: 500, viewportWidth: 370)) // its button hid a part
+        XCTAssertEqual(shrinks.height, 100)
+        shrinks.take(.init(content: 100, viewportHeight: 100, viewportWidth: 370))
+        XCTAssertEqual(shrinks.height, 100)
+        XCTAssertFalse(shrinks.followsTheBox)
+    }
+
+    func testBoxNotLaidOutOrTurnedIsNotFeedback() {
+        var follow = WidgetHeight()
+        follow.take(.init(content: 16, viewportHeight: 0, viewportWidth: 0))
+        XCTAssertNil(follow.height, "a web view not laid out yet")
+        follow.take(.init(content: 332, viewportHeight: 300, viewportWidth: 370))
+        follow.take(.init(content: 364, viewportHeight: 332, viewportWidth: 820)) // the phone turned
+        XCTAssertEqual(follow.height, 364)
+        XCTAssertFalse(follow.followsTheBox)
+    }
 }
