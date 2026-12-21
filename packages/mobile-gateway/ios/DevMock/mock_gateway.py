@@ -1033,7 +1033,7 @@ h1{font-size:21px;margin:0 0 8px}h2{font-size:16px;margin:20px 0 8px;color:#8F47
         now = now_ms()
         short_html = ("<!doctype html><html><body style='margin:0;font:16px PingFang SC,-apple-system;padding:12px'>"
                       "<p id='words'>示例：今天读了 3 篇</p>"
-                      "<button id='more' style='font-size:16px'>示例：再读一篇</button>"
+                      "<button id='more' style='font:inherit'>示例：再读一篇</button>"
                       "<script>var n=3;document.getElementById('more').addEventListener('click',function(){"
                       "n+=1;document.getElementById('words').textContent='示例：今天读了 '+n+' 篇';});</script>"
                       "</body></html>")

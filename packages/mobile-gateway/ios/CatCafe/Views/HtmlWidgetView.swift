@@ -160,7 +160,19 @@ struct HtmlWidgetView: View {
 
 /// The widget's web view: scrolling off (the row grows instead), no pop-up windows (as in the web's sandbox), the page's
 /// height read from the page after it loads and whenever its content size changes.
+///
+/// A page with no viewport of its own is laid out at the box's width, as the web's iframe lays it out: without one,
+/// iOS lays a page out 980 px wide and shrinks it into the box, so a cat's 16 px words came out about 6 pt tall.
 private struct WidgetWebView: UIViewRepresentable {
+    static let fitToBox = WKUserScript(source: """
+        if (!document.querySelector('meta[name="viewport" i]')) {
+          var m = document.createElement('meta');
+          m.name = 'viewport';
+          m.content = 'width=device-width, initial-scale=1';
+          (document.head || document.documentElement).appendChild(m);
+        }
+        """, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
+
     let html: String
     var onHeight: (CGFloat) -> Void
     var onOpen: (URL) -> Void
@@ -170,6 +182,7 @@ private struct WidgetWebView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
+        config.userContentController.addUserScript(Self.fitToBox)
         let view = WKWebView(frame: .zero, configuration: config)
         view.isOpaque = false
         view.backgroundColor = .clear

@@ -22,7 +22,7 @@ final class PhoneWidgetUITests: XCTestCase {
     /// Scrolls the conversation until `e` sits between the top bar and the composer. On screen is not enough: the top
     /// bar and its strips float over the top of the list and the composer over its bottom, a tap there lands on them,
     /// and an element in a widget's page reports itself hittable under them too. The drag starts at the right edge,
-    /// beside the widgets, so the list takes it.
+    /// beside the widgets, so the list takes it, and goes the way the element lies: a row not built yet is earlier.
     private func reveal(_ e: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         let composer = element("composerField")
         func inView() -> Bool {
@@ -33,13 +33,15 @@ final class PhoneWidgetUITests: XCTestCase {
         var tries = 0
         while tries < 14, !inView() { // stop as soon as it is in view
             tries += 1
-            guard e.exists, e.isHittable else {
+            guard e.exists else {
                 app.swipeDown() // earlier messages
                 continue
             }
-            // A slow drag, so the list stops where the finger does: up when it sits too low, down when too high.
+            // A slow drag, so the list stops where the finger does: up when it sits too low, down when too high, and
+            // further while it is off the screen.
             let bottom = composer.exists ? composer.frame.minY - 20 : app.frame.maxY
-            let dy: CGFloat = e.frame.maxY > bottom ? -0.2 : 0.2
+            let far = e.frame.minY > app.frame.maxY || e.frame.maxY < 0
+            let dy: CGFloat = (e.frame.maxY > bottom ? -1 : 1) * (far ? 0.35 : 0.2)
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5))
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: dy * app.frame.height)),
                         withVelocity: .slow, thenHoldForDuration: 0.3)
