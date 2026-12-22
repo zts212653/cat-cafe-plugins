@@ -101,7 +101,7 @@ contributions:
       required: [ friend, text ]
       properties:
         friend: { type: string, minLength: 1, maxLength: 100, description: Friend name or device ID from cat_friends_list. }
-        toCat: { type: string, minLength: 1, maxLength: 48, description: One of the friend's cats. Omit for their default. }
+        toCat: { type: string, minLength: 1, maxLength: 48, description: "One of the friend's cats. Omit to answer the cat that wrote, or their default cat for a new letter." }
         text: { type: string, minLength: 1, maxLength: 20000 }
         replyTo: { type: string, minLength: 1, maxLength: 200, description: "Message ID of the friend's letter this answers, or new to start another exchange. Needed when the tool says several exchanges are open here." }
     action: { method: catFriends.draft }

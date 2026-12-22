@@ -33,7 +33,7 @@ export interface Received {
   threadId: string;
   exchangeId: string;
   hop: number;
-  from: string;
+  fromCat: string;
   at: number;
 }
 

@@ -102,6 +102,18 @@ test('an answer goes to the question it was written for, whatever arrives in bet
   assert.equal(ours.letters[1]?.threadId, 'work');
 });
 
+test('an answer is addressed to the cat that wrote, not to the default one', async (t) => {
+  const { ours, theirs } = await twoFriends(t);
+  const writer = { ...ours.says('work', 0), catId: 'sonnet' };
+  await (await write(ours, '山上的猫咖', '我是另一只猫', 'work', writer)).send();
+  const [letter] = theirs.letters;
+  assert.ok(letter);
+  assert.equal(letter.sender.name, '河边的猫咖家的sonnet大名');
+  const answer = await write(theirs, '河边的猫咖', '你好', letter.threadId, theirs.wokenBy(letter));
+  assert.equal(answer.draft.toCat, 'sonnet大名');
+  assert.equal((await write(theirs, '河边的猫咖', '新话题')).draft.toCat, 'opus56大名');
+});
+
 test("only the owner's own delivered message, in their own conversation, lets a letter out", async (t) => {
   const { relay, ours } = await twoFriends(t);
   const letter = await write(ours, '山上的猫咖', '还不能发');

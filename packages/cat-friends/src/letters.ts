@@ -24,18 +24,24 @@ export function describe(letter: Letter, friends: Friend[], max = Number.POSITIV
  * Which exchange a new letter continues: the one it names, else the one whose letter started this turn, else the only
  * one here. Letters keep arriving while a cat writes, so with several open it has to say which.
  */
-export function chooseExchange(state: State, friend: Friend, caller: Caller, replyTo?: string): Letter['exchange'] {
-  if (replyTo === 'new') return null;
+export function chooseExchange(
+  state: State,
+  friend: Friend,
+  caller: Caller,
+  replyTo?: string,
+): { exchange: Letter['exchange']; writtenBy?: string | undefined } {
+  if (replyTo === 'new') return { exchange: null };
   const here = (x: { deviceId: string; threadId: string }) => x.deviceId === friend.deviceId && x.threadId === caller.threadId;
   const received = state.received.filter(here);
   const wanted = replyTo ?? caller.originTriggerMessageId;
   const answered = received.find((r) => r.messageId === wanted);
-  if (answered) return { id: answered.exchangeId, hop: answered.hop };
+  if (answered) return { exchange: { id: answered.exchangeId, hop: answered.hop }, writtenBy: answered.fromCat };
   if (replyTo) throw new Error(`这个对话里没有${friend.name}家编号 ${replyTo} 的来信`);
   const open = state.exchanges.filter(here);
-  if (open.length < 2) return open[0] ? { id: open[0].id, hop: open[0].hop } : null;
   const latest = open.flatMap((e) => received.findLast((r) => r.exchangeId === e.id) ?? []).slice(-10);
-  const choices = latest.map((r) => `${r.messageId}（${r.from}，${new Date(r.at).toLocaleString('zh-CN')}）`);
+  if (!open[0]) return { exchange: null };
+  if (open.length === 1) return { exchange: { id: open[0].id, hop: open[0].hop }, writtenBy: latest[0]?.fromCat };
+  const choices = latest.map((r) => `${r.messageId}（${r.fromCat}，${new Date(r.at).toLocaleString('zh-CN')}）`);
   throw new Error(`这个对话里和${friend.name}家有 ${open.length} 段往来。用 replyTo 写明回哪封来信，另起一封就填 new。来信：${choices.join('；') || '还没有'}`);
 }
 
