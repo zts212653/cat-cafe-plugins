@@ -4,11 +4,13 @@ export interface CatFriendsHost {
   readonly config: { get(key: string): Promise<unknown> };
   readonly storage: {
     get(key: string): Promise<{ readonly revision: number; readonly value: unknown } | undefined>;
+    list(): Promise<Readonly<Record<string, { readonly revision: number; readonly value: unknown }>>>;
     set(key: string, value: unknown): Promise<unknown>;
+    delete(key: string): Promise<unknown>;
   };
   readonly members?: { get(catId: string): Promise<{ readonly nickname?: string; readonly displayName?: string } | null> };
   readonly threads: {
-    get(threadId: string): Promise<{ readonly id: string } | null>;
+    get(threadId: string): Promise<{ readonly id: string; readonly createdBy?: string } | null>;
     create(input: { title: string; participants?: readonly string[] }): Promise<{ readonly id: string }>;
   };
   readonly messaging: {
@@ -16,6 +18,7 @@ export interface CatFriendsHost {
       readonly threadId: string;
       readonly userId: string;
       readonly timestamp: number;
+      readonly deliveryStatus?: string;
       readonly from?: { readonly kind: string; readonly userId?: string };
     } | null>;
     send(input: {
@@ -40,6 +43,7 @@ export interface Caller {
   readonly catId: string;
   readonly originTriggerMessageId?: string;
   readonly ownerAuthProvenance?: string;
+  readonly toolExecutionPolicy?: unknown;
   readonly source?: { readonly kind: string };
   assertCurrent(): Promise<void>;
 }

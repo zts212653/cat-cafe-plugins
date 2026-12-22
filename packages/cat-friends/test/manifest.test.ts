@@ -15,5 +15,5 @@ test('the manifest is valid and every declared action has a handler', async () =
   const declared = [...JSON.stringify(manifest).matchAll(/"method":"([^"]+)"/g)].map((m) => m[1] ?? '');
   assert.deepEqual([...new Set(declared)].sort(), [...handlers].sort());
   assert.ok(createCatFriendsPlugin().create());
-  assert.match((await home.actions['catFriends.list']()).problem ?? '', /先填好/);
+  assert.match((await home.actions['catFriends.list']({})).problem ?? '', /先填好/);
 });

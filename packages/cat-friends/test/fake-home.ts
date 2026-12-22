@@ -5,29 +5,45 @@ import type { Caller, CatFriendsHost } from '../src/host.ts';
 import { createCatFriendsPlugin } from '../src/index.ts';
 
 type Letter = Parameters<CatFriendsHost['messaging']['send']>[0] & { messageId: string };
+type Message = NonNullable<Awaited<ReturnType<CatFriendsHost['messaging']['get']>>>;
 const OWNER = 'owner';
+const MAX_VALUE_BYTES = 1024 * 1024;
 
 /** One home: a Host with conversations and an owner who can speak in them. */
 export async function openHome(homeName: string, receptionCat: string, relayUrl: string) {
   const dataPath = await mkdtemp(join(tmpdir(), 'cat-friends-'));
   const stored = new Map<string, unknown>();
-  const threads = new Map<string, string>([['work', '干活的对话']]);
-  const messages = new Map<string, { threadId: string; userId: string; timestamp: number; from: { kind: string; userId?: string } }>();
+  const threads = new Map<string, { title: string; createdBy: string }>(
+    ['work', 'second'].map((id) => [id, { title: '干活的对话', createdBy: OWNER }]),
+  );
+  const messages = new Map<string, Message>();
   const letters: Letter[] = [];
+  /** Things that go wrong in a real Host at the worst moment. */
+  const faults: { afterPlacing?: () => Promise<void>; beforeStoring?: (value: unknown) => void } = {};
   let count = 0;
+  const entry = (key: string) => (stored.has(key) ? { revision: 1, value: structuredClone(stored.get(key)) } : undefined);
   const host: CatFriendsHost = {
     dataPath,
     config: { get: async (key) => ({ homeName, receptionCat, relayUrl })[key] },
     storage: {
-      get: async (key) => (stored.has(key) ? { revision: 1, value: structuredClone(stored.get(key)) } : undefined),
-      set: async (key, value) => void stored.set(key, structuredClone(value)),
+      get: async (key) => entry(key),
+      list: async () => Object.fromEntries([...stored.keys()].map((key) => [key, entry(key) ?? { revision: 1, value: null }])),
+      set: async (key, value) => {
+        faults.beforeStoring?.(value);
+        if (Buffer.byteLength(JSON.stringify(value)) > MAX_VALUE_BYTES) throw new TypeError('plugin storage value exceeds 1048576 bytes');
+        stored.set(key, structuredClone(value));
+      },
+      delete: async (key) => ({ deleted: stored.delete(key) }),
     },
     members: { get: async (id) => ({ displayName: '布偶猫', nickname: `${id}大名` }) },
     threads: {
-      get: async (id) => (threads.has(id) ? { id } : null),
+      get: async (id) => {
+        const thread = threads.get(id);
+        return thread ? { id, createdBy: thread.createdBy } : null;
+      },
       create: async ({ title }) => {
         const id = `thread-${threads.size}`;
-        threads.set(id, title);
+        threads.set(id, { title, createdBy: OWNER });
         return { id };
       },
     },
@@ -37,6 +53,7 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
         const messageId = `m${++count}`;
         messages.set(messageId, { threadId: input.threadId, userId: OWNER, timestamp: Date.now(), from: { kind: 'plugin' } });
         letters.push({ ...input, messageId });
+        await faults.afterPlacing?.();
         return { messageId };
       },
     },
@@ -56,19 +73,22 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
     host,
     letters,
     threads,
+    messages,
+    faults,
     actions: running.actions,
     settings: definition.settings(host).actions,
     stop: () => running.stop(),
     refresh: () => running.configRefresh(),
     /** The owner types something; the cat's turn starts from it. */
-    says(threadId: string, later = 5) {
+    says(threadId: string, later = 5, extra: Partial<Message> = {}) {
       const id = `m${++count}`;
-      messages.set(id, { threadId, userId: OWNER, timestamp: Date.now() + later, from: { kind: 'user', userId: OWNER } });
+      messages.set(id, { threadId, userId: OWNER, timestamp: Date.now() + later, from: { kind: 'user', userId: OWNER }, ...extra });
       return turn(threadId, id);
     },
     /** A turn started by a letter that just arrived. */
     wokenBy: (letter: Letter) => turn(letter.threadId, letter.messageId),
   };
 }
+export type Home = Awaited<ReturnType<typeof openHome>>;
 
 export const textOf = (letter: Letter | undefined) => letter?.payload.elements[0]?.payload.text ?? '';

@@ -3,12 +3,13 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { type WebSocket, WebSocketServer } from 'ws';
 import { b64u, deviceIdOf, fromB64u, verifySignature } from '../src/protocol/keys.ts';
+import type { WirePacket } from '../src/protocol/packet.ts';
 
 /** Stateless relay with the same wire behaviour the plugin meets in production. */
 export async function startRelay() {
   const homes = new Map<string, WebSocket>();
   const invites = new Map<string, string>();
-  const packets: { to: string; payload: any }[] = [];
+  const packets: { to: string; payload: WirePacket }[] = [];
   const http = createServer(async (req, res) => {
     const id = req.url?.split('/').pop() ?? '';
     if (req.method === 'PUT') {

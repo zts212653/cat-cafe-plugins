@@ -15,8 +15,9 @@ interface Envelope {
   error?: string;
 }
 
+/** The packet certainly never reached the friend's home. */
 export class FriendOfflineError extends Error {}
-/** The friend's home answered and said no. */
+/** The friend's home answered with an error. It may have failed after taking the packet in. */
 export class RefusedError extends Error {}
 /** The packet left this home but no authenticated answer came back: it may or may not have arrived. */
 export class DeliveryUnknownError extends Error {}
@@ -69,19 +70,23 @@ export class RelayClient {
     this.#stopped = true;
     if (this.#retry) clearTimeout(this.#retry);
     this.#socket?.close();
-    this.#drop(new FriendOfflineError('relay client stopped'));
+    // Whoever still waits has already sent: the packet may have arrived.
+    this.#drop(new DeliveryUnknownError('relay client stopped'));
   }
 
   refreshWatch(): void {
     if (this.connected) this.#write({ op: 'peer_watch', deviceIds: this.#options.watch() });
   }
 
-  async send(deviceId: string, payload: unknown): Promise<unknown> {
+  /** `admit` runs once the relay is connected, right before the packet leaves; if it throws, nothing was sent. */
+  async send(deviceId: string, payload: unknown, admit?: () => Promise<unknown>): Promise<unknown> {
     try {
       await this.connect();
     } catch (error) {
       throw new FriendOfflineError(`relay unreachable: ${(error as Error).message}`);
     }
+    await admit?.();
+    if (!this.connected) throw new FriendOfflineError('relay connection lost before sending');
     const sessionId = newId('ps_');
     return await new Promise((resolve, reject) => {
       const timer = setTimeout(() => settle(() => reject(new DeliveryUnknownError('no reply in time'))), REPLY_TIMEOUT_MS);
@@ -148,7 +153,7 @@ export class RelayClient {
     const waiter = message.sessionId ? this.#waiting.get(message.sessionId) : undefined;
     if (message.op === 'peer_ack') waiter?.resolve(message.payload);
     else if (message.op === 'peer_err')
-      waiter?.reject(message.error === 'device_offline' ? new FriendOfflineError('friend is offline') : new RefusedError(message.error));
+      waiter?.reject(message.error === 'device_offline' && !message.fromDeviceId ? new FriendOfflineError('friend is offline') : new RefusedError(message.error));
     else if (message.op === 'peer_status' && message.deviceId) this.#options.onPresence?.(message.deviceId, message.online === true);
     else if (message.op === 'peer_recv') void this.#answer(message);
   }
