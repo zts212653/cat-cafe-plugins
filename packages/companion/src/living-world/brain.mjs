@@ -1873,8 +1873,7 @@ function standDecide(P, hub, from) {
   if (toy && D > -near && D < near && (P.room || 0) < 2 && (P.turns || 0) < 4) {
     const L = seg(cat.seg), x = clamp(want + cat.facing * (off + (minT + maxT) / 2), L.x0, L.x1), room = (x - want) * cat.facing >= near;
     if (!can(room ? 'run' : 'ws-turn')) return;
-    again(); P.room = (P.room || 0) + 1;
-    if (room) return startDash(x, 'stand');
+    again(); if (room) { P.room = (P.room || 0) + 1; return startDash(x, 'stand'); }
     P.turns = (P.turns || 0) + 1; return play('ws-turn');
   }
   if (D < 0.2 * S.size && (P.turns || 0) < 4) { if (!can('ws-turn')) return; again(); P.turns = (P.turns || 0) + 1; return play('ws-turn'); }   // behind him: face it
@@ -1944,7 +1943,10 @@ function crouchDecide(P) {
     if (T > maxT && planeSoon(P, T) && (P.dashes || 0) < 5) { if (!can('launch')) return; P.dashes = (P.dashes || 0) + 1; return play('launch'); }   // going to be out of reach: off after it from low
     if (flying || (P.mode === 'plane' ? plane.phase === 'slide' : ball.v || ball.air) && T >= minT - 2 && T <= maxT) return hold('CROUCH', 48);   // low, his eyes on it, till it is in reach
     if (ask) return;
-    P.phase = 'stand'; return playBack('ws-to-crouch');   // it went the other way: up and round
+    // it went the other way: up and round. Over and over for one he cannot get at (12-22: a plane a finger's width too close
+    // in the corner, down and up for good), he lets it be
+    P.ups = (P.ups || 0) + 1; if (P.ups > 4) P.end = true;
+    P.phase = 'stand'; return playBack('ws-to-crouch');
   }
   P.ready = P.ready || S.simT;
   if (P.go) { if (!can('ball-pounce')) return; P.go = false; P.pounced = true; P.phase = 'pounce'; return startPounce(P.x); }
