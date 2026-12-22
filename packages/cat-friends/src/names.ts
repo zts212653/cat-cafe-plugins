@@ -1,11 +1,21 @@
 import type { Friend, RemoteCat } from './state.ts';
 
+const graphemes = new Intl.Segmenter('zh', { granularity: 'grapheme' });
+
+/** At most `max` code units, never half a character: the Host rejects a whole page over one broken emoji. */
+export function cut(text: string, max: number): string {
+  let end = 0;
+  for (const { index, segment } of graphemes.segment(text)) {
+    if (index + segment.length > max) break;
+    end = index + segment.length;
+  }
+  return text.slice(0, end).toWellFormed();
+}
+
 /** Names come from another home and end up in titles and prompts: one line, no markup. */
 export function clean(value: unknown, max: number): string {
-  return String(value ?? '')
-    .replace(/[\p{Cc}\p{Cf}<>`*[\]]/gu, '')
-    .trim()
-    .slice(0, max);
+  const text = String(value ?? '').replace(/[\p{Cc}\p{Cf}<>`*[\]]/gu, '');
+  return cut(text.trim(), max);
 }
 
 export function readCats(value: unknown): RemoteCat[] {

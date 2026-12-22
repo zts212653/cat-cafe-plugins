@@ -10,6 +10,8 @@ export async function startRelay() {
   const homes = new Map<string, WebSocket>();
   const invites = new Map<string, string>();
   const packets: { to: string; payload: WirePacket }[] = [];
+  /** Lets a test act while a packet is on its way. */
+  const faults: { onTheWay?: (payload: WirePacket) => Promise<void> } = {};
   const http = createServer(async (req, res) => {
     const id = req.url?.split('/').pop() ?? '';
     if (req.method === 'PUT') {
@@ -28,7 +30,7 @@ export async function startRelay() {
     const say = (to: WebSocket, message: object) => to.send(JSON.stringify(message));
     say(socket, { op: 'challenge', nonce });
     socket.on('close', () => homes.get(self) === socket && homes.delete(self));
-    socket.on('message', (raw) => {
+    socket.on('message', async (raw) => {
       const m = JSON.parse(String(raw));
       if (m.op === 'register') {
         const key = fromB64u(m.signPub);
@@ -38,9 +40,12 @@ export async function startRelay() {
         homes.set(self, socket);
         return say(socket, { op: 'registered', deviceId: self });
       }
-      const target = homes.get(m.deviceId);
       if (m.op === 'peer_send') {
         packets.push({ to: m.deviceId, payload: m.payload });
+        await faults.onTheWay?.(m.payload);
+      }
+      const target = homes.get(m.deviceId);
+      if (m.op === 'peer_send') {
         if (!target) return say(socket, { op: 'peer_err', deviceId: m.deviceId, sessionId: m.sessionId, error: 'device_offline' });
         say(target, { op: 'peer_recv', deviceId: m.deviceId, fromDeviceId: self, sessionId: m.sessionId, payload: m.payload });
       } else if (target && (m.op === 'peer_ack' || m.op === 'peer_err')) say(target, { ...m, fromDeviceId: self });
@@ -50,6 +55,7 @@ export async function startRelay() {
   return {
     url: `http://127.0.0.1:${(http.address() as AddressInfo).port}`,
     packets,
+    faults,
     online: () => homes.size,
     close: () => {
       for (const socket of homes.values()) socket.terminate();

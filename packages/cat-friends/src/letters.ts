@@ -1,4 +1,5 @@
 import type { Caller } from './host.ts';
+import { cut } from './names.ts';
 import { newId } from './protocol/keys.ts';
 import type { Exchange, Friend, Letter, State } from './state.ts';
 
@@ -16,7 +17,7 @@ export function statusOf(letter: Letter, friends: Friend[]): LetterStatus {
 
 export function describe(letter: Letter, friends: Friend[], max = Number.POSITIVE_INFINITY) {
   const { id: draftId, to, deviceId, toCat, at } = letter;
-  const text = letter.text.length > max ? `${letter.text.slice(0, max)}…` : letter.text;
+  const text = max < letter.text.length ? `${cut(letter.text, max)}…` : letter.text;
   return { draftId, state: statusOf(letter, friends), to, deviceId, toCat, text, at };
 }
 
@@ -37,29 +38,39 @@ export function chooseExchange(
   const answered = received.find((r) => r.messageId === wanted);
   if (answered) return { exchange: { id: answered.exchangeId, hop: answered.hop }, writtenBy: answered.fromCat };
   if (replyTo) throw new Error(`这个对话里没有${friend.name}家编号 ${replyTo} 的来信`);
-  const open = state.exchanges.filter(here);
-  const latest = open.flatMap((e) => received.findLast((r) => r.exchangeId === e.id) ?? []).slice(-10);
-  if (!open[0]) return { exchange: null };
-  if (open.length === 1) return { exchange: { id: open[0].id, hop: open[0].hop }, writtenBy: latest[0]?.fromCat };
+  const open = state.exchanges.filter((e) => here(e) && !e.spent);
+  const heard = open.filter((e) => e.heard);
+  const last = (e: Exchange) => received.findLast((r) => r.exchangeId === e.id);
+  const only = heard.length ? heard[0] : open.at(-1);
+  if (!only) return { exchange: null };
+  if (heard.length < 2) return { exchange: { id: only.id, hop: only.hop }, writtenBy: last(only)?.fromCat };
+  const latest = heard.flatMap((e) => last(e) ?? []).slice(-10);
   const choices = latest.map((r) => `${r.messageId}（${r.fromCat}，${new Date(r.at).toLocaleString('zh-CN')}）`);
-  throw new Error(`这个对话里和${friend.name}家有 ${open.length} 段往来。用 replyTo 写明回哪封来信，另起一封就填 new。来信：${choices.join('；') || '还没有'}`);
+  throw new Error(`这个对话里和${friend.name}家有 ${heard.length} 段往来。用 replyTo 写明回哪封来信，另起一封就填 new。来信：${choices.join('；') || '还没有'}`);
 }
 
-/** Moves a letter's exchange one hop on. A used-up exchange starts afresh: the owner approved this letter. */
-export function advanceExchange(state: State, letter: Letter): Exchange {
+/** One hop on in the exchange it continues. A used-up exchange starts afresh: the owner approved this letter. */
+export function nextHop(state: State, letter: Letter): { id: string; hop: number } {
   const from = letter.exchange;
   const live = state.exchanges.find((e) => e.id === from?.id && e.deviceId === letter.deviceId);
   const hop = Math.max(live?.hop ?? 0, from?.hop ?? 0) + 1;
-  const next = {
-    ...(from && hop <= MAX_HOPS ? { id: from.id, hop } : { id: newId('ft_'), hop: 1 }),
+  return from && hop <= MAX_HOPS ? { id: from.id, hop } : { id: newId('ft_'), hop: 1 };
+}
+
+/** Records a letter that left, or may have. The friend's answer can already be in, so this only ever moves forward. */
+export function noteSent(state: State, letter: Letter, sentAs: { id: string; hop: number }): void {
+  const same = (e: Exchange, id: string | undefined) => e.id === id && e.deviceId === letter.deviceId;
+  for (const e of state.exchanges) if (letter.exchange?.id !== sentAs.id && same(e, letter.exchange?.id)) e.spent = true;
+  const live = state.exchanges.find((e) => same(e, sentAs.id));
+  if (live && live.hop >= sentAs.hop) return;
+  keepExchange(state, {
+    ...live,
+    ...sentAs,
     deviceId: letter.deviceId,
     threadId: letter.threadId,
     at: Date.now(),
-  };
-  state.exchanges = state.exchanges.filter((e) => e !== live);
-  // Nobody can answer the last hop, so nothing is left to route.
-  if (next.hop < MAX_HOPS) keepExchange(state, next);
-  return next;
+    spent: sentAs.hop === MAX_HOPS,
+  });
 }
 
 /** Newest last. */

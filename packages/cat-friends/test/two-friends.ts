@@ -20,6 +20,12 @@ export async function befriend(ours: Home, theirs: Home) {
   return { code, added: await ours.actions['catFriends.add']({ invite: pasted }, ours.says('work')) };
 }
 
+/** Resolves once the relay sees exactly this many homes. */
+export async function online(relay: { online(): number }, count: number) {
+  for (let i = 0; i < 400 && relay.online() !== count; i++) await new Promise((resolve) => setTimeout(resolve, 5));
+  if (relay.online() !== count) throw new Error(`expected ${count} homes online`);
+}
+
 export async function write(home: Home, friend: string, text: string, threadId = 'work', caller = home.says(threadId, 0)) {
   const draft = await home.actions['catFriends.draft']({ friend, text }, caller);
   return { draft, send: (by = home.says(threadId)) => home.actions['catFriends.send']({ draftId: draft.draftId }, by) };

@@ -23,6 +23,10 @@ export interface Exchange {
   threadId: string;
   hop: number;
   at: number;
+  /** The friend has written in it, so there may be something to answer. */
+  heard?: boolean;
+  /** We had the last word it allows. It only remains to place letters that were still on their way. */
+  spent?: boolean;
 }
 
 /** A letter that reached one of our conversations: recognises repeats, and tells which exchange an answer belongs to. */
@@ -53,6 +57,8 @@ export interface Letter {
   at: number;
   /** The exchange it continues, settled when it was written. Null starts a new one. */
   exchange: { id: string; hop: number } | null;
+  /** Where an `unknown` letter went. An answer can arrive before we hear that the letter did. */
+  sentAs?: { id: string; hop: number };
 }
 
 export interface State {
@@ -111,23 +117,28 @@ export class StateStore {
     });
   }
 
-  /** Marks a draft as possibly sent before it leaves, so neither a second call nor a crash can send it twice. */
-  claim<T>(id: string, plan: (state: State, letter: Letter) => T): Promise<T> {
+  /**
+   * Marks a draft as possibly sent before it leaves, so neither a second call nor a crash can send it twice.
+   * Nothing else changes yet: a letter that turns out not to have left must leave no trace.
+   */
+  claim<T extends { sentAs: { id: string; hop: number } }>(id: string, plan: (state: State, letter: Letter) => T): Promise<T> {
     return this.#exclusive(async () => {
       const letter = await this.letter(id);
       if (!letter) throw new Error('没有这份草稿，或者已经发过了');
       if (letter.state === 'unknown') throw new Error('这封信正在发，或者可能已经送到了，不能再发。请先问问对方收到没有');
-      const state = await this.read();
-      const result = plan(state, letter);
-      await this.#write(state);
-      await this.#storage.set(LETTER + id, { ...letter, state: 'unknown' });
+      const result = plan(await this.read(), letter);
+      await this.#storage.set(LETTER + id, { ...letter, state: 'unknown', sentAs: result.sentAs });
       return result;
     });
   }
 
-  /** Only for a letter that certainly never left this home. */
-  release(letter: Letter): Promise<unknown> {
-    return this.#exclusive(() => this.#storage.set(LETTER + letter.id, letter));
+  /** Only for a letter that certainly never left this home. False if the owner deleted it in the meantime. */
+  release(letter: Letter): Promise<boolean> {
+    return this.#exclusive(async () => {
+      if ((await this.letter(letter.id))?.state !== 'unknown') return false;
+      await this.#storage.set(LETTER + letter.id, letter);
+      return true;
+    });
   }
 
   deleteLetter(id: string): Promise<unknown> {
