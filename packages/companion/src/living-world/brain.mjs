@@ -785,9 +785,8 @@ function startExitRun() {
 // with his right front paw (mirrored by facing), pulls it in under his paws and studies it head down (fs-draft, FS -> FS).
 //   where   only at the idle spots on the floor line (DRAFT_SPOTS: the sidebar bottom and the page bottom beside it), never
 //           on a row (a row means working / waiting for you; a sheet there would read as something wrong with that row).
-//           One sheet in the whole page (the coordinator, 12-06), lying where he last left it, drawn behind him (he sits
-//           on or by it); a draft stint at another spot lays it there and the old one fades out as the new one fades in
-//           (he took his paper along)
+//           One sheet in the whole page (the coordinator, 12-06), drawn behind him (he sits on or by it). It lies there
+//           while he is by it or means to come back to it, and goes once he has gone (tidyUp)
 //   when    about one idle stint in DRAFT_EVERY at such a spot (rolled as he arrives, on its own random stream), not while
 //           a reaction runs. The stint lays the sheet on the side he faces (fading in as he settles), its near edge
 //           PAPER_INSET canvas px inside where his paw comes down at reachPeak; he turns to face you and plays fs-draft
@@ -898,6 +897,32 @@ function startDraftExit() {
   S.exitLog.push({ clip: cat.clip, from: i, exit: e, frames: Math.abs(e - i), dir: e > i ? 'forward' : e < i ? 'backward' : 'here' });
   if (e === i) { cat.draft = null; return decide('FS', 'exit'); }
   cat.exitRun = { e, dir: Math.sign(e - i), from: i };
+}
+// ---- what he leaves behind (Landy 12-22, alpha.46 on his desktop: he had walked off and the sheet lay over the window
+// behind for good, 「散落在这里有点碍事了」). A thing of his lies where it is while he is by it (within BESIDE of his heights,
+// on the floor) or still has to do with it; AWAY_MS after he has gone it fades out. The sheet: he took it along, unless a
+// draft cut short waits for him there. The plane: once it is caught or missed he is done with it. The ball: you can still
+// pick it up and throw it, so it lies two minutes, from when it was last played with or by him. The box is where you put it
+const BESIDE = 1.2, AWAY_MS = { paper: 2500, plane: 2500, ball: 120000 };
+const besideHim = (x0, x1) => cat.seg === 'floorL' && cat.fx >= x0 - BESIDE * S.size && cat.fx <= x1 + BESIDE * S.size;
+function leftBehind(thing, wanted, ms) {
+  if (wanted || thing.leftAt == null) thing.leftAt = S.simT;
+  return S.simT - thing.leftAt >= ms;
+}
+function tidyUp() {
+  const playing = mode => !!(cat.play && cat.play.mode === mode) || !!(gift && gift.kind === mode);
+  if (paper && Number.isFinite(paper.nx)) {
+    const r = paperRect(paper.nx, paper.side, 0), K = putOff(), I = S.idle;
+    const wanted = besideHim(r.x, r.x + r.w) || !!cat.draft || !!(K && K.kind === 'draft') || !!(I && I.draft && !I.drafted && !cat.play && I.spot && I.spot.key === paper.key);
+    if (leftBehind(paper, wanted, AWAY_MS.paper)) { oldPaper = { ...paper, gone: S.simT }; paper = null; }
+  }
+  if (plane && (plane.phase === 'rest' || plane.phase === 'caught') && leftBehind(plane, besideHim(plane.x, plane.x) || playing('plane'), AWAY_MS.plane)) {
+    oldPlane = { ...plane, v: 0, gone: S.simT }; plane = null;
+  }
+  if (ball) {
+    const wanted = !!ball.v || ball.air || ball.held || ball.ceil || besideHim(ball.x, ball.x) || playing('ball') || !!S.fetch || !!(S.idle && S.idle.ball);
+    if (leftBehind(ball, wanted, AWAY_MS.ball)) { oldBall = { ...ball, v: 0, gone: S.simT }; ball = null; }
+  }
 }
 function drawPapers() {
   if (!DRAFT) return;
@@ -2537,6 +2562,7 @@ function advance(dt) {
   measure();
   if (!ready() || !V.W) return;
   if (!started) startCat();
+  tidyUp();
   if (reduced()) { if (!stillness) { stillness = true; becomeStill(); } settleStill(); S.restHub = restHub(); reducedPose(); return; }
   if (stillness) { stillness = false; wakeFromStill(); }
   pointerRules();
