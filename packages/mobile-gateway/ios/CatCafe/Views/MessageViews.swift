@@ -409,7 +409,7 @@ struct CatMessageView: View {
 }
 
 /// The body of a cat reply in the plain presentation: the earlier parts, then the final part,
-/// as consecutive messages, then its cards (their actions shown but not pressable).
+/// as consecutive messages, then its cards (an approval's is its To-do card).
 struct MessageContent: View {
     let message: Message
     var fontSize: CGFloat = 16
@@ -559,7 +559,16 @@ struct BlockView: View {
     var body: some View {
         switch block {
         case .card(let card):
-            CardView(card: card, onLink: onLink, choices: choices)
+            if card.resolution == nil, let stamp = card.approval,
+               let item = app.todo.approvalItem(producerId: stamp.producerId, proposalId: stamp.proposalId) {
+                // The To-do card itself, decided right here (desktop draws the producer's card in the conversation too).
+                TodoDecisionCardView(item: item, onOpenThread: { id, messageId in
+                    app.open(conversationId: id, title: app.knownConversation(id)?.title ?? "", focusMessageId: messageId)
+                }, conversationInView: conversationId)
+            } else {
+                // An approval's actions are decisions, never a sentence for the composer.
+                CardView(card: card, onLink: onLink, choices: card.approval == nil ? choices : nil)
+            }
         case .work(let work):
             WorkCardView(
                 title: work.title,
@@ -749,26 +758,6 @@ struct CardView: View {
                             LinkChip(link: link, onLink: onLink)
                         }
                     }
-                }
-            }
-            if card.resolution == nil, choices == nil, let actions = card.actions, !actions.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    FlowLayout(spacing: 8) {
-                        ForEach(Array(actions.enumerated()), id: \.offset) { _, action in
-                            Button(action.label) {}
-                                .font(.system(size: 13.5, weight: .medium))
-                                .foregroundStyle(Palette.muted)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 7)
-                                .background(Palette.surface3, in: RoundedRectangle(cornerRadius: 9))
-                                .buttonStyle(.plain)
-                                .disabled(true)
-                                .accessibilityHint("在电脑上处理")
-                        }
-                    }
-                    Label("在电脑上处理", systemImage: "desktopcomputer")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Palette.muted)
                 }
             }
         }
