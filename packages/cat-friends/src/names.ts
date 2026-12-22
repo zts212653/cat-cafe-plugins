@@ -1,3 +1,4 @@
+import { Refusal } from './refusal.ts';
 import type { Friend, RemoteCat } from './state.ts';
 
 const graphemes = new Intl.Segmenter('zh', { granularity: 'grapheme' });
@@ -29,5 +30,7 @@ export function readCats(value: unknown): RemoteCat[] {
 export function findFriend(friends: Friend[], query: string): Friend {
   const matches = friends.filter((f) => f.deviceId === query.trim() || f.name === query.trim());
   if (matches.length === 1 && matches[0]) return matches[0];
-  throw new Error(matches.length ? '有同名好友，请用设备编号' : `没有叫「${query}」的好友`);
+  if (!matches.length) throw new Refusal(`没有叫「${query}」的好友`);
+  const ids = matches.map((f) => `${f.deviceId}（${new Date(f.addedAt).toLocaleString('zh-CN')} 加的）`);
+  throw new Refusal(`有 ${matches.length} 位好友都叫「${query}」，friend 改填设备编号：${ids.join('；')}`);
 }

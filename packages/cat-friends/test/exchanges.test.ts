@@ -45,7 +45,7 @@ test('a failure while getting ready leaves the draft and the exchange as they we
   ours.faults.beforeStoring = (value) => {
     if (Object.hasOwn(value as object, 'text')) throw new Error('disk full');
   };
-  await assert.rejects(letter.send(), /disk full/);
+  await assert.rejects(letter.send(), /CONTRIBUTION_FAILED/);
   ours.faults.beforeStoring = undefined;
   assert.deepEqual(await ours.host.storage.list(), before);
   await ours.stop();

@@ -1,5 +1,6 @@
 import { CatFriends } from './friends.ts';
 import type { Caller, CatFriendsHost } from './host.ts';
+import { told } from './refusal.ts';
 import { friendRows, letterRows } from './settings-rows.ts';
 
 function requireCaller(caller: Caller | undefined): Caller {
@@ -45,11 +46,11 @@ export function createCatFriendsPlugin() {
           return {
             actions: {
               'catFriends.list': (input: { draftId?: string } | null) => friends.list(input?.draftId),
-              'catFriends.add': (input: { invite: string }, caller?: Caller) => friends.add(input.invite, requireCaller(caller)),
-              'catFriends.invite': (_input: unknown, caller?: Caller) => friends.invite(requireCaller(caller)),
+              'catFriends.add': (input: { invite: string }, caller?: Caller) => told(friends.add(input.invite, requireCaller(caller))),
+              'catFriends.invite': (_input: unknown, caller?: Caller) => told(friends.invite(requireCaller(caller))),
               'catFriends.draft': (input: { friend: string; toCat?: string; text: string; replyTo?: string }, caller?: Caller) =>
-                friends.draft(input, requireCaller(caller)),
-              'catFriends.send': (input: { draftId: string }, caller?: Caller) => friends.send(input.draftId, requireCaller(caller)),
+                told(friends.draft(input, requireCaller(caller))),
+              'catFriends.send': (input: { draftId: string }, caller?: Caller) => told(friends.send(input.draftId, requireCaller(caller))),
             },
             configRefresh: begin,
             async stop() {

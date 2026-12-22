@@ -8,7 +8,7 @@ import { sealPacket } from '../src/protocol/packet.ts';
 import { RelayClient } from '../src/protocol/relay.ts';
 import { openHome, textOf } from './fake-home.ts';
 import { startRelay } from './fake-relay.ts';
-import { twoFriends, write } from './two-friends.ts';
+import { befriend, twoFriends, write } from './two-friends.ts';
 
 test('an invite makes both homes friends once, and shares only the reception cat', async (t) => {
   const { ours, theirs, code, added } = await twoFriends(t);
@@ -111,6 +111,18 @@ test('offline keeps the draft; it can be sent when the friend is back', async (t
   while (relay.online() < 2) await new Promise((resolve) => setTimeout(resolve, 5));
   assert.equal((await letter.send()).result, 'delivered');
   assert.equal(theirs.letters.length, 1);
+});
+
+test('friends who share a name are told apart by what the cat is shown', async (t) => {
+  const { relay, ours } = await twoFriends(t);
+  const namesake = await openHome('山上的猫咖', 'huahua', relay.url);
+  t.after(() => namesake.stop());
+  await befriend(ours, namesake);
+  const [, second] = (await ours.actions['catFriends.list']({})).friends;
+  assert.ok(second);
+  await assert.rejects(write(ours, '山上的猫咖', '哪位？'), new RegExp(`2 位.*${second.deviceId}`));
+  await (await write(ours, second.deviceId, '就是你')).send();
+  assert.equal(namesake.letters.length, 1);
 });
 
 test('strangers, repeats and removed friends', async (t) => {

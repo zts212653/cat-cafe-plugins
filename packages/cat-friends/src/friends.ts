@@ -9,6 +9,7 @@ import { type Invite, lookupId, newShortCode, openInvite, readInvite, sealInvite
 import { b64u, deviceIdOf, fingerprint, fromB64u, Identity, newId, sha256 } from './protocol/keys.ts';
 import { type OpenedPacket, openPacket, PacketError, type PacketKind, sealPacket, type WirePacket } from './protocol/packet.ts';
 import { DeliveryUnknownError, FriendOfflineError, getInvite, InviteUnavailableError, putInvite, RefusedError, RelayClient } from './protocol/relay.ts';
+import { Refusal } from './refusal.ts';
 import { type Friend, type Letter, StateStore } from './state.ts';
 
 const INVITE_TTL_SECONDS = 24 * 60 * 60;
@@ -96,21 +97,21 @@ export class CatFriends {
     await owner();
     const { relay, identity, settings } = this.#running();
     const input = readInvite(text);
-    if (!input) throw new Error('没找到邀请码。它长这样：CAT-XXXX-XXXX');
+    if (!input) throw new Refusal('没找到邀请码。它长这样：CAT-XXXX-XXXX');
     const used = '这个邀请码已经用过、过期或被换掉了，请朋友再发一个';
     const find = (code: string) =>
       getInvite(settings.relayUrl, lookupId(code)).catch((error: Error) => {
-        throw error instanceof InviteUnavailableError ? new Error(used) : error;
+        throw new Refusal(error instanceof InviteUnavailableError ? used : '现在连不上中继，查不了邀请码。邀请码没有用掉，过会儿再试');
       });
     const invite: Invite = input.kind === 'offline' ? input.invite : openInvite(input.code, await find(input.code));
-    if (invite.relayUrl && invite.relayUrl !== settings.relayUrl) throw new Error(`对方用的是另一个中继：${invite.relayUrl}`);
+    if (invite.relayUrl && invite.relayUrl !== settings.relayUrl) throw new Refusal(`对方用的是另一个中继：${clean(invite.relayUrl, 200)}`);
     const deviceId = deviceIdOf(invite.publicKey);
-    if (deviceId === identity.deviceId) throw new Error('这是自己家的邀请码');
+    if (deviceId === identity.deviceId) throw new Refusal('这是自己家的邀请码');
     const hello = { reqId: newId('cf_'), code: invite.ticket, ...(await this.#card()) };
     const reply = await this.#ask(relay, invite.publicKey, 'handshake', hello, owner).catch((error: Error) => {
-      if (error instanceof RefusedError) throw new Error(used);
-      if (error instanceof FriendOfflineError) throw new Error('对方现在不在线。等他开着猫咖时再加，邀请码还能用');
-      if (error instanceof DeliveryUnknownError) throw new Error('没等到对方确认，可能已经加上了。先请朋友看看好友里有没有我们，再决定要不要新邀请码');
+      if (error instanceof RefusedError) throw new Refusal(used);
+      if (error instanceof FriendOfflineError) throw new Refusal('对方现在不在线。等他开着猫咖时再加，邀请码还能用');
+      if (error instanceof DeliveryUnknownError) throw new Refusal('没等到对方确认，可能已经加上了。先请朋友看看好友里有没有我们，再决定要不要新邀请码');
       throw error;
     });
     const friend = await this.#remember(invite.publicKey, reply.body, invite.name);
@@ -124,10 +125,13 @@ export class CatFriends {
     const code = newShortCode();
     const ticket = b64u(randomBytes(16));
     const blob = sealInvite(code, { publicKey: identity.publicKey, ticket, relayUrl: settings.relayUrl, name: settings.homeName });
-    await relay.connect();
+    const unreachable = () => {
+      throw new Refusal('现在连不上中继，邀请码没有生成。过会儿再试');
+    };
+    await relay.connect().catch(unreachable);
     await requireOwnerMessage(this.#host, caller);
     const deleteHash = sha256(randomBytes(16)).toString('hex');
-    await putInvite(settings.relayUrl, lookupId(code), { blob, deleteHash, ttlSec: INVITE_TTL_SECONDS });
+    await putInvite(settings.relayUrl, lookupId(code), { blob, deleteHash, ttlSec: INVITE_TTL_SECONDS }).catch(unreachable);
     const expiresAt = Date.now() + INVITE_TTL_SECONDS * 1000;
     await this.#state.change((s) => void (s.invite = { ticket, expiresAt }));
     return { code, expiresAt };
@@ -135,13 +139,13 @@ export class CatFriends {
 
   async draft(input: { friend: string; toCat?: string; text: string; replyTo?: string }, caller: Caller) {
     const text = input.text.trim().toWellFormed();
-    if (!text || text.length > MAX_TEXT) throw new Error('信是空的，或者太长了');
+    if (!text || text.length > MAX_TEXT) throw new Refusal('信是空的，或者太长了');
     const state = await this.#state.read();
     const friend = findFriend(state.friends, input.friend);
     const { exchange, writtenBy } = chooseExchange(state, friend, caller, input.replyTo?.trim());
     const wanted = input.toCat?.trim();
     const cat = friend.cats.find((c) => c.name === wanted) ?? friend.cats.find((c) => c.isDefault) ?? friend.cats[0];
-    if (wanted && wanted !== writtenBy && wanted !== cat?.name) throw new Error(`${friend.name}家没有公开叫「${wanted}」的猫`);
+    if (wanted && wanted !== writtenBy && wanted !== cat?.name) throw new Refusal(`${friend.name}家没有公开叫「${wanted}」的猫`);
     const letter: Letter = {
       id: newId('d_'),
       state: 'draft',
@@ -165,10 +169,10 @@ export class CatFriends {
     const catId = (await this.#state.letter(draftId))?.catId;
     const card = await this.#card(catId);
     const { letter, friend, sentAs } = await this.#state.claim(draftId, (state, letter) => {
-      if (letter.threadId !== caller.threadId) throw new Error('草稿是在另一个对话里写的，要在那里发');
-      if (said.timestamp <= letter.at) throw new Error('主人还没看过这份草稿。先给主人看原文，等主人回话');
+      if (letter.threadId !== caller.threadId) throw new Refusal('草稿是在另一个对话里写的，要在那里发');
+      if (said.timestamp <= letter.at) throw new Refusal('主人还没看过这份草稿。先给主人看原文，等主人回话');
       const friend = state.friends.find((f) => f.deviceId === letter.deviceId);
-      if (!friend || statusOf(letter, state.friends) === 'archived') throw new Error('写完这封信以后，这位好友被删除过。信只能看，要发请重新起草');
+      if (!friend || statusOf(letter, state.friends) === 'archived') throw new Refusal('写完这封信以后，这位好友被删除过。信只能看，要发请重新起草');
       return { letter, friend, sentAs: nextHop(state, letter) };
     });
     // Settings can change while the relay connects, and the owner can take the message back.
@@ -176,7 +180,7 @@ export class CatFriends {
       await owner();
       const { friends } = await this.#state.read();
       const kept = (await this.#state.letter(draftId)) && friends.some((f) => f.deviceId === friend.deviceId && f.addedAt === friend.addedAt);
-      if (!kept) throw new Error('这封信或这位好友刚在设置页删掉了，信没有发');
+      if (!kept) throw new Refusal('这封信或这位好友刚在设置页删掉了，信没有发');
     };
     const left = (arrived: boolean) =>
       this.#state
@@ -228,7 +232,7 @@ export class CatFriends {
   }
 
   #running() {
-    if (!this.#relay || !this.#identity || !this.#settings) throw new Error(`猫猫好友没在运行：${this.problem}`);
+    if (!this.#relay || !this.#identity || !this.#settings) throw new Refusal(`猫猫好友没在运行：${this.problem}`);
     return { relay: this.#relay, identity: this.#identity, settings: this.#settings };
   }
 

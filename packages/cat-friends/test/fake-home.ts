@@ -9,6 +9,21 @@ type Message = NonNullable<Awaited<ReturnType<CatFriendsHost['messaging']['get']
 const OWNER = 'owner';
 const MAX_VALUE_BYTES = 1024 * 1024;
 
+type Refused = { result: 'refused'; reason: string };
+type Told<A> = { [K in keyof A]: A[K] extends (...args: infer P) => Promise<infer R> ? (...args: P) => Promise<Exclude<R, Refused>> : never };
+
+/** Like the Host, hides the message of anything a tool throws: a cat only learns what the tool returns. */
+function asSeenByACat<A extends object>(actions: A): Told<A> {
+  const wrap = (action: (...args: unknown[]) => Promise<unknown>) => async (...args: unknown[]) => {
+    const answer = await action(...args).catch(() => {
+      throw new Error('500 CONTRIBUTION_FAILED');
+    });
+    if ((answer as Partial<Refused>).result === 'refused') throw new Error((answer as Refused).reason);
+    return answer;
+  };
+  return Object.fromEntries(Object.entries(actions).map(([name, action]) => [name, wrap(action)])) as Told<A>;
+}
+
 /** One home: a Host with conversations and an owner who can speak in them. */
 export async function openHome(homeName: string, receptionCat: string, relayUrl: string) {
   const dataPath = await mkdtemp(join(tmpdir(), 'cat-friends-'));
@@ -75,7 +90,7 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
     threads,
     messages,
     faults,
-    actions: running.actions,
+    actions: asSeenByACat(running.actions),
     settings: definition.settings(host).actions,
     stop: () => running.stop(),
     refresh: () => running.configRefresh(),

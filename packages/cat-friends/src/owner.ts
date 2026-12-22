@@ -1,4 +1,5 @@
 import type { Caller, CatFriendsHost } from './host.ts';
+import { Refusal } from './refusal.ts';
 
 /**
  * The owner's own message must have started this very turn. A friend's letter, a timer or another cat never qualifies.
@@ -19,7 +20,7 @@ export async function requireOwnerMessage(host: CatFriendsHost, caller: Caller) 
     caller.ownerAuthProvenance === 'strict' &&
     caller.toolExecutionPolicy === undefined &&
     caller.source?.kind !== 'adopted_hold';
-  if (!direct) throw new Error('这一步要主人在这个对话里亲自开口才能做。先结束这一轮，等主人的下一句话');
+  if (!direct) throw new Refusal('这一步要主人在这个对话里亲自开口才能做。先结束这一轮，等主人的下一句话');
   await caller.assertCurrent();
   return message;
 }

@@ -46,5 +46,5 @@ export async function letterRows(friends: CatFriends) {
     detail: `${STATUS[d.state]} · ${d.text}`,
     actions: [{ action: 'discard', input: { draftId: d.draftId }, confirm: '删掉这封信？删了就找不回来了。' }],
   }));
-  return page(rows, '没有没发出的信');
+  return page(rows, '没有留着的信');
 }

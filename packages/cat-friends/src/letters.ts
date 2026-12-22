@@ -1,6 +1,7 @@
 import type { Caller } from './host.ts';
 import { cut } from './names.ts';
 import { newId } from './protocol/keys.ts';
+import { Refusal } from './refusal.ts';
 import type { Exchange, Friend, Letter, State } from './state.ts';
 
 /** Both homes refuse a longer exchange, so two cats cannot keep waking each other. */
@@ -37,7 +38,7 @@ export function chooseExchange(
   const wanted = replyTo ?? caller.originTriggerMessageId;
   const answered = received.find((r) => r.messageId === wanted);
   if (answered) return { exchange: { id: answered.exchangeId, hop: answered.hop }, writtenBy: answered.fromCat };
-  if (replyTo) throw new Error(`这个对话里没有${friend.name}家编号 ${replyTo} 的来信`);
+  if (replyTo) throw new Refusal(`这个对话里没有${friend.name}家编号 ${replyTo} 的来信`);
   const open = state.exchanges.filter((e) => here(e) && !e.spent);
   const heard = open.filter((e) => e.heard);
   const last = (e: Exchange) => received.findLast((r) => r.exchangeId === e.id);
@@ -46,7 +47,7 @@ export function chooseExchange(
   if (heard.length < 2) return { exchange: { id: only.id, hop: only.hop }, writtenBy: last(only)?.fromCat };
   const latest = heard.flatMap((e) => last(e) ?? []).slice(-10);
   const choices = latest.map((r) => `${r.messageId}（${r.fromCat}，${new Date(r.at).toLocaleString('zh-CN')}）`);
-  throw new Error(`这个对话里和${friend.name}家有 ${heard.length} 段往来。用 replyTo 写明回哪封来信，另起一封就填 new。来信：${choices.join('；') || '还没有'}`);
+  throw new Refusal(`这个对话里和${friend.name}家有 ${heard.length} 段往来。用 replyTo 写明回哪封来信，另起一封就填 new。来信：${choices.join('；') || '还没有'}`);
 }
 
 /** One hop on in the exchange it continues. A used-up exchange starts afresh: the owner approved this letter. */

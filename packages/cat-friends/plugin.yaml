@@ -123,7 +123,7 @@ contributions:
       The Host must confirm that this turn was started by an owner message written after the draft; a friend's letter can
       never start a turn that sends. If the owner answered while you were still working, end the turn and send in the next one.
       To change the wording, draft again. Output states delivered, offline (certainly not sent; the draft is still there) or
-      unknown (it may have arrived). An unknown letter cannot be sent again: tell the owner, and draft anew only if the friend
+      unknown (it may have arrived), or refused with the reason. An unknown letter cannot be sent again: tell the owner, and draft anew only if the friend
       confirms it never came.
     inputSchema:
       type: object

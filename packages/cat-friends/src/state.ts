@@ -1,4 +1,5 @@
 import type { CatFriendsHost } from './host.ts';
+import { Refusal } from './refusal.ts';
 
 export interface RemoteCat {
   id: string;
@@ -112,7 +113,7 @@ export class StateStore {
   addLetter(letter: Letter): Promise<void> {
     return this.#exclusive(async () => {
       if ((await this.letters()).length >= LIMITS.letters)
-        throw new Error(`没发出的信已经满了 ${LIMITS.letters} 封，这封没有存。请主人到「猫猫好友」设置页删掉不要的`);
+        throw new Refusal(`没发出的信已经满了 ${LIMITS.letters} 封，这封没有存。请主人到「猫猫好友」设置页删掉不要的`);
       await this.#storage.set(LETTER + letter.id, letter);
     });
   }
@@ -124,8 +125,8 @@ export class StateStore {
   claim<T extends { sentAs: { id: string; hop: number } }>(id: string, plan: (state: State, letter: Letter) => T): Promise<T> {
     return this.#exclusive(async () => {
       const letter = await this.letter(id);
-      if (!letter) throw new Error('没有这份草稿，或者已经发过了');
-      if (letter.state === 'unknown') throw new Error('这封信正在发，或者可能已经送到了，不能再发。请先问问对方收到没有');
+      if (!letter) throw new Refusal('没有这份草稿，或者已经发过了');
+      if (letter.state === 'unknown') throw new Refusal('这封信正在发，或者可能已经送到了，不能再发。请先问问对方收到没有');
       const result = plan(await this.read(), letter);
       await this.#storage.set(LETTER + id, { ...letter, state: 'unknown', sentAs: result.sentAs });
       return result;
