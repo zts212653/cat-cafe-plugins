@@ -760,6 +760,27 @@ struct CardView: View {
                     }
                 }
             }
+            // Other cards' actions (the host's own, such as retrying speech) are still done on the desktop.
+            if card.resolution == nil, card.approval == nil, choices == nil, let actions = card.actions, !actions.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    FlowLayout(spacing: 8) {
+                        ForEach(Array(actions.enumerated()), id: \.offset) { _, action in
+                            Button(action.label) {}
+                                .font(.system(size: 13.5, weight: .medium))
+                                .foregroundStyle(Palette.muted)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 7)
+                                .background(Palette.surface3, in: RoundedRectangle(cornerRadius: 9))
+                                .buttonStyle(.plain)
+                                .disabled(true)
+                                .accessibilityHint("在电脑上处理")
+                        }
+                    }
+                    Label("在电脑上处理", systemImage: "desktopcomputer")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Palette.muted)
+                }
+            }
         }
         .padding(.leading, 15)
         .padding(.trailing, 13)
