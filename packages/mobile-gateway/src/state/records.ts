@@ -109,9 +109,10 @@ export function toThreadRecord(t: UpstreamThread, previous?: ThreadRecord): Thre
     lastActiveAt: t.lastActiveAt ?? previous?.lastActiveAt ?? 0,
     createdAt: t.createdAt ?? previous?.createdAt ?? 0,
     catHints: hints.length ? hints : (previous?.catHints ?? []),
+    // The host drops the field when the last preferred cat is cleared: no field is none, not the old list.
     preferredCats: Array.isArray(t.preferredCats)
       ? t.preferredCats.filter((id): id is string => typeof id === 'string')
-      : (previous?.preferredCats ?? []),
+      : [],
     labels: Array.isArray(t.labels) ? t.labels.filter((id): id is string => typeof id === 'string') : [],
     bubbleCli: typeof t.bubbleCli === 'string' ? t.bubbleCli : null,
     unread: t.unreadCount ?? previous?.unread ?? 0,
