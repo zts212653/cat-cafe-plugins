@@ -206,7 +206,12 @@ private struct WidgetWebView: UIViewRepresentable {
         view.uiDelegate = context.coordinator
         context.coordinator.watch(view)
         context.coordinator.loaded = html
-        view.loadHTMLString(html, baseURL: nil)
+        let coordinator = context.coordinator
+        PlainHTTPBlock.apply(to: view.configuration.userContentController) { [weak view, weak coordinator] in
+            guard let view, let coordinator, let html = coordinator.loaded else { return }
+            coordinator.ruled = true
+            view.loadHTMLString(html, baseURL: nil)
+        }
         return view
     }
 
@@ -214,6 +219,8 @@ private struct WidgetWebView: UIViewRepresentable {
         context.coordinator.parent = self
         guard context.coordinator.loaded != html else { return }
         context.coordinator.loaded = html
+        // Before the rule is on, the load waiting for it picks up the latest HTML.
+        guard context.coordinator.ruled else { return }
         view.loadHTMLString(html, baseURL: nil)
     }
 
@@ -224,6 +231,8 @@ private struct WidgetWebView: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         var parent: WidgetWebView
         var loaded: String?
+        /// The plain-http rule is on the web view (`PlainHTTPBlock`); nothing is loaded before.
+        var ruled = false
         var sizeWatch: NSKeyValueObservation?
 
         init(_ parent: WidgetWebView) { self.parent = parent }

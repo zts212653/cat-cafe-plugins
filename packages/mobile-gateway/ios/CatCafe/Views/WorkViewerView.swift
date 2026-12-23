@@ -756,7 +756,12 @@ struct HTMLWorkWebView: UIViewRepresentable {
 
         context.coordinator.loadedKey = revisionKey
         context.coordinator.loadedHTML = html
-        webView.load(Data(html.utf8), mimeType: "text/html", characterEncodingName: "utf-8", baseURL: URL(string: "about:blank")!)
+        let coordinator = context.coordinator
+        PlainHTTPBlock.apply(to: controller) { [weak webView, weak coordinator] in
+            guard let webView, let coordinator else { return }
+            coordinator.ruled = true
+            coordinator.load(in: webView)
+        }
         return webView
     }
 
@@ -767,7 +772,8 @@ struct HTMLWorkWebView: UIViewRepresentable {
             c.loadedKey = revisionKey
             c.loadedHTML = html
             c.isReady = false
-            webView.load(Data(html.utf8), mimeType: "text/html", characterEncodingName: "utf-8", baseURL: URL(string: "about:blank")!)
+            // Before the rule is on, the load waiting for it picks up the latest HTML.
+            if c.ruled { c.load(in: webView) }
         } else if c.isReady {
             c.syncPins(in: webView, annotations: annotations)
             if let pinId = scrollToPinId {
@@ -788,10 +794,16 @@ struct HTMLWorkWebView: UIViewRepresentable {
         var parent: HTMLWorkWebView
         var loadedKey: String = ""
         var loadedHTML: String = ""
+        /// The plain-http rule is on the web view (`PlainHTTPBlock`); nothing is loaded before.
+        var ruled = false
         var isReady = false
         private var lastPinsHash: Int?
 
         init(_ parent: HTMLWorkWebView) { self.parent = parent }
+
+        @MainActor func load(in webView: WKWebView) {
+            webView.load(Data(loadedHTML.utf8), mimeType: "text/html", characterEncodingName: "utf-8", baseURL: URL(string: "about:blank")!)
+        }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             isReady = true
