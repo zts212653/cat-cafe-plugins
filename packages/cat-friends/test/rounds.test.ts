@@ -51,6 +51,16 @@ test('while the cat on duty is away, letters and requests still get in and wait 
   assert.deepEqual([round?.threadId, round?.wake.catId], [theirs.letters[0]?.threadId, 'yanyan']);
 });
 
+test('a Host that fails after opening the conversation is not asked for a second one', async (t) => {
+  const { ours, theirs } = await twoFriends(t);
+  const before = theirs.threads.size;
+  theirs.faults.afterOpening = () => {
+    throw new Error('storage hiccup');
+  };
+  assert.equal((await (await write(ours, THEM, '在吗')).send()).result, 'unknown');
+  assert.equal(theirs.threads.size, before + 1);
+});
+
 test('nobody is woken for the letters of a friend who was removed', async (t) => {
   const { ours, theirs } = await twoFriends(t);
   await (await write(ours, THEM, '在吗')).send();

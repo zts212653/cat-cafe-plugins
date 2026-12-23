@@ -42,7 +42,7 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
   const rounds: (Letter & { wake: { catId: string; exact: true } })[] = [];
   const config: Record<string, string> = { homeName, receptionCat, relayUrl, ...options };
   /** Things that go wrong in a real Host at the worst moment. */
-  const faults: { afterPlacing?: () => Promise<void>; beforeStoring?: (value: unknown) => void } = {};
+  const faults: { afterPlacing?: () => Promise<void>; beforeStoring?: (value: unknown) => void; afterOpening?: () => void } = {};
   let count = 0;
   const entry = (key: string) => (stored.has(key) ? { revision: 1, value: structuredClone(stored.get(key)) } : undefined);
   const host: CatFriendsHost = {
@@ -71,6 +71,7 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
         if (participants?.some((id) => away.has(id))) throw new TypeError('preferredCats contains an unknown or unavailable cat');
         const id = `thread-${threads.size}`;
         threads.set(id, { title, createdBy: OWNER });
+        faults.afterOpening?.();
         return { id };
       },
     },
