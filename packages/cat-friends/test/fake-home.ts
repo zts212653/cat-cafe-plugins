@@ -37,7 +37,7 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
   /** What the plugin itself lays in a conversation for the owner to read. */
   const shown: Letter[] = [];
   /** Everything that started a cat's turn. */
-  const rounds: (Letter & { wake: { catId: string } })[] = [];
+  const rounds: (Letter & { wake: { catId: string; exact: true } })[] = [];
   const config: Record<string, string> = { homeName, receptionCat, relayUrl, ...options };
   /** Things that go wrong in a real Host at the worst moment. */
   const faults: { afterPlacing?: () => Promise<void>; beforeStoring?: (value: unknown) => void } = {};

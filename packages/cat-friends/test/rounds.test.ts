@@ -22,6 +22,21 @@ test('letters wake nobody; the next round wakes one cat once for all of them, an
   assert.deepEqual(await theirs.hourPasses(), []);
 });
 
+test('after the owner puts another cat on duty only that cat is woken, and nobody stands in for it', async (t) => {
+  const { relay, ours, theirs } = await twoFriends(t);
+  await (await write(ours, THEM, '在吗')).send();
+  await theirs.hourPasses();
+  theirs.config.receptionCat = 'haiyan';
+  await theirs.stop();
+  await online(relay, 1);
+  await theirs.refresh();
+  await online(relay, 2);
+  await (await write(ours, THEM, '还在吗')).send();
+  const [round] = await theirs.hourPasses();
+  // Without `exact` the Host hands the letters to whoever spoke here last when this cat is away.
+  assert.deepEqual([round?.threadId, round?.wake], [theirs.letters[0]?.threadId, { catId: 'haiyan', exact: true }]);
+});
+
 test('nobody is woken for the letters of a friend who was removed', async (t) => {
   const { ours, theirs } = await twoFriends(t);
   await (await write(ours, THEM, '在吗')).send();
@@ -194,6 +209,8 @@ test('an answer to a letter written elsewhere wakes the cat that wrote it, who s
   assert.ok(round);
   assert.deepEqual([round.threadId, round.wake.catId], ['work', 'sonnet']);
   assert.doesNotMatch(textOf(round), /cat_friends_reply/);
+  // Both cats are told to refuse: this one knows more about the home than the one on duty.
+  for (const told of [theirRound, round]) assert.match(textOf(told), /会话记录、思考过程.*都不给/);
   await assert.rejects(reply(ours, ours.letters[0]?.messageId, '谢谢', ours.wokenBy(round)), /主人点头/);
 });
 
