@@ -130,12 +130,27 @@ struct ComposerBar: View {
         return (trigger, includeThreadGroup ? content : content.withoutThreadGroup())
     }
 
+    /// Below one tap target the panel has nothing to tap, and would still cost the composer its height and the gap.
+    private static let panelMinHeight: CGFloat = 44
+
+    /// What the `@` panel may take: the room above the keyboard less the composer box and 18 (the spacing below the
+    /// panel and the bar's own top and bottom padding). No floor: a floor taller than what is left pushes the composer
+    /// under the keyboard, the bug this sizing exists to stop.
+    private var panelRoom: CGFloat {
+        let left = max(0, room - boxHeight - 18)
+        #if DEBUG
+        // UI tests squeeze the panel on a simulator that has room to spare.
+        if let cap = ProcessInfo.processInfo.environment["CATCAFE_TEST_PANEL_ROOM"].flatMap(Double.init) {
+            return min(left, CGFloat(cap))
+        }
+        #endif
+        return left
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if let mention = activeMention {
-                // 18: the spacing below the panel and the bar's own top and bottom padding. No floor: a floor taller
-                // than what is left pushes the composer under the keyboard, the bug this sizing exists to stop.
-                MentionPanelCard(content: mention.content, maxHeight: max(0, room - boxHeight - 18),
+            if panelRoom >= Self.panelMinHeight, let mention = activeMention {
+                MentionPanelCard(content: mention.content, maxHeight: panelRoom,
                                  onOpen: { Task { await app.refreshMentionPlugins() } }) { item in
                     let applied = MentionPicker.apply(insert: item.insert, to: text, trigger: mention.trigger)
                     text = applied.text

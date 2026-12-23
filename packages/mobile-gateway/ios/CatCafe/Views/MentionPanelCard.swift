@@ -11,13 +11,17 @@ struct MentionPanelCard: View {
     var maxHeight: CGFloat = 320
     var onOpen: () -> Void = {}
     var onSelect: (MentionPanelItem) -> Void
-    @State private var headerHeight: CGFloat = 0
+    /// The search header: one line of footnote and its padding, growing with the text size. A set height rather than a
+    /// measured one, so the card fits its budget from the first frame.
+    @ScaledMetric(relativeTo: .footnote) private var searchHeaderHeight: CGFloat = 32
 
     var body: some View {
+        let height = min(320, maxHeight)
+        // The header stays above the results while it leaves them a tap target's height; below that the results take it
+        // all. Either way the card is never taller than `height`.
+        let showsHeader = content.mode == .search && height - searchHeaderHeight >= 44
         VStack(alignment: .leading, spacing: 0) {
-            if content.mode == .search {
-                searchHeader.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
-            }
+            if showsHeader { searchHeader }
             ScrollView {
                 if content.flatItems.isEmpty {
                     emptyState
@@ -27,7 +31,7 @@ struct MentionPanelCard: View {
                     list
                 }
             }
-            .frame(maxHeight: max(0, min(320, maxHeight) - (content.mode == .search ? headerHeight : 0)))
+            .frame(maxHeight: max(0, height - (showsHeader ? searchHeaderHeight : 0)))
             .fixedSize(horizontal: false, vertical: true)
         }
         .background(Palette.canvas, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -148,12 +152,14 @@ struct MentionPanelCard: View {
         HStack(spacing: 8) {
             Text("匹配 @\(content.query)").fontWeight(.medium).foregroundStyle(Palette.body).lineLimit(1)
             Spacer(minLength: 4)
-            Text("小名 · 拼音首字母 · 型号").foregroundStyle(Palette.faint)
+            Text("小名 · 拼音首字母 · 型号").foregroundStyle(Palette.faint).lineLimit(1)
         }
         .font(.footnote)
         .padding(.horizontal, 12)
-        .padding(.vertical, 7)
+        .frame(height: searchHeaderHeight)
         .overlay(alignment: .bottom) { Divider().overlay(Palette.hairline) }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("mentionSearchHeader")
     }
 
     private var emptyState: some View {
