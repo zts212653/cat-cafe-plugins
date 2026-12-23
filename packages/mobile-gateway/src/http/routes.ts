@@ -574,6 +574,7 @@ export function createRoutes(s: RouteServices) {
       draft,
       phoneFocused,
       inThreadCatIds: inThread,
+      preferredCats: s.store.threads.get(threadId)?.preferredCats ?? [],
       ...(defaultRecipients ? { defaultRecipients } : {}),
     });
   }
@@ -798,6 +799,8 @@ export function createRoutes(s: RouteServices) {
     const matterWrite = path.match(/^\/v1\/memory\/matters\/([^/]+)\/write-receipt$/);
     if (method === 'GET' && matterWrite) return memory.matterWriteReceipt(decodeSegment(matterWrite[1]!), url, res);
     if (method === 'GET' && path === '/v1/cats/metadata') return todo.catsMetadata(res);
+    if (method === 'GET' && path === '/v1/plugins/mention-targets') return todo.mentionTargets(res);
+    if (method === 'GET' && path === '/v1/config/cat-order') return todo.catOrder(res);
     if (method === 'GET' && path === '/v1/config/thread-attention') return todo.threadAttentionConfig(res);
 
     // Explicit allowlisted To-do / Approval Hub / Batch 1 Producer passthrough routes.
