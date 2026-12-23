@@ -41,7 +41,8 @@ test('the lanes of Contract CI run every gate step exactly once', () => {
 test('the required status is red unless every other validation job succeeded', () => {
   const { validate } = jobs;
   assert.equal(validate.name, 'Typecheck + Conformance', 'the name the ruleset of main requires');
-  const validation = Object.keys(jobs).filter((id) => jobs[id].if === "github.event_name != 'workflow_dispatch'");
+  const publication = ['publish', 'publication-follow-up', 'publication-preparation'];
+  const validation = Object.keys(jobs).filter((id) => id !== 'validate' && !publication.includes(id));
   assert.deepEqual(validate.needs, validation);
   // A job whose `needs` failed is skipped, and GitHub counts a skipped required check as passed.
   assert.equal(validate.if, "always() && github.event_name != 'workflow_dispatch'");

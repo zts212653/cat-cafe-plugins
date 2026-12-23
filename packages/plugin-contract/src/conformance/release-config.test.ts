@@ -44,9 +44,11 @@ const localGate = readFileSync(new URL('../../../../scripts/ci-gate.mjs', import
 
 // Contract CI runs the gate as lanes in the `checks` job; `validate`, the required status, waits for them.
 // scripts/ci-gate.test.mjs proves that the lanes cover every step and that `validate` is red when one is not green.
-function assertRequiredStatusRunsTheGate(): void {
-  assert.match(releaseWorkflow, /^  checks:\n[\s\S]*?^        run: pnpm gate:ci --lane \$\{\{ matrix\.lane \}\}$/m);
-  assert.match(releaseWorkflow, /^  validate:\n    name: Typecheck \+ Conformance\n    needs: \[checks, browser\]$/m);
+function assertRequiredStatusRunsTheGate(workflow = releaseWorkflow): void {
+  const checksJob = workflow.match(/^  checks:\n(?:    .*\n|\n)*/m)?.[0];
+  assert.ok(checksJob, 'checks job must be active');
+  assert.match(checksJob, /^        run: pnpm gate:ci --lane \$\{\{ matrix\.lane \}\}$/m);
+  assert.match(workflow, /^  validate:\n    name: Typecheck \+ Conformance\n    needs: \[checks, browser\]$/m);
 }
 
 const pluginCatalog = JSON.parse(
@@ -224,7 +226,7 @@ function assertAuthorizedTokenPublicationBaseline(workflow: string, action = pre
   assert.match(verifier, /execFileSync\('npm', \['--version'\]/);
   assert.match(verifier, /zlib: process\.versions\.zlib/);
   assert.match(verifier, /actual\[name\] !== expected\[name\]/);
-  assertRequiredStatusRunsTheGate();
+  assertRequiredStatusRunsTheGate(workflow);
   assert.ok(
     publishJob.indexOf('Verify artifact toolchain') <
       publishJob.indexOf('- name: Build public packages'),
@@ -254,7 +256,7 @@ function assertAuthorizedTokenPublicationBaseline(workflow: string, action = pre
   }
   assert.match(namedActionStep(action, 'Publish prerelease to next'), /NODE_AUTH_TOKEN: \$\{\{ inputs\.npm-token \}\}/);
   assert.doesNotMatch(
-    workflow.slice(workflow.indexOf('\n  checks:\n'), workflow.indexOf('\n  publish:\n')),
+    workflow.slice(0, workflow.indexOf(publishJob)),
     /NPM_TOKEN|NODE_AUTH_TOKEN/,
     'pull-request validation must never receive the npm write token',
   );
@@ -1025,6 +1027,24 @@ test('public consumer packages contain no workspace protocol and CI installs pac
   }
   assert.match(npmrc, /^link-workspace-packages=true$/m);
   assert.match(localGate, /pnpm test:fresh-consumer/);
+});
+
+test('validation guards reject a dropped gate and a write token in any validation job', () => {
+  for (const [target, replacement] of [
+    ['\n  checks:\n', '\n  renamed:\n'],
+    ['    needs: [checks, browser]\n', ''],
+    ['    needs: [checks, browser]\n', '    needs: [browser]\n'],
+    ['        run: pnpm gate:ci --lane ${{ matrix.lane }}\n', '        run: true\n'],
+    ...['checks', 'browser', 'validate'].map((job) => [
+      `\n  ${job}:\n`,
+      `\n  ${job}:\n    env:\n      NODE_AUTH_TOKEN: \${{ secrets.NPM_TOKEN }}\n`,
+    ]),
+  ] as Array<[string, string]>) {
+    assert.throws(
+      () => assertAuthorizedTokenPublicationBaseline(replaceWorkflowOnce(target, replacement)),
+      `must reject ${JSON.stringify(target)} -> ${JSON.stringify(replacement)}`,
+    );
+  }
 });
 
 test('publication inspection guards reject token leakage and tag relaxation', () => {
