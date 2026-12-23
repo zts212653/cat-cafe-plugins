@@ -140,8 +140,8 @@ final class TodoStore {
 
     /// Items currently submitting a write (`OwnerAttentionItem.id`).
     private(set) var writingItemIds: Set<String> = []
-    /// Cards of a batch he approved whose turn has not come: their requests are made, so what they say stays as he saw it,
-    /// and nothing else is sent about them until the batch is through.
+    /// The cards of a batch he approved: their requests are made, so what they say stays as he saw it, and nothing else is
+    /// sent about any of them until the whole batch is through. One that failed on the way is his again then, not before.
     private(set) var roundApprovingItemIds: Set<String> = []
     /// An answer about this card is on its way, or made and waiting its turn in a batch.
     func isSending(_ id: String) -> Bool { writingItemIds.contains(id) || roundApprovingItemIds.contains(id) }
@@ -860,9 +860,9 @@ final class TodoStore {
         let ui = ApprovalCardUIState(
             verified: verified,
             now: nowMs,
-            writeBlocked: writingItemIds.contains(item.id) || decidedItemIds.contains(item.id) || isUnconfirmed
-                || (!asBatch && roundApprovingItemIds.contains(item.id)),
-            busy: writingItemIds.contains(item.id),
+            writeBlocked: decidedItemIds.contains(item.id) || isUnconfirmed,
+            // On its way is not "cannot be read": the card stays as he left it, with nothing to press.
+            busy: writingItemIds.contains(item.id) || (!asBatch && roundApprovingItemIds.contains(item.id)),
             instruction: f128Instructions[proposalId],
             revisionSending: revisionSendingProposalIds.contains(proposalId),
             revisionSent: revisionSentProposalIds.contains(proposalId),
@@ -1416,7 +1416,6 @@ final class TodoStore {
         // Iterate strictly by proposalId-bound requests; never zip `ids` and `requests` positionally.
         for bound in approve.boundRequests {
             guard epoch == pairingEpoch else { return }
-            defer { if epoch == pairingEpoch { roundApprovingItemIds.remove(bound.itemId) } }
             guard let item = items.first(where: { $0.id == bound.itemId && $0.decision?.approval?.proposalId == bound.proposalId }),
                   let approval = boundApproval(for: item),
                   eligibility(for: item, nowMs: nowMs, asBatch: true).canApprove

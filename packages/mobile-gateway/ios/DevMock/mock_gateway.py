@@ -77,8 +77,11 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
   meanwhile) and answers 202 with it, adding no message.
 - POST /dev/send-delay {"ms"}: the next send waits that long before it is answered (to pick more pictures while
   one is on its way).
-- POST /dev/approve-delay {"ms"}: the next open-thread approval waits that long before it is answered (to look at the
-  other cards of a batch meanwhile).
+- POST /dev/todo-fixtures {"roundCards"}: a made-up inbox with every kind of item; its batch of open-thread cards has
+  that many (2 when left out).
+- POST /dev/approvals {"answers": [{"ms", "status"}, ...]}: how the next open-thread approvals are answered, one each,
+  in order: `ms` late, and with a `status` refused, the card still open when it is read again (to look at the other
+  cards of a batch meanwhile).
 - POST /dev/pictures {"conversationId"}: a cat posts two made-up pictures with a title, then one alone
   (`images` blocks; GET /v1/media?u= serves them, like the gateway). A send may carry `images` too
   (1 to 4, base64): its message shows them, read back from /v1/media.
@@ -390,7 +393,8 @@ class State(home_asks.HomeAsks):
         # Host uploads by path (made-up pictures and the ones sent from the phone): (mime, bytes).
         self.media = {}
         self.send_delay_ms = 0
-        self.approve_delay_ms = 0         # dev: the next open-thread approval is answered this late
+        self.approval_answers = []        # dev: how the next open-thread approvals are answered, one each
+        self.approvals_refused = set()    # item ids of the ones refused that way
         self.create_delay_ms = 0
         self.sends_on_way = {}            # clientId -> Event set when that send is answered
         # The gateway counts its starts in its data folder; the mock keeps none, so it starts from the
@@ -1460,7 +1464,7 @@ h1{font-size:21px;margin:0 0 8px}h2{font-size:16px;margin:20px 0 8px;color:#8F47
         self.emit("attention", {"snapshotVersion": ver, "generatedAt": now})
         return {"snapshotVersion": ver}
 
-    def seed_todo_fixtures(self):
+    def seed_todo_fixtures(self, round_cards=2):
         """Seed rich synthetic To-do Batch 1 fixtures for bilingual zh/en verification (all 7 desktop groups + F128 round + F139 + F221 + F225 fallback + settled history)."""
         now = now_ms()
         with self.lock:
@@ -1970,6 +1974,18 @@ h1{font-size:21px;margin:0 0 8px}h2{font-size:16px;margin:20px 0 8px;color:#8F47
                     },
                 }
             ]
+            # More cards of the same batch, like the second one.
+            for n in range(3, round_cards + 1):
+                pid, title = f"prop_demo_round_{n}", f"Approval Card Batch {n}"
+                self.todo_originals[pid] = {**self.todo_originals[p2_id], "proposalId": pid, "title": title}
+                card = copy.deepcopy(self.todo_items[1])
+                card.update({"id": f"decision:approval:F128:{pid}", "ask": title})
+                approval = card["decision"]["approval"]
+                approval.update({"proposalId": pid, "summary": title, "navigation": nav("thread_demo_main", f"msg_demo_round_{n}")})
+                approval["detail"]["title"] = title
+                self.todo_items.insert(n - 1, card)
+            self.approval_answers = []
+            self.approvals_refused = set()
             self.todo_undo_store = {}
             self.todo_settled_by_item_id = {}
             self.todo_mentions_omitted = False
@@ -2451,6 +2467,8 @@ class Handler(BaseHTTPRequestHandler):
                 outage = STATE.handoff_outage if item_id == "decision:approval:F225:example-f225" else None
                 if outage in ("read", "recover"):
                     STATE.handoff_outage = "recover" if outage == "read" else None
+                if item_id in STATE.approvals_refused:
+                    outage = "recover"
             if outage == "read":
                 return self.send_json(503, {"error": "Confirmation unavailable"})
             if found:
@@ -2640,8 +2658,9 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["dev", "send-delay"]:
             STATE.send_delay_ms = int(body.get("ms", 0))
             return self.send_json(200, {})
-        if parts == ["dev", "approve-delay"]:
-            STATE.approve_delay_ms = int(body.get("ms", 0))
+        if parts == ["dev", "approvals"]:
+            with STATE.lock:
+                STATE.approval_answers = list(body.get("answers") or [])
             return self.send_json(200, {})
         if parts == ["dev", "pictures"]:
             return self.plant_pictures(body.get("conversationId") or "thread_demo_main")
@@ -2756,7 +2775,7 @@ class Handler(BaseHTTPRequestHandler):
             STATE.emit("attention", {"snapshotVersion": ver, "generatedAt": now})
             return self.send_json(200, {"snapshotVersion": ver})
         if parts == ["dev", "todo-fixtures"]:
-            return self.send_json(200, STATE.seed_todo_fixtures())
+            return self.send_json(200, STATE.seed_todo_fixtures(int(body.get("roundCards", 2))))
         if parts == ["dev", "todo-partial-mentions"]:
             with STATE.lock:
                 STATE.todo_mentions_omitted = bool(body.get("omitted"))
@@ -2918,9 +2937,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, STATE.todo_request_revision(body.get("proposalIds") or [], body.get("instruction") or ""))
         if len(parts) == 4 and parts[:2] == ["v1", "proposals"]:
             if parts[3] == "approve":
-                delay, STATE.approve_delay_ms = STATE.approve_delay_ms, 0
-                if delay:
-                    time.sleep(delay / 1000)
+                with STATE.lock:
+                    answer = STATE.approval_answers.pop(0) if STATE.approval_answers else {}
+                time.sleep(int(answer.get("ms", 0)) / 1000)
+                if answer.get("status"):
+                    with STATE.lock:
+                        STATE.approvals_refused.add(f"decision:approval:F128:{parts[2]}")
+                    return self.send_json(int(answer["status"]), {"error": "Decision unavailable"})
                 return self.send_json(200, STATE.todo_settle_proposal("F128", parts[2], "accepted"))
             if parts[3] == "reject":
                 return self.send_json(200, STATE.todo_settle_proposal("F128", parts[2], "rejected"))

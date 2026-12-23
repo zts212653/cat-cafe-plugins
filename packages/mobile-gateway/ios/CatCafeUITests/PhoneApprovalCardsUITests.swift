@@ -74,7 +74,7 @@ final class PhoneApprovalCardsUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [changed], timeout: 5), .completed)
         let revise = element("todoRoundRevisionInput-round_demo_todo_1")
         XCTAssertTrue(revise.exists)
-        mock.call("POST", "dev/approve-delay", body: ["ms": 8000])
+        mock.call("POST", "dev/approvals", body: ["answers": [["ms": 8000]]])
         let since = mock.lastSeq()
         let all = app.buttons["todoRoundApproveAll-round_demo_todo_1"]
         reveal(all)
@@ -95,6 +95,30 @@ final class PhoneApprovalCardsUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [sent], timeout: 20), .completed, "approved with high, as its card said")
     }
 
+    /// Two of three fail while the third is still being sent: they are his again when the batch is through, not before.
+    func testACardThatFailedWaitsForTheRestOfItsBatch() throws {
+        try openInbox("zh", roundCards: 3)
+        app.staticTexts["Mobile To-do Contract Parity"].firstMatch.tap()
+        let approve = app.buttons["todoAction-\(first)-approve"], reject = app.buttons["todoAction-\(first)-reject"]
+        reveal(approve)
+        mock.call("POST", "dev/approvals", body: ["answers": [["status": 503], ["status": 503], ["ms": 12000]]])
+        let since = mock.lastSeq()
+        let all = app.buttons["todoRoundApproveAll-round_demo_todo_1"]
+        let revise = element("todoRoundRevisionInput-round_demo_todo_1")
+        reveal(all)
+        all.tap()
+        let third = expectation(for: NSPredicate { _, _ in
+            self.mock.requests(since: since).contains { $0.path == "/v1/proposals/prop_demo_round_3/approve" }
+        }, evaluatedWith: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [third], timeout: 10), .completed)
+        XCTAssertTrue(approve.exists && !approve.isEnabled && reject.exists && !reject.isEnabled, "his again while the third is on its way")
+        XCTAssertFalse(revise.exists, "sent back while the third is on its way")
+        try shot("batch-two-failed-zh")
+        wait(revise, seconds: 20)
+        XCTAssertTrue(approve.isEnabled && reject.isEnabled, "still locked when the batch is through")
+        try shot("batch-through-zh")
+    }
+
     func testTheCardsInEnglish() throws {
         try openInbox("en")
         app.staticTexts["Mobile To-do Contract Parity"].firstMatch.tap()
@@ -108,11 +132,11 @@ final class PhoneApprovalCardsUITests: XCTestCase {
 
     // MARK: Helpers
 
-    private func openInbox(_ language: String) throws {
+    private func openInbox(_ language: String, roundCards: Int = 2) throws {
         continueAfterFailure = false
         guard let link = env["CATCAFE_PAIR_LINK"], !link.isEmpty else { throw XCTSkip("Requires the local DevMock") }
         mock = try XCTUnwrap(MockGateway(link: link))
-        mock.call("POST", "dev/todo-fixtures")
+        mock.call("POST", "dev/todo-fixtures", body: ["roundCards": roundCards])
         app.launchArguments = ["-AppleLanguages", language == "zh" ? "(zh-Hans,en)" : "(en)", "-AppleLocale", language == "zh" ? "zh_CN" : "en_US"]
         app.launchEnvironment["CATCAFE_UI_LANGUAGE"] = language
         app.launch()
