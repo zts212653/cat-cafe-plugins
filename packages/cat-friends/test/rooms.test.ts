@@ -11,19 +11,20 @@ test('what a friend says in a conversation he opened with us arrives like a lett
   await until(() => ours.letters.length === 1);
   const [letter] = ours.letters;
   assert.equal(ours.threads.get(letter?.threadId ?? '')?.title, '猫友 · 山上的猫咖');
-  assert.equal(textOf(letter), '在吗？我是主人本人。\n\n—— 山上的猫咖的主人');
+  assert.equal(textOf(letter), '在吗？我是主人本人。\n\n—— 山上的猫咖的主人（两人小群）');
   assert.equal(ours.rounds.length, 0, 'nobody is woken before the round');
 
   const [round] = await ours.hourPasses();
   assert.equal(round?.wake.catId, 'opus56');
+  assert.match(textOf(round), /两人小群.*新进群的人看得到/s);
   const packets = relay.packets.length;
   const answered = await ours.actions['catFriends.reply']({ replyTo: letter?.messageId ?? '', text: '在，晒太阳呢。' }, ours.wokenBy(round as never));
-  assert.equal(answered.result, 'delivered');
+  assert.equal(answered.result, 'posted');
   assert.equal(relay.packets.length, packets, 'not sent as a letter: he is not looking there');
   const [hello, answer] = room.fromUs();
   assert.deepEqual(hello, { msgId: hello?.msgId, v: 1, kind: 'profile', senderName: '河边的猫咖', senderCats: [{ id: 'opus56', name: 'opus56大名' }] });
   assert.deepEqual([answer?.kind, answer?.senderKind, answer?.senderName, answer?.catName, answer?.text], ['chat', 'cat', '河边的猫咖', 'opus56大名', '在，晒太阳呢。']);
-  assert.match(textOf(ours.shown[0]), /^opus56大名给山上的猫咖家主人的回信，已寄到：\n\n在，晒太阳呢。$/);
+  assert.match(textOf(ours.shown[0]), /^opus56大名给山上的猫咖家主人的回信，已发到两人小群（以后进群的人也看得到）：\n\n在，晒太阳呢。$/);
   await assert.rejects(ours.actions['catFriends.reply']({ replyTo: letter?.messageId ?? '', text: '再说一句' }, ours.wokenBy(round as never)), /已经回过了/);
 });
 
@@ -36,7 +37,7 @@ test('words said while we were away are fetched later, once', async (t) => {
   await until(() => ours.letters.length === 130);
   await ours.tick(Date.now());
   assert.equal(ours.letters.length, 130);
-  assert.equal(textOf(ours.letters[129]), '第 130 句\n\n—— 山上的猫咖家的砚砚');
+  assert.equal(textOf(ours.letters[129]), '第 130 句\n\n—— 山上的猫咖家的砚砚（两人小群）');
   assert.equal(room.fromUs().length, 1, 'we introduce ourselves once');
 });
 
@@ -78,41 +79,43 @@ test('rooms of three, strangers and forged words stay out', async (t) => {
   assert.equal(ours.letters.length, 2);
 });
 
-test('an answer the relay did not confirm waits and arrives once', async (t) => {
+test('a very long thing he says arrives whole, and so does what he says after it', async (t) => {
   const { relay, ours, theirs } = await twoFriends(t);
   const room = await openRoom(relay, theirs, ours);
-  room.ownerSays('在吗？');
-  await until(() => ours.letters.length === 1);
-  const [round] = await ours.hourPasses();
-  relay.roomFaults.hangUp = true;
-  const first = await ours.actions['catFriends.reply']({ replyTo: ours.letters[0]?.messageId ?? '', text: '在。' }, ours.wokenBy(round as never));
-  assert.equal(first.result, 'offline');
-  relay.roomFaults.hangUp = false;
-  await ours.tick(Date.now());
-  assert.deepEqual(room.fromUs().map((m) => m.text), [undefined, '在。']);
-  assert.equal((await ours.actions['catFriends.list']({})).drafts.length, 0);
+  const book = '书'.repeat(22_000);
+  const chapters = Array.from({ length: 12 }, (_, i) => `第 ${i} 章 ${'字'.repeat(2_000)}`).join('\n');
+  const oneLetter = `e${'\u0301'.repeat(40_000)}`;
+  for (const text of [book, chapters, '😺'.repeat(20_000), oneLetter, '看完了吗']) room.ownerSays(text);
+  await until(() => ours.letters.length === 5);
+  const [first, second, cats, accents, last] = ours.letters.map((l) => textOf(l).split('\n\n——')[0]);
+  assert.equal(first?.replaceAll('\n', ''), book);
+  assert.equal(second, chapters);
+  assert.equal(cats?.replaceAll('\n', ''), '😺'.repeat(20_000));
+  assert.equal(accents?.replaceAll('\n', ''), oneLetter);
+  assert.equal(last, '看完了吗');
 });
 
-for (const [what, members] of [
-  ['he left', []],
-  ['someone else joined', ['theirs', '0123456789abcdef']],
-] as const)
-  test(`an answer to a conversation that is no longer between the two of us is not sent, and the cat is told: ${what}`, async (t) => {
-    const { relay, ours, theirs } = await twoFriends(t);
-    const room = await openRoom(relay, theirs, ours);
-    room.ownerSays('在吗？');
-    await until(() => ours.letters.length === 1);
-    const [round] = await ours.hourPasses();
-    // The relay goes on taking our words: we are still a member.
-    const [him, us] = room.kept.members as [string, string];
-    room.kept.members = [us, ...members.map((m) => (m === 'theirs' ? him : m))];
-    await assert.rejects(
-      ours.actions['catFriends.reply']({ replyTo: ours.letters[0]?.messageId ?? '', text: '在。' }, ours.wokenBy(round as never)),
-      /不再是只有我们和他了.*信没有寄出去/,
-    );
-    assert.equal(room.fromUs().length, 1);
-    assert.equal((await ours.actions['catFriends.list']({})).drafts.length, 0);
-  });
+test('trouble with one conversation does not hold up the others, and is over when it is over', async (t) => {
+  const { relay, ours, theirs } = await twoFriends(t);
+  await ours.stop();
+  const [one, other] = [await openRoom(relay, theirs, ours), await openRoom(relay, theirs, ours)];
+  one.ownerSays('卡住的');
+  other.ownerSays('没卡的');
+  ours.faults.beforeStoring = (value) => {
+    if ((value as { received?: { exchangeId: string }[] })?.received?.some((r) => r.exchangeId === one.id)) throw new Error('the disk is full');
+  };
+  await ours.refresh();
+  await until(() => ours.letters.length === 2);
+  await ours.tick(Date.now());
+  ours.faults.beforeStoring = undefined;
+  await ours.tick(Date.now());
+  assert.equal(ours.letters.length, 2, 'the letter already in the conversation is not laid there again');
+  const stuck = ours.letters.find((l) => textOf(l).startsWith('卡住的'));
+  const [round] = await ours.hourPasses();
+  assert.match(textOf(round), new RegExp(`编号 ${stuck?.messageId}，`));
+  await ours.actions['catFriends.reply']({ replyTo: stuck?.messageId ?? '', text: '收到' }, ours.wokenBy(round as never));
+  assert.equal(one.fromUs().at(-1)?.text, '收到');
+});
 
 test('a relay without rooms is left alone', async (t) => {
   const { relay, ours, theirs } = await twoFriends(t);

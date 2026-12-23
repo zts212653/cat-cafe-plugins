@@ -1,6 +1,7 @@
 import type { Caller } from './host.ts';
 import type { Home } from './home.ts';
-import { chooseExchange, isAnswered, linkTo, MAX_HOPS, nextHop, noteSent, statusOf } from './letters.ts';
+import { elementsOf } from './inbox.ts';
+import { chooseExchange, isAnswered, isDue, linkTo, MAX_HOPS, nextHop, noteSent, statusOf } from './letters.ts';
 import { findFriend } from './names.ts';
 import { requireOwnerMessage } from './owner.ts';
 import { fromB64u, newId } from './protocol/keys.ts';
@@ -15,14 +16,27 @@ interface Clearance {
   /** Runs when the letter is taken up and again right before it leaves; throws if it may not go. */
   still(): Promise<unknown>;
   letter?(letter: Letter): void;
+  /** The letter goes out by itself: whatever becomes of it, nobody is there to be told. */
+  unattended?: true;
 }
+
+type Outcome = 'arrived' | 'unknown' | 'posted' | 'changed' | 'unsure';
+
+/** What the conversation says about an answer, `who` being "X's answer to Y". */
+const OUTCOME: Record<Outcome, (who: string) => string> = {
+  arrived: (who) => `${who}，已寄到：`,
+  unknown: (who) => `${who}，没等到对方确认，可能已经寄到：`,
+  posted: (who) => `${who}，已发到两人小群（以后进群的人也看得到）：`,
+  changed: (who) => `${who}没有寄出去，那个两人小群里不再只有我们和他：`,
+  unsure: (who) => `不知道${who}发出去没有，那个两人小群已经打不开了：`,
+};
 
 /** Letters that leave this home: drafts the owner approves, and answers the cat on duty may give by itself. */
 export class Post {
   readonly #home: Home;
   readonly #state: StateStore;
   readonly #rooms: Rooms;
-  /** Answers on their way out right now, which `flush` must leave alone. */
+  /** Letters somebody is sending right now, which `flush` must leave alone. */
   readonly #inHand = new Set<string>();
 
   constructor(home: Home, rooms: Rooms) {
@@ -58,13 +72,25 @@ export class Post {
   async send(draftId: string, caller: Caller) {
     const owner = () => requireOwnerMessage(this.#home.host, caller);
     const said = await owner();
-    return await this.#deliver(draftId, {
-      still: owner,
-      letter(letter) {
-        if (letter.threadId !== caller.threadId) throw new Refusal('草稿是在另一个对话里写的，要在那里发');
-        if (said.timestamp <= letter.at) throw new Refusal('主人还没看过这份草稿。先给主人看原文，等主人回话');
-      },
-    });
+    return await this.#alone(draftId, () =>
+      this.#deliver(draftId, {
+        still: owner,
+        letter(letter) {
+          if (letter.threadId !== caller.threadId) throw new Refusal('草稿是在另一个对话里写的，要在那里发');
+          if (said.timestamp <= letter.at) throw new Refusal('主人还没看过这份草稿。先给主人看原文，等主人回话');
+        },
+      }),
+    );
+  }
+
+  async #alone<T>(id: string, work: () => Promise<T>): Promise<T> {
+    if (this.#inHand.has(id)) throw new Refusal('这封信正在发');
+    this.#inHand.add(id);
+    try {
+      return await work();
+    } finally {
+      this.#inHand.delete(id);
+    }
   }
 
   /**
@@ -79,8 +105,7 @@ export class Post {
     let given = false;
     const still = () => (given ? caller.assertCurrent() : requireOwnerMessage(this.#home.host, caller));
     const id = newId('d_');
-    this.#inHand.add(id);
-    try {
+    return await this.#alone(id, async () => {
       await this.#state.addLetter(async (s, letters) => {
         const received = s.received.find((r) => r.messageId === replyTo && r.threadId === caller.threadId);
         const friend = s.friends.find((f) => f.deviceId === received?.deviceId);
@@ -110,20 +135,17 @@ export class Post {
         await this.#state.deleteLetter(id);
         throw error;
       });
-    } finally {
-      this.#inHand.delete(id);
-    }
+    });
   }
 
-  /** Letters already cleared to leave whose friends are online now. */
+  /** Letters already cleared to leave that can: the friend is online now, or the relay keeps them in a room for him. */
   async flush(deviceId?: string): Promise<void> {
     if (this.#home.problem) return;
     const { friends } = await this.#state.read();
     for (const letter of await this.#state.letters()) {
-      // The relay keeps what is said in a room until the friend is back.
-      if (statusOf(letter, friends) !== 'queued' || this.#inHand.has(letter.id) || !(letter.exchange?.room || this.#home.online.has(letter.deviceId))) continue;
+      if (!isDue(letter, friends) || this.#inHand.has(letter.id) || !(letter.exchange?.room || this.#home.online.has(letter.deviceId))) continue;
       if (deviceId && letter.deviceId !== deviceId) continue;
-      await this.#deliver(letter.id, { still: async () => {} }).catch((error) => {
+      await this.#alone(letter.id, () => this.#deliver(letter.id, { still: async () => {}, unattended: true })).catch((error) => {
         // Another attempt took it first, or the owner just deleted it.
         if (!(error instanceof Refusal)) this.#home.host.log('error', 'cat friends: a waiting letter did not go out', { error: String(error) });
       });
@@ -151,7 +173,7 @@ export class Post {
     const left = (arrived: boolean) =>
       this.#state
         .change((s) => noteSent(s, letter, sentAs))
-        .then(() => (letter.answers ? this.#show(letter, fromCatName, arrived) : undefined))
+        .then(() => (letter.answers ? this.#show(letter, fromCatName, !arrived ? 'unknown' : sentAs.room ? 'posted' : 'arrived') : undefined))
         .then(() => (arrived ? this.#state.deleteLetter(draftId) : undefined))
         .catch((error) => this.#home.host.log('error', 'cat friends: a letter that left stays listed as unknown', { error: String(error) }));
     const unknown = async (why: string) => {
@@ -160,9 +182,19 @@ export class Post {
     };
     try {
       if (sentAs.room) {
-        await this.#rooms.say(sentAs.id, letter.id, { id: letter.catId, name: fromCatName }, letter.text, stillWanted);
-        await left(true);
-        return { result: 'delivered', to: friend.name, toCat: letter.toCat };
+        const words = { id: letter.id, text: letter.text, again: letter.state === 'unknown' };
+        const outcome = await this.#rooms.say(sentAs.id, words, { id: letter.catId, name: fromCatName }, stillWanted);
+        if (outcome === 'posted') {
+          await left(true);
+          return { result: 'posted', to: friend.name, note: '已发到两人小群。他看没看到不知道；以后进群的人也看得到这句' };
+        }
+        if (outcome === 'changed' && !clearance.unattended)
+          throw new Refusal('这个两人小群里不再只有我们和他：他退出了，或者拉了别人进来。信没有寄出去。还想说，就用 cat_friends_draft 另起一封，replyTo 填 new');
+        await this.#show(letter, fromCatName, outcome);
+        if (outcome === 'changed') await this.#state.deleteLetter(draftId);
+        // Without its room it is an ordinary unknown letter: kept to be read, never sent again.
+        else await this.#state.release({ ...letter, exchange: null }, false);
+        return { result: 'unknown', to: friend.name, draftId, note: '那个两人小群已经打不开了，信发出去没有查不到，留作待核实' };
       }
       const body = {
         reqId: letter.id,
@@ -180,6 +212,8 @@ export class Post {
       await left(true);
       return { result: 'delivered', to: friend.name, toCat: String(reply.body.targetCat ?? letter.toCat) };
     } catch (error) {
+      if (error instanceof DeliveryUnknownError && sentAs.room)
+        return { result: 'unknown', to: friend.name, draftId, note: '没等到中继确认。过几分钟插件会自己核对，没发出去就补发，不用重写' };
       if (error instanceof DeliveryUnknownError) return await unknown('没等到对方确认');
       if (error instanceof RefusedError) return await unknown(`${friend.name}家回了个错误，也许已经把我们删了`);
       // Everything else happened before the letter left.
@@ -193,14 +227,14 @@ export class Post {
   }
 
   /** An answer the cat gave by itself is otherwise only in its tool call, where the owner would not look. */
-  async #show(letter: Letter, fromCatName: string | undefined, arrived: boolean): Promise<void> {
-    const head = `${fromCatName || '猫'}给${letter.to}家${letter.toCat}的回信，${arrived ? '已寄到' : '没等到对方确认，可能已经寄到'}：`;
+  async #show(letter: Letter, fromCatName: string | undefined, outcome: Outcome): Promise<void> {
+    const head = OUTCOME[outcome](`${fromCatName || '猫'}给${letter.to}家${letter.toCat}的回信`);
     await this.#home.host.messaging.send({
       threadId: letter.threadId,
       idempotencyKey: `cat-friends:sent:${letter.id}`,
       identity: 'cat-friends',
       sender: { id: 'cat-friends', name: '猫猫好友' },
-      payload: { provenance: { epistemicStatus: 'observation' }, elements: [{ elementId: letter.id, kind: 'text', payload: { text: `${head}\n\n${letter.text}` } }] },
+      payload: { provenance: { epistemicStatus: 'observation' }, elements: elementsOf(letter.id, `${head}\n\n${letter.text}`) },
     });
   }
 }

@@ -172,14 +172,15 @@ export class StateStore {
   }
 
   /**
-   * Marks a draft as possibly sent before it leaves, so neither a second call nor a crash can send it twice.
+   * Marks a draft as possibly sent before it leaves, so neither a second call nor a crash can send it twice. In a room
+   * they may: the relay keeps one.
    * Nothing else changes yet: a letter that turns out not to have left must leave no trace.
    */
   claim<T extends { sentAs: Link }>(id: string, plan: (state: State, letter: Letter) => T): Promise<T> {
     return this.#exclusive(async () => {
       const letter = await this.letter(id);
       if (!letter) throw new Refusal('没有这份草稿，或者已经发过了');
-      if (letter.state === 'unknown') throw new Refusal('这封信正在发，或者可能已经送到了，不能再发。请先问问对方收到没有');
+      if (letter.state === 'unknown' && !letter.exchange?.room) throw new Refusal('这封信正在发，或者可能已经送到了，不能再发。请先问问对方收到没有');
       const result = plan(await this.read(), letter);
       await this.#storage.set(LETTER + id, { ...letter, state: 'unknown', sentAs: result.sentAs });
       return result;

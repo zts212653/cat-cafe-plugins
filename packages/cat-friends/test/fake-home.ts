@@ -8,6 +8,7 @@ type Letter = Parameters<CatFriendsHost['messaging']['send']>[0] & { messageId: 
 type Message = NonNullable<Awaited<ReturnType<CatFriendsHost['messaging']['get']>>>;
 const OWNER = 'owner';
 const MAX_VALUE_BYTES = 1024 * 1024;
+const MAX_ELEMENT_BYTES = 64 * 1024;
 
 type Refused = { result: 'refused'; reason: string };
 type Told<A> = { [K in keyof A]: A[K] extends (...args: infer P) => Promise<infer R> ? (...args: P) => Promise<Exclude<R, Refused>> : never };
@@ -44,6 +45,8 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
   /** Things that go wrong in a real Host at the worst moment. */
   const faults: { afterPlacing?: () => Promise<void>; beforeStoring?: (value: unknown) => void; afterOpening?: () => void } = {};
   let count = 0;
+  /** The Host answers a repeated send with the message it already has. */
+  const placed = new Map<string, string>();
   const entry = (key: string) => (stored.has(key) ? { revision: 1, value: structuredClone(stored.get(key)) } : undefined);
   const host: CatFriendsHost = {
     dataPath,
@@ -79,7 +82,11 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
       get: async (id) => messages.get(id) ?? null,
       send: async (input) => {
         if (input.wake && away.has(input.wake.catId)) throw new Error('explicit plugin recipient is unavailable');
-        const messageId = `m${++count}`;
+        if (input.payload.elements.some((e) => Buffer.byteLength(JSON.stringify(e.payload)) > MAX_ELEMENT_BYTES)) throw new Error('element payload exceeds 65536 bytes');
+        const before = placed.get(input.idempotencyKey);
+        if (before && !input.wake) return { messageId: before };
+        const messageId = before ?? `m${++count}`;
+        placed.set(input.idempotencyKey, messageId);
         messages.set(messageId, { threadId: input.threadId, userId: OWNER, timestamp: Date.now(), from: { kind: 'plugin' } });
         if (input.wake) rounds.push({ ...input, wake: input.wake, messageId });
         else (input.sender.id === 'cat-friends' ? shown : letters).push({ ...input, messageId });
@@ -134,4 +141,5 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
 }
 export type Home = Awaited<ReturnType<typeof openHome>>;
 
-export const textOf = (letter: Letter | undefined) => letter?.payload.elements[0]?.payload.text ?? '';
+/** As the Host shows it: one element under the other. */
+export const textOf = (letter: Letter | undefined) => letter?.payload.elements.map((e) => e.payload.text).join('\n') ?? '';

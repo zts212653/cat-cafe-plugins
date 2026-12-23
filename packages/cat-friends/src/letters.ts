@@ -17,6 +17,15 @@ export function statusOf(letter: Letter, friends: Friend[]): LetterStatus {
   return letter.queued ? 'queued' : 'draft';
 }
 
+/**
+ * Cleared to leave, and we do not know that it has. A room knows a repeat, so there even a letter that may have left is
+ * tried again; one sent from home to home never is.
+ */
+export function isDue(letter: Letter, friends: Friend[]): boolean {
+  const cleared = letter.state === 'unknown' ? letter.exchange?.room : letter.queued;
+  return cleared === true && statusOf({ ...letter, state: 'draft', queued: true }, friends) === 'queued';
+}
+
 export const linkTo = (id: string, { hop, room }: Omit<Link, 'id'>): Link => ({ id, hop, ...(room ? { room } : {}) });
 
 /** The cat on duty answers a letter once: its answer has left, or is still kept here. */

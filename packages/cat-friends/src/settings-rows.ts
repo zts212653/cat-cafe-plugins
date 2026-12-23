@@ -5,7 +5,7 @@ import { cut } from './names.ts';
 const LIST_POLL_MS = 5 * 60_000;
 const STATUS: Record<LetterStatus, string> = {
   draft: '草稿，等主人说发',
-  queued: '等对方上线，自动寄出',
+  queued: '还没寄出，能送到了自动寄出',
   unknown: '待核实，可能已经送到',
   archived: '好友删除过，只能看',
 };

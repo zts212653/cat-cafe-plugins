@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { b64u, fromB64u, type Identity, sha256 } from './keys.ts';
 import { openPacket, PacketError } from './packet.ts';
-import { FriendOfflineError } from './relay.ts';
+import { DeliveryUnknownError, FriendOfflineError } from './relay.ts';
 
 /** A conversation the relay keeps for its members. Only the key in the invitation opens what is said there. */
 export interface RoomKey {
@@ -25,9 +25,6 @@ export interface SealedWords {
   ct: string;
   createdAt: string;
 }
-
-/** We cannot talk to the friend there any more. Nothing was put there. */
-export class RoomClosedError extends Error {}
 
 const TIMEOUT_MS = 10_000;
 const PAGE = 100;
@@ -59,21 +56,28 @@ async function call(url: string, self: Identity, method: 'GET' | 'POST', path: s
   });
 }
 
-export async function listRooms(url: string, self: Identity): Promise<ListedRoom[]> {
-  return ((await call(url, self, 'GET', 'mine')) as { rooms: ListedRoom[] } | null)?.rooms ?? [];
+/** Null if this relay knows no rooms. */
+export async function listRooms(url: string, self: Identity): Promise<ListedRoom[] | null> {
+  return ((await call(url, self, 'GET', 'mine')) as { rooms: ListedRoom[] } | null)?.rooms ?? null;
 }
 
-/** What was said after `seq`, oldest first. `more` if the relay has another page. */
-export async function readRoom(url: string, self: Identity, roomId: string, seq: number): Promise<{ said: SealedWords[]; more: boolean }> {
-  const answer = (await call(url, self, 'GET', `${roomId}/messages?afterSeq=${seq}&limit=${PAGE}`)) as { messages: SealedWords[] | null } | null;
-  const said = answer?.messages ?? [];
-  return { said, more: said.length === PAGE };
+/** What was said after `seq`, oldest first, page by page. Null if the room does not open for us. */
+export async function* readRoom(url: string, self: Identity, roomId: string, seq: number): AsyncGenerator<SealedWords[] | null> {
+  for (let after: number | undefined = seq; after !== undefined; ) {
+    const answer = (await call(url, self, 'GET', `${roomId}/messages?afterSeq=${after}&limit=${PAGE}`)) as { messages: SealedWords[] | null } | null;
+    const said: SealedWords[] | null = answer && (answer.messages ?? []);
+    yield said;
+    after = said?.length === PAGE ? said.at(-1)?.seq : undefined;
+  }
 }
 
-/** The relay knows a repeat by `msgId`, so after any failure the same words can be sent again. */
-export async function sayInRoom(url: string, self: Identity, room: RoomKey, msgId: string, words: object): Promise<void> {
-  const kept = await call(url, self, 'POST', `${room.id}/messages`, { msgId, epoch: room.epoch, ct: sealWords(room, words) });
-  if (!kept) throw new RoomClosedError('room closed');
+/** False if the room does not take them. The relay knows a repeat by `msgId`, so after any failure the same words can be sent again. */
+export async function sayInRoom(url: string, self: Identity, room: RoomKey, msgId: string, words: object): Promise<boolean> {
+  const body = { msgId, epoch: room.epoch, ct: sealWords(room, words) };
+  const kept = await call(url, self, 'POST', `${room.id}/messages`, body).catch((error: Error) => {
+    throw new DeliveryUnknownError(error.message);
+  });
+  return kept !== null;
 }
 
 /** Only the friend himself can invite us, and only to the room the relay lists the invitation under. */

@@ -33,8 +33,8 @@ export async function startRelay() {
   /** Lets a test act while a packet is on its way. */
   const faults: { onTheWay?: (payload: WirePacket) => Promise<void> } = {};
   const rooms = new Map<string, FakeRoom>();
-  /** Requests about rooms fail with this status; what is said there is kept, but the relay hangs up without an answer. */
-  const roomFaults: { status?: number; hangUp?: boolean } = {};
+  /** Requests about rooms fail with this status. Or whoever says something there gets no answer, and it was kept or lost. */
+  const roomFaults: { status?: number | undefined; noAnswer?: 'kept' | 'lost' | undefined } = {};
   const push = (ids: string[], op: string, payload: object) => {
     for (const deviceId of ids) if (homes.has(deviceId)) say(homes.get(deviceId) as WebSocket, { op, payload });
   };
@@ -80,8 +80,10 @@ export async function startRelay() {
     const { pathname, searchParams } = new URL(req.url ?? '/', 'http://relay');
     if (pathname.startsWith('/relay/rooms')) {
       const self = signedBy(req, pathname, body);
+      const unheard = req.method === 'POST' ? roomFaults.noAnswer : undefined;
+      if (unheard === 'lost') return req.socket.destroy();
       const [status, answer] = !self ? [401, {}] : roomFaults.status ? [roomFaults.status, {}] : inRoom(self, req.method ?? '', pathname, searchParams, body);
-      if (roomFaults.hangUp && req.method === 'POST') return req.socket.destroy();
+      if (unheard) return req.socket.destroy();
       res.statusCode = status;
       return res.end(JSON.stringify(answer));
     }

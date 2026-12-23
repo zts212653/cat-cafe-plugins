@@ -5,6 +5,8 @@ import { clean } from './names.ts';
 import { NOT_A_FRIEND, PacketError } from './protocol/packet.ts';
 import type { Friend, Link, StateStore } from './state.ts';
 
+const MAX_ELEMENT_BYTES = 64 * 1024;
+
 /** A letter as it reached us, whichever way it came. */
 export interface Incoming {
   id: string;
@@ -21,6 +23,21 @@ export function readLetter(body: Record<string, unknown>): Incoming {
   const exchange = { id: String(body.threadId ?? ''), hop: Number(body.hop) };
   if (!text || !id || !/^[A-Za-z0-9_-]{1,64}$/.test(exchange.id) || !(exchange.hop >= 1 && exchange.hop <= MAX_HOPS)) throw new PacketError('invalid letter');
   return { id, text, exchange, fromCat: clean(body.fromCatName, 48), fromHuman: body.fromHuman === true };
+}
+
+/** The Host takes 64 KiB per element and shows one under the other, so a long text is best parted where a line ends. */
+export function elementsOf(id: string, text: string) {
+  const elements = [];
+  for (let rest = text; rest; ) {
+    let end = rest.length;
+    while (Buffer.byteLength(JSON.stringify({ text: rest.slice(0, end) })) > MAX_ELEMENT_BYTES) end = Math.floor(end * 0.9);
+    const line = end < rest.length ? rest.lastIndexOf('\n', end) : -1;
+    if (line > 0) end = line;
+    else if (end < rest.length && (rest.codePointAt(end - 1) ?? 0) > 0xffff) end--;
+    elements.push({ elementId: elements.length ? `${id}.${elements.length}` : id, kind: 'text' as const, payload: { text: rest.slice(0, end) } });
+    rest = rest.slice(line > 0 ? end + 1 : end);
+  }
+  return elements;
 }
 
 /** Puts letters from friends into the conversation they belong to. No cat is woken: the next round tells them. */
@@ -62,13 +79,17 @@ export class Inbox {
       sender: { id: deviceId, name: writer },
       payload: {
         provenance: { epistemicStatus: 'observation' },
-        elements: [{ elementId: id, kind: 'text', payload: { text: `${text}\n\n—— ${writer}` } }],
+        elements: elementsOf(id, `${text}\n\n—— ${writer}${exchange.room ? '（两人小群）' : ''}`),
       },
     });
-    // The letter is in the conversation now. Reporting a failure here would make the friend send it twice.
+    // The letter is in the conversation now. Reporting a failure here would make the friend send it twice; what was said
+    // in a room we fetch again ourselves, and the Host does not lay it there a second time.
     await this.#state
       .change((s) => void s.received.push({ receipt, messageId, deviceId, threadId, exchangeId: exchange.id, hop: exchange.hop, ...(exchange.room ? { room: true } : {}), fromCat, at: Date.now(), waiting: true, ...(catId ? { catId } : {}) }))
-      .catch((error) => this.#host.log('error', 'cat friends: could not note a letter that arrived', { error: String(error) }));
+      .catch((error) => {
+        if (exchange.room) throw error;
+        this.#host.log('error', 'cat friends: could not note a letter that arrived', { error: String(error) });
+      });
   }
 
   async #existing(threadId: string | undefined): Promise<string | undefined> {
