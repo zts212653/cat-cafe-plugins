@@ -40,7 +40,7 @@ struct MentionPanelCard: View {
         VStack(alignment: .leading, spacing: 0) {
             if !content.inThreadBar.isEmpty {
                 HStack(spacing: 8) {
-                    Text("本对话").font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.muted)
+                    Text("本对话").font(.footnote.weight(.medium)).foregroundStyle(Palette.muted)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 6) {
                             ForEach(content.inThreadBar) { item in option(item) { chip(item) } }
@@ -60,7 +60,7 @@ struct MentionPanelCard: View {
             if !content.pluginItems.isEmpty || !content.groupItems.isEmpty {
                 Divider().overlay(Palette.hairline)
                 FlowLayout(spacing: 6) {
-                    Text("快捷").font(.system(size: 11)).foregroundStyle(Palette.muted).padding(.vertical, 4)
+                    Text("快捷").font(.footnote).foregroundStyle(Palette.muted).padding(.vertical, 4)
                     ForEach(content.pluginItems + content.groupItems) { item in option(item) { quick(item) } }
                 }
                 .padding(.horizontal, 12)
@@ -73,7 +73,7 @@ struct MentionPanelCard: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Capsule().fill(Self.color(group.accentColor)).frame(width: 2.5, height: 14)
-                Text(group.shortLabel).font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.muted)
+                Text(group.shortLabel).font(.footnote.weight(.medium)).foregroundStyle(Palette.muted)
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("mentionFamily-\(group.familyKey)")
@@ -86,9 +86,9 @@ struct MentionPanelCard: View {
     private func chip(_ item: MentionPanelItem) -> some View {
         HStack(spacing: 5) {
             avatar(item, size: 20)
-            Text(item.shortName).font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.ink)
+            Text(item.shortName).font(.footnote.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(1)
             if !item.subtitle.isEmpty {
-                Text(item.subtitle).font(.system(size: 11)).foregroundStyle(Palette.muted).lineLimit(1).frame(maxWidth: 84)
+                Text(item.subtitle).font(.footnote).foregroundStyle(Palette.muted).lineLimit(1).frame(maxWidth: 84)
             }
         }
         .padding(.leading, 3)
@@ -103,15 +103,15 @@ struct MentionPanelCard: View {
             avatar(item, size: 26)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 3) {
-                    Text(item.shortName).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1)
-                    if item.isStarred { Text("★").font(.system(size: 10)).foregroundStyle(Palette.primary) }
+                    Text(item.shortName).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(1)
+                    if item.isStarred { Text("★").font(.footnote).foregroundStyle(Palette.primary) }
                     if item.isCloud {
-                        Image(systemName: "cloud.fill").font(.system(size: 9.5)).foregroundStyle(Palette.info)
+                        Image(systemName: "cloud.fill").font(.footnote).imageScale(.small).foregroundStyle(Palette.info)
                             .accessibilityLabel(item.providerLabel ?? "云端")
                     }
                 }
                 if !item.subtitle.isEmpty {
-                    Text(item.subtitle).font(.system(size: 11)).foregroundStyle(Palette.muted).lineLimit(1)
+                    Text(item.subtitle).font(.footnote).foregroundStyle(Palette.muted).lineLimit(1)
                 }
             }
             Spacer(minLength: 0)
@@ -129,7 +129,7 @@ struct MentionPanelCard: View {
             Text(item.shortName)
             if item.isGroup && !item.subtitle.isEmpty { Text("· \(item.subtitle)").foregroundStyle(Palette.faint) }
         }
-        .font(.system(size: 11.5))
+        .font(.footnote)
         .foregroundStyle(Palette.body)
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
@@ -145,7 +145,7 @@ struct MentionPanelCard: View {
             Spacer(minLength: 4)
             Text("小名 · 拼音首字母 · 型号").foregroundStyle(Palette.faint)
         }
-        .font(.system(size: 11.5))
+        .font(.footnote)
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
         .overlay(alignment: .bottom) { Divider().overlay(Palette.hairline) }
@@ -153,8 +153,8 @@ struct MentionPanelCard: View {
 
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text("没有匹配的成员或插件").font(.system(size: 12.5)).foregroundStyle(Palette.muted)
-            Text("试试小名、拼音首字母（如 ng / xty）或型号数字").font(.system(size: 11)).foregroundStyle(Palette.faint)
+            Text("没有匹配的成员或插件").font(.subheadline).foregroundStyle(Palette.muted)
+            Text("试试小名、拼音首字母（如 ng / xty）或型号数字").font(.footnote).foregroundStyle(Palette.faint)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
@@ -175,18 +175,18 @@ struct MentionPanelCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(item.kind == .member ? item.fullName : item.label)
-                        .font(.system(size: 14.5, weight: .semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(item.kind == .member ? Self.color(item.color) : Palette.body)
                         .lineLimit(1)
                         .layoutPriority(1)
                     if item.kind == .member && !item.subtitle.isEmpty {
-                        Text(item.subtitle).font(.system(size: 12)).foregroundStyle(Palette.muted).lineLimit(1)
+                        Text(item.subtitle).font(.footnote).foregroundStyle(Palette.muted).lineLimit(1)
                     }
                     if let badge = item.matchBadge { tag(badge) }
                     if item.inThreadRank != nil { tag("本对话", accent: true) }
                 }
                 if !item.desc.isEmpty {
-                    Text(item.desc).font(.system(size: 12)).foregroundStyle(Palette.muted).lineLimit(1)
+                    Text(item.desc).font(.footnote).foregroundStyle(Palette.muted).lineLimit(1)
                 }
             }
             Spacer(minLength: 0)
@@ -198,7 +198,7 @@ struct MentionPanelCard: View {
 
     private func tag(_ text: String, accent: Bool = false) -> some View {
         Text(text)
-            .font(.system(size: 10.5, weight: .medium))
+            .font(.footnote.weight(.medium))
             .foregroundStyle(accent ? Palette.primaryActive : Palette.body)
             .padding(.horizontal, 5)
             .padding(.vertical, 1.5)
@@ -224,7 +224,8 @@ struct MentionPanelCard: View {
     @ViewBuilder private func avatar(_ item: MentionPanelItem, size: CGFloat) -> some View {
         if item.isGroup {
             Image(systemName: "person.2.fill")
-                .font(.system(size: size * 0.42))
+                .resizable().scaledToFit()
+                .padding(size * 0.24)
                 .foregroundStyle(Palette.muted)
                 .frame(width: size, height: size)
                 .background(Palette.surface2, in: Circle())
@@ -261,7 +262,7 @@ private struct MentionPluginIconView: View {
             } else if let picture, case .loaded(let image)? = app.pictures.state(for: picture) {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
-                Self.glyph(icon).font(.system(size: size * 0.55)).foregroundStyle(Palette.body)
+                Self.glyph(icon).resizable().scaledToFit().padding(size * 0.2).foregroundStyle(Palette.body)
             }
         }
         .frame(width: size, height: size)
@@ -303,18 +304,18 @@ private struct MentionIntroCard: View {
             HStack(spacing: 10) {
                 Circle().fill(MentionPanelCard.color(item.color)).frame(width: 8, height: 8)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(item.fullName).font(.system(size: 16, weight: .semibold)).foregroundStyle(Palette.ink)
+                    Text(item.fullName).font(.headline).foregroundStyle(Palette.ink)
                     if !item.subtitle.isEmpty {
-                        Text(item.subtitle).font(.system(size: 12.5)).foregroundStyle(Palette.muted)
+                        Text(item.subtitle).font(.subheadline).foregroundStyle(Palette.muted)
                     }
                 }
                 Spacer(minLength: 0)
             }
             if item.isCloud, let provider = item.providerLabel {
-                Label(provider, systemImage: "cloud.fill").font(.system(size: 11.5)).foregroundStyle(Palette.infoText)
+                Label(provider, systemImage: "cloud.fill").font(.footnote).foregroundStyle(Palette.infoText)
             }
             Text(item.desc.isEmpty ? item.label : item.desc)
-                .font(.system(size: 14))
+                .font(.subheadline)
                 .foregroundStyle(Palette.body)
                 .fixedSize(horizontal: false, vertical: true)
         }
