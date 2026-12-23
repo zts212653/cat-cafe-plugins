@@ -28,7 +28,7 @@ const OUTCOME: Record<Outcome, (who: string) => string> = {
   arrived: (who) => `${who}，已寄到：`,
   unknown: (who) => `${who}，没等到对方确认，可能已经寄到：`,
   posted: (who) => `${who}，已发到两人小群（以后进群的人也看得到）：`,
-  missing: (who) => `${who}没有发出去：`,
+  missing: (who) => `${who}没有发出去，想让他收到就跟猫说一声：`,
   unsure: (who) => `不知道${who}发出去没有，那个两人小群里已经查不到了：`,
 };
 
@@ -136,21 +136,11 @@ export class Post {
         return letter;
       });
       return await this.#deliver(id, { still }).catch(async (error) => {
-        const again = error instanceof FriendOfflineError && (await this.#lookAgain(id, replyTo));
+        const letter = error instanceof FriendOfflineError && (await this.#state.letter(id));
+        if (letter) await this.#show(letter, await this.#home.catName(letter.catId), 'missing');
         await this.#state.deleteLetter(id);
-        if (!(error instanceof FriendOfflineError)) throw error;
-        throw new Refusal(`没连上中继，信没有发到小群里。${again ? '等连上了，下次看信会再叫你回' : '已经试过两次，跟主人说一声'}`);
+        throw letter ? new Refusal('没连上中继，没有发到小群里，原文已经写在这个对话里。可以过一会儿再试一次，还不行就先放着') : error;
       });
-    });
-  }
-
-  /** The answer certainly did not leave. False if that happened before: it is not worth waking a cat every hour. */
-  #lookAgain(id: string, answers: string | undefined): Promise<boolean> {
-    return this.#state.change((s) => {
-      const received = s.received.find((r) => r.messageId === answers);
-      if (!received || (received.retry && received.retry !== id)) return false;
-      Object.assign(received, { waiting: true, retry: id });
-      return true;
     });
   }
 
@@ -172,10 +162,13 @@ export class Post {
 
   async #settle(letter: Letter, room: Link): Promise<void> {
     const found = letter.tried ? await this.#rooms.find(room.id, letter.id, letter.tried.after) : 'missing';
-    const { tried, sentAs, ...draft } = letter;
+    // The owner may have deleted the letter or the friend while we looked.
+    const { friends } = await this.#state.read();
+    const kept = await this.#state.letter(letter.id);
+    if (!kept || kept.tried?.at !== letter.tried?.at || isArchived(letter, friends)) return;
     if (found === 'there') await this.#state.change((s) => noteSent(s, letter, room));
-    if (found !== 'missing' || !(await this.#lookAgain(letter.id, letter.answers)))
-      await this.#show(letter, await this.#home.catName(letter.catId), found === 'there' ? 'posted' : found);
+    await this.#show(letter, await this.#home.catName(letter.catId), found === 'there' ? 'posted' : found);
+    const { tried, sentAs, ...draft } = letter;
     if (found === 'unsure') await this.#state.release({ ...draft, state: 'unknown' }, false);
     else if (found === 'missing' && !letter.answers) await this.#state.release({ ...draft, state: 'draft' }, false);
     else await this.#state.deleteLetter(letter.id);
@@ -249,7 +242,7 @@ export class Post {
       return { result: 'delivered', to: friend.name, toCat: String(reply.body.targetCat ?? letter.toCat) };
     } catch (error) {
       if (error instanceof DeliveryUnknownError && sentAs.room)
-        return { result: 'unknown', to: friend.name, draftId, note: '没等到中继确认。过几分钟插件会去小群里核对，结果写在写这封信的对话里，或者再叫你回一次' };
+        return { result: 'unknown', to: friend.name, draftId, note: '没等到中继确认。过几分钟插件会去小群里核对，结果写在这个对话里' };
       if (error instanceof DeliveryUnknownError) return await unknown('没等到对方确认');
       if (error instanceof RefusedError) return await unknown(`${friend.name}家回了个错误，也许已经把我们删了`);
       // Everything else happened before the letter left.

@@ -56,8 +56,6 @@ export interface Received {
   room?: true;
   fromCat: string;
   at: number;
-  /** The answer with this ID did not leave, so a cat is sent to look a second time. */
-  retry?: string;
   /** No cat has been told about it yet; the next round does. */
   waiting?: boolean;
   /** The cat to tell, when it is not simply whoever is on duty. */
