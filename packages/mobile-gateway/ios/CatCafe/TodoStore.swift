@@ -140,6 +140,8 @@ final class TodoStore {
 
     /// Items currently submitting a write (`OwnerAttentionItem.id`).
     private(set) var writingItemIds: Set<String> = []
+    /// Cards of a batch he approved whose turn has not come: their requests are made, so what they say stays as he saw it.
+    private(set) var roundApprovingItemIds: Set<String> = []
     /// Items currently running a read-only re-read (`rereadItem`).
     private(set) var rereadingItemIds: Set<String> = []
     /// Items actively being edited so a background refresh never unmounts them.
@@ -282,6 +284,7 @@ final class TodoStore {
         revisionSentProposalIds = []
         revisionSendingProposalIds = []
         writingItemIds = []
+        roundApprovingItemIds = []
         rereadingItemIds = []
         editingItemIds = []
         decidedItemIds = []
@@ -820,7 +823,7 @@ final class TodoStore {
             }
             // Not waited for: the cards stand without it, and it fills in who runs them.
             let schedules = fetched.compactMap(\.1).filter { $0["mutation"] != nil }
-            Task { await scheduleRuns.read(schedules, cats: catsMetadata, client: client) }
+            scheduleRuns.read(schedules, cats: catsMetadata, client: client)
         }
     }
 
@@ -1390,8 +1393,11 @@ final class TodoStore {
         var local = roundLocalAsks[roundKey] ?? ApprovalRoundLocalAsk()
         local.approving = true
         roundLocalAsks[roundKey] = local
+        let batch = approve.boundRequests.map(\.itemId)
+        roundApprovingItemIds.formUnion(batch)
         defer {
             if epoch == pairingEpoch {
+                roundApprovingItemIds.subtract(batch)
                 var next = roundLocalAsks[roundKey] ?? ApprovalRoundLocalAsk()
                 next.approving = nil
                 roundLocalAsks[roundKey] = next
@@ -1401,6 +1407,7 @@ final class TodoStore {
         // Iterate strictly by proposalId-bound requests; never zip `ids` and `requests` positionally.
         for bound in approve.boundRequests {
             guard epoch == pairingEpoch else { return }
+            defer { if epoch == pairingEpoch { roundApprovingItemIds.remove(bound.itemId) } }
             guard let item = items.first(where: { $0.id == bound.itemId && $0.decision?.approval?.proposalId == bound.proposalId }),
                   let approval = boundApproval(for: item),
                   eligibility(for: item, nowMs: nowMs).canApprove

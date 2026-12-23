@@ -15,6 +15,8 @@ struct OpenThreadCardBody: View {
     private var proposalId: String { approval.proposalId }
     private var draft: ThreadApproveDraft { todo.f128Drafts[proposalId] ?? ThreadApproveDraft() }
     private var editable: Bool { derivation.mode == "native" && derivation.receiptKeys.isEmpty }
+    /// Its approval is on its way, or made and waiting its turn in a batch: what it carries can no longer change.
+    private var sent: Bool { todo.writingItemIds.contains(item.id) || todo.roundApprovingItemIds.contains(item.id) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -68,7 +70,7 @@ struct OpenThreadCardBody: View {
                             all[catId] = next
                             change { $0.memberEfforts = all }
                         }
-                        .disabled(todo.writingItemIds.contains(item.id))
+                        .disabled(sent)
                     } else {
                         ApprovalEffortWords(catId: catId, effort: chosen[catId].map(CatEffort.chosen) ?? .inherited)
                     }
@@ -140,7 +142,7 @@ struct OpenThreadCardBody: View {
             .accessibilityIdentifier("todoF128PinToggle-\(proposalId)")
         }
         .pickerStyle(.menu)
-        .disabled(todo.writingItemIds.contains(item.id))
+        .disabled(sent)
     }
 
     private func settingRow(_ copyKey: String, @ViewBuilder _ choice: () -> some View) -> some View {
@@ -170,7 +172,7 @@ struct OpenThreadCardBody: View {
 
     private var askLine: some View {
         let name = todo.catDisplayName(approval.requesterCatId, fallbackCats: app.mentionCats)
-        let busy = todo.writingItemIds.contains(item.id) || todo.revisionSendingProposalIds.contains(proposalId)
+        let busy = sent || todo.revisionSendingProposalIds.contains(proposalId)
         return TextField(todo.t("proposalCardCopy.askPrefix") + name + todo.t("proposalCardCopy.askSuffix"), text: Binding(
             get: { todo.f128Instructions[proposalId] ?? "" },
             set: { next in
@@ -203,6 +205,7 @@ struct OpenThreadCardBody: View {
     }
 
     private func change(_ edit: (inout ThreadApproveDraft) -> Void) {
+        guard !sent else { return } // a menu that was open when he approved the batch
         var next = draft
         edit(&next)
         todo.f128Drafts[proposalId] = next

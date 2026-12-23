@@ -77,6 +77,8 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
   meanwhile) and answers 202 with it, adding no message.
 - POST /dev/send-delay {"ms"}: the next send waits that long before it is answered (to pick more pictures while
   one is on its way).
+- POST /dev/approve-delay {"ms"}: the next open-thread approval waits that long before it is answered (to look at the
+  other cards of a batch meanwhile).
 - POST /dev/pictures {"conversationId"}: a cat posts two made-up pictures with a title, then one alone
   (`images` blocks; GET /v1/media?u= serves them, like the gateway). A send may carry `images` too
   (1 to 4, base64): its message shows them, read back from /v1/media.
@@ -388,6 +390,7 @@ class State(home_asks.HomeAsks):
         # Host uploads by path (made-up pictures and the ones sent from the phone): (mime, bytes).
         self.media = {}
         self.send_delay_ms = 0
+        self.approve_delay_ms = 0         # dev: the next open-thread approval is answered this late
         self.create_delay_ms = 0
         self.sends_on_way = {}            # clientId -> Event set when that send is answered
         # The gateway counts its starts in its data folder; the mock keeps none, so it starts from the
@@ -2637,6 +2640,9 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["dev", "send-delay"]:
             STATE.send_delay_ms = int(body.get("ms", 0))
             return self.send_json(200, {})
+        if parts == ["dev", "approve-delay"]:
+            STATE.approve_delay_ms = int(body.get("ms", 0))
+            return self.send_json(200, {})
         if parts == ["dev", "pictures"]:
             return self.plant_pictures(body.get("conversationId") or "thread_demo_main")
         if parts == ["dev", "gallery"]:
@@ -2912,6 +2918,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, STATE.todo_request_revision(body.get("proposalIds") or [], body.get("instruction") or ""))
         if len(parts) == 4 and parts[:2] == ["v1", "proposals"]:
             if parts[3] == "approve":
+                delay, STATE.approve_delay_ms = STATE.approve_delay_ms, 0
+                if delay:
+                    time.sleep(delay / 1000)
                 return self.send_json(200, STATE.todo_settle_proposal("F128", parts[2], "accepted"))
             if parts[3] == "reject":
                 return self.send_json(200, STATE.todo_settle_proposal("F128", parts[2], "rejected"))

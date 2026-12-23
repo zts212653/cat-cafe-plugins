@@ -9,13 +9,15 @@ final class PhoneApprovalCardsUITests: XCTestCase {
     private let app = XCUIApplication()
     private var mock: MockGateway!
     private var env: [String: String] { ProcessInfo.processInfo.environment }
-    private let first = "prop_demo_round_1", schedule = "sched_demo_1"
+    private let first = "prop_demo_round_1", second = "prop_demo_round_2", schedule = "sched_demo_1"
 
     func testWhoAndHowHardStandOnTheCards() throws {
         try openInbox("zh")
         // Folded lines of the batch.
-        label(element("todoRoundWho-decision:approval:F128:\(first)"), contains: "奶盖")
-        label(element("todoRoundWho-decision:approval:F128:\(first)"), contains: "high")
+        for words in ["奶盖", "Gemini 4 Neon", "high"] {
+            label(element("todoRoundWho-decision:approval:F128:\(first)"), contains: words)
+        }
+        label(element("todoRoundWho-decision:approval:F128:\(second)"), contains: "GPT-6.3")
         try shot("cards-zh")
 
         // Opened: who with the model, the settings in a line, the rest folded.
@@ -54,6 +56,30 @@ final class PhoneApprovalCardsUITests: XCTestCase {
         label(runner, contains: "小太阳")
         label(runner, contains: "high")
         try shot("card-schedule-zh")
+    }
+
+    /// 「全部同意」 makes every request at once and sends them one by one: a card that waits its turn cannot be changed any
+    /// more, or it would say one effort and be approved with another.
+    func testABatchIsApprovedWithWhatItsCardsSay() throws {
+        try openInbox("zh")
+        app.staticTexts["Approval Card Bilingual Suite"].firstMatch.tap()
+        let effort = app.buttons["todoF128Effort-\(second)-codex63-astra"]
+        reveal(effort)
+        let said = try XCTUnwrap(effort.value as? String)
+        XCTAssertTrue(effort.isEnabled)
+        mock.call("POST", "dev/approve-delay", body: ["ms": 8000])
+        let since = mock.lastSeq()
+        let all = app.buttons["todoRoundApproveAll-round_demo_todo_1"]
+        reveal(all)
+        all.tap()
+        let locked = expectation(for: NSPredicate(format: "exists == true AND isEnabled == false"), evaluatedWith: effort)
+        XCTAssertEqual(XCTWaiter().wait(for: [locked], timeout: 6), .completed, "changed while the first card is on its way")
+        try shot("batch-on-its-way-zh")
+        let sent = expectation(for: NSPredicate { _, _ in
+            let body = self.mock.requests(since: since).first { $0.path == "/v1/proposals/\(self.second)/approve" }?.body
+            return (body?["memberEfforts"] as? [String: String])?["codex63-astra"] == said
+        }, evaluatedWith: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [sent], timeout: 20), .completed, "approved with \(said), as its card said")
     }
 
     func testTheCardsInEnglish() throws {

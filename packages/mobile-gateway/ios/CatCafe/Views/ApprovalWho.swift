@@ -51,6 +51,24 @@ extension AppModel {
     }
 }
 
+extension TodoStore {
+    /// Who a card puts to work and how hard, for the line that stands for it in a batch: as he has set it on the card.
+    func approvalWho(_ item: OwnerAttentionItem) -> [(catId: String, effort: CatEffort?)] {
+        guard let approval = item.decision?.approval else { return [] }
+        switch approval.sourceFeatureId {
+        case "F128":
+            let chosen = f128Drafts[approval.proposalId]?.memberEfforts
+                ?? (approval.detail["memberEfforts"]?.objectValue ?? [:]).compactMapValues(\.stringValue)
+            return (approval.detail["preferredCats"]?.arrayValue ?? []).compactMap(\.stringValue).map { catId in
+                (catId, chosen[catId].map(CatEffort.chosen) ?? .inherited)
+            }
+        case "F139":
+            return scheduleRuns.byProposal[approval.proposalId].map { [($0.runner.catId, $0.effort)] } ?? []
+        default: return []
+        }
+    }
+}
+
 /// An effort that is only told, as the desktop's `ProposalEffort` words it: the one asked for, else the cat's own.
 struct ApprovalEffortWords: View {
     @Environment(AppModel.self) private var app
@@ -135,7 +153,7 @@ struct ApprovalEffortMenu: View {
     }
 }
 
-/// The same people on a folded line of a batch: who, and how hard.
+/// The same people on a folded line of a batch: who, on which model, and how hard.
 struct ApprovalWhoLine: View {
     @Environment(AppModel.self) private var app
     let who: [(catId: String, effort: CatEffort?)]
@@ -156,6 +174,12 @@ struct ApprovalWhoLine: View {
                     .font(.system(size: 12.5))
                     .foregroundStyle(Palette.body)
                     .lineLimit(1)
+                if let model = app.approvalModel(one.catId) {
+                    Text(verbatim: model)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Palette.muted)
+                        .lineLimit(1)
+                }
                 if let effort = one.effort { ApprovalEffortWords(catId: one.catId, effort: effort) }
             }
         }

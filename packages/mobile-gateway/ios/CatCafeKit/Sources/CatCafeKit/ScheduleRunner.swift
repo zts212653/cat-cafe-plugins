@@ -61,8 +61,17 @@ public enum CatEffort: Sendable, Equatable {
 
 struct ConversationEffortsResponse: Decodable {
     struct Member: Decodable {
+        enum Keys: CodingKey { case catId, override }
         let catId: String
-        let override: String?
+        let effort: CatEffort
+
+        init(from decoder: Decoder) throws {
+            let row = try decoder.container(keyedBy: Keys.self)
+            catId = try row.decode(String.self, forKey: .catId)
+            // The host says null for none chosen; a row that does not say has not been read.
+            let chosen = try row.decodeIfPresent(String.self, forKey: .override)
+            effort = if let chosen, !chosen.isEmpty { .chosen(chosen) } else { chosen == nil && row.contains(.override) ? .inherited : .unread }
+        }
     }
     let members: [Member]
 }
@@ -78,10 +87,9 @@ public extension GatewayClient {
     func fetchEffort(of catId: String, in conversationId: String) async -> CatEffort {
         do {
             let (data, _) = try await perform("GET", path: ["v1", "conversations", conversationId, "efforts"])
-            let row = try decode(ConversationEffortsResponse.self, data).members.first { $0.catId == catId }
-            return row?.override.map(CatEffort.chosen) ?? .inherited
-        } catch GatewayError.http(status: 400, _, _) {
-            // The shared default conversation holds no effort of its own.
+            return try decode(ConversationEffortsResponse.self, data).members.first { $0.catId == catId }?.effort ?? .inherited
+        } catch GatewayError.http(status: 400, _, _) where conversationId == "default" {
+            // The shared conversation holds no effort of its own. Any other 400 is the gateway refusing the id.
             return .inherited
         } catch {
             return .unread
