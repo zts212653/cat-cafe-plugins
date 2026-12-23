@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Home } from './fake-home.ts';
 import { textOf } from './fake-home.ts';
-import { online, twoFriends, until, write } from './two-friends.ts';
+import { online, twoFriends, twoStrangers, until, write } from './two-friends.ts';
 
 const US = '河边的猫咖';
 const THEM = '山上的猫咖';
@@ -35,6 +35,20 @@ test('after the owner puts another cat on duty only that cat is woken, and nobod
   const [round] = await theirs.hourPasses();
   // Without `exact` the Host hands the letters to whoever spoke here last when this cat is away.
   assert.deepEqual([round?.threadId, round?.wake], [theirs.letters[0]?.threadId, { catId: 'haiyan', exact: true }]);
+});
+
+test('while the cat on duty is away, letters and requests still get in and wait for it', async (t) => {
+  const { ours, theirs, idOf } = await twoStrangers(t);
+  theirs.away.add('yanyan');
+  await ours.actions['catFriends.add']({ code: await idOf(theirs) }, ours.says('work'));
+  assert.deepEqual(await theirs.hourPasses(), []);
+  await theirs.actions['catFriends.answerRequest']({ from: US, accept: true }, theirs.says('work'));
+  await until(async () => (await ours.actions['catFriends.list']({})).friends.length === 1);
+  assert.equal((await (await write(ours, THEM, '在吗')).send()).result, 'delivered');
+  assert.deepEqual(await theirs.hourPasses(), []);
+  theirs.away.clear();
+  const [round] = await theirs.hourPasses();
+  assert.deepEqual([round?.threadId, round?.wake.catId], [theirs.letters[0]?.threadId, 'yanyan']);
 });
 
 test('nobody is woken for the letters of a friend who was removed', async (t) => {

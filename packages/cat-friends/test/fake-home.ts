@@ -28,6 +28,8 @@ function asSeenByACat<A extends object>(actions: A): Told<A> {
 export async function openHome(homeName: string, receptionCat: string, relayUrl: string, options: Record<string, string> = {}) {
   const dataPath = await mkdtemp(join(tmpdir(), 'cat-friends-'));
   const stored = new Map<string, unknown>();
+  /** Cats the Host cannot reach right now. */
+  const away = new Set<string>();
   const threads = new Map<string, { title: string; createdBy: string }>(
     ['work', 'second'].map((id) => [id, { title: '干活的对话', createdBy: OWNER }]),
   );
@@ -65,7 +67,8 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
         const thread = threads.get(id);
         return thread ? { id, createdBy: thread.createdBy } : null;
       },
-      create: async ({ title }) => {
+      create: async ({ title, participants }) => {
+        if (participants?.some((id) => away.has(id))) throw new TypeError('preferredCats contains an unknown or unavailable cat');
         const id = `thread-${threads.size}`;
         threads.set(id, { title, createdBy: OWNER });
         return { id };
@@ -74,6 +77,7 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
     messaging: {
       get: async (id) => messages.get(id) ?? null,
       send: async (input) => {
+        if (input.wake && away.has(input.wake.catId)) throw new Error('explicit plugin recipient is unavailable');
         const messageId = `m${++count}`;
         messages.set(messageId, { threadId: input.threadId, userId: OWNER, timestamp: Date.now(), from: { kind: 'plugin' } });
         if (input.wake) rounds.push({ ...input, wake: input.wake, messageId });
@@ -104,6 +108,7 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
     threads,
     messages,
     faults,
+    away,
     actions: asSeenByACat(running.actions),
     settings: definition.settings(host).actions,
     stop: () => running.stop(),

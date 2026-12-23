@@ -1,3 +1,4 @@
+import { openConversation } from './conversation.ts';
 import type { Home } from './home.ts';
 import { isAnswered } from './letters.ts';
 import { cut } from './names.ts';
@@ -132,7 +133,7 @@ export class Rounds {
   async #door(onDuty: string): Promise<string> {
     const { doorThreadId } = await this.#home.state.read();
     if (doorThreadId && (await this.#home.host.threads.get(doorThreadId))) return doorThreadId;
-    const { id } = await this.#home.host.threads.create({ title: '猫友 · 好友申请', participants: [onDuty] });
+    const id = await openConversation(this.#home.host, '猫友 · 好友申请', onDuty);
     await this.#home.state.change((s) => void (s.doorThreadId = id));
     return id;
   }
