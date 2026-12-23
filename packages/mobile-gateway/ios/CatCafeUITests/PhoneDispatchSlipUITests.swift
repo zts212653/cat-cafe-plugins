@@ -31,16 +31,33 @@ final class PhoneDispatchSlipUITests: XCTestCase {
         try XCUIScreen.main.screenshot().pngRepresentation.write(to: file)
     }
 
-    /// Scrolls the conversation until `e` is on screen: towards the newest messages first (the cards are the latest
-    /// ones), then back up.
-    private func reveal(_ e: XCUIElement) {
-        for _ in 0..<4 where !(e.exists && e.isHittable) {
-            app.swipeUp()
+    /// Scrolls the conversation until `e` sits between the top bar and the composer, as `PhoneWidgetUITests` does. On
+    /// screen is not enough: the composer floats over the bottom of the list, a slip under it reports itself hittable,
+    /// and a tap there lands on the composer. The drag goes the way the slip lies; a row not built yet is earlier.
+    private func reveal(_ e: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        let composer = element("composerField")
+        func inView() -> Bool {
+            guard e.exists, e.isHittable else { return false }
+            let bottom = composer.exists ? composer.frame.minY - 20 : app.frame.maxY
+            return e.frame.minY >= 200 && e.frame.maxY <= bottom
         }
-        for _ in 0..<8 where !(e.exists && e.isHittable) {
-            app.swipeDown()
+        var tries = 0
+        while tries < 14, !inView() { // stop as soon as it is in view
+            tries += 1
+            guard e.exists else {
+                app.swipeDown() // earlier messages
+                continue
+            }
+            // A slow drag, so the list stops where the finger does: up when it sits too low, down when too high, and
+            // further while it is off the screen.
+            let bottom = composer.exists ? composer.frame.minY - 20 : app.frame.maxY
+            let far = e.frame.minY > app.frame.maxY || e.frame.maxY < 0
+            let dy: CGFloat = (e.frame.maxY > bottom ? -1 : 1) * (far ? 0.35 : 0.2)
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: dy * app.frame.height)),
+                        withVelocity: .slow, thenHoldForDuration: 0.3)
         }
-        wait(e)
+        XCTAssertTrue(inView(), "Could not bring \(e) between the top bar and the composer", file: file, line: line)
     }
 
     private func launch() throws {
@@ -96,6 +113,7 @@ final class PhoneDispatchSlipUITests: XCTestCase {
         try shot("dispatch-slip-same-cat-again")
 
         // A saved work opens in the work viewer.
+        reveal(element("dispatchSlipWork-" + running))
         element("dispatchSlipWork-" + running).tap()
         wait(element("workViewer"))
         try shot("dispatch-slip-work")
