@@ -3,6 +3,8 @@ import SwiftUI
 
 @main
 struct CatCafeApp: App {
+    /// Only for which way the app may turn (`VideoOrientation`).
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var app = AppModel()
     @State private var incomingLink: String?
     @State private var relinkOffer: String?

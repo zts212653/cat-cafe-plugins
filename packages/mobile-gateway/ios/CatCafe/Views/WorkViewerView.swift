@@ -735,6 +735,7 @@ struct HTMLWorkWebView: UIViewRepresentable {
         let script = WKUserScript(source: Self.bridgeScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
         controller.addUserScript(script)
         controller.add(WeakScriptMessageHandler(context.coordinator), name: "catcafe")
+        context.coordinator.videoFullScreen = WebVideoFullScreen.watch(controller)
 
         let config = WKWebViewConfiguration()
         config.userContentController = controller
@@ -785,6 +786,7 @@ struct HTMLWorkWebView: UIViewRepresentable {
 
     static func dismantleUIView(_ webView: AnnotatableWKWebView, coordinator: Coordinator) {
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "catcafe")
+        coordinator.videoFullScreen?.stop(webView.configuration.userContentController)
         webView.navigationDelegate = nil
     }
 
@@ -796,6 +798,7 @@ struct HTMLWorkWebView: UIViewRepresentable {
         var loadedHTML: String = ""
         /// Loads behind the plain-http rule (`PlainHTTPBlock`): nothing before it is on.
         var pages: RuledPageLoader<WKContentRuleList>?
+        var videoFullScreen: WebVideoFullScreen?
         var isReady = false
         private var lastPinsHash: Int?
 
@@ -1345,6 +1348,7 @@ private struct GatewayVideoPlayerView: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let vc = AVPlayerViewController()
+        vc.delegate = context.coordinator
         vc.showsPlaybackControls = true
         vc.allowsPictureInPicturePlayback = false
 
@@ -1373,6 +1377,7 @@ private struct GatewayVideoPlayerView: UIViewControllerRepresentable {
     func updateUIViewController(_ uiViewController: AVPlayerViewController, context: Context) {}
 
     static func dismantleUIViewController(_ uiViewController: AVPlayerViewController, coordinator: Coordinator) {
+        VideoOrientation.shared.player(coordinator, isFullScreen: false)
         coordinator.player?.pause()
         coordinator.player?.replaceCurrentItem(with: nil)
         uiViewController.player = nil
@@ -1381,9 +1386,29 @@ private struct GatewayVideoPlayerView: UIViewControllerRepresentable {
         coordinator.player = nil
     }
 
-    final class Coordinator {
+    final class Coordinator: NSObject, AVPlayerViewControllerDelegate {
         var loader: GatewayVideoResourceLoader?
         var player: AVPlayer?
+
+        /// Full screen may turn with the phone (`VideoOrientation`) from the moment it starts opening; a swipe that
+        /// gives up halfway takes that back.
+        func playerViewController(_ playerViewController: AVPlayerViewController,
+                                  willBeginFullScreenPresentationWithAnimationCoordinator coordinator: any UIViewControllerTransitionCoordinator) {
+            MainActor.assumeIsolated { VideoOrientation.shared.player(self, isFullScreen: true) }
+            coordinator.animate(alongsideTransition: nil) { context in
+                guard context.isCancelled else { return }
+                MainActor.assumeIsolated { VideoOrientation.shared.player(self, isFullScreen: false) }
+            }
+        }
+
+        /// Stands the app back up once full screen has closed, not while the swipe closing it can still give up.
+        func playerViewController(_ playerViewController: AVPlayerViewController,
+                                  willEndFullScreenPresentationWithAnimationCoordinator coordinator: any UIViewControllerTransitionCoordinator) {
+            coordinator.animate(alongsideTransition: nil) { context in
+                guard !context.isCancelled else { return }
+                MainActor.assumeIsolated { VideoOrientation.shared.player(self, isFullScreen: false) }
+            }
+        }
     }
 }
 

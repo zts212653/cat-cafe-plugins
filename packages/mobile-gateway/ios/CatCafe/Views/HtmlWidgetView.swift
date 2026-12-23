@@ -197,6 +197,7 @@ private struct WidgetWebView: UIViewRepresentable {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
         config.userContentController.addUserScript(Self.fitToBox)
+        context.coordinator.videoFullScreen = WebVideoFullScreen.watch(config.userContentController)
         let view = WKWebView(frame: .zero, configuration: config)
         view.isOpaque = false
         view.backgroundColor = .clear
@@ -226,6 +227,7 @@ private struct WidgetWebView: UIViewRepresentable {
 
     static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
         coordinator.sizeWatch = nil
+        coordinator.videoFullScreen?.stop(view.configuration.userContentController)
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
@@ -234,6 +236,7 @@ private struct WidgetWebView: UIViewRepresentable {
         /// Loads behind the plain-http rule (`PlainHTTPBlock`): nothing before it is on.
         var pages: RuledPageLoader<WKContentRuleList>?
         var sizeWatch: NSKeyValueObservation?
+        var videoFullScreen: WebVideoFullScreen?
 
         init(_ parent: WidgetWebView) { self.parent = parent }
 

@@ -178,6 +178,12 @@ DEMO_DOC_REF = "entry:" + "dd44" * 16
 DEMO_HTML_REF = "work:" + "aa11" * 16
 DEMO_IMG_REF = "work:" + "bb22" * 16
 DEMO_VID_REF = "work:" + "cc33" * 16
+DEMO_PAGE_VID_REF = "work:" + "ee55" * 16
+# 40 seconds of colour bars, 320x180 H.264, so the players have something real to play and take full screen:
+#   ffmpeg -f lavfi -i "smptehdbars=size=320x180:rate=2" -t 40 -c:v libx264 -profile:v main -pix_fmt yuv420p \
+#          -crf 30 -g 80 -movflags +faststart -an test-pattern.mp4
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "test-pattern.mp4"), "rb") as _f:
+    TEST_PATTERN_MP4 = _f.read()
 DEMO_VID_COVER_PATH = f"/api/works/cover/image?contentRef={quote(DEMO_VID_REF, safe='')}&ownerRevision=1&coverRevision=1"
 DEMO_IMG_V1_PATH = f"/api/content-publications/{quote(DEMO_IMG_REF, safe='')}/media/1"
 DEMO_IMG_V2_PATH = f"/api/content-publications/{quote(DEMO_IMG_REF, safe='')}/media/2"
@@ -542,6 +548,23 @@ h1{font-size:21px;margin:0 0 8px}h2{font-size:16px;margin:20px 0 8px;color:#8F47
 <div class="card"><h2>一、划字批注与红图钉</h2><p>在网页作品里长按选中任意一段文字，可以直接记下批注并在文末插上红色编号图钉，也可以把原句引用回原对话。</p></div>
 <div class="card"><h2>二、视频按需播放</h2><p>视频作品打开时先展示封面帧和播放按钮，点一下播放后才按字节区间流式加载，不浪费流量。</p></div></body></html>"""
 
+        # A cat's page with a video on it. The video is in the page (a blob), since pages get nothing over plain http;
+        # 「全屏看」 plays it, which on an iPhone opens it full screen.
+        page_with_video = """<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{font-family:-apple-system,sans-serif;background:#FCF7F0;color:#141413;margin:0;padding:22px 18px;line-height:1.7}
+h1{font-size:21px;margin:0 0 8px}video{display:block;width:100%;aspect-ratio:16/9;background:#000;border-radius:10px;margin-top:12px}
+button{font:inherit;font-size:17px;padding:10px 20px;border:0;border-radius:999px;background:#8F4730;color:#fff;margin-top:14px}</style></head>
+<body><h1>网页里的视频</h1><p>点「全屏看」，手机横过来就能横着看。</p>
+<video id="v" controls></video><button id="go">全屏看</button>
+<script>
+var bytes = atob('""" + base64.b64encode(TEST_PATTERN_MP4).decode("ascii") + """');
+var data = new Uint8Array(bytes.length);
+for (var i = 0; i < bytes.length; i++) data[i] = bytes.charCodeAt(i);
+var v = document.getElementById('v');
+v.src = URL.createObjectURL(new Blob([data], {type: 'video/mp4'}));
+document.getElementById('go').addEventListener('click', function () { v.play(); });
+</script></body></html>"""
+
         self.works = {
             DEMO_HTML_REF: {
                 "contentRef": DEMO_HTML_REF,
@@ -570,7 +593,21 @@ h1{font-size:21px;margin:0 0 8px}h2{font-size:16px;margin:20px 0 8px;color:#8F47
                 "updatedAt": t - 540_000,
                 "coverSrc": media_src(DEMO_VID_COVER_PATH),
                 "placed": False,
-                "contents": {1: ("video/mp4", b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 4096)},
+                "contents": {1: ("video/mp4", TEST_PATTERN_MP4)},
+            },
+            DEMO_PAGE_VID_REF: {
+                "contentRef": DEMO_PAGE_VID_REF,
+                "title": "示例：网页里的视频",
+                "kind": "html",
+                "mime": "text/html",
+                "currentOwnerRevision": 1,
+                "revisions": [1],
+                "threadId": "thread_demo_phone",
+                "threadTitle": "手机 App 第一版",
+                "cat": NAIGAI,
+                "updatedAt": t - 1_500_000,
+                "placed": False,
+                "contents": {1: ("text/html; charset=utf-8", page_with_video.encode("utf-8"))},
             },
             DEMO_IMG_REF: {
                 "contentRef": DEMO_IMG_REF,
