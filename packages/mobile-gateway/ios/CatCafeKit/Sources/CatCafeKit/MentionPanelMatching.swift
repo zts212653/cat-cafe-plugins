@@ -106,22 +106,21 @@ struct MentionFamily: Hashable {
 
     /// `resolveMentionFamily`: the leading 「…猫」 of the breed or display name, else the breed itself.
     init(_ cat: MentionCatSource) {
-        for candidate in [cat.breedDisplayName, cat.displayName] {
-            if let stem = Self.leadingBreedStem(MentionText.trim(candidate ?? "")) {
-                self.init(familyKey: stem, label: stem, shortLabel: Self.shortBreedLabel(stem))
-                return
-            }
+        let stem = [cat.breedDisplayName, cat.displayName]
+            .compactMap { Self.leadingBreedStem(MentionText.trim($0 ?? "")) }
+            .first
+        if let stem {
+            familyKey = stem
+            label = stem
+            shortLabel = Self.shortBreedLabel(stem)
+        } else {
+            let fallback = MentionText.nonEmpty(MentionText.trim(cat.breedDisplayName ?? ""))
+                ?? MentionText.nonEmpty(MentionText.trim(cat.displayName)) ?? "其他"
+            familyKey = MentionText.nonEmpty(MentionText.trim(cat.breedId ?? ""))
+                ?? MentionText.nonEmpty(fallback.lowercased()) ?? "other"
+            label = fallback
+            shortLabel = Self.shortBreedLabel(cat.breedDisplayName ?? "")
         }
-        let label = MentionText.nonEmpty(MentionText.trim(cat.breedDisplayName ?? ""))
-            ?? MentionText.nonEmpty(MentionText.trim(cat.displayName)) ?? "其他"
-        let key = MentionText.nonEmpty(MentionText.trim(cat.breedId ?? "")) ?? MentionText.nonEmpty(label.lowercased()) ?? "other"
-        self.init(familyKey: key, label: label, shortLabel: Self.shortBreedLabel(cat.breedDisplayName ?? ""))
-    }
-
-    init(familyKey: String, label: String, shortLabel: String) {
-        self.familyKey = familyKey
-        self.label = label
-        self.shortLabel = shortLabel
     }
 
     /// `/^([^\s猫A-Za-z·•・(（]+猫)/`.
