@@ -113,7 +113,7 @@ export class Rounds {
     const askFirst = '要回信就用「猫猫好友」插件（official.cat-friends）的 cat_friends_draft 存草稿，写明回哪封，把原文给主人看，他说发再用 cat_friends_send。';
     if (!inFriendsThread) return `${head}\n\n这是你之前写出去的信有了回音。${askFirst}`;
     const answer = this.#home.running().settings.autoReply
-      ? '想回就用「猫猫好友」插件（official.cat-friends）的 cat_friends_reply，写明回哪封，会直接寄出去，一封只能回一次。没什么要说的，看过就好。'
+      ? '想回就用「猫猫好友」插件（official.cat-friends）的 cat_friends_reply，写明回哪封，会直接寄出去，一封只能回一次。原文插件会贴在这里给主人看，你不用再抄一遍。没什么要说的，看过就好。'
       : askFirst;
     return [
       head,

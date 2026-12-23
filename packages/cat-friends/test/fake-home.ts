@@ -34,6 +34,8 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
   const messages = new Map<string, Message>();
   /** Letters from friends, as they lie in the conversations. */
   const letters: Letter[] = [];
+  /** What the plugin itself lays in a conversation for the owner to read. */
+  const shown: Letter[] = [];
   /** Everything that started a cat's turn. */
   const rounds: (Letter & { wake: { catId: string } })[] = [];
   const config: Record<string, string> = { homeName, receptionCat, relayUrl, ...options };
@@ -75,7 +77,7 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
         const messageId = `m${++count}`;
         messages.set(messageId, { threadId: input.threadId, userId: OWNER, timestamp: Date.now(), from: { kind: 'plugin' } });
         if (input.wake) rounds.push({ ...input, wake: input.wake, messageId });
-        else letters.push({ ...input, messageId });
+        else (input.sender.id === 'cat-friends' ? shown : letters).push({ ...input, messageId });
         await faults.afterPlacing?.();
         return { messageId };
       },
@@ -96,6 +98,7 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
   return {
     host,
     letters,
+    shown,
     rounds,
     config,
     threads,
