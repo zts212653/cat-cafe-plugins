@@ -48,7 +48,7 @@ export interface Received {
   catId?: string;
   /** The cat a round gave it to, noted before that cat is woken. It may answer without asking the owner. */
   givenTo?: string;
-  /** The cat on duty answered it on its own, which it may do once per letter. */
+  /** The cat on duty answered it on its own and the answer left. Until then the answer itself says so: `Letter.answers`. */
   answered?: boolean;
 }
 
@@ -86,6 +86,8 @@ export interface Letter {
   exchange: { id: string; hop: number } | null;
   /** Cleared to leave, but it has not: the friend was offline, or this home stopped. It goes out by itself. */
   queued?: boolean;
+  /** The message ID of the letter it answers without the owner. While it is kept, nobody answers that one again. */
+  answers?: string;
   /** Where an `unknown` letter went. An answer can arrive before we hear that the letter did. */
   sentAs?: { id: string; hop: number };
 }
@@ -142,28 +144,16 @@ export class StateStore {
     return structuredClone(((await this.#storage.get(LETTER + id))?.value as Letter | undefined) ?? null);
   }
 
-  addLetter(letter: Letter): Promise<void> {
-    return this.#exclusive(() => this.#keepLetter(letter));
-  }
-
-  /** Stores an answer first and only then marks its letter as answered: a crash in between loses nothing. */
-  addAnswer(answer: (state: State) => Promise<Letter>): Promise<Letter> {
+  /** Whatever decides about the new letter sees everything stored before it, and nothing else gets in between. */
+  addLetter(write: (state: State, letters: Letter[]) => Letter | Promise<Letter>): Promise<Letter> {
     return this.#exclusive(async () => {
-      const state = await this.read();
-      const letter = await answer(state);
-      await this.#keepLetter(letter);
-      await this.#write(state).catch(async (error) => {
-        await this.#storage.delete(LETTER + letter.id);
-        throw error;
-      });
+      const letters = await this.letters();
+      const letter = await write(await this.read(), letters);
+      if (letters.length >= LIMITS.letters)
+        throw new Refusal(`没发出的信已经满了 ${LIMITS.letters} 封，这封没有存。请主人到「猫猫好友」设置页删掉不要的`);
+      await this.#storage.set(LETTER + letter.id, letter);
       return letter;
     });
-  }
-
-  async #keepLetter(letter: Letter): Promise<void> {
-    if ((await this.letters()).length >= LIMITS.letters)
-      throw new Refusal(`没发出的信已经满了 ${LIMITS.letters} 封，这封没有存。请主人到「猫猫好友」设置页删掉不要的`);
-    await this.#storage.set(LETTER + letter.id, letter);
   }
 
   /**

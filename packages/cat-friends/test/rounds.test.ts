@@ -115,21 +115,40 @@ test('a cat cut off by a restart still answers when the Host lets it continue', 
   assert.equal((await reply(theirs, theirs.letters[0]?.messageId, '在', continued)).result, 'delivered');
 });
 
-test('wherever the home stops, a letter marked as answered has its answer', async (t) => {
-  const { ours, theirs } = await twoFriends(t);
-  await (await write(ours, THEM, '在吗')).send();
-  const [round] = await theirs.hourPasses();
-  assert.ok(round);
-  const disks: { arrived: number; stored: ReturnType<typeof theirs.host.storage.list> }[] = [];
-  theirs.faults.beforeStoring = () => void disks.push({ arrived: ours.letters.length, stored: theirs.host.storage.list() });
-  await reply(theirs, theirs.letters[0]?.messageId, '在', theirs.wokenBy(round));
-  assert.ok(disks.length > 1);
-  for (const { arrived, stored } of disks) {
-    const entries = Object.entries(await stored);
-    const state = entries.find(([key]) => key === 'cat-friends.state.v1')?.[1].value as { received: { answered?: boolean }[] };
-    const kept = entries.some(([key]) => key.startsWith('cat-friends.letter.'));
-    assert.ok(!state.received[0]?.answered || kept || arrived === 1);
+test('wherever the home stops while the cat answers, the friend gets exactly one answer', async (t) => {
+  for (let survives = 0; survives <= 3; survives++) {
+    const { ours, theirs } = await twoFriends(t);
+    await (await write(ours, THEM, '在吗')).send();
+    const [round] = await theirs.hourPasses();
+    assert.ok(round);
+    const answer = (text: string) => reply(theirs, theirs.letters[0]?.messageId, text, theirs.wokenBy(round));
+    let writes = 0;
+    theirs.faults.beforeStoring = () => {
+      if (writes++ >= survives) throw new Error('the home has stopped');
+    };
+    await answer('在').catch(() => {});
+    assert.ok(writes > survives, `only ${writes} writes`);
+    theirs.faults.beforeStoring = undefined;
+    await theirs.stop();
+    await theirs.refresh();
+    // The Host lets the cat continue, and it does not know whether its answer went out.
+    await answer('在的').catch(() => {});
+    await until(() => ours.letters.length > 0);
+    assert.deepEqual(await theirs.hourPasses(), []);
+    await answer('在在在').catch(() => {});
+    assert.equal(ours.letters.length, 1, `after ${survives} writes`);
   }
+});
+
+test('a letter already answered while the friend was away wakes nobody', async (t) => {
+  const { relay, ours, theirs } = await twoFriends(t);
+  await (await write(ours, THEM, '在吗')).send();
+  await ours.stop();
+  await online(relay, 1);
+  const [letter] = theirs.letters;
+  assert.ok(letter);
+  assert.equal((await reply(theirs, letter.messageId, '主人让我现在回', theirs.says(letter.threadId))).result, 'offline');
+  assert.deepEqual(await theirs.hourPasses(), []);
 });
 
 test('an answer to a letter written elsewhere wakes the cat that wrote it, who still asks the owner', async (t) => {

@@ -2,7 +2,7 @@ import type { Caller } from './host.ts';
 import { cut } from './names.ts';
 import { newId } from './protocol/keys.ts';
 import { Refusal } from './refusal.ts';
-import type { Exchange, Friend, Letter, State } from './state.ts';
+import type { Exchange, Friend, Letter, Received, State } from './state.ts';
 
 /** Both homes refuse a longer exchange. */
 export const MAX_HOPS = 6;
@@ -15,6 +15,11 @@ export function statusOf(letter: Letter, friends: Friend[]): LetterStatus {
   const friend = friends.find((f) => f.deviceId === letter.deviceId);
   if (!friend || letter.at < friend.addedAt) return 'archived';
   return letter.queued ? 'queued' : 'draft';
+}
+
+/** The cat on duty answers a letter once: its answer has left, or is still kept here. */
+export function isAnswered(received: Received, letters: Letter[]): boolean {
+  return received.answered || letters.some((l) => l.answers === received.messageId);
 }
 
 export function describe(letter: Letter, friends: Friend[], max = Number.POSITIVE_INFINITY) {
@@ -61,6 +66,7 @@ export function nextHop(state: State, letter: Letter): { id: string; hop: number
 
 /** Records a letter that left, or may have. The friend's answer can already be in, so this only ever moves forward. */
 export function noteSent(state: State, letter: Letter, sentAs: { id: string; hop: number }): void {
+  for (const r of state.received) if (r.messageId === letter.answers) Object.assign(r, { answered: true, waiting: false });
   const same = (e: Exchange, id: string | undefined) => e.id === id && e.deviceId === letter.deviceId;
   for (const e of state.exchanges) if (letter.exchange?.id !== sentAs.id && same(e, letter.exchange?.id)) e.spent = true;
   const live = state.exchanges.find((e) => same(e, sentAs.id));

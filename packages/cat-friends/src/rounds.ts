@@ -1,4 +1,5 @@
 import type { Home } from './home.ts';
+import { isAnswered } from './letters.ts';
 import { cut } from './names.ts';
 import { friendIdOf } from './protocol/card.ts';
 import type { Received, Request, State } from './state.ts';
@@ -62,8 +63,9 @@ export class Rounds {
   async #errands(state: State): Promise<Errand[]> {
     const onDuty = this.#home.running().settings.receptionCat;
     const errands: Errand[] = [];
+    const unsent = await this.#home.state.letters();
     const waiting = Map.groupBy(
-      state.received.filter((r) => r.waiting),
+      state.received.filter((r) => r.waiting && !isAnswered(r, unsent)),
       (r) => JSON.stringify([r.threadId, r.catId ?? onDuty]),
     );
     for (const [where, letters] of waiting) {

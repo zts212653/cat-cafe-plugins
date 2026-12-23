@@ -52,7 +52,10 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
         if (Buffer.byteLength(JSON.stringify(value)) > MAX_VALUE_BYTES) throw new TypeError('plugin storage value exceeds 1048576 bytes');
         stored.set(key, structuredClone(value));
       },
-      delete: async (key) => ({ deleted: stored.delete(key) }),
+      delete: async (key) => {
+        faults.beforeStoring?.(undefined);
+        return { deleted: stored.delete(key) };
+      },
     },
     members: { get: async (id) => ({ displayName: '布偶猫', nickname: `${id}大名` }) },
     threads: {

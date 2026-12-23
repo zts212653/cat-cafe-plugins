@@ -1,6 +1,6 @@
 import type { Caller } from './host.ts';
 import type { Home } from './home.ts';
-import { chooseExchange, MAX_HOPS, nextHop, noteSent, statusOf } from './letters.ts';
+import { chooseExchange, isAnswered, MAX_HOPS, nextHop, noteSent, statusOf } from './letters.ts';
 import { findFriend } from './names.ts';
 import { requireOwnerMessage } from './owner.ts';
 import { fromB64u, newId } from './protocol/keys.ts';
@@ -48,7 +48,7 @@ export class Post {
       at: Date.now(),
       exchange,
     };
-    await this.#state.addLetter(letter);
+    await this.#state.addLetter(() => letter);
     return { draftId: letter.id, to: letter.to, toCat: letter.toCat, text, sent: false, next: '把原文给主人看，等主人说发再调 cat_friends_send' };
   }
 
@@ -78,14 +78,14 @@ export class Post {
     const id = newId('d_');
     this.#inHand.add(id);
     try {
-      await this.#state.addAnswer(async (s) => {
+      await this.#state.addLetter(async (s, letters) => {
         const received = s.received.find((r) => r.messageId === replyTo && r.threadId === caller.threadId);
         const friend = s.friends.find((f) => f.deviceId === received?.deviceId);
         if (!received || !friend) throw new Refusal(`这个对话里没有编号 ${replyTo} 的来信`);
         given = received.givenTo === caller.catId;
         await still();
         if (friend.threadId !== caller.threadId) throw new Refusal('这是家里干活的对话，回信要主人点头。用 cat_friends_draft 存草稿，给主人看');
-        if (received.answered) throw new Refusal('这封已经回过了。还想说就等对方下一封，或者存草稿问主人');
+        if (isAnswered(received, letters)) throw new Refusal('这封已经回过了。还想说就等对方下一封，或者存草稿问主人');
         const letter: Letter = {
           id,
           state: 'draft',
@@ -98,16 +98,12 @@ export class Post {
           at: Date.now(),
           exchange: { id: received.exchangeId, hop: received.hop },
           queued: true,
+          answers: replyTo,
         };
         if (nextHop(s, letter).hop === 1) throw new Refusal(`这一轮已经来回 ${MAX_HOPS} 封了，先歇歇。等对方另起一封，或者存草稿问主人`);
-        received.answered = true;
-        received.waiting = false;
         return letter;
       });
       return await this.#deliver(id, { still }).catch(async (error) => {
-        await this.#state.change((s) => {
-          for (const r of s.received) if (r.messageId === replyTo) r.answered = false;
-        });
         await this.#state.deleteLetter(id);
         throw error;
       });
