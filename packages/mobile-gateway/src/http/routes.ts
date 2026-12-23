@@ -799,6 +799,7 @@ export function createRoutes(s: RouteServices) {
     if (method === 'GET' && matterWrite) return memory.matterWriteReceipt(decodeSegment(matterWrite[1]!), url, res);
     if (method === 'GET' && path === '/v1/cats/metadata') return todo.catsMetadata(res);
     if (method === 'GET' && path === '/v1/config/thread-attention') return todo.threadAttentionConfig(res);
+    if (method === 'GET' && path === '/v1/schedule/templates') return todo.scheduleTemplates(res);
 
     // Explicit allowlisted To-do / Approval Hub / Batch 1 Producer passthrough routes.
     if (path === '/v1/todo') {
@@ -921,7 +922,7 @@ export function createRoutes(s: RouteServices) {
       if (method !== 'GET') throw new HttpError(405, 'method_not_allowed', 'Method not allowed');
       return processDetail(decodeURIComponent(processMatch[1]!), decodeURIComponent(processMatch[2]!), res);
     }
-    const conv = path.match(/^\/v1\/conversations\/([^/]+)(\/(messages|stop|children|home|home-face|general|process-view|draft|routing-preview|read|tasks))?$/);
+    const conv = path.match(/^\/v1\/conversations\/([^/]+)(\/(messages|stop|children|home|home-face|general|process-view|draft|efforts|routing-preview|read|tasks))?$/);
     if (!conv) throw new HttpError(404, 'not_found', 'No such endpoint');
     const threadId = decodeURIComponent(conv[1]!);
     const sub = conv[3];
@@ -954,6 +955,7 @@ export function createRoutes(s: RouteServices) {
     if (method === 'PUT' && sub === 'general') return home.setGeneral(threadId, device, req, res);
     if (method === 'PUT' && sub === 'process-view') return setProcessView(threadId, device, req, res);
     if (method === 'GET' && sub === 'draft') return todo.conversationDraft(threadId, res);
+    if (method === 'GET' && sub === 'efforts') return todo.conversationEfforts(threadId, res);
     if (method === 'PUT' && sub === 'draft') return putDraft(threadId, device, req, res);
     if (method === 'POST' && sub === 'routing-preview') return routingPreview.forThread(threadId, req, res);
     if (method === 'GET' && sub === 'children') {

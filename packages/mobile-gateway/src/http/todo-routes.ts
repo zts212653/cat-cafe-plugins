@@ -203,6 +203,17 @@ export function createTodoRoutes(s: RouteServices, guards: TodoRouteGuards) {
     return forwardGet('/api/cats', res);
   }
 
+  /** `GET /v1/conversations/:id/efforts` → `GET /api/threads/:id/members/effort` (how hard a coming run there thinks). */
+  async function conversationEfforts(rawThreadId: string, res: ServerResponse): Promise<void> {
+    const threadId = safeId(rawThreadId, 'conversation id', 300);
+    return forwardGet(`/api/threads/${encodeURIComponent(threadId)}/members/effort`, res);
+  }
+
+  /** `GET /v1/schedule/templates` → `GET /api/schedule/templates` (a scheduled task's template name and whether it takes a cat). */
+  async function scheduleTemplates(res: ServerResponse): Promise<void> {
+    return forwardGet('/api/schedule/templates', res);
+  }
+
   /** `GET /v1/conversations/:id/draft` → `GET /api/threads/:id/composer-draft` (Drafts group full-text read). */
   async function conversationDraft(rawThreadId: string, res: ServerResponse): Promise<void> {
     const threadId = safeId(rawThreadId, 'conversation id', 300);
@@ -298,6 +309,8 @@ export function createTodoRoutes(s: RouteServices, guards: TodoRouteGuards) {
     threadAttentionConfig,
     catsMetadata,
     conversationDraft,
+    conversationEfforts,
+    scheduleTemplates,
     getThreadProposal,
     decideThreadProposal,
     requestRoundRevision,
