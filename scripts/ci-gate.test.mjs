@@ -92,6 +92,7 @@ test('immutable registry validation runs against the current catalog before fina
   assert.ok(catalog > steps.findIndex(entry => entry.name === 'SDK build'));
   assert.equal(registry, catalog + 1);
   assert.equal(steps[registry].command, 'pnpm registry:check');
+  assert.equal(steps[registry].lane, steps[catalog].lane, 'it repacks what catalog:check has built');
   assert.equal(steps[registry + 1].command, 'pnpm pack:gate');
 });
 
