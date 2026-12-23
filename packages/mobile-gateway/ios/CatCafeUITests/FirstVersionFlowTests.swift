@@ -252,11 +252,12 @@ final class FirstVersionFlowTests: XCTestCase {
 
         // 13. A Markdown link in a card opens that conversation at that message.
         let inline = app.links["看「总」那条"]
-        must(inline, 5)
-        for _ in 0..<5 where !inline.isHittable {
+        // Above the screen: the messages since then and a work card came after it.
+        for _ in 0..<8 where !(inline.exists && inline.isHittable) {
             app.swipeDown(velocity: .slow)
             sleep(1)
         }
+        must(inline, 5)
         inline.tap()
         must(text(containing: "网关插件做好了"), 10)
         sleep(2)

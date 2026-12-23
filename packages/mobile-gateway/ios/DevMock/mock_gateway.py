@@ -1513,8 +1513,8 @@ h1{font-size:21px;margin:0 0 8px}h2{font-size:16px;margin:20px 0 8px;color:#8F47
                 "trigger": {"type": "cron", "expression": "0 9 * * 1-5", "timezone": "America/Los_Angeles"},
                 "deliveryThreadId": "thread_demo_main",
                 "expectedFingerprint": "fp_demo_before",
-                "previousParams": {"prompt": "Check nightly status", "limit": 5},
-                "params": {"prompt": "Check nightly status and send bilingual digest", "limit": 10},
+                "previousParams": {"prompt": "Check nightly status", "limit": 5, "targetCatId": "codex61-sol"},
+                "params": {"prompt": "Check nightly status and send bilingual digest", "limit": 10, "targetCatId": "codex61-sol"},
             }
             t1_detail = {
                 "takeaway": "Keep desktop wording verbatim on shared mobile surfaces; never invent parallel copy.",
@@ -1588,14 +1588,14 @@ h1{font-size:21px;margin:0 0 8px}h2{font-size:16px;margin:20px 0 8px;color:#8F47
                         "kind": "update",
                         "taskId": "sched_demo_daily",
                         "expectedFingerprint": "fp_demo_before",
-                        "params": {"prompt": "Check nightly status and send bilingual digest", "limit": 10},
+                        "params": {"prompt": "Check nightly status and send bilingual digest", "limit": 10, "targetCatId": "codex61-sol"},
                         "taskSnapshot": {
                             "id": "sched_demo_daily",
                             "templateId": "tpl_digest",
                             "enabled": True,
                             "deliveryThreadId": "thread_demo_main",
                             "trigger": {"type": "cron", "expression": "0 9 * * 1-5", "timezone": "America/Los_Angeles"},
-                            "params": {"prompt": "Check nightly status", "limit": 5},
+                            "params": {"prompt": "Check nightly status", "limit": 5, "targetCatId": "codex61-sol"},
                             "display": {
                                 "label": "Weekday morning digest",
                                 "description": "Summarizes open overnight runs and posts into the main thread.",
@@ -2511,6 +2511,11 @@ class Handler(BaseHTTPRequestHandler):
             if not orig:
                 return self.error(404, "proposal_not_found", "Proposal not found")
             return self.send_json(200, {"proposal": copy.deepcopy(orig)})
+        if parts == ["v1", "schedule", "templates"]:
+            return self.send_json(200, {"templates": [{"templateId": "tpl_digest", "label": "Digest", "paramSchema": {"targetCatId": {"type": "string"}}}]})
+        if len(parts) == 4 and parts[:2] == ["v1", "conversations"] and parts[3] == "efforts":
+            return self.send_json(200, {"threadId": parts[2], "members": [
+                {"catId": "codex61-sol", "override": "high", "inherited": "xhigh"}, {"catId": "opus55", "override": None, "inherited": "max"}]})
         if len(parts) == 3 and parts[:2] == ["v1", "schedule-proposals"]:
             orig = STATE.todo_originals.get(parts[2])
             if not orig:

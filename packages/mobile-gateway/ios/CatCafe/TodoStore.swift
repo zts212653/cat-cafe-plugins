@@ -125,6 +125,7 @@ final class TodoStore {
 
     /// Per-card F128 local edits (project / group / pin / memberEfforts).
     var f128Drafts: [String: ThreadApproveDraft] = [:]
+    let scheduleRuns = ScheduleRuns()
     /// Per-mention inline reply drafts keyed by `OwnerAttentionItem.id`; survives refreshes until sent or pairing resets.
     private(set) var mentionDrafts: [String: String] = [:]
     private(set) var handoffRejections: [String: HandoffRejectionDraft] = [:]
@@ -272,6 +273,7 @@ final class TodoStore {
         verifiedProposalIds = []
         driftedProposals = [:]
         f128Drafts = [:]
+        scheduleRuns.reset()
         mentionDrafts = [:]
         handoffRejections = [:]
         f128Instructions = [:]
@@ -816,6 +818,9 @@ final class TodoStore {
                     verifiedProposalIds.remove(proposalId)
                 }
             }
+            // Not waited for: the cards stand without it, and it fills in who runs them.
+            let schedules = fetched.compactMap(\.1).filter { $0["mutation"] != nil }
+            Task { await scheduleRuns.read(schedules, cats: catsMetadata, client: client) }
         }
     }
 

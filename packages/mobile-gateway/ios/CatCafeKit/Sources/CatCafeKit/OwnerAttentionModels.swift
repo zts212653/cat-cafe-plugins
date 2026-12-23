@@ -679,6 +679,8 @@ public struct HostCatMetadata: Codable, Sendable, Hashable, Identifiable {
     public let cli: JSONValue?
     public let agyProfile: JSONValue?
     public let configurationSource: String?
+    /// The cat a message or a scheduled task that names none goes to.
+    public let isDefaultResponder: Bool?
 
     public var label: String {
         if let nickname, !nickname.isEmpty { return nickname }

@@ -107,6 +107,14 @@ public enum MobileOnlyCopy {
             zh: "%@ 找你：%@", en: "%@ needs you: %@"
         ),
         MobileCopyEntry(
+            key: "mobile.todo.firstMessageAndSettings",
+            platform: .ios,
+            scene: "The row that folds an open-thread card's first message, project, group and pin",
+            reason: "Open, they are longer than the phone's screen; the desktop card shows them all at once.",
+            zh: "第一条消息和设置",
+            en: "First message and settings"
+        ),
+        MobileCopyEntry(
             key: "mobile.todo.unsupportedCardNotice",
             platform: .ios,
             scene: "Read-only fallback approval card when producerId is not implemented on iOS or host cardContractVersion mismatches",
