@@ -1,6 +1,8 @@
 # cat-cafe-plugins
 
 > Clowder AI 官方插件生态仓——契约、插件侧 SDK/runtime 与官方插件的家。开发入口见[插件开发指南](docs/plugin-development.md)，贡献与发布要求见 [CONTRIBUTING](CONTRIBUTING.md)。源码中的候选版本不代表 npm 已发布版本。
+>
+> 本仓 2026-12-23 前名为 `clowder-ai-plugins`，更早的文档、评审记录里的 `clowder-ai-plugins#编号` 都指本仓。
 
 ## 这个仓在做什么
 
