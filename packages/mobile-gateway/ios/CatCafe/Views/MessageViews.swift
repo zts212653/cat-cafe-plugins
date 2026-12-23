@@ -409,7 +409,7 @@ struct CatMessageView: View {
 }
 
 /// The body of a cat reply in the plain presentation: the earlier parts, then the final part,
-/// as consecutive messages, then its cards (their actions shown but not pressable).
+/// as consecutive messages, then its cards (an approval's is its To-do card).
 struct MessageContent: View {
     let message: Message
     var fontSize: CGFloat = 16
@@ -432,15 +432,7 @@ struct MessageContent: View {
             let authorCat: CatRef? = message.author.catId.map {
                 CatRef(id: $0, name: message.author.name ?? $0, model: message.author.model, avatarUrl: "/v1/avatars/\($0)")
             }
-            ForEach(Array(message.blocks.enumerated()), id: \.offset) { _, block in
-                BlockView(
-                    block: block,
-                    conversationId: message.conversationId,
-                    sourceMessageId: message.id,
-                    authorCat: authorCat,
-                    onLink: onLink
-                )
-            }
+            MessageBlocksView(message: message, authorCat: authorCat, onLink: onLink)
         }
     }
 }
@@ -545,6 +537,8 @@ struct OtherCatFold: View {
         case .work(let work): work.title
         case .images(let images): images.title ?? String(localized: "图片")
         case .files(let files): files.items.first?.name ?? String(localized: "文件")
+        case .choice(let choice): choice.title ?? String(localized: "选择")
+        case .widget(let widget): widget.title ?? String(localized: "小工具")
         case .unsupported(let title): title ?? ""
         }
     }
@@ -565,7 +559,16 @@ struct BlockView: View {
     var body: some View {
         switch block {
         case .card(let card):
-            CardView(card: card, onLink: onLink, choices: choices)
+            if card.resolution == nil, let stamp = card.approval,
+               let item = app.todo.approvalItem(producerId: stamp.producerId, proposalId: stamp.proposalId) {
+                // The To-do card itself, decided right here (desktop draws the producer's card in the conversation too).
+                TodoDecisionCardView(item: item, onOpenThread: { id, messageId in
+                    app.open(conversationId: id, title: app.knownConversation(id)?.title ?? "", focusMessageId: messageId)
+                }, conversationInView: conversationId)
+            } else {
+                // An approval's actions are decisions, never a sentence for the composer.
+                CardView(card: card, onLink: onLink, choices: card.approval == nil ? choices : nil)
+            }
         case .work(let work):
             WorkCardView(
                 title: work.title,
@@ -583,6 +586,16 @@ struct BlockView: View {
             ImagesBlockView(images: images)
         case .files(let files):
             FileBlockView(files: files, conversationId: conversationId, sourceMessageId: sourceMessageId)
+        case .choice(let choice):
+            // Drawn with its message by MessageBlocksView, which answers it; a lone block has no message to answer.
+            UnsupportedLine(title: choice.title ?? String(localized: "选择"))
+        case .widget(let widget):
+            if let conversationId, let sourceMessageId {
+                HtmlWidgetView(widget: widget, conversationId: conversationId, messageId: sourceMessageId)
+            } else {
+                // Its page is read by message; without one there is nothing to read.
+                UnsupportedLine(title: widget.title ?? String(localized: "小工具"))
+            }
         case .unsupported(let title):
             UnsupportedLine(title: title)
         }
@@ -747,7 +760,8 @@ struct CardView: View {
                     }
                 }
             }
-            if card.resolution == nil, choices == nil, let actions = card.actions, !actions.isEmpty {
+            // Other cards' actions (the host's own, such as retrying speech) are still done on the desktop.
+            if card.resolution == nil, card.approval == nil, choices == nil, let actions = card.actions, !actions.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     FlowLayout(spacing: 8) {
                         ForEach(Array(actions.enumerated()), id: \.offset) { _, action in

@@ -12,6 +12,7 @@ import { splitBubbles } from './bubbles.js';
 import { processOf, type UpstreamToolEvent } from './process.js';
 import type { ProposalResolutionLookup } from './proposals.js';
 import { splitReply, type ReplyPositions } from './reply-split.js';
+import { replyTurnOf } from './reply-turn.js';
 import type { Message, MessageAuthor } from './protocol.js';
 
 export interface UpstreamFrom {
@@ -40,6 +41,7 @@ export interface UpstreamMessage {
   readonly lifecycle?: { readonly kind?: string; readonly status?: string; readonly invocationId?: string };
   readonly variant?: string;
   readonly visibility?: string;
+  readonly whisperTo?: readonly string[];
   readonly replyTo?: string;
   readonly replyPreview?: { readonly content?: string; readonly deleted?: boolean; readonly kind?: string };
 }
@@ -165,6 +167,8 @@ export function mapMessage(
     author = { kind: 'cat', catId, name, ...(model ? { model } : {}) };
   } else author = { kind: 'other', ...(m.source?.label ? { name: m.source.label } : {}) };
   const earlier = split ? split.earlier.map((e) => ({ text: e.text })) : [];
+  const replyTurn = cls === 'cat' ? replyTurnOf(m, text) : undefined;
+  const whisperTo = m.visibility === 'whisper' && Array.isArray(m.whisperTo) ? m.whisperTo.filter((id) => typeof id === 'string' && id) : [];
   return {
     id: m.id,
     // A UUID compared case-insensitively; always lowercase toward the phone (protocol, send endpoint).
@@ -179,6 +183,8 @@ export function mapMessage(
     ...(split ? { bodyPositions: positions } : {}),
     bubbles: cls === 'cat' ? splitBubbles(text) : [],
     process: cls === 'cat' ? processOf(earlier, m.toolEvents) : null,
+    ...(replyTurn ? { replyTurn } : {}),
+    ...(whisperTo.length ? { whisperTo } : {}),
   };
 }
 

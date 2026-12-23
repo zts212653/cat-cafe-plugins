@@ -836,6 +836,10 @@ public enum MessageBlock: Codable, Hashable, Sendable {
     case images(Images)
     /// Generic files attached to a message.
     case files(Files)
+    /// A choice the cat asks (see `Choices`).
+    case choice(Choice)
+    /// A small HTML page the cat made (see `Widgets.swift`).
+    case widget(Widget)
     case unsupported(title: String?)
 
     public struct Work: Codable, Hashable, Sendable {
@@ -960,9 +964,19 @@ public enum MessageBlock: Codable, Hashable, Sendable {
         public var links: [Link]?
         public var actions: [Action]?
         public var resolution: Resolution?
+        /// The host card's `meta` as written: a memory receipt's rows are `meta.memoryGroup` (see `MemoryReceipts`).
+        public var meta: JSONValue?
+
+        /// The approval this card asks for, as the host stamps it (`meta.approval`, `buildApprovalCardBlock`).
+        public var approval: (producerId: String, proposalId: String)? {
+            guard let producerId = meta?["approval"]?["producerId"]?.stringValue, !producerId.isEmpty,
+                  let proposalId = meta?["approval"]?["canonicalProposalId"]?.stringValue, !proposalId.isEmpty
+            else { return nil }
+            return (producerId, proposalId)
+        }
 
         public init(title: String, body: String? = nil, tone: String? = nil, fields: [Field]? = nil,
-                    links: [Link]? = nil, actions: [Action]? = nil, resolution: Resolution? = nil) {
+                    links: [Link]? = nil, actions: [Action]? = nil, resolution: Resolution? = nil, meta: JSONValue? = nil) {
             self.title = title
             self.body = body
             self.tone = tone
@@ -970,6 +984,7 @@ public enum MessageBlock: Codable, Hashable, Sendable {
             self.links = links
             self.actions = actions
             self.resolution = resolution
+            self.meta = meta
         }
     }
 
@@ -1013,6 +1028,10 @@ public enum MessageBlock: Codable, Hashable, Sendable {
             self = .images(images)
         } else if kind == "files", let files = try? Files(from: decoder), !files.items.isEmpty {
             self = .files(files)
+        } else if kind == "interactive", let choice = try? Choice(from: decoder), !choice.options.isEmpty {
+            self = .choice(choice)
+        } else if kind == "html_widget", let widget = try? Widget(from: decoder), !widget.id.isEmpty {
+            self = .widget(widget)
         } else {
             self = .unsupported(title: try? c.decodeIfPresent(String.self, forKey: .title))
         }
@@ -1033,6 +1052,12 @@ public enum MessageBlock: Codable, Hashable, Sendable {
         case .files(let files):
             try c.encode("files", forKey: .kind)
             try files.encode(to: encoder)
+        case .choice(let choice):
+            try c.encode("interactive", forKey: .kind)
+            try choice.encode(to: encoder)
+        case .widget(let widget):
+            try c.encode("html_widget", forKey: .kind)
+            try widget.encode(to: encoder)
         case .unsupported(let title):
             try c.encode("unsupported", forKey: .kind)
             try c.encodeIfPresent(title, forKey: .title)
@@ -1066,10 +1091,15 @@ public struct Message: Codable, Hashable, Sendable, Identifiable {
     /// Cat replies only: what the cat did on the way, or `nil` when it had no earlier parts
     /// and no tool calls (and on older events).
     public var process: ProcessSummary?
+    /// Cat replies only: the turn the reply answers, for folding that turn's memory receipts under it.
+    /// `nil` for a reply that answers no turn of its own, and on older gateways.
+    public var replyTurn: ReplyTurn?
+    /// A whisper's recipients (`nil` for ordinary messages): an answer to a choice in a whisper stays a whisper.
+    public var whisperTo: [String]?
 
     public init(id: String, clientId: String? = nil, conversationId: String, author: Author, text: String,
                 at: EpochMs, quote: Quote? = nil, blocks: [MessageBlock] = [], earlier: [EarlierPart] = [],
-                bubbles: [String] = [], process: ProcessSummary? = nil) {
+                bubbles: [String] = [], process: ProcessSummary? = nil, replyTurn: ReplyTurn? = nil, whisperTo: [String]? = nil) {
         self.id = id
         self.clientId = clientId
         self.conversationId = conversationId
@@ -1081,9 +1111,13 @@ public struct Message: Codable, Hashable, Sendable, Identifiable {
         self.earlier = earlier
         self.bubbles = bubbles
         self.process = process
+        self.replyTurn = replyTurn
+        self.whisperTo = whisperTo
     }
 
-    enum CodingKeys: String, CodingKey { case id, clientId, conversationId, author, text, at, quote, blocks, earlier, bubbles, process, bodyPositions }
+    enum CodingKeys: String, CodingKey {
+        case id, clientId, conversationId, author, text, at, quote, blocks, earlier, bubbles, process, bodyPositions, replyTurn, whisperTo
+    }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -1099,6 +1133,24 @@ public struct Message: Codable, Hashable, Sendable, Identifiable {
         bodyPositions = try c.decodeIfPresent(ReplyPositions.self, forKey: .bodyPositions)
         bubbles = try c.decodeIfPresent([String].self, forKey: .bubbles) ?? []
         process = try c.decodeIfPresent(ProcessSummary.self, forKey: .process)
+        replyTurn = try? c.decodeIfPresent(ReplyTurn.self, forKey: .replyTurn)
+        let whispered: [String]? = (try? c.decodeIfPresent([String].self, forKey: .whisperTo)) ?? nil
+        whisperTo = whispered?.isEmpty == false ? whispered : nil
+    }
+}
+
+/// The turn a cat reply answers (gateway `replyTurn`), as the web reads it for folding memory receipts.
+public struct ReplyTurn: Codable, Hashable, Sendable {
+    public var invocationId: String
+    /// The turn's own response; a turn without one is represented by its last reply.
+    public var response: Bool
+    /// An ordinary reply showing words and no card or choice: it can carry the turn's folded receipts.
+    public var canHostMemory: Bool
+
+    public init(invocationId: String, response: Bool, canHostMemory: Bool) {
+        self.invocationId = invocationId
+        self.response = response
+        self.canHostMemory = canHostMemory
     }
 }
 
@@ -1215,6 +1267,8 @@ public struct SendMessageRequest: Codable, Hashable, Sendable {
     public var files: [OutgoingFile]? = nil
     /// Message excerpt quoted by the owner (host v1 `contextAttachments` quote). Left out when none.
     public var quote: OutgoingQuote? = nil
+    /// Sends the words as a whisper to these cats (an answer to a choice asked in a whisper). Left out otherwise.
+    public var whisperTo: [String]? = nil
 }
 
 /// A picture the owner sends: JPEG or PNG bytes (base64 on the wire, as `Data` encodes).

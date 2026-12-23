@@ -41,6 +41,13 @@ Dev-only behaviour, to reach every state of the app from the simulator:
 Dev-only endpoints (no device key; for the UI test and for poking by hand):
 - GET /dev/requests[?since=<seq>]: every request the app made, in order
   ({"requests": [{"seq", "method", "path", "body"}]}).
+- POST /dev/memory-receipts {"conversationId"?}: a reply that wrote memory (a written and a failed receipt of its
+  turn) and a receipt with no reply to sit under; answers their ids. GET /v1/memory/matters/<id>/write-receipt reads them.
+- POST /dev/choices {"conversationId"?}: choices a cat asks (alone, a pair answered together, a whisper, a card grid,
+  one bound to a runtime decision); answers their message ids. PATCH …/messages/<id>/block-state saves an answer.
+- POST /dev/widgets {"conversationId"?, "set"?}: HTML widgets a cat made (a short one with a button, a tall one past
+  720 px; with "set": "height", one whose height follows the box's and one whose button hides most of it, seeded once
+  per conversation); answers their message ids. GET …/messages/<id>/widgets/<blockId> reads a widget's page as the host's block route does.
 - POST /dev/draft {"conversationId", "text"}: changes the host draft as the desktop
   would (bumps the revision), so the phone's next save gets 409 draft_changed.
 - POST /dev/process-fail {"messageId"}: the next process detail fetch of that
@@ -333,6 +340,11 @@ def ensure_cert(cert_dir, host_name):
 
 class State:
     def __init__(self):
+        # Matter write receipts the phone reads for memory receipt rows: (matterId, actorKey, requestId) -> snapshot.
+        self.matter_writes = {}
+        # HTML widget pages the phone reads when it shows a widget: (conversationId, messageId, blockId) -> host block.
+        self.widget_pages = {}
+        self.height_widgets = {}
         self.lock = threading.Condition()
         self.home = load_fixture("home.json")
         self.home_removed = set()
@@ -390,6 +402,7 @@ class State:
         self.full_page_cids = set()     # dev: conversations whose GET returns all messages (e.g. 250-msg scroll test)
         self.speech_ready = False       # phone dictation: whether the Mac recognizer is on
         self.prepare_gate = None        # threading.Event: /v1/speech/prepare waits for it while set
+        self.speech_windows = {}        # phone dictation: the window being spoken into, as sent in parts
         self.listen_position = {}
         self.learning = False
         self.continuation = None
@@ -929,6 +942,166 @@ h1{font-size:21px;margin:0 0 8px}h2{font-size:16px;margin:20px 0 8px;color:#8F47
                 }
                 self.conversations[cid] = convo
                 self.messages.setdefault(cid, [])
+
+    def seed_memory_receipts(self, cid="thread_demo_main"):
+        """A reply that wrote memory, as the host writes it: the reply (its turn's response), a receipt that wrote a
+        matter page and one that failed, both of that turn; then a receipt of a stopped turn with no reply to sit under."""
+        now = now_ms()
+        turn = "inv_demo_mem_%d" % now
+        reply = message(cid, "msg_demo_mem_reply_%d" % now, author(XIANXIAN), "示例：读书计划我改好了，顺手把结论记进了事情页。", now - 3_000)
+        reply["replyTurn"] = {"invocationId": turn, "response": True, "canHostMemory": True}
+
+        def receipt(mid, at, rows, turn_id=None):
+            group = {"v": 1, "groupId": "remember_" + mid, "rows": rows}
+            if turn_id:
+                group["turnInvocationId"] = turn_id
+            msg = message(cid, mid, author(XIANXIAN), "这次提交的 %d 项记忆" % len(rows), at,
+                          blocks=[{"kind": "card", "title": "这次记忆提交结果", "body": "",
+                                   "meta": {"kind": "memory_group", "memoryGroup": group}}])
+            msg["replyTurn"] = {"invocationId": turn_id or "inv_demo_mem_other", "response": False, "canHostMemory": False}
+            return msg
+
+        plan_ref = {"actorKey": "agent:opus55", "requestId": "req_demo_mem_%d_1" % now, "operation": "append", "revision": 3}
+        note_ref = {"actorKey": "agent:opus55", "requestId": "req_demo_mem_%d_2" % now, "operation": "create", "revision": 1}
+        written = receipt("msg_demo_mem_ok_%d" % now, now - 2_000, [{
+            "itemId": "item_1", "target": "matter", "statusCode": 200, "status": "applied",
+            "resultRef": "matter_demo_plan", "matterWriteRef": plan_ref, "turnInvocationId": turn}], turn)
+        failed = receipt("msg_demo_mem_fail_%d" % now, now - 1_500, [{
+            "itemId": "item_1", "target": "matter", "statusCode": 409, "error": "示例：这页刚被改过，没有写入"}], turn)
+        alone = receipt("msg_demo_mem_alone_%d" % now, now - 1_000, [{
+            "itemId": "item_1", "target": "matter", "statusCode": 201, "status": "applied",
+            "resultRef": "matter_demo_note", "matterWriteRef": note_ref}])
+        source = {"threadId": cid, "messageId": reply["id"], "sourceRevision": "1",
+                  "author": {"kind": "user", "userId": "default-user"}, "timestamp": now - 60_000}
+        with self.lock:
+            self.matter_writes[("matter_demo_plan", plan_ref["actorKey"], plan_ref["requestId"])] = {
+                "operation": "append", "matter": {"matterId": "matter_demo_plan", "title": "示例：十二月读书计划", "revision": 3},
+                "recordedAt": now - 2_000, "writer": {"kind": "agent", "catId": "opus55"},
+                "entries": [{"entryId": "entry_demo_1", "status": "active", "source": source, "sourceStatus": "current",
+                             "summary": "示例：读书计划改成每周两篇，周末复盘一次。",
+                             "summaryAuthor": {"kind": "agent", "catId": "opus55"}, "recordedAt": now - 2_000,
+                             "quote": "示例：一周两篇就够了，周末我们一起复盘。", "attribution": "author"}],
+            }
+            self.matter_writes[("matter_demo_note", note_ref["actorKey"], note_ref["requestId"])] = {
+                "operation": "create", "matter": {"matterId": "matter_demo_note", "title": "示例：听读稿的写法", "revision": 1},
+                "recordedAt": now - 1_000, "writer": {"kind": "agent", "catId": "opus55"},
+                "descriptionChange": {"before": "", "after": "示例：听读稿先讲结论，再讲来源。", "author": {"kind": "agent", "catId": "opus55"}},
+                "entries": [{"entryId": "entry_demo_2", "status": "active",
+                             "source": {"kind": "thread", "threadId": cid, "origin": "invocation"},
+                             "sourceStatus": "thread_only", "recordedAt": now - 1_000, "attribution": "author"}],
+            }
+        for msg in (reply, written, failed, alone):
+            self.add_message(msg)
+        return {"reply": reply["id"], "written": written["id"], "failed": failed["id"], "alone": alone["id"]}
+
+    def seed_choices(self, cid="thread_demo_main"):
+        """Choices a cat asks, as the gateway passes the host's interactive blocks: one alone (with a custom answer), two
+        side by side (answered together), a whisper, a card grid with a draw, and one bound to a runtime decision."""
+        now = now_ms()
+        alone = message(cid, "msg_demo_choice_alone_%d" % now, author(XIANXIAN), "示例：午饭吃什么？", now - 5_000, blocks=[{
+            "kind": "interactive", "id": "choice_lunch", "interactiveType": "select", "title": "示例：午饭",
+            "options": [{"id": "noodle", "label": "示例：面"}, {"id": "rice", "label": "示例：饭", "description": "示例：多加一份菜"},
+                        {"id": "other", "label": "示例：别的", "customInput": True, "customInputPlaceholder": "示例：想吃什么"}]}])
+        pair = message(cid, "msg_demo_choice_pair_%d" % now, author(XIANXIAN), "示例：这两件一起定。", now - 4_000, blocks=[
+            {"kind": "interactive", "id": "choice_tools", "interactiveType": "multi-select", "title": "示例：用哪些工具",
+             "maxSelect": 2, "options": [{"id": "pen", "label": "示例：笔", "emoji": "✏️"}, {"id": "ruler", "label": "示例：尺"},
+                                         {"id": "glue", "label": "示例：胶水"}]},
+            {"kind": "interactive", "id": "choice_ship", "interactiveType": "confirm", "title": "示例：今天上线？",
+             "options": [{"id": "__confirm__", "label": "示例：上线"}, {"id": "__cancel__", "label": "示例：再等等"}]}])
+        whisper = message(cid, "msg_demo_choice_whisper_%d" % now, author(XIANXIAN), "示例：悄悄问一句", now - 3_000, blocks=[{
+            "kind": "interactive", "id": "choice_secret", "interactiveType": "select",
+            "options": [{"id": "yes", "label": "示例：好"}, {"id": "no", "label": "示例：不好"}]}])
+        whisper["whisperTo"] = ["opus55"]
+        grid = message(cid, "msg_demo_choice_grid_%d" % now, author(XIANXIAN), "示例：抽一张今天的任务卡", now - 2_000, blocks=[{
+            "kind": "interactive", "id": "choice_cards", "interactiveType": "card-grid", "allowRandom": True,
+            "options": [{"id": "read", "label": "示例：读一篇", "emoji": "📖", "group": "示例：轻松"},
+                        {"id": "walk", "label": "示例：散步", "emoji": "🚶", "group": "示例：轻松"},
+                        {"id": "fix", "label": "示例：修一个小毛病", "emoji": "🔧", "group": "示例：认真"},
+                        {"id": "draw", "label": "示例：画一张图", "emoji": "🎨", "group": "示例：认真"}]}])
+        runtime = message(cid, "msg_demo_choice_runtime_%d" % now, author(XIANXIAN), "示例：这一步要你定", now - 1_000, blocks=[{
+            "kind": "interactive", "id": "choice_runtime", "interactiveType": "select", "runtimeDecision": True,
+            "options": [{"id": "keep", "label": "示例：保留"}, {"id": "drop", "label": "示例：去掉"}]}])
+        for msg in (alone, pair, whisper, grid, runtime):
+            self.add_message(msg)
+        return {"alone": alone["id"], "pair": pair["id"], "whisper": whisper["id"], "grid": grid["id"], "runtime": runtime["id"]}
+
+    def seed_widgets(self, cid="thread_demo_main", which=None):
+        """HTML widgets as the gateway passes them (no HTML in the list), their pages kept for the widget route: a short
+        one whose button changes its own words (the page's script runs), and a tall one past the 720 px fold.
+
+        The pages name PingFang SC first, as the works viewer does for a Chinese page: the iOS 26.3 simulator's web
+        views cannot fall back to it from the system stack (its file sits in the Mac's font assets), so they would draw
+        the Chinese as boxes there. Real phones have it."""
+        if which == "height":
+            return self.seed_height_widgets(cid)
+        now = now_ms()
+        short_html = ("<!doctype html><html><body style='margin:0;font:16px PingFang SC,-apple-system;padding:12px'>"
+                      "<p id='words'>示例：今天读了 3 篇</p>"
+                      "<button id='more' style='font:inherit'>示例：再读一篇</button>"
+                      "<script>var n=3;document.getElementById('more').addEventListener('click',function(){"
+                      "n+=1;document.getElementById('words').textContent='示例：今天读了 '+n+' 篇';});</script>"
+                      "</body></html>")
+        tall_html = ("<!doctype html><html><body style='margin:0;font:16px PingFang SC,-apple-system'>"
+                     "<div style='height:1200px;background:linear-gradient(#f6efe3,#e9dcc6);padding:12px;box-sizing:border-box'>"
+                     "<p>示例：很长的一页</p></div><p style='margin:8px 12px'>示例：最底下</p></body></html>")
+        short = message(cid, "msg_demo_widget_short_%d" % now, author(XIANXIAN), "示例：今天的读书进度。", now - 2_000,
+                        blocks=[{"kind": "html_widget", "id": "widget_reading", "title": "示例：读书进度", "height": 160}])
+        tall = message(cid, "msg_demo_widget_tall_%d" % now, author(XIANXIAN), "示例：一张很长的图表。", now - 1_000,
+                       blocks=[{"kind": "html_widget", "id": "widget_tall", "height": 400}])
+        with self.lock:
+            for msg, html in ((short, short_html), (tall, tall_html)):
+                block = dict(msg["blocks"][0], v=1, html=html)
+                self.widget_pages[(cid, msg["id"], block["id"])] = {"threadId": cid, "messageId": msg["id"], "block": block}
+        for msg in (short, tall):
+            self.add_message(msg)
+        return {"short": short["id"], "tall": tall["id"]}
+
+    def seed_height_widgets(self, cid):
+        """Two pages whose height the box must not simply follow: one at least as tall as the box (min-height:100vh with
+        the default margins, so always taller by its margins), and one whose button hides most of it. Both are the
+        conversation's own cat's: another cat's message is folded to a line, its widget not drawn until it is opened.
+        The first page says the viewport it is laid out in, and the width it was first laid out at. Seeded once per
+        conversation, so each test can ask for it."""
+        if cid in self.height_widgets:
+            return self.height_widgets[cid]
+        now = now_ms()
+        who = author(self.conversations.get(cid, {}).get("cat") or XIANXIAN)
+        screen_html = ("<!doctype html><html><head><script>var w0=innerWidth;</script></head>"
+                       "<body style='min-height:100vh;font:16px PingFang SC,-apple-system'>"
+                       "<p id='vp'>示例：铺满一屏的页面</p><script>setInterval(function(){"
+                       "document.getElementById('vp').textContent='示例：铺满一屏的页面，视口 '+innerHeight+'，起始宽 '+w0;},250);"
+                       "</script></body></html>")
+        shrink_html = ("<!doctype html><html><body style='margin:0;font:16px PingFang SC,-apple-system;padding:12px'>"
+                       "<button id='hide' style='font:inherit'>示例：收起这一段</button>"
+                       "<div id='part' style='height:400px;background:#f6efe3'>示例：可以收起的一段</div>"
+                       "<script>document.getElementById('hide').addEventListener('click',function(){"
+                       "document.getElementById('part').style.display='none';});</script>"
+                       "</body></html>")
+        screen = message(cid, "msg_demo_widget_screen_%d" % now, who, "示例：铺满一屏的小工具。", now - 2_000,
+                         blocks=[{"kind": "html_widget", "id": "widget_screen", "height": 200}])
+        shrink = message(cid, "msg_demo_widget_shrink_%d" % now, who, "示例：能收起一段的小工具。", now - 1_000,
+                         blocks=[{"kind": "html_widget", "id": "widget_shrink", "height": 120}])
+        with self.lock:
+            for msg, html in ((screen, screen_html), (shrink, shrink_html)):
+                block = dict(msg["blocks"][0], v=1, html=html)
+                self.widget_pages[(cid, msg["id"], block["id"])] = {"threadId": cid, "messageId": msg["id"], "block": block}
+        for msg in (screen, shrink):
+            self.add_message(msg)
+        self.height_widgets[cid] = {"screen": screen["id"], "shrink": shrink["id"]}
+        return self.height_widgets[cid]
+
+    def save_choice(self, cid, mid, body):
+        """PATCH …/block-state: the host's answered state on the choice, as the web's patchBlockState leaves it."""
+        block_id, selected = body.get("blockId"), body.get("selectedIds")
+        if not isinstance(block_id, str) or not block_id or not isinstance(selected, list) or not selected:
+            return 400, {"code": "bad_request", "message": "blockId and selectedIds are required"}
+        with self.lock:
+            msg = next((m for m in self.messages.get(cid, []) if m["id"] == mid), None)
+            block = next((b for b in (msg or {}).get("blocks", []) if b.get("kind") == "interactive" and b.get("id") == block_id), None)
+            if block is None:
+                return 404, {"code": "not_found", "message": "Block not found"}
+            block["disabled"], block["selectedIds"] = True, list(selected)
+        return 200, {"ok": True}
 
     def seed_long_thread(self, cid="thread_demo_long", count=250):
         with self.lock:
@@ -1953,6 +2126,8 @@ h1{font-size:21px;margin:0 0 8px}h2{font-size:16px;margin:20px 0 8px;color:#8F47
 
     def log_request(self, method, path, body):
         with self.lock:
+            if isinstance(body, dict) and isinstance(body.get("__raw__"), (bytes, bytearray)):
+                body = {"bytes": len(body["__raw__"])}
             self.requests.append({"seq": len(self.requests) + 1, "method": method, "path": path, "body": body})
 
     def play_fixture_once(self):
@@ -2074,7 +2249,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def body(self):
         length = int(self.headers.get("Content-Length") or 0)
-        return json.loads(self.rfile.read(length) or b"{}") if length else {}
+        raw = self.rfile.read(length) if length else b""
+        if (self.headers.get("Content-Type") or "").startswith("application/octet-stream"):
+            return {"__raw__": raw}
+        return json.loads(raw or b"{}") if raw else {}
 
     def offline(self):
         if time.time() < STATE.offline_until:
@@ -2298,6 +2476,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {"installed": True, "ready": STATE.speech_ready, "starting": False})
         if parts == ["v1", "works"]:
             return self.list_works(query)
+        if len(parts) == 5 and parts[:3] == ["v1", "memory", "matters"] and parts[4] == "write-receipt":
+            # The fixed record of one matter write (gateway passthrough to the host's write receipt).
+            with STATE.lock:
+                snapshot = STATE.matter_writes.get((parts[3], query.get("actorKey"), query.get("requestId")))
+            return self.send_json(200, snapshot) if snapshot else self.send_json(404, {"code": "not_found", "message": "No such write"})
+        if len(parts) == 7 and parts[:2] == ["v1", "conversations"] and parts[3] == "messages" and parts[5] == "widgets":
+            # One HTML widget's page (gateway passthrough to the host's block route).
+            with STATE.lock:
+                found = STATE.widget_pages.get((parts[2], parts[4], parts[6]))
+            return self.send_json(200, found) if found else self.send_json(404, {"error": "widget_block_unavailable"})
         if len(parts) >= 3 and parts[:2] == ["v1", "works"]:
             ref = parts[2]
             if len(parts) == 3:
@@ -2352,12 +2540,15 @@ class Handler(BaseHTTPRequestHandler):
             STATE.continuation = "fail-once" if body.get("interruptWorks") else None
             STATE.disconnect_next_stream = bool(body.get("disconnectNextStream"))
             STATE.listen_position = {}
-            doc = "# Reading plan\n\n| 大问题 | 原来的题目 | 笔记 |\n|---|---|---|\n| 为什么 | 1、4 | **问题 A** |\n| 怎么做 | 2、3 | 练习 B |\n\n> Check this example.\n\n- First\n  - Nested\n\n```\nlet answer = 42\n```"
+            # Leading frontmatter, as cats write it on study notes: the reader starts at the heading.
+            doc = "---\ndoc_kind: study\ncreated: 2026-12-20\ntopics: [reading, plan]\n---\n\n# Reading plan\n\n| 大问题 | 原来的题目 | 笔记 |\n|---|---|---|\n| 为什么 | 1、4 | **问题 A** |\n| 怎么做 | 2、3 | 练习 B |\n\n> Check this example.\n\n- First\n  - Nested\n\n```\nlet answer = 42\n```"
+            # {"plainText": true}: the same words as a .txt file, which the reader shows as written.
+            doc_name, doc_mime = ("阅读计划.txt", "text/plain") if body.get("plainText") else ("阅读计划.md", "text/markdown")
             STATE.works[DEMO_DOC_REF] = {
-                "title": "阅读计划.md", "contentRef": DEMO_DOC_REF, "kind": "document", "mime": "text/markdown",
+                "title": doc_name, "contentRef": DEMO_DOC_REF, "kind": "document", "mime": doc_mime,
                 "currentOwnerRevision": 1, "revisions": [1], "threadId": "thread_demo_main",
                 "threadTitle": "家里的大事", "cat": XIANXIAN, "updatedAt": now_ms(),
-                "contents": {1: ("text/markdown; charset=utf-8", doc.encode())},
+                "contents": {1: (doc_mime + "; charset=utf-8", doc.encode())},
             }
             return self.send_json(200, {})
         if parts == ["dev", "new-message"]:
@@ -2445,6 +2636,13 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["dev", "general"]:
             STATE.set_general(body.get("conversationId"))
             return self.send_json(200, {"generalConversationId": STATE.home.get("generalConversationId")})
+        if parts == ["dev", "memory-receipts"]:
+            # A reply with its turn's memory receipts (one written, one failed) and a receipt with no reply to sit under.
+            return self.send_json(200, STATE.seed_memory_receipts(body.get("conversationId") or "thread_demo_main"))
+        if parts == ["dev", "choices"]:
+            return self.send_json(200, STATE.seed_choices(body.get("conversationId") or "thread_demo_main"))
+        if parts == ["dev", "widgets"]:
+            return self.send_json(200, STATE.seed_widgets(body.get("conversationId") or "thread_demo_main", body.get("set")))
         if parts == ["dev", "long-thread"]:
             convo = STATE.seed_long_thread(body.get("conversationId") or "thread_demo_long", int(body.get("count") or 250))
             return self.send_json(200, {"conversation": convo})
@@ -2471,7 +2669,8 @@ class Handler(BaseHTTPRequestHandler):
                     if not any(row["id"] == item_id for row in STATE.todo_items):
                         STATE.todo_items.append({
                             "id": item_id, "version": "v1", "group": "mentions", "kind": "mention",
-                            "threadId": "thread_demo_phone", "threadTitle": "Another conversation",
+                            "threadId": body.get("threadId", "thread_demo_phone"),
+                            "threadTitle": body.get("threadTitle", "Another conversation"),
                             "catId": "codex63-astra", "at": now, "ask": "Can you review this?",
                             "mention": {"messageId": message_id, "content": "@you Can you review this?",
                                         "thread": {"leadId": item_id, "open": 1}},
@@ -2535,6 +2734,15 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["v1", "speech", "input", "transcribe"]:
             if not STATE.speech_ready:
                 return self.error(503, "speech_unavailable", "Speech recognition on the Mac is not available")
+            if "__raw__" in body:
+                # Window parts, as the gateway takes them: samples from `from` on; the window is rebuilt here.
+                query = parse_qs(urlparse(self.path).query)
+                name, start = query.get("window", [""])[0], int(query.get("from", ["0"])[0])
+                held = STATE.speech_windows.get(name)
+                if held is None and start != 0 or held is not None and start * 2 > len(held):
+                    return self.error(409, "window_restart", "Send this recording window again from its start")
+                STATE.speech_windows = {name: (held or bytearray())[:start * 2] + body["__raw__"]}
+                return self.send_json(200, {"text": "Review the reading plan"})
             try:
                 audio = base64.b64decode(body.get("audio", ""), validate=True)
             except Exception:
@@ -2794,6 +3002,9 @@ class Handler(BaseHTTPRequestHandler):
         STATE.log_request("PATCH", path, body)
         if not self.authorized():
             return
+        if len(parts) == 6 and parts[:2] == ["v1", "conversations"] and parts[3] == "messages" and parts[5] == "block-state":
+            status, answer = STATE.save_choice(parts[2], parts[4], body)
+            return self.send_json(status, answer) if status == 200 else self.error(status, answer["code"], answer["message"])
         if len(parts) == 4 and parts[:2] == ["v1", "conversations"] and parts[3] == "home":
             cid = parts[2]
             with STATE.lock:
