@@ -105,7 +105,10 @@ struct MentionPanelCard: View {
                 HStack(spacing: 3) {
                     Text(item.shortName).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1)
                     if item.isStarred { Text("★").font(.system(size: 10)).foregroundStyle(Palette.primary) }
-                    if item.isCloud { Text("☁️").font(.system(size: 10)) }
+                    if item.isCloud {
+                        Image(systemName: "cloud.fill").font(.system(size: 9.5)).foregroundStyle(Palette.info)
+                            .accessibilityLabel(item.providerLabel ?? "云端")
+                    }
                 }
                 if !item.subtitle.isEmpty {
                     Text(item.subtitle).font(.system(size: 11)).foregroundStyle(Palette.muted).lineLimit(1)
@@ -308,7 +311,7 @@ private struct MentionIntroCard: View {
                 Spacer(minLength: 0)
             }
             if item.isCloud, let provider = item.providerLabel {
-                Text("☁️ \(provider)").font(.system(size: 11.5)).foregroundStyle(Palette.infoText)
+                Label(provider, systemImage: "cloud.fill").font(.system(size: 11.5)).foregroundStyle(Palette.infoText)
             }
             Text(item.desc.isEmpty ? item.label : item.desc)
                 .font(.system(size: 14))

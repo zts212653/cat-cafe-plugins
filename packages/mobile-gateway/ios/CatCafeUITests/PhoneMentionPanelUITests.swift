@@ -62,10 +62,17 @@ final class PhoneMentionPanelUITests: XCTestCase {
         XCTAssertEqual(text, "\(handle) ", "the handle replaces @\(query)")
 
         field.typeText("看一下这个")
+        // Send waits while the host's routing preview for the new words is out (the button is disabled meanwhile).
+        let send = app.buttons["composerSend"]
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: send)],
+                                      timeout: 10), .completed, "send becomes available once the routing preview is back")
         let seq = mock.lastSeq()
-        app.buttons["composerSend"].tap()
-        sleep(2)
-        let sent = mock.requests(since: seq).first { $0.method == "POST" && $0.path.hasSuffix("/messages") }
+        send.tap()
+        var sent: MockGateway.Request?
+        for _ in 0..<16 where sent == nil {
+            sent = mock.requests(since: seq).first { $0.method == "POST" && $0.path.hasSuffix("/messages") }
+            if sent == nil { usleep(500_000) }
+        }
         XCTAssertEqual(sent?.body?["text"] as? String, "\(handle) 看一下这个")
         shot("mention-04-sent")
     }
