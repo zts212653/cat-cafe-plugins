@@ -103,17 +103,72 @@ final class PhoneMentionPanelUITests: XCTestCase {
         print("panel over a six-line draft — \(panel) high")
         XCTAssertGreaterThanOrEqual(panel, 88, "the panel shows at least a row over a six-line draft")
         shot("mention-05-six-line-draft")
+
+        // Searching adds the header above the results; it shares the same height.
+        field.typeText("ng")
+        must(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'mentionOption-'")).firstMatch, 5)
+        sleep(1)
+        expectComposerStays(at: composerWithoutPanel)
+        shot("mention-05b-six-line-draft-search")
+    }
+
+    /// The panel never grows past what it is given, the search header included. `CATCAFE_TEST_PANEL_ROOM` squeezes it
+    /// on a simulator that has room to spare: at 120 the header stays over the results, at 60 it gives way to them, at
+    /// 12 there is less than a row, so no panel at all. The composer keeps its place every time.
+    func testMentionSearchStaysWithinASqueezedPanel() throws {
+        for room in [120, 60, 12] {
+            try checkSqueezedSearch(room: CGFloat(room))
+        }
+    }
+
+    private func checkSqueezedSearch(room: CGFloat) throws {
+        // The conversation's draft lives on the host and outlasts a relaunch: start each round from an empty one (an
+        // earlier case or round may have left `@` in it), and leave it empty, pass or fail.
+        try launchPaired(environment: ["CATCAFE_TEST_PANEL_ROOM": "\(Int(room))"], emptyDraftOf: "thread_demo_main")
+        addTeardownBlock { [self] in
+            mock.call("POST", "dev/draft", body: ["conversationId": "thread_demo_main", "text": ""])
+        }
+        let mainRow = element("star-thread_demo_main")
+        must(mainRow, 20)
+        mainRow.tap()
+        let field = element("composerField")
+        must(field, 10)
+        sleep(2)
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard is up before the composer is measured")
+        sleep(1)
+        let composerWithoutPanel = composerBottom()
+        field.typeText("@ng")
+        sleep(1)
+        expectComposerStays(at: composerWithoutPanel)
+        let panel = element("mentionPopup")
+        if room < 44 {
+            XCTAssertFalse(panel.exists, "no panel when \(room) is less than a row")
+        } else {
+            must(panel, 5)
+            print("squeezed search — \(panel.frame.height) high in \(room)")
+            XCTAssertLessThanOrEqual(panel.frame.height, room + 1, "the panel stays within \(room), search header included")
+            XCTAssertEqual(element("mentionSearchHeader").exists, room >= 120, "the search header shows at 120, not at 60")
+            let option = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'mentionOption-'")).firstMatch
+            must(option, 5)
+            XCTAssertTrue(option.isHittable, "a result row is in sight at \(room)")
+        }
+        shot("mention-06-squeezed-\(Int(room))")
     }
 
     /// Launches the app paired with DevMock (the pairing is kept between launches).
-    private func launchPaired() throws {
+    private func launchPaired(environment: [String: String] = [:], emptyDraftOf conversation: String? = nil) throws {
         let link = ProcessInfo.processInfo.environment["CATCAFE_PAIR_LINK"] ?? ""
         guard !link.isEmpty else {
             throw XCTSkip("Start DevMock/mock_gateway.py and pass TEST_RUNNER_CATCAFE_PAIR_LINK.")
         }
         continueAfterFailure = false
         mock = try XCTUnwrap(MockGateway(link: link))
+        if let conversation {
+            mock.call("POST", "dev/draft", body: ["conversationId": conversation, "text": ""])
+        }
         app = XCUIApplication()
+        app.launchEnvironment.merge(environment) { _, new in new }
         app.launch()
         if element("pairLinkField").waitForExistence(timeout: 5) {
             let field = element("pairLinkField")
