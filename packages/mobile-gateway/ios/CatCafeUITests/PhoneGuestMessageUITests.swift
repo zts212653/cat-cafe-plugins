@@ -67,5 +67,16 @@ final class PhoneGuestMessageUITests: XCTestCase {
         wait(messageText("周五那顿饭改到六点"))
         wait(text("示例：这条是系统提示"))
         try shot("guest-messages")
+
+        element("guestName-" + letter).press(forDuration: 1)
+        let quote = app.buttons["引用回复"]
+        wait(quote)
+        quote.tap()
+        let bar = element("composerQuoteBar")
+        wait(bar)
+        let writer = NSPredicate(format: "label CONTAINS %@", "猫猫好友 · 山上的猫")
+        XCTAssertTrue(writer.evaluate(with: bar) || bar.descendants(matching: .any).matching(writer).firstMatch.waitForExistence(timeout: 5),
+                      "the quote bar names who wrote the letter")
+        try shot("guest-quote")
     }
 }
