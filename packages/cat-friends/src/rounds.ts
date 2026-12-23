@@ -11,6 +11,8 @@ interface Errand {
   catId: string;
   key: string;
   text: string;
+  /** Noted before the cat is woken, so it finds its letters given to it however soon it looks. */
+  give?(state: State): void;
   done(state: State): void;
 }
 
@@ -44,8 +46,9 @@ export class Rounds {
     return { woken };
   }
 
-  async #wake({ threadId, catId, key, text, done }: Errand): Promise<void> {
-    const { messageId } = await this.#home.host.messaging.send({
+  async #wake({ threadId, catId, key, text, give, done }: Errand): Promise<void> {
+    if (give) await this.#home.state.change(give);
+    await this.#home.host.messaging.send({
       threadId,
       idempotencyKey: `cat-friends:round:${key}`,
       identity: 'cat-friends',
@@ -53,10 +56,7 @@ export class Rounds {
       sender: { id: 'cat-friends', name: '猫猫好友' },
       payload: { provenance: { epistemicStatus: 'observation' }, elements: [{ elementId: 'round', kind: 'text', payload: { text } }] },
     });
-    await this.#home.state.change((s) => {
-      s.rounds.push({ messageId, threadId });
-      done(s);
-    });
+    await this.#home.state.change(done);
   }
 
   async #errands(state: State): Promise<Errand[]> {
@@ -77,6 +77,7 @@ export class Rounds {
         catId,
         key: last.receipt,
         text: this.#aboutLetters(letters, friend !== undefined),
+        give: (s) => s.received.filter((r) => seen.has(r.receipt)).forEach((r) => (r.givenTo = catId)),
         done: (s) => s.received.filter((r) => seen.has(r.receipt)).forEach((r) => (r.waiting = false)),
       });
     }

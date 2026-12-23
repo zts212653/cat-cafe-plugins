@@ -1,6 +1,5 @@
 import type { Caller, CatFriendsHost } from './host.ts';
 import { Refusal } from './refusal.ts';
-import type { StateStore } from './state.ts';
 
 /**
  * The owner's own message must have started this very turn. A friend's letter, a timer or another cat never qualifies.
@@ -24,12 +23,4 @@ export async function requireOwnerMessage(host: CatFriendsHost, caller: Caller) 
   if (!direct) throw new Refusal('这一步要主人在这个对话里亲自开口才能做。先结束这一轮，等主人的下一句话');
   await caller.assertCurrent();
   return message;
-}
-
-/** A round we sent the cat on, or the owner in person. Nothing a friend writes can start such a turn. */
-export async function requireDuty(host: CatFriendsHost, state: StateStore, caller: Caller): Promise<void> {
-  await caller.assertCurrent();
-  const { rounds } = await state.read();
-  const onRound = rounds.some((r) => r.messageId === caller.originTriggerMessageId && r.threadId === caller.threadId);
-  if (!onRound) await requireOwnerMessage(host, caller);
 }

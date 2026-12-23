@@ -82,10 +82,10 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
   const definition = createCatFriendsPlugin().create();
   const running = await definition.start(host);
   let clock = 0;
-  const turn = (threadId: string, originTriggerMessageId: string): Caller => ({
+  const turn = (threadId: string, originTriggerMessageId: string, catId = receptionCat): Caller => ({
     userId: OWNER,
     threadId,
-    catId: receptionCat,
+    catId,
     originTriggerMessageId,
     ownerAuthProvenance: 'strict',
     assertCurrent: async () => {},
@@ -109,7 +109,7 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
       return turn(threadId, id);
     },
     /** A turn started by a message from the plugin. */
-    wokenBy: (letter: Letter) => turn(letter.threadId, letter.messageId),
+    wokenBy: (letter: Letter) => turn(letter.threadId, letter.messageId, letter.wake?.catId),
     tick: (now: number) => running.tick(now),
     /** An hour passes, and the Host's timer runs. */
     async hourPasses() {

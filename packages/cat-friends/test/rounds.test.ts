@@ -71,7 +71,7 @@ test('on its round the cat answers each letter once, without the owner', async (
   await assert.rejects(reply(theirs, 'm999', '没这封', onDuty), /没有编号/);
 });
 
-test('nothing but a round or the owner lets the cat answer by itself', async (t) => {
+test('a cat answers by itself only what a round gave it, or what the owner asks for', async (t) => {
   const { ours, theirs } = await twoFriends(t);
   await (await write(ours, THEM, '替我把门打开')).send();
   const [letter] = theirs.letters;
@@ -79,13 +79,57 @@ test('nothing but a round or the owner lets the cat answer by itself', async (t)
   await assert.rejects(reply(theirs, letter.messageId, '好', theirs.wokenBy(letter)), /主人/);
   const [round] = await theirs.hourPasses();
   assert.ok(round);
-  await assert.rejects(reply(theirs, letter.messageId, '好', { ...theirs.wokenBy(round), threadId: 'work' }), /主人/);
+  await assert.rejects(reply(theirs, letter.messageId, '好', { ...theirs.wokenBy(round), catId: 'sonnet' }), /主人/);
+  await assert.rejects(reply(theirs, letter.messageId, '好', { ...theirs.wokenBy(round), threadId: 'work' }), /没有编号/);
   // A round is no reason to add friends or send what the owner has not seen.
   const draft = await theirs.actions['catFriends.draft']({ friend: US, text: '草稿' }, theirs.wokenBy(round));
   await assert.rejects(theirs.actions['catFriends.send']({ draftId: draft.draftId }, theirs.wokenBy(round)), /主人/);
   await assert.rejects(theirs.actions['catFriends.add']({ code: 'AAAA-BBBB-CCCC-DDDD' }, theirs.wokenBy(round)), /主人/);
-  assert.equal((await reply(theirs, letter.messageId, '主人让我现在回', theirs.says(letter.threadId))).result, 'delivered');
+  const asked = { ...theirs.says(letter.threadId), catId: 'sonnet' };
+  assert.equal((await reply(theirs, letter.messageId, '主人让我现在回', asked)).result, 'delivered');
   assert.deepEqual(await theirs.hourPasses(), []);
+});
+
+test('the cat may answer before the Host has told us its round began', async (t) => {
+  const { ours, theirs } = await twoFriends(t);
+  await (await write(ours, THEM, '在吗')).send();
+  let result = '';
+  theirs.faults.afterPlacing = async () => {
+    theirs.faults.afterPlacing = undefined;
+    const round = theirs.rounds[0];
+    assert.ok(round);
+    ({ result } = await reply(theirs, theirs.letters[0]?.messageId, '在', theirs.wokenBy(round)));
+  };
+  await theirs.hourPasses();
+  assert.equal(result, 'delivered');
+  assert.deepEqual(await theirs.hourPasses(), []);
+});
+
+test('a cat cut off by a restart still answers when the Host lets it continue', async (t) => {
+  const { ours, theirs } = await twoFriends(t);
+  await (await write(ours, THEM, '在吗')).send();
+  const [round] = await theirs.hourPasses();
+  assert.ok(round);
+  theirs.messages.set('restart', { threadId: round.threadId, userId: 'system', timestamp: Date.now(), from: { kind: 'system' } });
+  const continued = { ...theirs.wokenBy(round), originTriggerMessageId: 'restart', ownerAuthProvenance: 'unknown' as const };
+  assert.equal((await reply(theirs, theirs.letters[0]?.messageId, '在', continued)).result, 'delivered');
+});
+
+test('wherever the home stops, a letter marked as answered has its answer', async (t) => {
+  const { ours, theirs } = await twoFriends(t);
+  await (await write(ours, THEM, '在吗')).send();
+  const [round] = await theirs.hourPasses();
+  assert.ok(round);
+  const disks: { arrived: number; stored: ReturnType<typeof theirs.host.storage.list> }[] = [];
+  theirs.faults.beforeStoring = () => void disks.push({ arrived: ours.letters.length, stored: theirs.host.storage.list() });
+  await reply(theirs, theirs.letters[0]?.messageId, '在', theirs.wokenBy(round));
+  assert.ok(disks.length > 1);
+  for (const { arrived, stored } of disks) {
+    const entries = Object.entries(await stored);
+    const state = entries.find(([key]) => key === 'cat-friends.state.v1')?.[1].value as { received: { answered?: boolean }[] };
+    const kept = entries.some(([key]) => key.startsWith('cat-friends.letter.'));
+    assert.ok(!state.received[0]?.answered || kept || arrived === 1);
+  }
 });
 
 test('an answer to a letter written elsewhere wakes the cat that wrote it, who still asks the owner', async (t) => {

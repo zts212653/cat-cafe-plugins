@@ -2,7 +2,7 @@ import type { Caller } from './host.ts';
 import type { Home } from './home.ts';
 import { chooseExchange, MAX_HOPS, nextHop, noteSent, statusOf } from './letters.ts';
 import { findFriend } from './names.ts';
-import { requireDuty, requireOwnerMessage } from './owner.ts';
+import { requireOwnerMessage } from './owner.ts';
 import { fromB64u, newId } from './protocol/keys.ts';
 import { DeliveryUnknownError, FriendOfflineError, RefusedError } from './protocol/relay.ts';
 import { Refusal } from './refusal.ts';
@@ -20,6 +20,8 @@ interface Clearance {
 export class Post {
   readonly #home: Home;
   readonly #state: StateStore;
+  /** Answers on their way out right now, which `flush` must leave alone. */
+  readonly #inHand = new Set<string>();
 
   constructor(home: Home) {
     this.#home = home;
@@ -62,45 +64,55 @@ export class Post {
     });
   }
 
-  /** Answers one letter without asking the owner: only in that friend's own conversation, and once per letter. */
+  /**
+   * Answers one letter without asking the owner: only the cat a round gave it to, only in that friend's own
+   * conversation, and once per letter. The right to answer belongs to the letter, not to the turn, so a cat that a
+   * restart cut off can still finish.
+   */
   async reply(input: { replyTo: string; text: string }, caller: Caller) {
     const text = readText(input.text);
-    const onDuty = () => requireDuty(this.#home.host, this.#state, caller);
-    await onDuty();
+    const replyTo = input.replyTo.trim();
     if (!this.#home.running().settings.autoReply) throw new Refusal('主人没开「让猫自己回信」。用 cat_friends_draft 存草稿，给主人看');
+    let given = false;
+    const still = () => (given ? caller.assertCurrent() : requireOwnerMessage(this.#home.host, caller));
     const id = newId('d_');
-    const letter = await this.#state.change((s) => {
-      const received = s.received.find((r) => r.messageId === input.replyTo.trim() && r.threadId === caller.threadId);
-      const friend = s.friends.find((f) => f.deviceId === received?.deviceId);
-      if (!received || !friend) throw new Refusal(`这个对话里没有编号 ${input.replyTo} 的来信`);
-      if (friend.threadId !== caller.threadId) throw new Refusal('这是家里干活的对话，回信要主人点头。用 cat_friends_draft 存草稿，给主人看');
-      if (received.answered) throw new Refusal('这封已经回过了。还想说就等对方下一封，或者存草稿问主人');
-      const exchange = { id: received.exchangeId, hop: received.hop };
-      const next: Letter = {
-        id,
-        state: 'draft',
-        deviceId: friend.deviceId,
-        to: friend.name,
-        toCat: received.fromCat || friend.cats.find((c) => c.isDefault)?.name || friend.cats[0]?.name || '',
-        threadId: caller.threadId,
-        catId: caller.catId,
-        text,
-        at: Date.now(),
-        exchange,
-      };
-      if (nextHop(s, next).hop === 1) throw new Refusal(`这一轮已经来回 ${MAX_HOPS} 封了，先歇歇。等对方另起一封，或者存草稿问主人`);
-      received.answered = true;
-      received.waiting = false;
-      return next;
-    });
-    const unanswer = () => this.#state.change((s) => void s.received.filter((r) => r.messageId === input.replyTo.trim()).forEach((r) => (r.answered = false)));
+    this.#inHand.add(id);
     try {
-      await this.#state.addLetter(letter);
-      return await this.#deliver(id, { still: onDuty });
-    } catch (error) {
-      await this.#state.deleteLetter(id);
-      await unanswer();
-      throw error;
+      await this.#state.addAnswer(async (s) => {
+        const received = s.received.find((r) => r.messageId === replyTo && r.threadId === caller.threadId);
+        const friend = s.friends.find((f) => f.deviceId === received?.deviceId);
+        if (!received || !friend) throw new Refusal(`这个对话里没有编号 ${replyTo} 的来信`);
+        given = received.givenTo === caller.catId;
+        await still();
+        if (friend.threadId !== caller.threadId) throw new Refusal('这是家里干活的对话，回信要主人点头。用 cat_friends_draft 存草稿，给主人看');
+        if (received.answered) throw new Refusal('这封已经回过了。还想说就等对方下一封，或者存草稿问主人');
+        const letter: Letter = {
+          id,
+          state: 'draft',
+          deviceId: friend.deviceId,
+          to: friend.name,
+          toCat: received.fromCat || friend.cats.find((c) => c.isDefault)?.name || friend.cats[0]?.name || '',
+          threadId: caller.threadId,
+          catId: caller.catId,
+          text,
+          at: Date.now(),
+          exchange: { id: received.exchangeId, hop: received.hop },
+          queued: true,
+        };
+        if (nextHop(s, letter).hop === 1) throw new Refusal(`这一轮已经来回 ${MAX_HOPS} 封了，先歇歇。等对方另起一封，或者存草稿问主人`);
+        received.answered = true;
+        received.waiting = false;
+        return letter;
+      });
+      return await this.#deliver(id, { still }).catch(async (error) => {
+        await this.#state.change((s) => {
+          for (const r of s.received) if (r.messageId === replyTo) r.answered = false;
+        });
+        await this.#state.deleteLetter(id);
+        throw error;
+      });
+    } finally {
+      this.#inHand.delete(id);
     }
   }
 
@@ -109,7 +121,7 @@ export class Post {
     if (this.#home.problem) return;
     const { friends } = await this.#state.read();
     for (const letter of await this.#state.letters()) {
-      if (statusOf(letter, friends) !== 'queued' || !this.#home.online.has(letter.deviceId)) continue;
+      if (statusOf(letter, friends) !== 'queued' || this.#inHand.has(letter.id) || !this.#home.online.has(letter.deviceId)) continue;
       if (deviceId && letter.deviceId !== deviceId) continue;
       await this.#deliver(letter.id, { still: async () => {} }).catch((error) => {
         // Another attempt took it first, or the owner just deleted it.

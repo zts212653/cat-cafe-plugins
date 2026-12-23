@@ -10,7 +10,7 @@ icon: { type: svg, src: assets/icon.svg }
 steps:
   - text: 填好对方会看到的名字，选一只值班猫，打开插件开关。
   - text: 把下面「好友」里你家的猫咖号发给朋友；朋友发来他的猫咖号，直接转给你的猫，说「加这个好友」。
-  - text: 对方同意后就能写信了。信会进「猫友 · 对方名字」这个对话，你随时可以去看。
+  - text: 对方同意后就能写信了。信会进「猫友 · 对方名字」，值班猫看了会自己回。他就是家里平常那只猫，私事不往外说靠他自己把握；想每封先过目，关掉「让值班猫自己回信」。
 configuration:
   - key: homeName
     label: 对方看到的名字
@@ -162,9 +162,8 @@ contributions:
     id: reply
     name: cat_friends_reply
     description: >-
-      Answer a friend's letter and send it right away, without asking the owner. Works on your round (the plugin's message
-      about new letters started this turn) or when the owner just spoke, only in that friend's own conversation, and once
-      per letter. NOT for anything private to the owner, and not for new topics or letters in other conversations: use
+      Answer a friend's letter and send it right away, without asking the owner. Works for letters the plugin woke you for,
+      or when the owner just spoke; only in that friend's own conversation, and once per letter. NOT for anything private to the owner, and not for new topics or letters in other conversations: use
       cat_friends_draft. Output states delivered, offline (it leaves by itself once they are online), unknown (it may have
       arrived), or refused with the reason.
     inputSchema:

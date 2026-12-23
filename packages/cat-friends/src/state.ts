@@ -46,6 +46,8 @@ export interface Received {
   waiting?: boolean;
   /** The cat to tell, when it is not simply whoever is on duty. */
   catId?: string;
+  /** The cat a round gave it to, noted before that cat is woken. It may answer without asking the owner. */
+  givenTo?: string;
   /** The cat on duty answered it on its own, which it may do once per letter. */
   answered?: boolean;
 }
@@ -82,7 +84,7 @@ export interface Letter {
   at: number;
   /** The exchange it continues, settled when it was written. Null starts a new one. */
   exchange: { id: string; hop: number } | null;
-  /** Cleared to leave, but the friend was offline. It goes out by itself once they are back. */
+  /** Cleared to leave, but it has not: the friend was offline, or this home stopped. It goes out by itself. */
   queued?: boolean;
   /** Where an `unknown` letter went. An answer can arrive before we hear that the letter did. */
   sentAs?: { id: string; hop: number };
@@ -94,8 +96,6 @@ export interface State {
   received: Received[];
   invite: { ticket: string; expiresAt: number } | null;
   requests: Request[];
-  /** Messages of ours that sent a cat on its round. Only a turn one of them started may answer letters unasked. */
-  rounds: { messageId: string; threadId: string }[];
   lastRoundAt: number;
   /** The conversation where new requests are announced. */
   doorThreadId?: string;
@@ -104,8 +104,8 @@ export interface State {
 const KEY = 'cat-friends.state.v1';
 /** Letters have a key each: a Host value holds at most 1 MiB, and saving one must never rewrite another. */
 const LETTER = 'cat-friends.letter.v1.';
-const LIMITS = { exchanges: 200, received: 500, letters: 200, requests: 50, rounds: 100 };
-const EMPTY: State = { friends: [], exchanges: [], received: [], invite: null, requests: [], rounds: [], lastRoundAt: 0 };
+const LIMITS = { exchanges: 200, received: 500, letters: 200, requests: 50 };
+const EMPTY: State = { friends: [], exchanges: [], received: [], invite: null, requests: [], lastRoundAt: 0 };
 
 /** Serializes every read-change-write; the plugin has one running instance. */
 export class StateStore {
@@ -143,11 +143,27 @@ export class StateStore {
   }
 
   addLetter(letter: Letter): Promise<void> {
+    return this.#exclusive(() => this.#keepLetter(letter));
+  }
+
+  /** Stores an answer first and only then marks its letter as answered: a crash in between loses nothing. */
+  addAnswer(answer: (state: State) => Promise<Letter>): Promise<Letter> {
     return this.#exclusive(async () => {
-      if ((await this.letters()).length >= LIMITS.letters)
-        throw new Refusal(`没发出的信已经满了 ${LIMITS.letters} 封，这封没有存。请主人到「猫猫好友」设置页删掉不要的`);
-      await this.#storage.set(LETTER + letter.id, letter);
+      const state = await this.read();
+      const letter = await answer(state);
+      await this.#keepLetter(letter);
+      await this.#write(state).catch(async (error) => {
+        await this.#storage.delete(LETTER + letter.id);
+        throw error;
+      });
+      return letter;
     });
+  }
+
+  async #keepLetter(letter: Letter): Promise<void> {
+    if ((await this.letters()).length >= LIMITS.letters)
+      throw new Refusal(`没发出的信已经满了 ${LIMITS.letters} 封，这封没有存。请主人到「猫猫好友」设置页删掉不要的`);
+    await this.#storage.set(LETTER + letter.id, letter);
   }
 
   /**
@@ -185,7 +201,6 @@ export class StateStore {
     state.exchanges = state.exchanges.slice(-LIMITS.exchanges);
     state.received = state.received.slice(-LIMITS.received);
     state.requests = state.requests.slice(-LIMITS.requests);
-    state.rounds = state.rounds.slice(-LIMITS.rounds);
     await this.#storage.set(KEY, state);
   }
 
