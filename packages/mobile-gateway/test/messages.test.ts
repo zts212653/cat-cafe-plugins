@@ -263,7 +263,8 @@ test('a person writing from another chat app reaches the phone under their own n
 });
 
 test('notices a plugin sends for the cats stay off the phone', () => {
-  assert.equal(mapMessage(guest({ source: { connector: 'github-wait', label: 'GitHub' } }), MAIN, cats), null);
+  for (const connector of ['github-wait', 'github-notification', 'memory-approval-card', 'xiangqi', 'feedback.identity'])
+    assert.equal(mapMessage(guest({ source: { connector, label: 'x' } }), MAIN, cats), null, connector);
   assert.equal(mapMessage(guest({ extra: { scheduler: { taskId: 't' } } }), MAIN, cats), null);
   assert.equal(mapMessage(guest({ content: '' }), MAIN, cats), null);
 });

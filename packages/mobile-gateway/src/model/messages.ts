@@ -58,7 +58,8 @@ export interface UpstreamMessage {
 
 /**
  * Connector notices that never reach the phone (watcher, hold-ball, schedule, approval receipts, plumbing).
- * A plugin's messages are shown unless they are named here, so a new plugin is never silently missing.
+ * A plugin's messages are shown unless they are named here, so a new plugin is never silently missing;
+ * a plugin that posts to wake a cat, or posts a card the approvals list already shows, belongs here.
  */
 export const DROPPED_CONNECTORS: ReadonlySet<string> = new Set([
   'hold-ball',
@@ -67,6 +68,10 @@ export const DROPPED_CONNECTORS: ReadonlySet<string> = new Set([
   'approval-hub',
   'deployment-wait',
   'github-wait',
+  'github-notification',
+  'memory-approval-card',
+  'xiangqi',
+  'feedback.identity',
   'worktree-lifecycle',
   'callback-auth',
   'native-session-seal',
