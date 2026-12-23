@@ -4394,8 +4394,8 @@
             "packageName": "@clowder-ai/memory-plugin",
             "version": "0.1.0-candidate.67",
             "tarballUrl": "https://registry.npmjs.org/@clowder-ai/memory-plugin/-/memory-plugin-0.1.0-candidate.67.tgz",
-            "integrity": "sha512-RD2JpQYNC+SziuL8yNHaIK4PvxqaxK+MvwobDXx7kfR3NPUdQjgWOjD7dbUwOhJVYW3YaV7NTQ6KM97Kz0NP8A==",
-            "shasum": "6645bc200fa0c571e5336c42b0d363a51a160d8e",
+            "integrity": "sha512-FZBF/qmhIiMZ/KVyvjEaEE0LHMwUDImAAObtXHZ5+9gY7DUhWTv8Smb/IhqW3gxKyIZrIDIfogItP/1Ha+gyeA==",
+            "shasum": "3032e5802daeca55c81dd940f97ca3255ef63a56",
             "provenance": {
               "repository": "https://github.com/zts212653/cat-cafe-plugins",
               "sourceDirectory": "packages/memory-plugin"

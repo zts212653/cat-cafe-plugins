@@ -48,13 +48,13 @@
     {
       "pluginId": "official.memory",
       "version": "0.1.0-candidate.67",
-      "integrity": "sha512-RD2JpQYNC+SziuL8yNHaIK4PvxqaxK+MvwobDXx7kfR3NPUdQjgWOjD7dbUwOhJVYW3YaV7NTQ6KM97Kz0NP8A==",
+      "integrity": "sha512-FZBF/qmhIiMZ/KVyvjEaEE0LHMwUDImAAObtXHZ5+9gY7DUhWTv8Smb/IhqW3gxKyIZrIDIfogItP/1Ha+gyeA==",
       "disposition": "defer",
       "owner": "whutzefengxie-ops",
       "reviewBy": "2027-01-06T08:00:00Z",
       "sourceRef": "https://github.com/zts212653/clowder-ai-plugins/pull/324",
       "hostContract": "0.4.0-candidate.3",
-      "reason": "Same files as 0.1.0-candidate.66; only the version and repository.url change, because this repository was renamed to zts212653/cat-cafe-plugins and npm needs one release of every package under the new name. It takes over the wait of 0.1.0-candidate.66: Carry the recall reconciliation after readiness so historical snapshots expose their full message recall without manual repair.",
+      "reason": "Same files as 0.1.0-candidate.66; only the version, repository.url and its SDK pin (candidate.28, the same SDK republished) change, because this repository was renamed to zts212653/cat-cafe-plugins and npm needs one release of every package under the new name. It takes over the wait of 0.1.0-candidate.66: Carry the recall reconciliation after readiness so historical snapshots expose their full message recall without manual repair.",
       "condition": "Wait for the official npm workflow, verify the exact signed registry archive and the paired Host contract, and activate only the matching Host catalog overlay. Keep the compatible predecessor in shared discovery."
     },
     {
