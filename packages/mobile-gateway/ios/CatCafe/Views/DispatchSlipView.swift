@@ -101,7 +101,7 @@ struct DispatchSlipView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("进这条线：\(title)")
-                .accessibilityIdentifier("dispatchSlipTitle")
+                .accessibilityIdentifier("dispatchSlipTitle-\(conversationId)")
 
                 HStack(spacing: 5) {
                     if let cat = facts.cat {
@@ -112,7 +112,7 @@ struct DispatchSlipView: View {
                     }
                     Text(status(facts.tone, when: when))
                         .foregroundStyle(facts.tone == .quiet ? Palette.muted : toneColor(facts.tone))
-                        .accessibilityIdentifier("dispatchSlipStatus")
+                        .accessibilityIdentifier("dispatchSlipStatus-\(conversationId)")
                 }
                 .font(.system(size: 12.5))
                 .foregroundStyle(Palette.muted)
@@ -133,7 +133,7 @@ struct DispatchSlipView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityIdentifier("dispatchSlipLatest")
+                    .accessibilityIdentifier("dispatchSlipLatest-\(conversationId)")
                 }
 
                 if let work = glance?.work {
@@ -151,7 +151,7 @@ struct DispatchSlipView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("打开作品：\(work.title)")
-                    .accessibilityIdentifier("dispatchSlipWork")
+                    .accessibilityIdentifier("dispatchSlipWork-\(conversationId)")
                 }
             }
             Spacer(minLength: 0)
@@ -165,7 +165,7 @@ struct DispatchSlipView: View {
             if facts.tone == .quiet { RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.hairline) }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("dispatchSlip")
+        .accessibilityIdentifier("dispatchSlip-\(conversationId)")
         .task(id: "\(app.glance.generation)|\(key)") {
             app.glance.want(conversationId, key: key, client: app.client)
         }
