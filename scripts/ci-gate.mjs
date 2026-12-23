@@ -51,34 +51,18 @@ const deadlinePreload = "'" + new URL('./test-file-deadline.mjs', import.meta.ur
 // One machine of Contract CI each. Together they run every step; the time a PR
 // waits is the slowest lane, so a new step belongs where there is room.
 // A lane starts from a clean checkout: it runs the SETUP steps, then `prepare`,
-// which builds what its steps read from packages that other lanes check.
-const PACKED_BY_FRESH_CONSUMER = [
-  ...CONNECTORS,
-  '@clowder-ai/enterprise-workflow',
-  '@clowder-ai/feedback',
-  '@clowder-ai/feishu-meeting-intake',
-  '@clowder-ai/genoffice-docx',
-  '@clowder-ai/github-operations',
-  '@clowder-ai/personal-chrome-companion',
-  '@clowder-ai/quick-phrases',
-  '@clowder-ai/video-analysis',
-  '@clowder-ai/video-generation',
-  '@clowder-ai/wechat-visible-reader',
-  '@clowder-ai/weixin-mp',
-  '@clowder-ai/xiangqi',
-];
+// which makes what its steps read but, in the full gate, find already built.
+const GENOFFICE_RENDERER = 'pnpm --filter @clowder-ai/genoffice-docx build:renderer';
 export const LANES = {
   contract: {},
   'plugins-1': {},
   'plugins-2': {},
   mobile: {},
   collective: {},
-  inventory: { prepare: "pnpm --filter './packages/*' build" },
-  'fresh-consumer': {
-    prepare: `pnpm ${PACKED_BY_FRESH_CONSUMER.map((name) => `--filter ${name}`).join(' ')} build`,
-  },
-  catalog: {},
-  pack: {},
+  inventory: { prepare: `pnpm --filter './packages/*' build && ${GENOFFICE_RENDERER}` },
+  'fresh-consumer': {},
+  catalog: { prepare: "pnpm --filter './packages/agent-*' --filter @clowder-ai/feishu-meeting-intake build" },
+  pack: { prepare: GENOFFICE_RENDERER },
 };
 
 const SETUP = 'setup';
@@ -127,7 +111,7 @@ export function buildGateSteps() {
     { name: 'SDK unit tests', lane: 'contract', command: 'pnpm --filter @clowder-ai/plugin-sdk test' },
     { name: 'SDK build', lane: SETUP, command: 'pnpm --filter @clowder-ai/plugin-sdk build' },
     { name: 'Memory plugin gates', lane: 'inventory', command: chain('@clowder-ai/memory-plugin', ['test', 'typecheck']) },
-    { name: 'Superagent package gates', lane: 'plugins-1', command: chain('@clowder-ai/superagent', ['typecheck', 'test', 'build']) },
+    { name: 'Superagent package gates', lane: 'plugins-2', command: chain('@clowder-ai/superagent', ['typecheck', 'test', 'build']) },
     {
       name: 'Agent adapter packages',
       lane: 'plugins-1',
@@ -135,7 +119,7 @@ export function buildGateSteps() {
     },
     { name: 'Feedback package', lane: 'plugins-1', command: chain('@clowder-ai/feedback', ['typecheck', 'build', 'test', 'lint']) },
     { name: 'Quick phrases package', lane: 'plugins-1', command: chain('@clowder-ai/quick-phrases', ['typecheck', 'build', 'test']) },
-    { name: 'RSI Lab Portal package', lane: 'plugins-1', command: chain('@clowder-ai/rsi-lab-portal', ['typecheck', 'lint', 'build', 'test']) },
+    { name: 'RSI Lab Portal package', lane: 'plugins-2', command: chain('@clowder-ai/rsi-lab-portal', ['typecheck', 'lint', 'build', 'test']) },
     { name: 'PaaS campaign package', lane: 'plugins-1', command: chain('@clowder-ai/paas-easter-egg', ['typecheck', 'build', 'test']) },
     { name: 'Storage Governance package', lane: 'plugins-1', command: chain('@clowder-ai/storage-governance', ['typecheck', 'build', 'test']) },
     { name: 'Usage Lens package', lane: 'plugins-1', command: chain('@clowder-ai/usage-lens', ['typecheck', 'build', 'test']) },
@@ -232,7 +216,7 @@ export function buildGateSteps() {
     },
     {
       name: 'Loopback fixture gates',
-      lane: 'pack',
+      lane: 'fresh-consumer',
       command: chain('@clowder-ai/loopback-fixture-plugin', ['typecheck', 'test', 'lint', 'build']),
     },
     { name: 'Conformance runner', lane: 'contract', command: 'pnpm --filter @clowder-ai/plugin-contract conformance' },
@@ -248,7 +232,7 @@ export function buildGateSteps() {
       lane: 'inventory',
       command: "pnpm --filter './packages/agent-*' build && pnpm test:package-inventory",
     },
-    { name: 'Live catalog availability', lane: 'catalog', command: 'pnpm catalog:live-check' },
+    { name: 'Live catalog availability', lane: 'contract', command: 'pnpm catalog:live-check' },
     { name: 'Machine catalog', lane: 'catalog', command: 'pnpm catalog:check' },
     { name: 'Immutable registry compatibility', lane: 'catalog', command: 'pnpm registry:check' },
     { name: 'Pack gate (prepack must pass with lifecycle scripts)', lane: 'pack', command: 'pnpm pack:gate' },

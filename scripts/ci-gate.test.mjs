@@ -237,6 +237,6 @@ test('inventory finds every package built, in the full gate and in its own lane'
   assert.equal(steps[inventory].command, "pnpm --filter './packages/agent-*' build && pnpm test:package-inventory");
   assert.ok(inventory > steps.findIndex(step => step.name === 'Collective connector gates'));
   const lane = laneSteps('inventory');
-  assert.equal(lane[4].command, "pnpm --filter './packages/*' build");
+  assert.ok(lane[4].command.startsWith("pnpm --filter './packages/*' build && "));
   assert.equal(lane.at(-1).name, 'Package inventory');
 });
