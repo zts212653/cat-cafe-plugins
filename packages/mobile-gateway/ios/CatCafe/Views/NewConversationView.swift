@@ -76,7 +76,6 @@ struct NewConversationView: View {
                 routing: routing,
                 pictures: pictures,
                 files: files,
-                mentionCats: app.mentionCats,
                 inThreadCatIds: [],
                 includeThreadGroup: false,
                 onPick: { picture in
@@ -143,7 +142,7 @@ struct NewConversationView: View {
             app.claimNewConversationEditor(sessionId: sessionId, originFolder: folder)
             syncFromStore()
             composerFocused = true
-            if app.mentionCats.isEmpty { Task { await app.refreshCats() } }
+            if app.mentionCats.isEmpty || app.mentionPanelCats.isEmpty { Task { await app.refreshCats() } }
             refreshHostDefaultRecipients()
             refreshRouting(after: .zero)
         }

@@ -261,6 +261,13 @@ NAIGAI = cat("gemini-neon", "奶盖", "Gemini 4 Neon")
 TANTAN = cat("gemini-carbon", "碳碳", "Gemini 4 Carbon")
 OWNER = {"kind": "user"}
 
+def mention_meta(base, variant, breed_id, breed, color, patterns, role, lead=False):
+    """A `/api/cats` entry with the fields the desktop's `@` picker reads."""
+    return {**base, "variantLabel": variant, "breedId": breed_id, "breedDisplayName": breed, "name": breed,
+            "color": {"primary": color, "secondary": "#EEEEEE"}, "mentionPatterns": patterns, "roleDescription": role,
+            "avatar": f"/avatars/{base['id']}.png", "roster": {"available": True, "lead": lead}}
+
+
 MENTION_CATS = [
     {"id": "opus55", "name": "宪宪", "nickname": "宪宪", "displayName": "布偶猫 Opus 5.5", "handle": "@opus55",
      "handles": ["@opus55"], "model": "Opus 5.5", "breedId": "ragdoll", "breedName": "布偶猫", "role": "总设计、导演",
@@ -432,12 +439,31 @@ class State(home_asks.HomeAsks):
             {"id": "grp_demo_mobile", "name": "Mobile Parity"},
             {"id": "grp_demo_infra", "name": "Core Infra"},
         ]
+        # The host catalog as `/api/cats` sends it: To-do effort reads clientId/defaultModel/cli, the `@` panel the rest.
         self.todo_cats_meta = [
-            {"id": "opus55", "nickname": "宪宪", "displayName": "布偶猫 Opus 5.5", "clientId": "anthropic", "defaultModel": "claude-opus-5-5", "cli": {"effort": "max"}},
-            {"id": "codex63-astra", "nickname": "小星星", "displayName": "缅因猫 Astra", "clientId": "openai", "defaultModel": "gpt-6.3-astra", "cli": {"effort": "xhigh"}},
-            {"id": "gemini-neon", "nickname": "奶盖", "displayName": "暹罗猫 Neon", "clientId": "google", "defaultModel": "gemini-4-neon-xhigh", "cli": {"effort": "xhigh"}},
-            {"id": "codex61-sol", "nickname": "小太阳", "displayName": "缅因猫 Sol", "clientId": "openai", "defaultModel": "gpt-6.1-sol", "cli": {"effort": "high"}},
+            mention_meta({"id": "opus55", "nickname": "宪宪", "displayName": "布偶猫 Opus 5.5", "clientId": "anthropic", "defaultModel": "claude-opus-5-5", "cli": {"effort": "max"}},
+                         "Opus 5.5", "ragdoll", "布偶猫", "#5B21B6", ["@opus55"], "总设计、导演", lead=True),
+            mention_meta({"id": "codex63-astra", "nickname": "小星星", "displayName": "缅因猫 Astra", "clientId": "openai", "defaultModel": "gpt-6.3-astra", "cli": {"effort": "xhigh"}},
+                         "GPT-6.3 Astra", "maine", "缅因猫", "#D4A72C", ["@codex63-astra", "@astra"], "难题与独审"),
+            mention_meta({"id": "gemini-neon", "nickname": "奶盖", "displayName": "暹罗猫 Neon", "clientId": "google", "defaultModel": "gemini-4-neon-xhigh", "cli": {"effort": "xhigh"}},
+                         "Gemini 4 Neon", "siamese", "暹罗猫", "#0EA5E9", ["@gemini-neon", "@neon"], "全栈攻坚、前端审美"),
+            mention_meta({"id": "codex61-sol", "nickname": "小太阳", "displayName": "缅因猫 Sol", "clientId": "openai", "defaultModel": "gpt-6.1-sol", "cli": {"effort": "high"}},
+                         "GPT-6.1 Sol", "maine", "缅因猫", "#3F7D4E", ["@codex61-sol", "@sol"], "日常开发上线"),
+            mention_meta({"id": "gemini-carbon", "nickname": "碳碳", "displayName": "暹罗猫 Carbon", "clientId": "google", "defaultModel": "gemini-4-carbon-high", "cli": {"effort": "high"}},
+                         "Gemini 4 Carbon", "siamese", "暹罗猫", "#1E40AF", ["@gemini-carbon", "@carbon"], "建模、前端、破局"),
         ]
+        self.cat_order = ["codex61-sol", "opus55", "codex63-astra", "gemini-carbon"]
+        self.mention_targets = [
+            {"kind": "plugin", "id": "example.dot:dot", "pluginId": "example.dot", "alias": "dot", "displayName": "Dot",
+             "icon": "blocks", "addressRevision": 1, "lifecycleRevision": 1},
+        ]
+        # For a side-by-side check against the desktop: a local JSON {cats, catOrder, targets} taken from the host.
+        if os.environ.get("MOCK_MENTION_CATALOG"):
+            with open(os.environ["MOCK_MENTION_CATALOG"], encoding="utf-8") as f:
+                mention = json.load(f)
+            self.todo_cats_meta = mention.get("cats", self.todo_cats_meta)
+            self.cat_order = mention.get("catOrder", self.cat_order)
+            self.mention_targets = mention.get("targets", self.mention_targets)
         self.shell_copy_bytes = b'{"v":1,"version":"empty","entries":{}}'
         self.shell_copy_etag = '"mock-empty"'
         if os.path.exists(SHELL_COPY_FALLBACK):
@@ -2486,6 +2512,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, snapshot)
         if parts == ["v1", "cats", "metadata"]:
             return self.send_json(200, {"cats": copy.deepcopy(STATE.todo_cats_meta)})
+        if parts == ["v1", "config", "cat-order"]:
+            return self.send_json(200, {"catOrder": list(STATE.cat_order)})
+        if parts == ["v1", "plugins", "mention-targets"]:
+            targets = copy.deepcopy(STATE.mention_targets)
+            return self.send_json(200, {"targets": targets, "knownTargets": targets})
         if len(parts) == 3 and parts[:2] == ["v1", "proposals"]:
             orig = STATE.todo_originals.get(parts[2])
             if not orig:
@@ -3081,6 +3112,7 @@ class Handler(BaseHTTPRequestHandler):
                 "phoneFocused": STATE.focus == cid,
                 "inThreadCatIds": in_thread,
                 "defaultRecipients": default_recipients,
+                "preferredCats": list(STATE.conversations[cid].get("preferredCats") or []),
             }
         self.send_json(200, body)
 

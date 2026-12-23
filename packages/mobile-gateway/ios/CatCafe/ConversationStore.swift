@@ -166,8 +166,16 @@ final class ConversationStore: TodoMentionReplySender {
     var draft: String { draftSync.text }
     /// Optional quoted message excerpt waiting above the composer.
     var draftQuote: DraftQuote? { draftSync.quote }
-    /// Cats that have spoken in or participate in this conversation (most recent speaker first).
-    private(set) var inThreadCatIds: [String] = []
+    /// The 「本对话」 cats of the `@` panel, as the desktop reads them: who is writing now, then who wrote in the loaded
+    /// messages, newest first, each once.
+    var inThreadCatIds: [String] {
+        let writing = streams.sorted { $0.startedAt > $1.startedAt }.compactMap(\.catId)
+        let wrote = MentionPanelCatalog.inThreadCatIds(messages)
+        var seen = Set<String>()
+        return (writing + wrote).filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+    /// The cats the host thread is set to; the `@` panel stars them.
+    private(set) var preferredCatIds: [String] = []
     /// Whom the host's routing preview (`content: ""`) says the next plain message defaults to.
     private(set) var defaultRecipients: [CatRef] = []
     /// Optimistic top-bar cat for a brand-new conversation whose first message explicitly `@`-mentioned
@@ -518,9 +526,7 @@ final class ConversationStore: TodoMentionReplySender {
         let awaitingFirstNewMessage = detail.messages.isEmpty && messages.isEmpty && !pending.isEmpty
         conversation = detail.conversation
         children = detail.children
-        if !detail.inThreadCatIds.isEmpty {
-            inThreadCatIds = detail.inThreadCatIds
-        }
+        preferredCatIds = detail.preferredCats
         if let recipients = detail.defaultRecipients,
            !(awaitingFirstNewMessage && !defaultRecipients.isEmpty),
            !(recipients.isEmpty && !hasCatReplies && optimisticHeaderCat != nil && !defaultRecipients.isEmpty) {
@@ -1295,8 +1301,6 @@ final class ConversationStore: TodoMentionReplySender {
         if let streamId = event.replacesStreamId { streams.removeAll { $0.streamId == streamId } }
         if event.message.author.kind == .cat, let catId = event.message.author.catId {
             optimisticHeaderCat = nil
-            inThreadCatIds.removeAll { $0 == catId }
-            inThreadCatIds.insert(catId, at: 0)
             if !hadCatReplies {
                 conversation?.cat = CatRef(
                     id: catId,

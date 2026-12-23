@@ -99,8 +99,8 @@ struct ConversationScreen: View {
                     quote: store.draftQuote,
                     pictures: store.pictures,
                     files: store.files,
-                    mentionCats: app.mentionCats,
                     inThreadCatIds: store.inThreadCatIds,
+                    preferredCatIds: store.preferredCatIds,
                     includeThreadGroup: true,
                     onPick: store.attach,
                     onRemovePicture: store.detach,
@@ -191,7 +191,7 @@ struct ConversationScreen: View {
             if !embeddedAsGeneral && !embeddedInWorkSheet {
                 app.didOpen(store.id)
             }
-            if app.mentionCats.isEmpty { Task { await app.refreshCats() } }
+            if app.mentionCats.isEmpty || app.mentionPanelCats.isEmpty { Task { await app.refreshCats() } }
         }
         .onDisappear {
             store.leftEnd()

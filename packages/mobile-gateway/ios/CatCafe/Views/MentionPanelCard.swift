@@ -1,0 +1,307 @@
+import CatCafeKit
+import SwiftUI
+import UIKit
+
+/// The `@` panel: the desktop's picker in the phone's layout. 「本对话」 on top and sliding sideways, the families in two
+/// columns with their color bars and stars, 「快捷」 below them; typing after `@` turns it into the desktop's ranked
+/// list. A tap inserts; a long press shows the cat's introduction, which the desktop shows in its bottom bar.
+struct MentionPanelCard: View {
+    let content: MentionPanelContent
+    var onOpen: () -> Void = {}
+    var onSelect: (MentionPanelItem) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if content.mode == .search { searchHeader }
+            ScrollView {
+                if content.flatItems.isEmpty {
+                    emptyState
+                } else if content.mode == .browse && content.layout == .matrix {
+                    matrix
+                } else {
+                    list
+                }
+            }
+            .frame(maxHeight: 320)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .background(Palette.canvas, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Palette.hairlineStrong))
+        .shadow(color: Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255, opacity: 0.14), radius: 14, y: 4)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("mentionPopup")
+        .onAppear(perform: onOpen)
+    }
+
+    // MARK: - Browse
+
+    private var matrix: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !content.inThreadBar.isEmpty {
+                HStack(spacing: 8) {
+                    Text("本对话").font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.muted)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(content.inThreadBar) { item in option(item) { chip(item) } }
+                        }
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(Palette.surface2.opacity(0.5))
+                Divider().overlay(Palette.hairline)
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(content.groups) { family($0) }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            if !content.pluginItems.isEmpty || !content.groupItems.isEmpty {
+                Divider().overlay(Palette.hairline)
+                FlowLayout(spacing: 6) {
+                    Text("快捷").font(.system(size: 11)).foregroundStyle(Palette.muted).padding(.vertical, 4)
+                    ForEach(content.pluginItems + content.groupItems) { item in option(item) { quick(item) } }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+            }
+        }
+    }
+
+    private func family(_ group: MentionFamilyGroup) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Capsule().fill(Self.color(group.accentColor)).frame(width: 2.5, height: 14)
+                Text(group.shortLabel).font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.muted)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("mentionFamily-\(group.familyKey)")
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+                ForEach(group.members) { item in option(item) { card(item) } }
+            }
+        }
+    }
+
+    private func chip(_ item: MentionPanelItem) -> some View {
+        HStack(spacing: 5) {
+            avatar(item, size: 20)
+            Text(item.shortName).font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.ink)
+            if !item.subtitle.isEmpty {
+                Text(item.subtitle).font(.system(size: 11)).foregroundStyle(Palette.muted).lineLimit(1).frame(maxWidth: 84)
+            }
+        }
+        .padding(.leading, 3)
+        .padding(.trailing, 8)
+        .padding(.vertical, 3)
+        .background(Palette.canvas, in: Capsule())
+        .overlay(Capsule().strokeBorder(Palette.hairline))
+    }
+
+    private func card(_ item: MentionPanelItem) -> some View {
+        HStack(spacing: 8) {
+            avatar(item, size: 26)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 3) {
+                    Text(item.shortName).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1)
+                    if item.isStarred { Text("★").font(.system(size: 10)).foregroundStyle(Palette.primary) }
+                    if item.isCloud { Text("☁️").font(.system(size: 10)) }
+                }
+                if !item.subtitle.isEmpty {
+                    Text(item.subtitle).font(.system(size: 11)).foregroundStyle(Palette.muted).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.surface2.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.hairline))
+    }
+
+    private func quick(_ item: MentionPanelItem) -> some View {
+        HStack(spacing: 4) {
+            if item.isPlugin { MentionPluginIconView(icon: item.pluginIcon, size: 14) }
+            Text(item.shortName)
+            if item.isGroup && !item.subtitle.isEmpty { Text("· \(item.subtitle)").foregroundStyle(Palette.faint) }
+        }
+        .font(.system(size: 11.5))
+        .foregroundStyle(Palette.body)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(Palette.surface2.opacity(0.5), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Palette.hairline))
+    }
+
+    // MARK: - Search and the short list
+
+    private var searchHeader: some View {
+        HStack(spacing: 8) {
+            Text("匹配 @\(content.query)").fontWeight(.medium).foregroundStyle(Palette.body).lineLimit(1)
+            Spacer(minLength: 4)
+            Text("小名 · 拼音首字母 · 型号").foregroundStyle(Palette.faint)
+        }
+        .font(.system(size: 11.5))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .overlay(alignment: .bottom) { Divider().overlay(Palette.hairline) }
+    }
+
+    private var emptyState: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text("没有匹配的成员或插件").font(.system(size: 12.5)).foregroundStyle(Palette.muted)
+            Text("试试小名、拼音首字母（如 ng / xty）或型号数字").font(.system(size: 11)).foregroundStyle(Palette.faint)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityIdentifier("mentionEmpty")
+    }
+
+    private var list: some View {
+        VStack(spacing: 2) {
+            ForEach(content.flatItems) { item in option(item) { row(item) } }
+        }
+        .padding(6)
+    }
+
+    private func row(_ item: MentionPanelItem) -> some View {
+        HStack(spacing: 10) {
+            avatar(item, size: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(item.kind == .member ? item.fullName : item.label)
+                        .font(.system(size: 14.5, weight: .semibold))
+                        .foregroundStyle(item.kind == .member ? Self.color(item.color) : Palette.body)
+                        .lineLimit(1)
+                        .layoutPriority(1)
+                    if item.kind == .member && !item.subtitle.isEmpty {
+                        Text(item.subtitle).font(.system(size: 12)).foregroundStyle(Palette.muted).lineLimit(1)
+                    }
+                    if let badge = item.matchBadge { tag(badge) }
+                    if item.inThreadRank != nil { tag("本对话", accent: true) }
+                }
+                if !item.desc.isEmpty {
+                    Text(item.desc).font(.system(size: 12)).foregroundStyle(Palette.muted).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .contentShape(Rectangle())
+    }
+
+    private func tag(_ text: String, accent: Bool = false) -> some View {
+        Text(text)
+            .font(.system(size: 10.5, weight: .medium))
+            .foregroundStyle(accent ? Palette.primaryActive : Palette.body)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1.5)
+            .background(accent ? Palette.primarySoft : Palette.surface2, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+            .fixedSize()
+    }
+
+    // MARK: - Every choice
+
+    /// A tap inserts; a long press shows the introduction card, with 「插入」 under it.
+    private func option<Face: View>(_ item: MentionPanelItem, @ViewBuilder label: () -> Face) -> some View {
+        let handle = item.insert.trimmingCharacters(in: .whitespaces)
+        return Button { onSelect(item) } label: { label() }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("mentionOption-\(handle)")
+            .contextMenu {
+                Button { onSelect(item) } label: { Label("插入 \(handle)", systemImage: "at") }
+            } preview: {
+                MentionIntroCard(item: item)
+            }
+    }
+
+    @ViewBuilder private func avatar(_ item: MentionPanelItem, size: CGFloat) -> some View {
+        if item.isGroup {
+            Image(systemName: "person.2.fill")
+                .font(.system(size: size * 0.42))
+                .foregroundStyle(Palette.muted)
+                .frame(width: size, height: size)
+                .background(Palette.surface2, in: Circle())
+        } else if item.isPlugin {
+            MentionPluginIconView(icon: item.pluginIcon, size: size)
+        } else {
+            AvatarView(cat: CatRef(id: item.targetId, name: item.shortName, model: item.subtitle,
+                                   avatarUrl: "/v1/avatars/\(item.targetId)"), size: size, ring: false)
+        }
+    }
+
+    /// Catalog colors are `#RRGGBB`; anything else (the desktop's CSS variables for groups) reads as body text.
+    static func color(_ css: String) -> Color {
+        let hex = css.hasPrefix("#") ? String(css.dropFirst()) : ""
+        guard hex.count == 6, let value = UInt32(hex, radix: 16) else { return Palette.body }
+        return Color(hex: value)
+    }
+}
+
+/// A plugin's icon as the desktop's `PluginTargetIcon` draws it. An address avatar comes inline (`data:image/…`) and is
+/// shown as it is; a package icon is a host file (`/api/plugin-manager/plugins/<id>/icon`, usually SVG) the phone is not
+/// served, so it and the named glyphs show the closest SF Symbol.
+private struct MentionPluginIconView: View {
+    let icon: MentionPluginIcon?
+    let size: CGFloat
+
+    var body: some View {
+        Group {
+            if let image = Self.inlineImage(icon) {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Self.glyph(icon).font(.system(size: size * 0.55)).foregroundStyle(Palette.body)
+            }
+        }
+        .frame(width: size, height: size)
+        .background(Palette.surface2)
+        .clipShape(RoundedRectangle(cornerRadius: size > 20 ? 6 : 4, style: .continuous))
+    }
+
+    static func inlineImage(_ icon: MentionPluginIcon?) -> UIImage? {
+        guard case .image(_, let src)? = icon, src.hasPrefix("data:image/"), let comma = src.firstIndex(of: ","),
+              src[..<comma].hasSuffix(";base64"),
+              let data = Data(base64Encoded: String(src[src.index(after: comma)...])) else { return nil }
+        return UIImage(data: data)
+    }
+
+    static func glyph(_ icon: MentionPluginIcon?) -> Image {
+        let symbols = ["blocks": "square.grid.2x2", "puzzle": "puzzlepiece.extension", "bot": "cpu", "globe": "globe",
+                       "mail": "envelope", "calendar": "calendar", "music": "music.note", "image": "photo", "book": "book"]
+        if case .named(let name)? = icon, let symbol = symbols[name] { return Image(systemName: symbol) }
+        return Image(systemName: "puzzlepiece.extension")
+    }
+}
+
+/// What the desktop's bottom bar says about a cat, shown on a long press: name, model and introduction.
+private struct MentionIntroCard: View {
+    let item: MentionPanelItem
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Circle().fill(MentionPanelCard.color(item.color)).frame(width: 8, height: 8)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.fullName).font(.system(size: 16, weight: .semibold)).foregroundStyle(Palette.ink)
+                    if !item.subtitle.isEmpty {
+                        Text(item.subtitle).font(.system(size: 12.5)).foregroundStyle(Palette.muted)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            if item.isCloud, let provider = item.providerLabel {
+                Text("☁️ \(provider)").font(.system(size: 11.5)).foregroundStyle(Palette.infoText)
+            }
+            Text(item.desc.isEmpty ? item.label : item.desc)
+                .font(.system(size: 14))
+                .foregroundStyle(Palette.body)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16)
+        .frame(width: 300, alignment: .leading)
+        .background(Palette.canvas)
+    }
+}
