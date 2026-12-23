@@ -131,7 +131,9 @@ struct WorkViewerScreen: View {
             }
         }
         .onDisappear {
-            videoPlaying = false
+            // The native player's full screen covers this page, which then counts as gone; stopping here took the
+            // player down under the full-screen picture (black, and it no longer turned with the phone).
+            if !VideoOrientation.shared.isAnyFullScreen { videoPlaying = false }
             app.workChatConversationId = nil
         }
         .accessibilityElement(children: .contain)

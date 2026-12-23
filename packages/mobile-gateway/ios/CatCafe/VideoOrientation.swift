@@ -13,7 +13,11 @@ final class VideoOrientation {
 
     private let fullScreen = NSHashTable<AnyObject>.weakObjects()
 
-    var allowed: UIInterfaceOrientationMask { fullScreen.allObjects.isEmpty ? .portrait : .allButUpsideDown }
+    var allowed: UIInterfaceOrientationMask { isAnyFullScreen ? .allButUpsideDown : .portrait }
+
+    /// Some player is full screen now. A native player's full screen covers the page under it, and the page sees that
+    /// as going away; it must not stop the video for it.
+    var isAnyFullScreen: Bool { !fullScreen.allObjects.isEmpty }
 
     /// `player` is whatever stands for one player: a native player's coordinator, or one web view's watcher.
     func player(_ player: AnyObject, isFullScreen: Bool) {

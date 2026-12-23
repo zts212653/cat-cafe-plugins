@@ -63,6 +63,7 @@ final class PhoneVideoLandscapeUITests: XCTestCase {
 
         XCTAssertTrue(leaveFullScreen(), "left the native player's full screen")
         must(element("workViewer"), 8)
+        XCTAssertFalse(element("workVideoPlayButton").exists, "the player is still in the page, not back to its cover")
         expect(upright: true, "native player back in the page, phone still on its side")
         shot("landscape-04-native-back-upright")
         turn(.portrait)
