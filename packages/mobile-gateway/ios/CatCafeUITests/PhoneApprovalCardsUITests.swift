@@ -59,14 +59,21 @@ final class PhoneApprovalCardsUITests: XCTestCase {
     }
 
     /// 「全部同意」 makes every request at once and sends them one by one: a card that waits its turn cannot be changed any
-    /// more, or it would say one effort and be approved with another.
+    /// more, or it would say one effort and be approved with another. Nor can it be refused or sent back from here: the
+    /// batch would go on and approve it all the same.
     func testABatchIsApprovedWithWhatItsCardsSay() throws {
         try openInbox("zh")
         app.staticTexts["Approval Card Bilingual Suite"].firstMatch.tap()
         let effort = app.buttons["todoF128Effort-\(second)-codex63-astra"]
         reveal(effort)
-        let said = try XCTUnwrap(effort.value as? String)
-        XCTAssertTrue(effort.isEnabled)
+        XCTAssertEqual(effort.value as? String, "medium")
+        effort.tap()
+        wait(app.buttons["high"])
+        app.buttons["high"].tap()
+        let changed = expectation(for: NSPredicate(format: "value == %@", "high"), evaluatedWith: effort)
+        XCTAssertEqual(XCTWaiter().wait(for: [changed], timeout: 5), .completed)
+        let revise = element("todoRoundRevisionInput-round_demo_todo_1")
+        XCTAssertTrue(revise.exists)
         mock.call("POST", "dev/approve-delay", body: ["ms": 8000])
         let since = mock.lastSeq()
         let all = app.buttons["todoRoundApproveAll-round_demo_todo_1"]
@@ -74,12 +81,18 @@ final class PhoneApprovalCardsUITests: XCTestCase {
         all.tap()
         let locked = expectation(for: NSPredicate(format: "exists == true AND isEnabled == false"), evaluatedWith: effort)
         XCTAssertEqual(XCTWaiter().wait(for: [locked], timeout: 6), .completed, "changed while the first card is on its way")
+        for action in ["approve", "reject"] {
+            let button = app.buttons["todoAction-\(second)-\(action)"]
+            XCTAssertTrue(button.exists && !button.isEnabled, "\(action) while the batch is on its way")
+        }
+        XCTAssertFalse(revise.exists, "sent back while the batch is on its way")
+        XCTAssertEqual(effort.value as? String, "high")
         try shot("batch-on-its-way-zh")
         let sent = expectation(for: NSPredicate { _, _ in
             let body = self.mock.requests(since: since).first { $0.path == "/v1/proposals/\(self.second)/approve" }?.body
-            return (body?["memberEfforts"] as? [String: String])?["codex63-astra"] == said
+            return (body?["memberEfforts"] as? [String: String])?["codex63-astra"] == "high"
         }, evaluatedWith: nil)
-        XCTAssertEqual(XCTWaiter().wait(for: [sent], timeout: 20), .completed, "approved with \(said), as its card said")
+        XCTAssertEqual(XCTWaiter().wait(for: [sent], timeout: 20), .completed, "approved with high, as its card said")
     }
 
     func testTheCardsInEnglish() throws {

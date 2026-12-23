@@ -140,8 +140,11 @@ final class TodoStore {
 
     /// Items currently submitting a write (`OwnerAttentionItem.id`).
     private(set) var writingItemIds: Set<String> = []
-    /// Cards of a batch he approved whose turn has not come: their requests are made, so what they say stays as he saw it.
+    /// Cards of a batch he approved whose turn has not come: their requests are made, so what they say stays as he saw it,
+    /// and nothing else is sent about them until the batch is through.
     private(set) var roundApprovingItemIds: Set<String> = []
+    /// An answer about this card is on its way, or made and waiting its turn in a batch.
+    func isSending(_ id: String) -> Bool { writingItemIds.contains(id) || roundApprovingItemIds.contains(id) }
     /// Items currently running a read-only re-read (`rereadItem`).
     private(set) var rereadingItemIds: Set<String> = []
     /// Items actively being edited so a background refresh never unmounts them.
@@ -842,8 +845,11 @@ final class TodoStore {
         return approval.withBoundOwner(owner)
     }
 
+    /// `asBatch` is the batch looking at its own card. Everyone else finds a card of a running batch locked: what he
+    /// pressed was "approve them all", and a second answer to one of them would race the one already on its way.
     func deriveCard(
-        for item: OwnerAttentionItem, nowMs: Int64, knownHandles: [String], feedback: JSONValue? = nil
+        for item: OwnerAttentionItem, nowMs: Int64, knownHandles: [String], feedback: JSONValue? = nil,
+        asBatch: Bool = false
     ) -> ApprovalCardDerivation? {
         guard let approval = boundApproval(for: item) else { return nil }
         let proposalId = approval.proposalId
@@ -854,7 +860,8 @@ final class TodoStore {
         let ui = ApprovalCardUIState(
             verified: verified,
             now: nowMs,
-            writeBlocked: writingItemIds.contains(item.id) || decidedItemIds.contains(item.id) || isUnconfirmed,
+            writeBlocked: writingItemIds.contains(item.id) || decidedItemIds.contains(item.id) || isUnconfirmed
+                || (!asBatch && roundApprovingItemIds.contains(item.id)),
             busy: writingItemIds.contains(item.id),
             instruction: f128Instructions[proposalId],
             revisionSending: revisionSendingProposalIds.contains(proposalId),
@@ -881,8 +888,8 @@ final class TodoStore {
         let canRoundRevise: Bool
     }
 
-    private func eligibility(for item: OwnerAttentionItem, nowMs: Int64) -> CardEligibility {
-        guard let derivation = deriveCard(for: item, nowMs: nowMs, knownHandles: []) else {
+    private func eligibility(for item: OwnerAttentionItem, nowMs: Int64, asBatch: Bool = false) -> CardEligibility {
+        guard let derivation = deriveCard(for: item, nowMs: nowMs, knownHandles: [], asBatch: asBatch) else {
             return CardEligibility(derivation: nil, canApprove: false, canReject: false, canRoundRevise: false)
         }
         let isNative = !derivation.isVersionFallback && derivation.mode == "native"
@@ -892,7 +899,7 @@ final class TodoStore {
         let canRoundRevise = isNative
             && derivation.producerId == "F128"
             && derivation.receiptKeys.isEmpty
-            && !writingItemIds.contains(item.id)
+            && !isSending(item.id)
             && !decidedItemIds.contains(item.id)
             && !isUnconfirmed
         return CardEligibility(
@@ -910,8 +917,10 @@ final class TodoStore {
     ) -> ApprovalRoundDerivation {
         var eligibleApproveIds = Set<String>()
         var eligibleRevisionIds = Set<String>()
+        // While this round's batch runs, its own button keeps saying so; it is disabled by `approving`.
+        let asBatch = roundLocalAsks[roundKey]?.approving == true
         for item in items {
-            let check = eligibility(for: item, nowMs: nowMs)
+            let check = eligibility(for: item, nowMs: nowMs, asBatch: asBatch)
             if check.canApprove { eligibleApproveIds.insert(item.id) }
             if check.canRoundRevise { eligibleRevisionIds.insert(item.id) }
         }
@@ -1410,7 +1419,7 @@ final class TodoStore {
             defer { if epoch == pairingEpoch { roundApprovingItemIds.remove(bound.itemId) } }
             guard let item = items.first(where: { $0.id == bound.itemId && $0.decision?.approval?.proposalId == bound.proposalId }),
                   let approval = boundApproval(for: item),
-                  eligibility(for: item, nowMs: nowMs).canApprove
+                  eligibility(for: item, nowMs: nowMs, asBatch: true).canApprove
             else { continue }
 
             retainedItemsById[item.id] = item
@@ -1564,7 +1573,7 @@ final class TodoStore {
         // Mirrors host-attention-store.ts:276-281: refuse duplicate in-flight writes and never re-write
         // an unconfirmed or already-decided item (only undo_ignore / restore_decision bypass the unconfirmed lock).
         let isUndoOrRestore = action == "undo_ignore" || action == "restore_decision"
-        if items.contains(where: { writingItemIds.contains($0.id) }) { return nil }
+        if items.contains(where: { isSending($0.id) }) { return nil }
         if !isUndoOrRestore && items.contains(where: {
             receiptsByItemId[$0.id]?.isUnconfirmed == true || decidedItemIds.contains($0.id)
         }) { return nil }

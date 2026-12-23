@@ -16,7 +16,7 @@ struct OpenThreadCardBody: View {
     private var draft: ThreadApproveDraft { todo.f128Drafts[proposalId] ?? ThreadApproveDraft() }
     private var editable: Bool { derivation.mode == "native" && derivation.receiptKeys.isEmpty }
     /// Its approval is on its way, or made and waiting its turn in a batch: what it carries can no longer change.
-    private var sent: Bool { todo.writingItemIds.contains(item.id) || todo.roundApprovingItemIds.contains(item.id) }
+    private var sent: Bool { todo.isSending(item.id) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
