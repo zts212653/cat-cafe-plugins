@@ -310,7 +310,8 @@ final class FirstVersionFlowTests: XCTestCase {
         XCTAssertFalse(app.buttons["置顶"].exists, "a pinned conversation only offers 取消置顶")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.88)).tap()
         XCTAssertTrue(waitForDisappearance(app.buttons["取消置顶"], timeout: 3), "the menu closes without acting")
-        app.buttons["drawerScrim"].tap()
+        // Beside the drawer: the middle of the screen is one of its rows, which opens a conversation.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         XCTAssertTrue(waitForDisappearance(element("drawerOverlay"), timeout: 5))
 
         // 20. Bottom 「总」 tab opens the general conversation directly.
@@ -717,7 +718,8 @@ final class FirstVersionFlowTests: XCTestCase {
         must(mainLine, 20)
         sleep(1)
         mainLine.tap()
-        must(text(containing: "目标是单卡 18 ms 以内"), 10)
+        // Its latest messages, whatever a test before this one sent there.
+        must(app.textViews.firstMatch, 10)
         sleep(1)
 
         // 1. Scroll up away from the bottom, then push a new message: it must still be reported read.
