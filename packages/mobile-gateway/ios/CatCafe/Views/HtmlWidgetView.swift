@@ -206,22 +206,22 @@ private struct WidgetWebView: UIViewRepresentable {
         view.uiDelegate = context.coordinator
         context.coordinator.watch(view)
         context.coordinator.loaded = html
-        let coordinator = context.coordinator
-        PlainHTTPBlock.apply(to: view.configuration.userContentController) { [weak view, weak coordinator] in
-            guard let view, let coordinator, let html = coordinator.loaded else { return }
-            coordinator.ruled = true
-            view.loadHTMLString(html, baseURL: nil)
+        let pages = PlainHTTPBlock.pages(on: view.configuration.userContentController) { [weak view] page in
+            view?.loadHTMLString(page, baseURL: nil)
         }
+        context.coordinator.pages = pages
+        pages.show(html)
         return view
     }
 
     func updateUIView(_ view: WKWebView, context: Context) {
         context.coordinator.parent = self
-        guard context.coordinator.loaded != html else { return }
+        guard context.coordinator.loaded != html else {
+            context.coordinator.pages?.retry()
+            return
+        }
         context.coordinator.loaded = html
-        // Before the rule is on, the load waiting for it picks up the latest HTML.
-        guard context.coordinator.ruled else { return }
-        view.loadHTMLString(html, baseURL: nil)
+        context.coordinator.pages?.show(html)
     }
 
     static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
@@ -231,8 +231,8 @@ private struct WidgetWebView: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         var parent: WidgetWebView
         var loaded: String?
-        /// The plain-http rule is on the web view (`PlainHTTPBlock`); nothing is loaded before.
-        var ruled = false
+        /// Loads behind the plain-http rule (`PlainHTTPBlock`): nothing before it is on.
+        var pages: RuledPageLoader<WKContentRuleList>?
         var sizeWatch: NSKeyValueObservation?
 
         init(_ parent: WidgetWebView) { self.parent = parent }

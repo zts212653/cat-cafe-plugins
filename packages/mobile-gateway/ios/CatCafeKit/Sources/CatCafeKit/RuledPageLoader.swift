@@ -16,7 +16,7 @@ public final class SharedOnce<Value> {
     }
 
     /// Calls `body` with the value: at once when it is made, otherwise when a making succeeds. Starts one if none
-    /// is running.
+    /// is running. A failed making keeps `body` waiting; the next `whenReady` or `retry` makes it again.
     public func whenReady(_ body: @escaping @MainActor (Value) -> Void) {
         if let value {
             body(value)
@@ -26,8 +26,12 @@ public final class SharedOnce<Value> {
         start()
     }
 
-    /// Makes it again after a failure, for whoever is still waiting.
-    public func retry() {}
+    /// Makes it again after a failure, for whoever is still waiting. Nothing happens when it is made, a making is
+    /// running, or nobody waits.
+    public func retry() {
+        guard !waiting.isEmpty else { return }
+        start()
+    }
 
     private func start() {
         guard value == nil, !making else { return }
@@ -45,7 +49,8 @@ public final class SharedOnce<Value> {
 }
 
 /// One web view's pages behind a rule that must be on before anything loads: nothing loads until the rule is on,
-/// then the latest page, once; after that every page loads at once.
+/// then the latest page, once; after that every page loads at once. While a failed rule is waiting, every new
+/// page (and `retry`) asks for it again, so a web view that keeps living is not left empty for good.
 @MainActor
 public final class RuledPageLoader<Rule> {
     private let rule: SharedOnce<Rule>
@@ -72,7 +77,10 @@ public final class RuledPageLoader<Rule> {
             load(html)
             return
         }
-        if waiting { return }
+        if waiting {
+            rule.retry()
+            return
+        }
         waiting = true
         rule.whenReady { [weak self] made in
             guard let self else { return }
@@ -83,6 +91,8 @@ public final class RuledPageLoader<Rule> {
         }
     }
 
-    /// For an update that brought no new page.
-    public func retry() {}
+    /// For an update that brought no new page: asks for the rule again when it is not on yet.
+    public func retry() {
+        if !isRuled { rule.retry() }
+    }
 }
