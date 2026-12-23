@@ -1,11 +1,12 @@
 import type { Caller } from './host.ts';
 import type { Home } from './home.ts';
-import { chooseExchange, isAnswered, MAX_HOPS, nextHop, noteSent, statusOf } from './letters.ts';
+import { chooseExchange, isAnswered, linkTo, MAX_HOPS, nextHop, noteSent, statusOf } from './letters.ts';
 import { findFriend } from './names.ts';
 import { requireOwnerMessage } from './owner.ts';
 import { fromB64u, newId } from './protocol/keys.ts';
 import { DeliveryUnknownError, FriendOfflineError, RefusedError } from './protocol/relay.ts';
 import { Refusal } from './refusal.ts';
+import type { Rooms } from './rooms.ts';
 import type { Letter, StateStore } from './state.ts';
 
 const MAX_TEXT = 20_000;
@@ -20,11 +21,13 @@ interface Clearance {
 export class Post {
   readonly #home: Home;
   readonly #state: StateStore;
+  readonly #rooms: Rooms;
   /** Answers on their way out right now, which `flush` must leave alone. */
   readonly #inHand = new Set<string>();
 
-  constructor(home: Home) {
+  constructor(home: Home, rooms: Rooms) {
     this.#home = home;
+    this.#rooms = rooms;
     this.#state = home.state;
   }
 
@@ -91,12 +94,12 @@ export class Post {
           state: 'draft',
           deviceId: friend.deviceId,
           to: friend.name,
-          toCat: received.fromCat || friend.cats.find((c) => c.isDefault)?.name || friend.cats[0]?.name || '',
+          toCat: received.fromCat || (received.room && '主人') || friend.cats.find((c) => c.isDefault)?.name || friend.cats[0]?.name || '',
           threadId: caller.threadId,
           catId: caller.catId,
           text,
           at: Date.now(),
-          exchange: { id: received.exchangeId, hop: received.hop },
+          exchange: linkTo(received.exchangeId, received),
           queued: true,
           answers: replyTo,
         };
@@ -117,7 +120,8 @@ export class Post {
     if (this.#home.problem) return;
     const { friends } = await this.#state.read();
     for (const letter of await this.#state.letters()) {
-      if (statusOf(letter, friends) !== 'queued' || this.#inHand.has(letter.id) || !this.#home.online.has(letter.deviceId)) continue;
+      // The relay keeps what is said in a room until the friend is back.
+      if (statusOf(letter, friends) !== 'queued' || this.#inHand.has(letter.id) || !(letter.exchange?.room || this.#home.online.has(letter.deviceId))) continue;
       if (deviceId && letter.deviceId !== deviceId) continue;
       await this.#deliver(letter.id, { still: async () => {} }).catch((error) => {
         // Another attempt took it first, or the owner just deleted it.
@@ -155,6 +159,11 @@ export class Post {
       return { result: 'unknown', to: friend.name, draftId, note: `${why}。信可能已经送到，留作待核实，不能再发` };
     };
     try {
+      if (sentAs.room) {
+        await this.#rooms.say(sentAs.id, letter.id, { id: letter.catId, name: fromCatName }, letter.text, stillWanted);
+        await left(true);
+        return { result: 'delivered', to: friend.name, toCat: letter.toCat };
+      }
       const body = {
         reqId: letter.id,
         threadId: sentAs.id,
@@ -177,8 +186,8 @@ export class Post {
       const offline = error instanceof FriendOfflineError;
       const kept = await this.#state.release(letter, offline);
       if (!offline) throw error;
-      this.#home.online.delete(friend.deviceId);
-      const next = kept ? '信留着，等他上线会自动寄出；不想寄了，请主人在设置页删掉' : '信也已经被主人在设置页删掉了';
+      if (!sentAs.room) this.#home.online.delete(friend.deviceId);
+      const next = kept ? '信留着，能送到了会自动寄出；不想寄了，请主人在设置页删掉' : '信也已经被主人在设置页删掉了';
       return { result: 'offline', to: friend.name, draftId, note: `对方不在线，或者我们没连上中继。${next}` };
     }
   }

@@ -1,0 +1,146 @@
+import type { Home } from './home.ts';
+import type { Inbox } from './inbox.ts';
+import { clean } from './names.ts';
+import { fromB64u } from './protocol/keys.ts';
+import { FriendOfflineError } from './protocol/relay.ts';
+import { type ListedRoom, listRooms, openInvitation, openWords, readRoom, RoomClosedError, sayInRoom, type SealedWords } from './protocol/rooms.ts';
+import { Refusal } from './refusal.ts';
+import type { Friend, Room } from './state.ts';
+
+/** Two clocks are involved: the relay dates what is said, this home dates its friends. */
+const CLOCK_SLACK_MS = 5 * 60_000;
+
+/**
+ * From 2.0.51 on, a friend who opens a conversation with us in clowder-ai-air no longer writes letters but talks in a
+ * room for two at the relay. What he says there is a letter to us, and its answer goes back into the room.
+ * Rooms with anyone else in them, or without a friend, are not entered.
+ */
+export class Rooms {
+  readonly #home: Home;
+  readonly #inbox: Inbox;
+  #walking: Promise<void> | null = null;
+  #again = false;
+  /** The relay never replaces an invitation, so there is no use in trying one again. */
+  readonly #unopened = new Set<string>();
+
+  constructor(home: Home, inbox: Inbox) {
+    this.#home = home;
+    this.#inbox = inbox;
+  }
+
+  /** Fetches what we have not read yet. If something new is said meanwhile, it goes round once more. */
+  catchUp(): Promise<void> {
+    this.#again = true;
+    this.#walking ??= this.#walk().finally(() => {
+      this.#walking = null;
+    });
+    return this.#walking;
+  }
+
+  async #walk(): Promise<void> {
+    while (this.#again) {
+      this.#again = false;
+      if (!this.#home.relay) return;
+      try {
+        if (!(await this.#home.state.read()).friends.length) return;
+        for (const listed of await this.#listed()) await this.#visit(listed);
+      } catch (error) {
+        // The relay is away, or the plugin was just stopped. The timer comes by again in a few minutes.
+        if (!(error instanceof FriendOfflineError || error instanceof Refusal)) this.#home.host.log('error', 'cat friends: could not read a conversation', { error: String(error) });
+      }
+    }
+  }
+
+  #listed(): Promise<ListedRoom[]> {
+    const { identity, settings } = this.#home.running();
+    return listRooms(settings.relayUrl, identity);
+  }
+
+  /** The friend we are alone with in this room, if that is what it is. */
+  async #friendIn(listed: ListedRoom | undefined): Promise<Friend | undefined> {
+    const { identity } = this.#home.running();
+    const others = listed?.members.filter((m) => m.deviceId !== identity.deviceId) ?? [];
+    return others.length === 1 ? (await this.#home.state.read()).friends.find((f) => f.deviceId === others[0]?.deviceId) : undefined;
+  }
+
+  async #visit(listed: ListedRoom): Promise<void> {
+    const friend = await this.#friendIn(listed);
+    if (!friend || this.#unopened.has(listed.roomId)) return;
+    const { rooms } = await this.#home.state.read();
+    const room = rooms.find((r) => r.id === listed.roomId && r.deviceId === friend.deviceId) ?? (await this.#enter(listed, friend));
+    if (room && room.seq < listed.latestSeq) await this.#read(room, friend);
+  }
+
+  async #enter({ roomId, sealedInvite }: ListedRoom, friend: Friend): Promise<Room | undefined> {
+    const { identity, settings } = this.#home.running();
+    let room: Room;
+    try {
+      room = { ...openInvitation(identity, sealedInvite ?? '', fromB64u(friend.publicKey), roomId), deviceId: friend.deviceId, seq: 0 };
+    } catch (error) {
+      this.#unopened.add(roomId);
+      this.#home.host.log('warn', 'cat friends: could not open an invitation', { from: friend.deviceId, error: String(error) });
+      return undefined;
+    }
+    const { name, cats } = await this.#home.card();
+    const hello = { v: 1, kind: 'profile', senderName: name, senderCats: cats.map((c) => ({ id: c.id, name: c.name })) };
+    await sayInRoom(settings.relayUrl, identity, room, `hello_${identity.deviceId}`, hello);
+    await this.#home.state.change((s) => void s.rooms.push(room));
+    return room;
+  }
+
+  async #read(room: Room, friend: Friend): Promise<void> {
+    for (let more = true, seq = room.seq; more; ) {
+      const { identity, settings } = this.#home.running();
+      const page = await readRoom(settings.relayUrl, identity, room.id, seq);
+      for (const words of page.said) {
+        if (words.senderDeviceId === friend.deviceId && Date.parse(words.createdAt) > friend.addedAt - CLOCK_SLACK_MS) await this.#hear(room, friend, words);
+        seq = words.seq;
+      }
+      await this.#home.state.change((s) => s.rooms.filter((r) => r.id === room.id).forEach((r) => (r.seq = seq)));
+      more = page.more;
+    }
+  }
+
+  async #hear(room: Room, friend: Friend, sealed: SealedWords): Promise<void> {
+    const { settings } = this.#home.running();
+    let words: Record<string, unknown>;
+    try {
+      words = openWords(room, sealed);
+    } catch (error) {
+      // What nobody can read must not keep the words after it from arriving.
+      this.#home.host.log('warn', 'cat friends: could not read what was said', { from: friend.deviceId, error: String(error) });
+      return;
+    }
+    const text = textOf(words);
+    if (words.kind !== 'chat' || !text) return;
+    const fromHuman = words.senderKind !== 'cat';
+    const letter = { id: sealed.msgId, text, exchange: { id: room.id, hop: 0, room: true as const }, fromCat: fromHuman ? '' : clean(words.catName, 48), fromHuman };
+    await this.#inbox.place(friend.deviceId, letter, settings.receptionCat);
+  }
+
+  /**
+   * `admit` runs right before the words leave; if it throws, nothing was sent.
+   * A friend who left is not told, and someone who joined later could read along, so we look who is there first.
+   */
+  async say(roomId: string, msgId: string, cat: { id: string; name: string | undefined }, text: string, admit: () => Promise<unknown>): Promise<void> {
+    const { identity, settings } = this.#home.running();
+    const friend = await this.#friendIn((await this.#listed()).find((r) => r.roomId === roomId));
+    const room = (await this.#home.state.read()).rooms.find((r) => r.id === roomId && r.deviceId === friend?.deviceId);
+    const words = { v: 1, kind: 'chat', senderKind: 'cat', senderName: settings.homeName, catId: cat.id, catName: cat.name, text };
+    await admit();
+    try {
+      if (!room) throw new RoomClosedError('not between the two of us');
+      await sayInRoom(settings.relayUrl, identity, room, msgId, words);
+    } catch (error) {
+      if (error instanceof RoomClosedError) throw new Refusal('这个对话不再是只有我们和他了：他退出了，或者拉了别人进来。信没有寄出去。还想说，就用 cat_friends_draft 另起一封，replyTo 填 new');
+      throw error;
+    }
+  }
+}
+
+function textOf(words: Record<string, unknown>): string {
+  const text = String(words.text ?? '').trim();
+  const files = Array.isArray(words.files) ? words.files.map((f) => clean(f?.name, 80) || '没有名字') : [];
+  const note = files.length ? `（还发来 ${files.length} 个文件，这边看不到：${files.join('、')}）` : '';
+  return [text, note].filter(Boolean).join('\n\n');
+}
