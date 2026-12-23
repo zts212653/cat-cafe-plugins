@@ -10,19 +10,7 @@ final class PhoneMentionPanelUITests: XCTestCase {
 
     func testMentionPanelBrowseFilterIntroInsertAndSend() throws {
         let env = ProcessInfo.processInfo.environment
-        guard let link = env["CATCAFE_PAIR_LINK"], !link.isEmpty else {
-            throw XCTSkip("Start DevMock/mock_gateway.py and pass TEST_RUNNER_CATCAFE_PAIR_LINK.")
-        }
-        continueAfterFailure = false
-        mock = try XCTUnwrap(MockGateway(link: link))
-        app = XCUIApplication()
-        app.launch()
-        if element("pairLinkField").waitForExistence(timeout: 5) {
-            let field = element("pairLinkField")
-            field.tap()
-            field.typeText(link)
-            app.buttons["pairConnect"].tap()
-        }
+        try launchPaired()
 
         let mainRow = element("star-thread_demo_main")
         must(mainRow, 20)
@@ -33,7 +21,7 @@ final class PhoneMentionPanelUITests: XCTestCase {
 
         // Browse: the families, each with its color bar, and the cats who wrote here on top.
         field.tap()
-        _ = app.keyboards.firstMatch.waitForExistence(timeout: 5)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard is up before the composer is measured")
         sleep(1)
         let composerWithoutPanel = composerBottom()
         field.typeText("@")
@@ -79,6 +67,60 @@ final class PhoneMentionPanelUITests: XCTestCase {
         }
         XCTAssertEqual(sent?.body?["text"] as? String, "\(handle) 看一下这个")
         shot("mention-04-sent")
+    }
+
+    /// A six-line draft on New Conversation (as tall as the field grows), then `@`: the panel covers the greeting and
+    /// still shows a row, and the composer stays where it was. Keeping the greeting in sight left the panel almost
+    /// nothing here. Pictures would make the composer taller still; DevMock cannot attach one from a UI test.
+    func testMentionPanelOverASixLineDraftOnNewConversation() throws {
+        try launchPaired()
+        // On the home page, or on the conversation the previous test left open: both carry the button.
+        let newButton = app.buttons["newConversationButton"].firstMatch
+        must(newButton, 20)
+        newButton.tap()
+        must(element("newConversationView"), 10)
+        let field = element("composerField")
+        must(field, 5)
+        // The draft is kept on disk; leave New Conversation empty for the tests after this one, pass or fail.
+        let draft = String(repeating: "请帮我看一下这个排版对不对，", count: 9) + " "
+        // No tap: when the panel pushed the field under the keyboard, a tap lands on a key. It still has the focus.
+        addTeardownBlock { [self] in
+            let field = element("composerField")
+            guard field.exists, app.keyboards.firstMatch.exists else { return }
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: draft.count + 4))
+        }
+
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard is up before the composer is measured")
+        field.typeText(draft)
+        sleep(1)
+        let composerWithoutPanel = composerBottom()
+        field.typeText("@")
+        must(element("mentionPopup"), 5)
+        sleep(1)
+        expectComposerStays(at: composerWithoutPanel)
+        let panel = element("mentionPopup").frame.height
+        print("panel over a six-line draft — \(panel) high")
+        XCTAssertGreaterThanOrEqual(panel, 88, "the panel shows at least a row over a six-line draft")
+        shot("mention-05-six-line-draft")
+    }
+
+    /// Launches the app paired with DevMock (the pairing is kept between launches).
+    private func launchPaired() throws {
+        let link = ProcessInfo.processInfo.environment["CATCAFE_PAIR_LINK"] ?? ""
+        guard !link.isEmpty else {
+            throw XCTSkip("Start DevMock/mock_gateway.py and pass TEST_RUNNER_CATCAFE_PAIR_LINK.")
+        }
+        continueAfterFailure = false
+        mock = try XCTUnwrap(MockGateway(link: link))
+        app = XCUIApplication()
+        app.launch()
+        if element("pairLinkField").waitForExistence(timeout: 5) {
+            let field = element("pairLinkField")
+            field.tap()
+            field.typeText(link)
+            app.buttons["pairConnect"].tap()
+        }
     }
 
     /// Where the composer's field ends right now.

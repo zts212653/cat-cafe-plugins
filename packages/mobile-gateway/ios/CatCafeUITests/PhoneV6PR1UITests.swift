@@ -106,7 +106,7 @@ final class PhoneV6PR1UITests: XCTestCase {
 
         // Type `@` -> popup shows cats in desktop order, without `@thread`.
         newField.tap()
-        _ = app.keyboards.firstMatch.waitForExistence(timeout: 5)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard is up before the composer is measured")
         sleep(1)
         let composerWithoutPanel = composerBottom()
         newField.typeText("帮我看一下 @")
