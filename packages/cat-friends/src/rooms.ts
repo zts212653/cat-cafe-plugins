@@ -122,28 +122,44 @@ export class Rooms {
   }
 
   /**
-   * `admit` runs right before the words leave; if it throws, nothing was sent. `again` if they may have left before.
-   * The relay goes on taking our words when the friend has left, and shows them to whoever joins, so we look who is
-   * there first. He can still leave, or let someone in, right after: "posted" says where the words are, not who read them.
+   * False if the room is no longer between the two of us; then nothing was sent. `admit` runs right before the words
+   * leave, and stops them by throwing. The relay goes on taking our words when the friend has left, and shows them to
+   * whoever joins, so we look who is there first. He can still leave, or let someone in, right after.
    */
-  async say(roomId: string, { id, text, again }: { id: string; text: string; again: boolean }, cat: { id: string; name: string | undefined }, admit: () => Promise<unknown>): Promise<'posted' | 'changed' | 'unsure'> {
+  async say(roomId: string, msgId: string, cat: { id: string; name: string | undefined }, text: string, admit: () => Promise<unknown>): Promise<boolean> {
     const { identity, settings } = this.#home.running();
     await admit();
-    const listed = await this.#listed();
-    if (!listed) throw new FriendOfflineError('the relay has no rooms now');
-    const friend = await this.#friendIn(listed.find((r) => r.roomId === roomId));
+    const friend = await this.#friendIn((await this.#present()).find((r) => r.roomId === roomId));
     const room = (await this.#home.state.read()).rooms.find((r) => r.id === roomId && r.deviceId === friend?.deviceId);
     const words = { v: 1, kind: 'chat', senderKind: 'cat', senderName: settings.homeName, catId: cat.id, catName: cat.name, text };
-    if (room) {
-      await admit();
-      if (await sayInRoom(settings.relayUrl, identity, room, id, words)) return 'posted';
-    }
-    if (!again) return 'changed';
-    for await (const said of readRoom(settings.relayUrl, identity, roomId, 0)) {
+    if (!room) return false;
+    await admit();
+    return await sayInRoom(settings.relayUrl, identity, room, msgId, words);
+  }
+
+  /** Whether something we said after `after` is there. "unsure" if the relay no longer has everything since then. */
+  async find(roomId: string, msgId: string, after: number): Promise<'there' | 'missing' | 'unsure'> {
+    const { identity, settings } = this.#home.running();
+    const listed = (await this.#present()).find((r) => r.roomId === roomId);
+    if (!listed) return 'unsure';
+    let seen = after;
+    let whole = true;
+    for await (const said of readRoom(settings.relayUrl, identity, roomId, after)) {
       if (!said) return 'unsure';
-      if (said.some((w) => w.msgId === id && w.senderDeviceId === identity.deviceId)) return 'posted';
+      for (const { seq, msgId: id, senderDeviceId } of said) {
+        if (id === msgId && senderDeviceId === identity.deviceId) return 'there';
+        whole &&= seq === seen + 1;
+        seen = seq;
+      }
     }
-    return 'changed';
+    // A relay that starts to count anew, or has let old words go, cannot tell.
+    return whole && listed.latestSeq >= after && seen >= listed.latestSeq ? 'missing' : 'unsure';
+  }
+
+  async #present(): Promise<ListedRoom[]> {
+    const listed = await this.#listed();
+    if (!listed) throw new FriendOfflineError('the relay has no rooms now');
+    return listed;
   }
 }
 

@@ -12,18 +12,14 @@ export type LetterStatus = 'draft' | 'queued' | 'unknown' | 'archived';
 /** A draft written before its friend was removed can be read, not sent, even if they become friends again. */
 export function statusOf(letter: Letter, friends: Friend[]): LetterStatus {
   if (letter.state === 'unknown') return 'unknown';
-  const friend = friends.find((f) => f.deviceId === letter.deviceId);
-  if (!friend || letter.at < friend.addedAt) return 'archived';
+  if (isArchived(letter, friends)) return 'archived';
   return letter.queued ? 'queued' : 'draft';
 }
 
-/**
- * Cleared to leave, and we do not know that it has. A room knows a repeat, so there even a letter that may have left is
- * tried again; one sent from home to home never is.
- */
-export function isDue(letter: Letter, friends: Friend[]): boolean {
-  const cleared = letter.state === 'unknown' ? letter.exchange?.room : letter.queued;
-  return cleared === true && statusOf({ ...letter, state: 'draft', queued: true }, friends) === 'queued';
+/** Its friend was removed since, even if they are friends again. */
+export function isArchived(letter: Letter, friends: Friend[]): boolean {
+  const friend = friends.find((f) => f.deviceId === letter.deviceId);
+  return !friend || letter.at < friend.addedAt;
 }
 
 export const linkTo = (id: string, { hop, room }: Omit<Link, 'id'>): Link => ({ id, hop, ...(room ? { room } : {}) });

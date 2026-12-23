@@ -73,7 +73,8 @@ export class Rounds {
     const errands: Errand[] = [];
     const unsent = await this.#home.state.letters();
     const waiting = Map.groupBy(
-      state.received.filter((r) => r.waiting && !isAnswered(r, unsent)),
+      // A second try is for when there is a relay to take it.
+      state.received.filter((r) => r.waiting && !isAnswered(r, unsent) && (!r.retry || this.#home.relay?.connected)),
       (r) => JSON.stringify([r.threadId, r.catId ?? onDuty]),
     );
     for (const [where, letters] of waiting) {
@@ -85,7 +86,8 @@ export class Rounds {
       errands.push({
         threadId,
         catId,
-        key: last.receipt,
+        // The Host wakes nobody twice under one key.
+        key: `${last.receipt}${last.retry ? `:${last.retry}` : ''}`,
         text: this.#aboutLetters(letters, friend !== undefined),
         give: (s) => s.received.filter((r) => seen.has(r.receipt)).forEach((r) => (r.givenTo = catId)),
         done: (s) => s.received.filter((r) => seen.has(r.receipt)).forEach((r) => (r.waiting = false)),
@@ -116,7 +118,7 @@ export class Rounds {
   }
 
   #aboutLetters(letters: Received[], inFriendsThread: boolean): string {
-    const lines = letters.slice(-20).map((r) => `- 编号 ${r.messageId}，${r.fromCat || '对方主人'}，${new Date(r.at).toLocaleString('zh-CN', { hour12: false })}${r.room ? '，两人小群' : ''}`);
+    const lines = letters.slice(-20).map((r) => `- 编号 ${r.messageId}，${r.fromCat || '对方主人'}，${new Date(r.at).toLocaleString('zh-CN', { hour12: false })}${r.room ? '，两人小群' : ''}${r.retry ? '，上次的回信没发出去，要再回一次' : ''}`);
     const head = [`有 ${letters.length} 封新的来信，正文在上面：\n${lines.join('\n')}`, ...(letters.some((r) => r.room) ? [IN_A_ROOM] : [])].join('\n\n');
     const askFirst = '要回信就用「猫猫好友」插件（official.cat-friends）的 cat_friends_draft 存草稿，写明回哪封，把原文给主人看，他说发再用 cat_friends_send。';
     if (!inFriendsThread) return `${head}\n\n这是你之前写出去的信有了回音。${askFirst}\n\n${NO_TRACES}`;

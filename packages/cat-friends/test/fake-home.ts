@@ -45,8 +45,8 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
   /** Things that go wrong in a real Host at the worst moment. */
   const faults: { afterPlacing?: () => Promise<void>; beforeStoring?: (value: unknown) => void; afterOpening?: () => void } = {};
   let count = 0;
-  /** The Host answers a repeated send with the message it already has. */
-  const placed = new Map<string, string>();
+  /** Once a send went through, the Host answers a repeat with the same message, and wakes nobody. After a failure it goes on where it was. */
+  const placed = new Map<string, { messageId: string; settled: boolean }>();
   const entry = (key: string) => (stored.has(key) ? { revision: 1, value: structuredClone(stored.get(key)) } : undefined);
   const host: CatFriendsHost = {
     dataPath,
@@ -84,13 +84,14 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
         if (input.wake && away.has(input.wake.catId)) throw new Error('explicit plugin recipient is unavailable');
         if (input.payload.elements.some((e) => Buffer.byteLength(JSON.stringify(e.payload)) > MAX_ELEMENT_BYTES)) throw new Error('element payload exceeds 65536 bytes');
         const before = placed.get(input.idempotencyKey);
-        if (before && !input.wake) return { messageId: before };
-        const messageId = before ?? `m${++count}`;
-        placed.set(input.idempotencyKey, messageId);
+        if (before?.settled) return { messageId: before.messageId };
+        const messageId = before?.messageId ?? `m${++count}`;
+        placed.set(input.idempotencyKey, { messageId, settled: false });
         messages.set(messageId, { threadId: input.threadId, userId: OWNER, timestamp: Date.now(), from: { kind: 'plugin' } });
         if (input.wake) rounds.push({ ...input, wake: input.wake, messageId });
-        else (input.sender.id === 'cat-friends' ? shown : letters).push({ ...input, messageId });
+        else if (!before) (input.sender.id === 'cat-friends' ? shown : letters).push({ ...input, messageId });
         await faults.afterPlacing?.();
+        placed.set(input.idempotencyKey, { messageId, settled: true });
         return { messageId };
       },
     },

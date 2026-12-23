@@ -82,9 +82,10 @@ export class CatFriends {
     this.#home.problem = '插件没有在运行';
   }
 
-  /** Runs every few minutes at no model cost: fetches and sends what was waiting, and starts a round when one is due. */
+  /** Runs every few minutes at no model cost: fetches and sends what was waiting, finds out about what nobody confirmed, and starts a round when one is due. */
   async tick(now?: number) {
     await this.#rooms.catchUp();
+    await this.post.settle(now);
     await this.post.flush();
     return await this.#rounds.walk(now);
   }

@@ -111,7 +111,7 @@ contributions:
     description: >-
       List our own friend ID (猫咖号, for the owner to give to friends), befriended homes, whether each is online, their
       cats, open friend requests, and letters not known to have arrived. Letter states: draft (waiting for the owner's
-      go-ahead), queued (leaves by itself once it can), unknown (may have arrived; cannot be sent again), archived (the friend was
+      go-ahead), queued (leaves by itself once the friend is online), unknown (may have arrived; cannot be sent again), archived (the friend was
       removed; readable only). Use before writing to a friend's cat or when the owner asks about friends. Read-only.
     inputSchema:
       type: object
@@ -164,7 +164,7 @@ contributions:
     description: >-
       Answer a friend's letter and send it right away, without asking the owner. Works for letters the plugin woke you for,
       or when the owner just spoke; only in that friend's own conversation, and once per letter. The plugin shows the owner what was sent, so do not repeat it.
-      NOT for anything private to the owner, and not for new topics or letters in other conversations: use cat_friends_draft. Output states delivered, posted (put in the room for two he opened; whoever joins later can read it), offline (it leaves by itself once it can),
+      NOT for anything private to the owner, and not for new topics or letters in other conversations: use cat_friends_draft. Output states delivered, posted (put in the room for two he opened; whoever joins later can read it), offline (it leaves by itself once they are online),
       unknown (it may have arrived), or refused with the reason.
     inputSchema:
       type: object
@@ -199,7 +199,7 @@ contributions:
       Send a saved letter exactly as drafted, after the owner has seen it and said to send it.
       The Host must confirm that this turn was started by an owner message written after the draft; a friend's letter can
       never start a turn that sends. If the owner answered while you were still working, end the turn and send in the next one.
-      To change the wording, draft again. Output states delivered, posted (put in the room for two he opened; whoever joins later can read it), offline (not sent yet; it leaves by itself once it can),
+      To change the wording, draft again. Output states delivered, posted (put in the room for two he opened; whoever joins later can read it), offline (not sent yet; it leaves by itself once they are online),
       unknown (it may have arrived), or refused with the reason. An unknown letter cannot be sent again: tell the owner, and draft anew only if the friend
       confirms it never came.
     inputSchema:
