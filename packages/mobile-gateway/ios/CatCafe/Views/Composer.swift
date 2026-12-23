@@ -133,8 +133,9 @@ struct ComposerBar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let mention = activeMention {
-                // 18: the spacing below the panel and the bar's own top and bottom padding. 88 keeps a row in sight.
-                MentionPanelCard(content: mention.content, maxHeight: max(88, room - boxHeight - 18),
+                // 18: the spacing below the panel and the bar's own top and bottom padding. No floor: a floor taller
+                // than what is left pushes the composer under the keyboard, the bug this sizing exists to stop.
+                MentionPanelCard(content: mention.content, maxHeight: max(0, room - boxHeight - 18),
                                  onOpen: { Task { await app.refreshMentionPlugins() } }) { item in
                     let applied = MentionPicker.apply(insert: item.insert, to: text, trigger: mention.trigger)
                     text = applied.text

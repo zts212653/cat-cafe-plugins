@@ -25,7 +25,6 @@ struct NewConversationView: View {
     @State private var defaultPreviewTask: Task<Void, Never>?
     @FocusState private var composerFocused: Bool
     @State private var headerHeight: CGFloat = 0
-    @State private var greetingHeight: CGFloat = 0
 
     private var isCreating: Bool {
         app.isCreatingNewConversation(for: sessionId)
@@ -56,8 +55,9 @@ struct NewConversationView: View {
                         .padding(.horizontal, 28)
                 }
                 .padding(.top, 56)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { greetingHeight = $0 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                // The `@` panel may cover the greeting: it gives way and is cut off instead of pushing the page.
+                .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
+                .clipped()
                 .contentShape(Rectangle())
                 .onTapGesture { composerFocused = false }
             }
@@ -86,8 +86,9 @@ struct NewConversationView: View {
                     files: files,
                     inThreadCatIds: [],
                     includeThreadGroup: false,
-                    // The greeting stays in sight; the `@` panel takes what is left above the keyboard.
-                    room: screen.size.height - headerHeight - greetingHeight,
+                    // The `@` panel takes what is left above the keyboard, the greeting included: with a six-line
+                    // draft, keeping the greeting in sight left the panel almost nothing.
+                    room: screen.size.height - headerHeight,
                     onPick: { picture in
                         handlePickedPicture(picture, forSession: capturedSessionId, originFolder: capturedFolder)
                     },
