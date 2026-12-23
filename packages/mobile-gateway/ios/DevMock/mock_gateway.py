@@ -179,11 +179,16 @@ DEMO_HTML_REF = "work:" + "aa11" * 16
 DEMO_IMG_REF = "work:" + "bb22" * 16
 DEMO_VID_REF = "work:" + "cc33" * 16
 DEMO_PAGE_VID_REF = "work:" + "ee55" * 16
-# 40 seconds of colour bars, 320x180 H.264, so the players have something real to play and take full screen:
+# Colour bars, 320x180 H.264, so the players have something real to play and take full screen:
 #   ffmpeg -f lavfi -i "smptehdbars=size=320x180:rate=2" -t 40 -c:v libx264 -profile:v main -pix_fmt yuv420p \
 #          -crf 30 -g 80 -movflags +faststart -an test-pattern.mp4
-with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "test-pattern.mp4"), "rb") as _f:
-    TEST_PATTERN_MP4 = _f.read()
+# The video work gets a 4-second cut (-t 4 -g 8, test-pattern-short.mp4): it has stopped by the time a test reaches
+# for the player's buttons, and a stopped player keeps them on screen instead of hiding them after a moment.
+def _read_beside(name):
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), name), "rb") as f:
+        return f.read()
+TEST_PATTERN_MP4 = _read_beside("test-pattern.mp4")
+TEST_PATTERN_SHORT_MP4 = _read_beside("test-pattern-short.mp4")
 DEMO_VID_COVER_PATH = f"/api/works/cover/image?contentRef={quote(DEMO_VID_REF, safe='')}&ownerRevision=1&coverRevision=1"
 DEMO_IMG_V1_PATH = f"/api/content-publications/{quote(DEMO_IMG_REF, safe='')}/media/1"
 DEMO_IMG_V2_PATH = f"/api/content-publications/{quote(DEMO_IMG_REF, safe='')}/media/2"
@@ -549,7 +554,8 @@ h1{font-size:21px;margin:0 0 8px}h2{font-size:16px;margin:20px 0 8px;color:#8F47
 <div class="card"><h2>二、视频按需播放</h2><p>视频作品打开时先展示封面帧和播放按钮，点一下播放后才按字节区间流式加载，不浪费流量。</p></div></body></html>"""
 
         # A cat's page with a video on it. The video is in the page (a blob), since pages get nothing over plain http;
-        # 「全屏看」 plays it, which on an iPhone opens it full screen.
+        # 「全屏看」 plays it, which on an iPhone opens it full screen. A moment later the page pauses it, so the player's
+        # buttons stay on screen for a test to press (a playing one hides them).
         page_with_video = """<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>body{font-family:-apple-system,sans-serif;background:#FCF7F0;color:#141413;margin:0;padding:22px 18px;line-height:1.7}
 h1{font-size:21px;margin:0 0 8px}video{display:block;width:100%;aspect-ratio:16/9;background:#000;border-radius:10px;margin-top:12px}
@@ -563,6 +569,7 @@ for (var i = 0; i < bytes.length; i++) data[i] = bytes.charCodeAt(i);
 var v = document.getElementById('v');
 v.src = URL.createObjectURL(new Blob([data], {type: 'video/mp4'}));
 document.getElementById('go').addEventListener('click', function () { v.play(); });
+v.addEventListener('webkitbeginfullscreen', function () { setTimeout(function () { v.pause(); }, 1500); });
 </script></body></html>"""
 
         self.works = {
@@ -593,7 +600,7 @@ document.getElementById('go').addEventListener('click', function () { v.play(); 
                 "updatedAt": t - 540_000,
                 "coverSrc": media_src(DEMO_VID_COVER_PATH),
                 "placed": False,
-                "contents": {1: ("video/mp4", TEST_PATTERN_MP4)},
+                "contents": {1: ("video/mp4", TEST_PATTERN_SHORT_MP4)},
             },
             DEMO_PAGE_VID_REF: {
                 "contentRef": DEMO_PAGE_VID_REF,

@@ -47,7 +47,9 @@ final class PhoneVideoLandscapeUITests: XCTestCase {
         app.buttons["workVideoPlayButton"].tap()
         sleep(2)
 
-        // Playing in the page, not full screen: still upright.
+        // Playing in the page, not full screen: still upright. (The mock's clip is 4 seconds, so by the time we reach for
+        // the full-screen button it has stopped, and a stopped player keeps its buttons up; a playing one hides them
+        // after a moment, sooner than a busy machine finds and presses one.)
         turn(.landscapeLeft)
         expect(upright: true, "native player in the page, phone on its side")
         turn(.portrait)
@@ -102,39 +104,38 @@ final class PhoneVideoLandscapeUITests: XCTestCase {
 
     // MARK: - Full screen
 
-    /// The player's own full-screen button; its controls hide after a moment, and a tap on the picture brings them back.
+    /// The player's own full-screen button. If its controls are hidden, a tap on the picture brings them up; a tap while
+    /// they are up would hide them again, so look before tapping.
     private func enterNativeFullScreen() -> Bool {
         let enter = NSPredicate(format: "label CONTAINS[c] 'full screen' OR label CONTAINS[c] 'fullscreen' OR label CONTAINS '全屏'")
-        for _ in 0..<4 {
-            let button = app.buttons.matching(enter).firstMatch
-            if button.waitForExistence(timeout: 2), button.isHittable {
-                button.tap()
-                return true
-            }
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42)).tap()
-        }
-        print("no full-screen button among:\n\(app.buttons.debugDescription)")
-        return false
+        return pressPlayerButton(enter, picture: CGVector(dx: 0.5, dy: 0.42))
     }
 
     /// Full screen's close button (the app's own buttons are named `work…` and are left alone); a swipe down if none.
     private func leaveFullScreen() -> Bool {
         let names = ["Done", "Close", "Dismiss", "完成", "关闭", "退出全屏"].map { "label ==[c] '\($0)'" }
         let close = NSPredicate(format: "(\(names.joined(separator: " OR ")) OR label CONTAINS[c] 'exit full') AND NOT (identifier BEGINSWITH 'work')")
-        for _ in 0..<3 {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-            let button = app.buttons.matching(close).firstMatch
-            if button.waitForExistence(timeout: 2), button.isHittable {
-                button.tap()
-                sleep(2)
-                return true
-            }
+        if pressPlayerButton(close, picture: CGVector(dx: 0.5, dy: 0.5)) {
+            sleep(2)
+            return true
         }
-        print("no close button among:\n\(app.buttons.debugDescription)")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
         sleep(2)
         return element("workViewer").exists
+    }
+
+    private func pressPlayerButton(_ predicate: NSPredicate, picture: CGVector) -> Bool {
+        let button = app.buttons.matching(predicate).firstMatch
+        for _ in 0..<4 {
+            if button.waitForExistence(timeout: 3), button.isHittable {
+                button.tap()
+                return true
+            }
+            app.coordinate(withNormalizedOffset: picture).tap()
+        }
+        print("no player button matching \(predicate) among:\n\(app.buttons.debugDescription)")
+        return false
     }
 
     // MARK: - Orientation
