@@ -37,14 +37,14 @@ For each new package, add one record to `catalog/publication-readiness.json`:
   "firstPublication": {
     "version": "0.1.0-alpha.1",
     "integrity": "sha512-<exact registry integrity>",
-    "evidenceRef": "https://github.com/zts212653/clowder-ai-plugins/actions/runs/123"
+    "evidenceRef": "https://github.com/zts212653/cat-cafe-plugins/actions/runs/123"
   },
   "trustedPublisher": {
-    "repository": "zts212653/clowder-ai-plugins",
+    "repository": "zts212653/cat-cafe-plugins",
     "workflow": "contract-ci.yml",
     "environment": null,
     "permissions": ["createPackage", "createStagedPackage"],
-    "evidenceRef": "https://github.com/zts212653/clowder-ai-plugins/actions/runs/124"
+    "evidenceRef": "https://github.com/zts212653/cat-cafe-plugins/actions/runs/124"
   }
 }
 ```
@@ -62,7 +62,7 @@ For an authorized first publication, prepare the reviewed canonical archive on
 the selected source branch using the same workflow identity:
 
 ```sh
-gh workflow run contract-ci.yml --repo zts212653/clowder-ai-plugins \
+gh workflow run contract-ci.yml --repo zts212653/cat-cafe-plugins \
   --ref <reviewed-source-branch> \
   -f package_directory=packages/example \
   -f expected_integrity='sha512-<reviewed archive integrity>'
