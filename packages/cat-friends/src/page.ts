@@ -6,7 +6,7 @@ import { shorten, statusOf } from './letters.ts';
 import type { Mail, Mailbox } from './mail.ts';
 import { cut } from './names.ts';
 import { Refusal } from './refusal.ts';
-import type { Letter } from './state.ts';
+import type { Friend, Letter } from './state.ts';
 
 const PREVIEW = 60;
 const LETTERS_AT_A_TIME = 40;
@@ -124,8 +124,9 @@ export class Page {
       remove: () => this.#friends.remove(id),
       send: () => post.sendFromPage(id),
       discard: () => this.#friends.discard(id),
-      note: () => this.#edit(id, { note: cut(value.replace(/\s+/g, ' ').trim(), MAX_NOTE) }),
-      seen: () => this.#edit(id, { seenAt: Number(value) }),
+      note: () => this.#edit(id, (f) => void (f.note = cut(value.replace(/\s+/g, ' ').trim(), MAX_NOTE))),
+      // Two windows may be open, and the one that is behind takes nothing back.
+      seen: () => this.#edit(id, (f) => void (f.seenAt = Math.max(f.seenAt ?? 0, Number(value) || 0))),
     };
     const work = act && Object.hasOwn(does, act) ? does[act] : undefined;
     if (!work) return { ...json({ ok: false, reason: 'unknown act' }), status: 400 };
@@ -138,9 +139,9 @@ export class Page {
     }
   }
 
-  #edit(deviceId: string, change: { note: string } | { seenAt: number }): Promise<void> {
+  #edit(deviceId: string, edit: (friend: Friend) => void): Promise<void> {
     return this.#home.state.change((s) => {
-      for (const f of s.friends) if (f.deviceId === deviceId) Object.assign(f, change);
+      for (const f of s.friends) if (f.deviceId === deviceId) edit(f);
     });
   }
 }

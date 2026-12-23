@@ -3,7 +3,7 @@ import type { Why } from '../src/refusal.ts';
 import { close, copy, get, post } from './bridge.ts';
 import { copyText as c } from './copy.ts';
 import { arrivedLetter, button, type Friend, unsentLetter } from './letters.ts';
-import { escape, hasPortrait, setPortrait, stamp } from './stamp.ts';
+import { escape, hasPortrait, SHARED, setPortrait, stamp } from './stamp.ts';
 
 const POLL_MS = 5000;
 const MORE = 40;
@@ -27,6 +27,7 @@ const ui = {
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 document.title = c.title;
+document.body.insertAdjacentHTML('beforeend', SHARED);
 $('detail').innerHTML = '<header id="head"></header><div id="notice"></div><div id="body"></div>';
 
 /** Only what changed is redrawn, so a poll never takes the text he is typing or his place in a letter. */
@@ -45,6 +46,7 @@ function paint(id: string, html: string): boolean {
   return true;
 }
 
+const onlyList = () => matchMedia('(max-width: 640px)').matches && ui.side === 'list';
 const current = () => view?.friends.find((f) => f.deviceId === ui.friend);
 
 function list(v: PageView): string {
@@ -60,7 +62,7 @@ function list(v: PageView): string {
 const busy = (act: string) => (ui.busy === act ? 'disabled' : '');
 
 function row(f: Friend): string {
-  const here = !ui.adding && f.deviceId === ui.friend;
+  const here = !ui.adding && !onlyList() && f.deviceId === ui.friend;
   const cats = (f.cats.length ? f.cats : [f.name]).slice(0, 2);
   const last = f.last ? c.says(f.last.mine ? c.me : f.last.from || c.himself(f.name), f.last.text) : f.cats.join('、');
   const news = here ? '' : f.unread ? c.newLetters(f.unread) : f.drafts ? c.draftWaiting : '';
@@ -152,9 +154,9 @@ async function portraits(v: PageView) {
 /** What lies open in front of him he has seen. */
 async function seen() {
   const f = current();
-  const narrow = matchMedia('(max-width: 640px)').matches && ui.side === 'list';
-  if (!f?.unread || ui.adding || narrow || document.hidden || !f.last) return;
+  if (!f?.unread || ui.adding || onlyList() || document.hidden || !f.last) return;
   await post('page/act', { act: 'seen', id: f.deviceId, value: String(f.last.at) });
+  f.unread = 0;
 }
 
 interface Done {

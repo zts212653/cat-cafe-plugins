@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { appendFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import type { Friend } from '../page/letters.ts';
 import { Mailbox } from '../src/mail.ts';
 import type { State } from '../src/state.ts';
 import type { Home } from './fake-home.ts';
@@ -64,6 +65,9 @@ test('the dot is for what the owner has not seen: new letters, and people who as
   assert.equal(unread, 1);
   await ours.page.press('seen', deviceId, String(last?.at));
   assert.equal(await ours.page.badge(), 0);
+  // Another window that was behind does not make them new again.
+  await ours.page.press('seen', deviceId, '1');
+  assert.equal(await ours.page.badge(), 0);
   // Our own letters are nothing new to him.
   await (await write(ours, '山上的猫咖', '在')).send();
   assert.equal(await ours.page.badge(), 0);
@@ -121,4 +125,12 @@ test("the owner's note about a friend reaches our cats and nobody else", async (
   await befriend(ours, theirs);
   assert.equal((await friendOf(ours)).note, '他是老同学， 只聊公开的事');
   assert.doesNotMatch(JSON.stringify([theirs.letters, await theirs.page.view()]), /老同学/);
+});
+
+test('a letter is drawn the same way each time, so a poll that brings nothing new leaves the page alone', async () => {
+  Object.assign(globalThis, { document: { documentElement: { lang: 'zh' } } });
+  const { arrivedLetter } = await import('../page/letters.ts');
+  const friend = { deviceId: 'a', name: '山上的猫咖' } as Friend;
+  const draw = () => arrivedLetter({ id: '1', mine: false, from: '年糕', to: '', text: '在吗', at: 0 }, friend, '河边的猫咖', false);
+  assert.equal(draw(), draw());
 });
