@@ -100,6 +100,7 @@ import base64
 import copy
 import hashlib
 import json
+import mimetypes
 import os
 import re
 import secrets
@@ -464,6 +465,8 @@ class State(home_asks.HomeAsks):
             self.todo_cats_meta = mention.get("cats", self.todo_cats_meta)
             self.cat_order = mention.get("catOrder", self.cat_order)
             self.mention_targets = mention.get("targets", self.mention_targets)
+            self._mention_main = mention.get("main")
+            self._mention_media = mention.get("media") or {}
         self.shell_copy_bytes = b'{"v":1,"version":"empty","entries":{}}'
         self.shell_copy_etag = '"mock-empty"'
         if os.path.exists(SHELL_COPY_FALLBACK):
@@ -472,6 +475,23 @@ class State(home_asks.HomeAsks):
             digest = hashlib.sha256(self.shell_copy_bytes).hexdigest()[:16]
             self.shell_copy_etag = f'"mock-{digest}"'
         self._seed()
+        # {"main": {"preferredCats": [...], "speakers": [oldest, ..., newest]}}: the main conversation as the desktop
+        # conversation being compared, so the panel's 本对话 and stars come from the same state.
+        # {"media": {"/uploads/<name>": "<local file>"}}: plugin icons the host keeps on its uploads.
+        for host_path, local in getattr(self, "_mention_media", {}).items():
+            with open(local, "rb") as f:
+                self.media[host_path] = (mimetypes.guess_type(local)[0] or "image/png", f.read())
+        main = getattr(self, "_mention_main", None)
+        if main:
+            cid = "thread_demo_main"
+            self.conversations[cid]["preferredCats"] = list(main.get("preferredCats") or [])
+            names = {c["id"]: c.get("nickname") or c.get("displayName") or c["id"] for c in self.todo_cats_meta}
+            base = now_ms() - 600_000
+            self.messages[cid] = [
+                message(cid, f"msg_mention_{i}", {"kind": "cat", "catId": cat_id, "name": names.get(cat_id, cat_id)},
+                        "收到。", base + i * 60_000)
+                for i, cat_id in enumerate(main.get("speakers") or [])
+            ]
 
     # -- seed -------------------------------------------------------------
 

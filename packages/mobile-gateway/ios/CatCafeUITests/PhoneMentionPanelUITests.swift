@@ -1,0 +1,105 @@
+import XCTest
+
+/// The `@` panel in a conversation against DevMock, as he uses it: type `@` (本对话 on top, the families, 快捷), type two
+/// letters to filter, long-press for the introduction, insert, send. Start the mock with `MOCK_MENTION_CATALOG` (a local
+/// `{cats, catOrder, targets, main}` taken from the host) to shoot the panel on the desktop's own data;
+/// `CATCAFE_MENTION_QUERY` sets the two letters (default `ng`, 奶盖 in the mock).
+final class PhoneMentionPanelUITests: XCTestCase {
+    private var app: XCUIApplication!
+    private var mock: MockGateway!
+
+    func testMentionPanelBrowseFilterIntroInsertAndSend() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let link = env["CATCAFE_PAIR_LINK"], !link.isEmpty else {
+            throw XCTSkip("Start DevMock/mock_gateway.py and pass TEST_RUNNER_CATCAFE_PAIR_LINK.")
+        }
+        continueAfterFailure = false
+        mock = try XCTUnwrap(MockGateway(link: link))
+        app = XCUIApplication()
+        app.launch()
+        if element("pairLinkField").waitForExistence(timeout: 5) {
+            let field = element("pairLinkField")
+            field.tap()
+            field.typeText(link)
+            app.buttons["pairConnect"].tap()
+        }
+
+        let mainRow = element("star-thread_demo_main")
+        must(mainRow, 20)
+        mainRow.tap()
+        let field = element("composerField")
+        must(field, 10)
+        sleep(2)
+
+        // Browse: the families, each with its color bar, and the cats who wrote here on top.
+        field.tap()
+        field.typeText("@")
+        must(element("mentionPopup"), 5)
+        must(matching("mentionFamily-").firstMatch, 5)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'mentionOption-'")).count > 0)
+        sleep(1)
+        shot("mention-01-browse")
+
+        // Two letters filter into the desktop's ranked list.
+        let query = env["CATCAFE_MENTION_QUERY"].flatMap { $0.isEmpty ? nil : $0 } ?? "ng"
+        field.typeText(query)
+        let first = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'mentionOption-'")).firstMatch
+        must(first, 5)
+        XCTAssertFalse(matching("mentionFamily-").firstMatch.exists, "a filter shows the list, not the families")
+        let handle = String(first.identifier.dropFirst("mentionOption-".count))
+        sleep(1)
+        shot("mention-02-filter-\(query)")
+
+        // A long press shows the introduction; its 插入 inserts the handle in place of `@<query>`.
+        first.press(forDuration: 1.2)
+        let insert = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '插入'")).firstMatch
+        must(insert, 5)
+        sleep(1)
+        shot("mention-03-intro")
+        insert.tap()
+        XCTAssertTrue(waitForDisappearance(element("mentionPopup"), timeout: 5))
+        let text = field.value as? String ?? ""
+        XCTAssertEqual(text, "\(handle) ", "the handle replaces @\(query)")
+
+        field.typeText("看一下这个")
+        let seq = mock.lastSeq()
+        app.buttons["composerSend"].tap()
+        sleep(2)
+        let sent = mock.requests(since: seq).first { $0.method == "POST" && $0.path.hasSuffix("/messages") }
+        XCTAssertEqual(sent?.body?["text"] as? String, "\(handle) 看一下这个")
+        shot("mention-04-sent")
+    }
+
+    private func element(_ id: String) -> XCUIElement {
+        app.descendants(matching: .any)[id]
+    }
+
+    private func matching(_ prefix: String) -> XCUIElementQuery {
+        app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", prefix))
+    }
+
+    private func must(_ element: XCUIElement, _ timeout: TimeInterval, file: StaticString = #filePath, line: UInt = #line) {
+        if !element.waitForExistence(timeout: timeout) {
+            shot("fail-missing-\(element.identifier)")
+            XCTFail("Missing \(element)", file: file, line: line)
+        }
+    }
+
+    private func waitForDisappearance(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
+        let pred = NSPredicate(format: "exists == false")
+        return XCTWaiter.wait(for: [expectation(for: pred, evaluatedWith: element)], timeout: timeout) == .completed
+    }
+
+    private func shot(_ name: String) {
+        let img = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: img)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let dir = ProcessInfo.processInfo.environment["CATCAFE_SHOTS_DIR"], !dir.isEmpty {
+            let url = URL(fileURLWithPath: dir).appendingPathComponent("\(name).png")
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? img.pngRepresentation.write(to: url)
+        }
+    }
+}

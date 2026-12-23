@@ -241,16 +241,21 @@ struct MentionPanelCard: View {
     }
 }
 
-/// A plugin's icon as the desktop's `PluginTargetIcon` draws it. An address avatar comes inline (`data:image/…`) and is
-/// shown as it is; a package icon is a host file (`/api/plugin-manager/plugins/<id>/icon`, usually SVG) the phone is not
-/// served, so it and the named glyphs show the closest SF Symbol.
+/// A plugin's icon as the desktop's `PluginTargetIcon` draws it. An image on the host's uploads (an address avatar) comes
+/// through the gateway's picture route like a message picture; an inline `data:` image is shown as it is. A package icon
+/// (`/api/plugin-manager/plugins/<id>/icon`, usually SVG) is not served to the phone, so it and the named glyphs show the
+/// closest SF Symbol.
 private struct MentionPluginIconView: View {
+    @Environment(AppModel.self) private var app
     let icon: MentionPluginIcon?
     let size: CGFloat
 
     var body: some View {
+        let picture = Self.picturePath(icon)
         Group {
             if let image = Self.inlineImage(icon) {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else if let picture, case .loaded(let image)? = app.pictures.state(for: picture) {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
                 Self.glyph(icon).font(.system(size: size * 0.55)).foregroundStyle(Palette.body)
@@ -259,6 +264,16 @@ private struct MentionPluginIconView: View {
         .frame(width: size, height: size)
         .background(Palette.surface2)
         .clipShape(RoundedRectangle(cornerRadius: size > 20 ? 6 : 4, style: .continuous))
+        .task(id: picture) { if let picture { await app.pictures.load(picture) } }
+    }
+
+    /// `/v1/media?u=/uploads/…` for an image on the host's uploads, the one kind of host file the gateway serves.
+    static func picturePath(_ icon: MentionPluginIcon?) -> String? {
+        guard case .image(_, let src)? = icon, src.hasPrefix("/uploads/") else { return nil }
+        var parts = URLComponents()
+        parts.path = "/v1/media"
+        parts.queryItems = [URLQueryItem(name: "u", value: src)]
+        return parts.string
     }
 
     static func inlineImage(_ icon: MentionPluginIcon?) -> UIImage? {
