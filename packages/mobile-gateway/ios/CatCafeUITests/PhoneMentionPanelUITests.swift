@@ -33,11 +33,15 @@ final class PhoneMentionPanelUITests: XCTestCase {
 
         // Browse: the families, each with its color bar, and the cats who wrote here on top.
         field.tap()
+        _ = app.keyboards.firstMatch.waitForExistence(timeout: 5)
+        sleep(1)
+        let composerWithoutPanel = composerBottom()
         field.typeText("@")
         must(element("mentionPopup"), 5)
         must(matching("mentionFamily-").firstMatch, 5)
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'mentionOption-'")).count > 0)
         sleep(1)
+        expectComposerStays(at: composerWithoutPanel)
         shot("mention-01-browse")
 
         // Two letters filter into the desktop's ranked list.
@@ -75,6 +79,18 @@ final class PhoneMentionPanelUITests: XCTestCase {
         }
         XCTAssertEqual(sent?.body?["text"] as? String, "\(handle) 看一下这个")
         shot("mention-04-sent")
+    }
+
+    /// Where the composer's field ends right now.
+    private func composerBottom() -> CGFloat { element("composerField").frame.maxY }
+
+    /// Opening the `@` panel must not push the composer down: a tall panel used to push the field under the keyboard.
+    /// Measured against where the field sat with the keyboard up and no panel, because the keyboard's own frame, as UI
+    /// tests see it, did not show the overlap.
+    private func expectComposerStays(at before: CGFloat, file: StaticString = #filePath, line: UInt = #line) {
+        let after = composerBottom()
+        print("composer check — field ends at \(before) without the panel, \(after) with it; keyboard \(app.keyboards.firstMatch.frame)")
+        XCTAssertLessThanOrEqual(after, before + 1, "the composer ends at \(after) with the panel open, \(before) without", file: file, line: line)
     }
 
     private func element(_ id: String) -> XCUIElement {
