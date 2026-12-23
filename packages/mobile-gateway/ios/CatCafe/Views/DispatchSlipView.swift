@@ -1,8 +1,8 @@
 import CatCafeKit
 import SwiftUI
 
-/// The words of the slips on screen (`GET /v1/glance`), read together and only when what home says about a
-/// conversation changes, as the desktop's `thread-glance-store`.
+/// The words of the slips on screen (`GET /v1/glance`), read together and again only when what home says about a
+/// conversation changes (its state, or someone spoke there), as the desktop's `thread-glance-store`.
 @MainActor
 @Observable
 final class GlanceStore {
@@ -11,23 +11,14 @@ final class GlanceStore {
     /// Bumped when the app comes back: what changed while it was away is read again.
     private(set) var generation = 0
 
-    /// One ask per conversation: its state and its own serial. Only its own answer is kept, so an older read
-    /// landing late never replaces a newer one, even for the same state asked twice.
-    private struct Ask: Equatable {
-        var key: String
-        var serial: Int
-    }
-
-    @ObservationIgnored private var wanted: [String: String] = [:]
-    @ObservationIgnored private var asked: [String: Ask] = [:]
-    @ObservationIgnored private var serial = 0
+    /// Which reads are wanted, sent and still count (`GlanceAsks`): once a newer state is wanted, an earlier read's
+    /// answer is dropped, even when it lands first.
+    @ObservationIgnored private var asks = GlanceAsks()
     @ObservationIgnored private var flush: Task<Void, Never>?
 
     /// The slip of `id` is on screen at `key`. Nothing is asked when that very state was the last one asked.
     func want(_ id: String, key: String, client: GatewayClient?) {
-        let tagged = "\(generation)|\(key)"
-        guard let client, asked[id]?.key != tagged else { return }
-        wanted[id] = tagged
+        guard let client, asks.want(id, key: "\(generation)|\(key)") else { return }
         // Slips that come on screen together are read together.
         flush = flush ?? Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(80))
@@ -41,25 +32,15 @@ final class GlanceStore {
 
     private func send(_ client: GatewayClient) async {
         flush = nil
-        let batch = wanted
-        wanted = [:]
-        let ids = Array(batch.keys)
-        for start in stride(from: 0, to: ids.count, by: DispatchSlip.maxIdsPerRead) {
-            let chunk = Array(ids[start..<min(start + DispatchSlip.maxIdsPerRead, ids.count)])
-            var asks: [String: Ask] = [:]
-            for id in chunk {
-                serial += 1
-                asks[id] = Ask(key: batch[id] ?? "", serial: serial)
-            }
-            asked.merge(asks) { _, new in new }
+        for batch in asks.send(batchesOf: DispatchSlip.maxIdsPerRead) {
             do {
-                let answer = try await client.glance(chunk)
-                for id in chunk where asked[id] == asks[id] {
+                let answer = try await client.glance(batch.map(\.id))
+                for (id, ask) in batch where asks.counts(id, ask) {
                     items[id] = answer.first { $0.conversationId == id } ?? ConversationGlance(conversationId: id)
                 }
             } catch {
                 // Not read: asked again the next time the slip wants it.
-                for id in chunk where asked[id] == asks[id] { asked[id] = nil }
+                for (id, ask) in batch { asks.failed(id, ask) }
             }
         }
     }
@@ -79,7 +60,9 @@ struct DispatchSlipView: View {
         let waiting = app.home?.waiting ?? []
         let glance = app.glance.items[conversationId]
         let facts = DispatchSlip.facts(conversationId: conversationId, working: working, waiting: waiting, glance: glance)
-        let key = DispatchSlip.readKey(conversationId: conversationId, working: working, waiting: waiting)
+        let lastActiveAt = DispatchSlip.lastActiveAt(conversationId: conversationId, stars: app.home?.stars ?? [])
+        let key = DispatchSlip.readKey(conversationId: conversationId, working: working, waiting: waiting,
+                                       lastActiveAt: lastActiveAt)
         let when = facts.lineAt.map { TimeText.agoPhrase($0, nowMs: app.nowMs) }
 
         HStack(alignment: .top, spacing: 8) {

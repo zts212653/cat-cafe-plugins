@@ -3,8 +3,8 @@ import test from 'node:test';
 import type { CatRef } from '../src/model/protocol.ts';
 import { glanceFromHost, parseGlanceIds } from '../src/model/thread-glance.ts';
 import { DeviceRegistry } from '../src/pairing/devices.ts';
-import { call } from './https-client.ts';
-import { boot, CHILD, state } from './integration-world.ts';
+import { call, until } from './https-client.ts';
+import { boot, CHILD, msg, state } from './integration-world.ts';
 
 // All ids, names and words here are made up (the repository is public).
 const REF = `work:${'a'.repeat(64)}`;
@@ -111,6 +111,25 @@ test('GET /v1/glance reads the host once for all ids and answers in the phone’
     }
     assert.equal((await call(g.port, 'GET', `/v1/glance?ids=${CHILD}`)).status, 401);
     assert.equal(g.upstream.todoCalls.length, calls, 'refused requests never reach the host');
+  } finally {
+    await g.close();
+  }
+});
+
+test('a cat speaking in a conversation opened from a home star reads home again, so its slip and moon move with it', async () => {
+  // CHILD is a moon of MAIN, not a star itself; home data is otherwise read once a minute.
+  const g = await boot(state());
+  try {
+    const { code } = await new DeviceRegistry(g.storage).createPairCode();
+    const paired = await call(g.port, 'POST', '/v1/pair', { body: { code, deviceName: 'Example Phone', platform: 'ios' } });
+    const key = paired.body.deviceKey as string;
+    await call(g.port, 'GET', '/v1/home', { key });
+    await new Promise((resolve) => setTimeout(resolve, 1200)); // reads at boot settle
+    const reads = g.upstream.constellationReads.length;
+    const said = Date.now();
+    g.upstream.state.messages.set(CHILD, [...(g.upstream.state.messages.get(CHILD) ?? []), msg(CHILD, 'opus55', said, { content: '示例：第二句。' })]);
+    g.upstream.io.to(`thread:${CHILD}`).emit('agent_message', { type: 'done', catId: 'opus55', threadId: CHILD, isFinal: true });
+    await until(() => g.upstream.constellationReads.length > reads, 2000);
   } finally {
     await g.close();
   }

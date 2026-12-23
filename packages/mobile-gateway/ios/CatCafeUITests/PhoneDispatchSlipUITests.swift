@@ -31,8 +31,12 @@ final class PhoneDispatchSlipUITests: XCTestCase {
         try XCUIScreen.main.screenshot().pngRepresentation.write(to: file)
     }
 
-    /// Scrolls the conversation up until `e` is on screen.
+    /// Scrolls the conversation until `e` is on screen: towards the newest messages first (the cards are the latest
+    /// ones), then back up.
     private func reveal(_ e: XCUIElement) {
+        for _ in 0..<4 where !(e.exists && e.isHittable) {
+            app.swipeUp()
+        }
         for _ in 0..<8 where !(e.exists && e.isHittable) {
             app.swipeDown()
         }
@@ -81,6 +85,15 @@ final class PhoneDispatchSlipUITests: XCTestCase {
         let reads = mock.requests(since: since).filter { $0.method == "GET" && $0.path == "/v1/glance" }
         XCTAssertFalse(reads.isEmpty)
         XCTAssertLessThanOrEqual(reads.count, 2, "\(reads.map(\.path))")
+
+        // The same cat goes on working there and says something new: only home's time for it moves, and the slip
+        // reads its words again.
+        let beforeMore = mock.lastSeq()
+        mock.call("POST", "dev/dispatch-slip-says", body: ["conversationId": running, "text": "示例：第二句也接上了。"])
+        waitForLabel(element("dispatchSlipLatest-" + running), containing: "第二句也接上了")
+        waitForLabel(element("dispatchSlipStatus-" + running), containing: "在做")
+        XCTAssertTrue(mock.requests(since: beforeMore).contains { $0.method == "GET" && $0.path == "/v1/glance" })
+        try shot("dispatch-slip-same-cat-again")
 
         // A saved work opens in the work viewer.
         element("dispatchSlipWork-" + running).tap()

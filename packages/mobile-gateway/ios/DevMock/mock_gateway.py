@@ -45,7 +45,8 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
   turn) and a receipt with no reply to sit under; answers their ids. GET /v1/memory/matters/<id>/write-receipt reads them.
 - POST /dev/dispatch-slip {"conversationId"?}: three approved open-thread cards with the slips of the conversations
   they opened (working with a saved work, waiting for the owner, quiet with a work its message carries); GET /v1/glance
-  answers their last words and works.
+  answers their last words and works. POST /dev/dispatch-slip-says {"conversationId"?, "text"?}: the cat on it says
+  something new (its line and its time as a moon on home move; who runs it stays).
 - POST /dev/choices {"conversationId"?}: choices a cat asks (alone, a pair answered together, a whisper, a card grid,
   one bound to a runtime decision); answers their message ids. PATCH …/messages/<id>/block-state saves an answer.
 - POST /dev/widgets {"conversationId"?, "set"?}: HTML widgets a cat made (a short one with a button, a tall one past
@@ -1040,6 +1041,13 @@ h1{font-size:21px;margin:0 0 8px}h2{font-size:16px;margin:20px 0 8px;color:#8F47
                                                     "decidedAt": now - 3_500_000}}]))
         with self.lock:
             self.glances.update(glances)
+            # The three are moons of `cid`'s star, as the host lists a conversation's children; their times move home.
+            star = next((x for x in self.home["stars"] if x["id"] == cid), None)
+            if star is not None:
+                ids = {k for k, _, _ in kids}
+                star["kids"] = [{"id": k, "title": t, "lastActiveAt": glances[k]["line"]["at"], "running": i == 0,
+                                 "waiting": i == 1} for i, (k, t, _) in enumerate(kids)] + \
+                               [k for k in star.get("kids", []) if k["id"] not in ids]
             self.home["working"] = [w for w in self.home["working"] if w["id"] != kids[0][0]] + [{
                 "id": kids[0][0], "title": kids[0][1], "parentId": cid, "cat": XIAOXINGXING, "startedAt": now - 60_000}]
             self.home["waiting"] = [w for w in self.home["waiting"] if w["conversationId"] != kids[1][0]] + [{
@@ -1050,6 +1058,25 @@ h1{font-size:21px;margin:0 0 8px}h2{font-size:16px;margin:20px 0 8px;color:#8F47
             self.add_message(card)
         self.emit("home", self.home_body())
         return {"cards": [c["id"] for c in cards], "conversations": [k for k, _, _ in kids], "work": work_ref}
+
+    def dispatch_slip_says(self, kid, text):
+        """The cat on `kid` says something new: its last line moves and so does its time as a moon on home (the
+        gateway reads home again when a moon speaks); the state (who runs it, whether it waits) stays as it was."""
+        now = now_ms()
+        with self.lock:
+            glance = self.glances.get(kid)
+            if glance is None or glance.get("line") is None:
+                return None
+            mid = "msg_demo_slip_more_%d" % now
+            glance["line"] = dict(glance["line"], text=text, at=now, messageId=mid)
+            who = glance["line"]["cat"]
+            for star in self.home["stars"]:
+                for moon in star.get("kids", []):
+                    if moon["id"] == kid:
+                        moon["lastActiveAt"] = now
+        self.add_message(message(kid, mid, author(who), text, now))
+        self.emit("home", self.home_body())
+        return {"messageId": mid}
 
     def seed_choices(self, cid="thread_demo_main"):
         """Choices a cat asks, as the gateway passes the host's interactive blocks: one alone (with a custom answer), two
@@ -2750,6 +2777,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, STATE.seed_settled_cards(body.get("conversationId") or "thread_demo_main"))
         if parts == ["dev", "dispatch-slip"]:
             return self.send_json(200, STATE.seed_dispatch_slip(body.get("conversationId") or "thread_demo_main"))
+        if parts == ["dev", "dispatch-slip-says"]:
+            said = STATE.dispatch_slip_says(body.get("conversationId") or "thread_demo_slip_run", body.get("text") or "示例：又说了一句。")
+            return self.send_json(200, said) if said else self.send_json(404, {"code": "not_found", "message": "No such slip"})
         if parts == ["dev", "widgets"]:
             return self.send_json(200, STATE.seed_widgets(body.get("conversationId") or "thread_demo_main", body.get("set")))
         if parts == ["dev", "long-thread"]:
