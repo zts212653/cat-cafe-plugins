@@ -213,6 +213,8 @@ final class PhoneLearningUITests: XCTestCase {
         text.press(forDuration: 1)
         let quote = app.menuItems["引用回复"]
         wait(quote)
+        // The system's word selection, not a whole-message menu: its own 「拷贝」 sits beside 「引用回复」.
+        XCTAssertTrue(app.menuItems["拷贝"].exists, "the edit menu of a selection")
         quote.tap()
         wait(element("composerQuoteBar"))
         // A new simulator presents the keyboard's one-time slide-to-type sheet.
@@ -298,6 +300,36 @@ final class PhoneLearningUITests: XCTestCase {
         XCTAssertEqual(whole["text"] as? String, body)
         XCTAssertEqual(whole["selectionStart"] as? Int, 0)
         XCTAssertEqual(whole["selectionEnd"] as? Int, body.utf16.count)
+    }
+
+    /// A code block's 「复制」 puts its code, and only its code, on the clipboard: pasted into the composer to check,
+    /// as a person would (the test runner reading the clipboard itself would ask for permission).
+    func testCodeBlockCopiesItsCode() throws {
+        try launch()
+        element("star-thread_demo_main").tap()
+        wait(element("composerField"))
+        let code = "pnpm --filter kit test"
+        _ = try insertMessage("Run this:\n\n```bash\n\(code)\n```\n\nThen tell me.")
+        wait(app.textViews.matching(NSPredicate(format: "value CONTAINS %@", code)).firstMatch)
+        // The newest code block is the one just inserted, at the bottom.
+        let copy = app.buttons.matching(identifier: "codeCopy").allElementsBoundByIndex.last
+        let button = try XCTUnwrap(copy, "a code block's copy button")
+        XCTAssertEqual(button.label, "复制代码")
+        try shot("code-block")
+        button.tap()
+        XCTAssertEqual(button.value as? String, "已复制")
+        try shot("code-block-copied")
+
+        let editor = element("composerField")
+        editor.tap()
+        let paste = app.menuItems["粘贴"]
+        if !paste.waitForExistence(timeout: 2) { editor.tap() }
+        if !paste.waitForExistence(timeout: 2) { editor.press(forDuration: 1.2) }
+        wait(paste)
+        paste.tap()
+        let pasted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@", code), object: editor)
+        XCTAssertEqual(XCTWaiter.wait(for: [pasted], timeout: 5), .completed)
+        XCTAssertFalse((editor.value as? String ?? "").contains("Run this"), "only the code, not the message")
     }
 
     private func insertMessage(_ text: String) throws -> String {

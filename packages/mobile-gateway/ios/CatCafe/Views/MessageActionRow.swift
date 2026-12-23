@@ -41,7 +41,7 @@ struct MessageActionRow: View {
     private func icon(_ name: String, label: String, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: name)
-                .font(.system(size: 13.5))
+                .font(.subheadline)
                 .foregroundStyle(Palette.muted)
                 .frame(width: 36, height: 32)
                 .contentShape(Rectangle())

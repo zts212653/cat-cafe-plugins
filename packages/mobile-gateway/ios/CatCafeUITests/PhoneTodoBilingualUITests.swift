@@ -564,6 +564,8 @@ final class PhoneTodoBilingualUITests: XCTestCase {
             XCTAssertEqual(group.label, zh ? "群聊" : "Group chat")
             let collapsed = app.buttons["processBrief-msg_demo_0203"]
             let expanded = app.buttons["processDetail-msg_demo_0203"]
+            // The light row under each reply makes the conversation taller: go back up to that reply.
+            scrollBack(to: collapsed, maxSwipes: 6)
             must(collapsed, 10)
             XCTAssertEqual(collapsed.label, zh ? "收起" : "Collapsed")
             XCTAssertEqual(expanded.label, zh ? "展开" : "Expanded")
@@ -579,6 +581,8 @@ final class PhoneTodoBilingualUITests: XCTestCase {
             let quoteTitle = zh ? "引用回复" : "Reply"
             let button = app.menuItems[quoteTitle]
             must(button, 6)
+            // The system's word selection, not a whole-message menu: its own copy sits beside 「引用回复」.
+            XCTAssertTrue(app.menuItems[zh ? "拷贝" : "Copy"].exists, "the edit menu of a selection")
             shot("conversation-\(language)-quote")
             let seq = mock.lastSeq()
             button.tap()
@@ -600,6 +604,14 @@ final class PhoneTodoBilingualUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["workViewerMetadata"].label, expected)
         app.buttons["workViewerClose"].tap()
         must(element("worksTab"), 8)
+    }
+
+    /// Drags the conversation down (towards older messages) until `target` is on screen.
+    private func scrollBack(to target: XCUIElement, maxSwipes: Int) {
+        for _ in 0..<maxSwipes where !(target.exists && target.isHittable) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)))
+        }
     }
 
     private func scrollHandledTo(_ target: XCUIElement, maxSwipes: Int) {

@@ -130,24 +130,24 @@ struct MarkdownView: View {
                 selectableOrInline(text, origin: origin, fontSize: fontSize, lineSpacing: fontSize * 0.32, weight: .regular, color: Palette.ink, last: last, fillWidth: fill)
             }
             .padding(.leading, CGFloat(depth) * 16 + 2)
-        case .code(_, let code):
-            ScrollView(.horizontal, showsIndicators: false) {
+        case .code(let language, let code):
+            CodeBlockView(language: language, code: code) {
                 if caret == nil, let onQuote {
                     let (attributed, key) = SelectableRunText.code(code)
                     SelectableTextView(attributedText: attributed, cacheKey: key, fill: false,
                                        onQuote: { onQuote($0.inBody(origin)) }, markdown: code, wraps: false)
                         .padding(.horizontal, 12)
-                        .padding(.vertical, 10)
+                        .padding(.top, 4)
+                        .padding(.bottom, 10)
                 } else {
                     (Text(code) + (last && caret != nil ? caretText(caret ?? true) : Text("")))
                         .font(.system(size: 13.5, design: .monospaced))
                         .foregroundStyle(Palette.ink)
                         .padding(.horizontal, 12)
-                        .padding(.vertical, 10)
+                        .padding(.top, 4)
+                        .padding(.bottom, 10)
                 }
             }
-            .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.hairline))
         case .quote(let text):
             selectableOrInline(text, origin: origin, fontSize: fontSize - 1, lineSpacing: 4, weight: .regular, color: Palette.body, last: last, fillWidth: fill)
                 .padding(.leading, 12)
