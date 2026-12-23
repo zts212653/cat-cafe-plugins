@@ -30,6 +30,10 @@ struct ComposerBar: View {
     var preferredCatIds: [String] = []
     /// Whether `@thread` should appear in the `@` picker (false on New Conversation).
     var includeThreadGroup: Bool = true
+    /// The most height this bar may take with its `@` panel open: what the screen has above the keyboard, less what
+    /// has to stay in sight above the bar. The panel gets what the composer leaves, up to its own 320; without this a
+    /// tall panel pushed the composer under the keyboard.
+    var room: CGFloat = .infinity
     /// Callbacks for attachments and quote.
     var onPick: ((ComposerPicture) -> Void)? = nil
     var onRemovePicture: ((ComposerPicture.ID) -> Void)? = nil
@@ -42,6 +46,7 @@ struct ComposerBar: View {
     var onSend: () -> Void
 
     @State private var picked: [PhotosPickerItem] = []
+    @State private var boxHeight: CGFloat = 0
     @State private var photoPickerOpen = false
     @State private var cameraOpen = false
     @State private var fileImporterOpen = false
@@ -128,7 +133,9 @@ struct ComposerBar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let mention = activeMention {
-                MentionPanelCard(content: mention.content, onOpen: { Task { await app.refreshMentionPlugins() } }) { item in
+                // 18: the spacing below the panel and the bar's own top and bottom padding. 88 keeps a row in sight.
+                MentionPanelCard(content: mention.content, maxHeight: max(88, room - boxHeight - 18),
+                                 onOpen: { Task { await app.refreshMentionPlugins() } }) { item in
                     let applied = MentionPicker.apply(insert: item.insert, to: text, trigger: mention.trigger)
                     text = applied.text
                     selectionText = applied.text
@@ -142,6 +149,7 @@ struct ComposerBar: View {
             }
 
             composerBox
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { boxHeight = $0 }
                 .padding(.horizontal, 12)
         }
         .padding(.top, 6)

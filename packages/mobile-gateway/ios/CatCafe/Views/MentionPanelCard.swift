@@ -7,12 +7,17 @@ import UIKit
 /// list. A tap inserts; a long press shows the cat's introduction, which the desktop shows in its bottom bar.
 struct MentionPanelCard: View {
     let content: MentionPanelContent
+    /// The most height the card may take; the composer works it out from what the screen has left. Never above 320.
+    var maxHeight: CGFloat = 320
     var onOpen: () -> Void = {}
     var onSelect: (MentionPanelItem) -> Void
+    @State private var headerHeight: CGFloat = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if content.mode == .search { searchHeader }
+            if content.mode == .search {
+                searchHeader.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
+            }
             ScrollView {
                 if content.flatItems.isEmpty {
                     emptyState
@@ -22,7 +27,7 @@ struct MentionPanelCard: View {
                     list
                 }
             }
-            .frame(maxHeight: 320)
+            .frame(maxHeight: max(0, min(320, maxHeight) - (content.mode == .search ? headerHeight : 0)))
             .fixedSize(horizontal: false, vertical: true)
         }
         .background(Palette.canvas, in: RoundedRectangle(cornerRadius: 16, style: .continuous))

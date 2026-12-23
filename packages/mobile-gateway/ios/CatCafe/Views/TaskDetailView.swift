@@ -194,81 +194,87 @@ struct TaskDetailView: View {
     @State private var stopAttempt = EntrustedDecisionAttempt()
     @State private var toast: String?
     @FocusState private var composerFocused: Bool
+    @State private var offlineBarHeight: CGFloat = 0
 
     var body: some View {
-        VStack(spacing: 0) {
-            OfflineBar()
-            if loading && detail == nil {
-                VStack(spacing: 10) {
-                    ProgressView()
-                    Text("正在读取任务…")
-                        .font(Fonts.rowSub)
-                        .foregroundStyle(Palette.muted)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let errorMessage, detail == nil {
-                VStack(spacing: 12) {
-                    Text(errorMessage)
-                        .font(.system(size: 14))
-                        .foregroundStyle(Palette.muted)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 24)
-                    Button("再试一次") {
-                        Task { await load() }
+        // What the screen gives this page above the keyboard (see ConversationScreen).
+        GeometryReader { screen in
+            VStack(spacing: 0) {
+                OfflineBar()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { offlineBarHeight = $0 }
+                if loading && detail == nil {
+                    VStack(spacing: 10) {
+                        ProgressView()
+                        Text("正在读取任务…")
+                            .font(Fonts.rowSub)
+                            .foregroundStyle(Palette.muted)
                     }
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Palette.primary)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .background(Palette.primarySoft, in: Capsule())
-                    .buttonStyle(.plain)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let task = detail {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
-                        headerSection(task)
-                        if task.status != .done && task.status != .cancelled, let blocker = task.blocker, !blocker.isEmpty {
-                            blockerCard(blocker, needsMe: task.needsMe)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let errorMessage, detail == nil {
+                    VStack(spacing: 12) {
+                        Text(errorMessage)
+                            .font(.system(size: 14))
+                            .foregroundStyle(Palette.muted)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 24)
+                        Button("再试一次") {
+                            Task { await load() }
                         }
-                        if !task.steps.isEmpty {
-                            stepsSection(task)
-                        }
-                        if !task.works.isEmpty {
-                            producedWorksSection(task)
-                        }
-                        if !task.threadWorks.isEmpty {
-                            threadWorksSection(task)
-                        }
-                        if task.canAccept {
-                            acceptActionSection(task)
-                        }
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Palette.primary)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(Palette.primarySoft, in: Capsule())
+                        .buttonStyle(.plain)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 14)
-                    .padding(.bottom, 28)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let task = detail {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 18) {
+                            headerSection(task)
+                            if task.status != .done && task.status != .cancelled, let blocker = task.blocker, !blocker.isEmpty {
+                                blockerCard(blocker, needsMe: task.needsMe)
+                            }
+                            if !task.steps.isEmpty {
+                                stepsSection(task)
+                            }
+                            if !task.works.isEmpty {
+                                producedWorksSection(task)
+                            }
+                            if !task.threadWorks.isEmpty {
+                                threadWorksSection(task)
+                            }
+                            if task.canAccept {
+                                acceptActionSection(task)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.top, 14)
+                        .padding(.bottom, 28)
+                    }
+                    .refreshable { await load() }
                 }
-                .refreshable { await load() }
             }
-        }
-        .background(Palette.surface1.ignoresSafeArea())
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if let task = detail, !task.targetThreadId.isEmpty {
-                TaskBottomComposerStrip(
-                    targetThreadId: task.targetThreadId,
-                    targetThreadTitle: task.targetThreadTitle,
-                    focused: $composerFocused,
-                    onOpenThread: {
-                        composerFocused = false
-                        app.open(conversationId: task.targetThreadId, title: task.targetThreadTitle)
-                    },
-                    onSent: {
-                        toast = "已发给「\(task.targetThreadTitle.isEmpty ? "对话" : task.targetThreadTitle)」"
-                    },
-                    onNotice: { notice in
-                        toast = notice
-                    }
-                )
+            .background(Palette.surface1.ignoresSafeArea())
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if let task = detail, !task.targetThreadId.isEmpty {
+                    TaskBottomComposerStrip(
+                        targetThreadId: task.targetThreadId,
+                        targetThreadTitle: task.targetThreadTitle,
+                        focused: $composerFocused,
+                        room: screen.size.height - offlineBarHeight,
+                        onOpenThread: {
+                            composerFocused = false
+                            app.open(conversationId: task.targetThreadId, title: task.targetThreadTitle)
+                        },
+                        onSent: {
+                            toast = "已发给「\(task.targetThreadTitle.isEmpty ? "对话" : task.targetThreadTitle)」"
+                        },
+                        onNotice: { notice in
+                            toast = notice
+                        }
+                    )
+                }
             }
         }
         .navigationTitle("任务")
@@ -870,6 +876,8 @@ private struct TaskBottomComposerStrip: View {
     let targetThreadId: String
     let targetThreadTitle: String
     var focused: FocusState<Bool>.Binding
+    /// What the composer may take, `@` panel open; see `ComposerBar.room`.
+    var room: CGFloat = .infinity
     let onOpenThread: () -> Void
     let onSent: () -> Void
     let onNotice: (String) -> Void
@@ -903,6 +911,7 @@ private struct TaskBottomComposerStrip: View {
                 inThreadCatIds: store.inThreadCatIds,
                 preferredCatIds: store.preferredCatIds,
                 includeThreadGroup: true,
+                room: room,
                 onPick: store.attach,
                 onRemovePicture: store.detach,
                 onPickFile: store.attachFile,
