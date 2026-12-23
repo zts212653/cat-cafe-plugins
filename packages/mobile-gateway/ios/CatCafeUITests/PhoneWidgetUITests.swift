@@ -69,12 +69,13 @@ final class PhoneWidgetUITests: XCTestCase {
     }
 
     /// Seeds widgets, launches paired with the DevMock and opens the conversation they are in.
-    private func open(_ conversation: String, seeding body: [String: Any]) throws -> [String: String] {
+    private func open(_ conversation: String, seeding body: [String: Any], phoneSize: String? = nil) throws -> [String: String] {
         guard let link = env["CATCAFE_PAIR_LINK"] else { throw XCTSkip("Requires the local DevMock") }
         mock = try XCTUnwrap(MockGateway(link: link))
         mock.call("POST", "dev/inbox-arrival", body: ["reset": true])
         let seeded = try XCTUnwrap(mock.call("POST", "dev/widgets", body: body) as? [String: String])
         app.launchArguments = ["-AppleLanguages", "(zh-Hans,en)", "-AppleLocale", "zh_CN"]
+        if let phoneSize { app.launchArguments += ["-UIPreferredContentSizeCategoryName", phoneSize] }
         app.launchEnvironment["CATCAFE_UI_LANGUAGE"] = "zh"
         app.launch()
         if element("pairLinkField").waitForExistence(timeout: 3) {
@@ -125,8 +126,17 @@ final class PhoneWidgetUITests: XCTestCase {
     /// The desktop's `viewport-feedback`: a page at least as tall as its box would grow the box for ever. The box stops
     /// at the first height, under the 720 fold, says why; the page is laid out in exactly the box, never at 980 first.
     func testAPageAsTallAsItsBoxStopsTheBox() throws {
+        try stopsTheBox(zoom: 17.0 / 16)
+    }
+
+    /// The same page at the most a page is enlarged, 1.75.
+    func testAPageAsTallAsItsBoxStopsTheBoxEnlarged() throws {
+        try stopsTheBox(zoom: 1.75, phoneSize: "UICTContentSizeCategoryAccessibilityL")
+    }
+
+    private func stopsTheBox(zoom: Double, phoneSize: String? = nil) throws {
         continueAfterFailure = false
-        _ = try open("thread_demo_garden", seeding: ["conversationId": "thread_demo_garden", "set": "height"])
+        _ = try open("thread_demo_garden", seeding: ["conversationId": "thread_demo_garden", "set": "height"], phoneSize: phoneSize)
         let note = element("widgetHeightNote-widget_screen")
         wait(note)
         XCTAssertEqual(note.label, "内容高度依赖视口，无法确认完整内容可达。")
@@ -136,12 +146,12 @@ final class PhoneWidgetUITests: XCTestCase {
         let says = pageText("示例：铺满一屏的页面，视口").label
         print("widget heights: screen \(settled), 2 s later \(screen.frame.height), \(screen.frame.width) wide; the page says \(says)")
         XCTAssertEqual(screen.frame.height, settled, "the box keeps the height it has")
-        XCTAssertLessThan(settled, 300, "the first height: the 200 asked and the page's margins")
-        XCTAssertEqual(number(after: "视口 ", in: says), Double(settled), accuracy: 1.5, "the page's viewport is the box")
-        XCTAssertEqual(number(after: "起始宽 ", in: says), Double(screen.frame.width), accuracy: 1.5,
+        XCTAssertEqual(Double(settled), (200 + 32) * zoom, accuracy: 10 * zoom, "the first height: the 200 asked and the page's margins")
+        XCTAssertEqual(number(after: "视口 ", in: says) * zoom, Double(settled), accuracy: 2 * zoom, "the page's viewport is the box")
+        XCTAssertEqual(number(after: "起始宽 ", in: says) * zoom, Double(screen.frame.width), accuracy: 2 * zoom,
                        "the page was first laid out at the box's width")
         XCTAssertFalse(element("widgetExpand-widget_screen").exists)
-        try shot("widgets-screen")
+        try shot("widgets-screen\(phoneSize == nil ? "" : "-enlarged")")
     }
 
     /// A page that gets shorter in its box takes the box down with it.

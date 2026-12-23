@@ -83,7 +83,7 @@ struct TodoPanelSheet: View {
         VStack(spacing: 10) {
             HStack(spacing: 10) {
                 Text(todo.t("mailboxV2Copy.title"))
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(.title3.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                     .accessibilityIdentifier("todoTitle")
 
@@ -94,7 +94,7 @@ struct TodoPanelSheet: View {
                     todo.language = (todo.language == .zh) ? .en : .zh
                 } label: {
                     Text(todo.language == .zh ? "EN" : "中文")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(Palette.body)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
@@ -115,7 +115,7 @@ struct TodoPanelSheet: View {
                     }
                 } label: {
                     Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.subheadline.weight(.medium))
                         .foregroundStyle(Palette.body)
                         .frame(width: 32, height: 32)
                         .background(Palette.surface2, in: Circle())
@@ -127,7 +127,7 @@ struct TodoPanelSheet: View {
                     dismiss()
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(Palette.body)
                         .frame(width: 32, height: 32)
                         .background(Palette.surface2, in: Circle())
@@ -143,6 +143,7 @@ struct TodoPanelSheet: View {
                 sectionPill(.handled, label: todo.t("mailboxV2Copy.handledFooter"), count: nil, unknownDot: false, id: "todoTabHandled")
             }
         }
+        .barTextSize()
         .padding(.horizontal, 16)
         .padding(.top, 14)
         .padding(.bottom, 10)
@@ -159,11 +160,11 @@ struct TodoPanelSheet: View {
         } label: {
             HStack(spacing: 6) {
                 Text(label)
-                    .font(.system(size: 13.5, weight: active ? .semibold : .medium))
+                    .font(.subheadline.weight(active ? .semibold : .medium))
                     .foregroundStyle(active ? Palette.ink : Palette.muted)
                 if let count, count > 0 {
                     Text("\(count)")
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(Color.white)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 1.5)
@@ -204,7 +205,7 @@ struct TodoPanelSheet: View {
 
     private func bannerRow(_ text: String, tone: Color, fg: Color) -> some View {
         Text(text)
-            .font(.system(size: 12.5))
+            .font(.footnote)
             .foregroundStyle(fg)
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
@@ -221,7 +222,7 @@ struct TodoPanelSheet: View {
                     VStack(spacing: 10) {
                         ProgressView()
                         Text(todo.mobileText("mobile.todo.loading"))
-                            .font(.system(size: 13.5))
+                            .font(.subheadline)
                             .foregroundStyle(Palette.muted)
                     }
                     .frame(maxWidth: .infinity)
@@ -244,10 +245,10 @@ struct TodoPanelSheet: View {
                     if allEmpty {
                         VStack(spacing: 8) {
                             Image(systemName: "checkmark.circle")
-                                .font(.system(size: 28, weight: .light))
+                                .font(.title.weight(.light))
                                 .foregroundStyle(Palette.faint)
                             Text(todo.t("mailboxV2Copy.emptyAll"))
-                                .font(.system(size: 15))
+                                .font(.subheadline)
                                 .foregroundStyle(Palette.muted)
                         }
                         .frame(maxWidth: .infinity)
@@ -300,7 +301,7 @@ struct TodoPanelSheet: View {
                         Task { await todo.clearExpired(items: expired, client: app.client) }
                     } label: {
                         Text(todo.t("mailboxV2Copy.clearExpired"))
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.footnote.weight(.medium))
                             .foregroundStyle(Palette.muted)
                             .padding(.horizontal, 9)
                             .padding(.vertical, 4)
@@ -319,9 +320,9 @@ struct TodoPanelSheet: View {
                     } label: {
                         HStack(spacing: 4) {
                             Text(selectedKind.map(kindLabel) ?? todo.t("mailboxV2Copy.allKinds"))
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.footnote.weight(.medium))
                             Image(systemName: "chevron.down")
-                                .font(.system(size: 10, weight: .semibold))
+                                .font(.footnote.weight(.semibold)).imageScale(.small)
                         }
                         .foregroundStyle(Palette.body)
                         .padding(.horizontal, 9)
@@ -331,6 +332,7 @@ struct TodoPanelSheet: View {
                     .accessibilityIdentifier("todoKindFilter")
                 }
             }
+            .barTextSize()
 
             ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
                 switch entry {
@@ -381,14 +383,14 @@ struct TodoPanelSheet: View {
                         } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: staleExpanded ? "chevron.down" : "chevron.right")
-                                    .font(.system(size: 11, weight: .semibold))
+                                    .font(.footnote.weight(.semibold)).imageScale(.small)
                                     .foregroundStyle(Palette.faint)
                                 Text(todo.t("mailboxV2Copy.staleGroupTitle"))
-                                    .font(.system(size: 13, weight: .semibold))
+                                    .font(.footnote.weight(.semibold))
                                     .foregroundStyle(Palette.muted)
                                 if !waiting.isEmpty {
                                     Text(todo.t("mailboxV2Copy.staleCount", args: [.int(waiting.count)]))
-                                        .font(.system(size: 12))
+                                        .font(.footnote)
                                         .foregroundStyle(Palette.faint)
                                 }
                             }
@@ -400,7 +402,7 @@ struct TodoPanelSheet: View {
                                 Task { await todo.performAttentionAction("ignore", items: waiting, client: app.client) }
                             } label: {
                                 Text(todo.t("mailboxV2Copy.ignoreAll"))
-                                    .font(.system(size: 12, weight: .medium))
+                                    .font(.footnote.weight(.medium))
                                     .foregroundStyle(Palette.muted)
                                     .opacity(waitingBusy ? 0.45 : 1)
                             }
@@ -416,7 +418,7 @@ struct TodoPanelSheet: View {
                                 }
                             } label: {
                                 Text(todo.t("mailboxV2Copy.reread"))
-                                    .font(.system(size: 12, weight: .medium))
+                                    .font(.footnote.weight(.medium))
                                     .foregroundStyle(Palette.primary)
                                     .opacity(rereadingAny ? 0.45 : 1)
                             }
@@ -477,7 +479,7 @@ struct TodoPanelSheet: View {
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: quietExpanded ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.footnote.weight(.semibold)).imageScale(.small)
                         .foregroundStyle(Palette.faint)
                     groupHeader(todo.t("mailboxV2Copy.groups.quiet"), count: items.count)
                     Spacer()
@@ -516,7 +518,7 @@ struct TodoPanelSheet: View {
                 VStack(alignment: .leading, spacing: 12) {
                     if let actionErr = todo.historyActionError {
                     Text(actionErr)
-                        .font(.system(size: 12.5, weight: .medium))
+                        .font(.footnote.weight(.medium))
                         .foregroundStyle(Palette.criticalText)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 7)
@@ -528,7 +530,7 @@ struct TodoPanelSheet: View {
                     ProgressView().frame(maxWidth: .infinity).padding(.top, 48)
                 } else if historyTab == .history && todo.historyPreparing && todo.handledMentions.isEmpty {
                     Text(todo.t("mailboxV2Copy.rereading"))
-                        .font(.system(size: 13.5))
+                        .font(.subheadline)
                         .foregroundStyle(Palette.muted)
                         .frame(maxWidth: .infinity)
                         .padding(.top, 40)
@@ -539,7 +541,7 @@ struct TodoPanelSheet: View {
                 } else if historyTab == .history {
                     if todo.historyItems.isEmpty && todo.handledMentions.isEmpty {
                         Text(todo.t("handledHistoryCopy.empty"))
-                            .font(.system(size: 14))
+                            .font(.subheadline)
                             .foregroundStyle(Palette.muted)
                             .frame(maxWidth: .infinity)
                             .padding(.top, 48)
@@ -557,7 +559,7 @@ struct TodoPanelSheet: View {
                                     Text(todo.historyLoadingMore
                                          ? todo.t("approvalHistoryCopy.loading")
                                          : todo.t("approvalHistoryCopy.more", args: [.int(remaining)]))
-                                        .font(.system(size: 13.5, weight: .medium))
+                                        .font(.subheadline.weight(.medium))
                                         .foregroundStyle(Palette.primary)
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 10)
@@ -581,7 +583,7 @@ struct TodoPanelSheet: View {
                                     Text(todo.handledMentionsLoadingMore
                                          ? todo.t("handledHistoryCopy.readingMore")
                                          : todo.t("handledHistoryCopy.readMore"))
-                                        .font(.system(size: 13.5, weight: .medium))
+                                        .font(.subheadline.weight(.medium))
                                         .foregroundStyle(Palette.primary)
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 10)
@@ -596,7 +598,7 @@ struct TodoPanelSheet: View {
                 } else {
                     if todo.ignoredItems.isEmpty {
                         Text(todo.t("handledHistoryCopy.ignoredEmpty"))
-                            .font(.system(size: 14))
+                            .font(.subheadline)
                             .foregroundStyle(Palette.muted)
                             .frame(maxWidth: .infinity)
                             .padding(.top, 48)
@@ -611,7 +613,7 @@ struct TodoPanelSheet: View {
                                 Text(todo.ignoredItemsLoadingMore
                                      ? todo.t("handledHistoryCopy.readingMore")
                                      : todo.t("handledHistoryCopy.readMore"))
-                                    .font(.system(size: 13.5, weight: .medium))
+                                    .font(.subheadline.weight(.medium))
                                     .foregroundStyle(Palette.primary)
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 10)
@@ -637,7 +639,7 @@ struct TodoPanelSheet: View {
             historyTab = target
         } label: {
             Text(title)
-                .font(.system(size: 12.5, weight: active ? .semibold : .medium))
+                .font(.footnote.weight(active ? .semibold : .medium))
                 .foregroundStyle(active ? Palette.ink : Palette.muted)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
@@ -656,28 +658,28 @@ struct TodoPanelSheet: View {
         return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
                 Text(item.sourceFeatureId)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(Palette.muted)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
                     .background(Palette.surface2, in: Capsule())
                 Text(todo.t(resKey))
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.footnote.weight(.medium))
                     .foregroundStyle(item.resolution == "accepted" ? Palette.successText : Palette.muted)
                 Spacer()
                 Text(TimeText.short(item.decidedAt))
-                    .font(.system(size: 11.5))
+                    .font(.footnote)
                     .foregroundStyle(Palette.faint)
             }
             Text(item.summary)
-                .font(.system(size: 14, weight: .medium))
+                .font(.body.weight(.medium))
                 .foregroundStyle(Palette.ink)
             if let threadId = item.navigation?.threadId {
                 Button {
                     openConversation(threadId, item.navigation?.approvalCardRef?.messageId)
                 } label: {
                     Text(todo.t("mailboxV2Copy.openInPlace"))
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.footnote.weight(.medium))
                         .foregroundStyle(Palette.primary)
                 }
                 .buttonStyle(.plain)
@@ -757,37 +759,37 @@ struct TodoPanelSheet: View {
                     .fill(ignored ? Palette.muted : Palette.info)
                     .frame(width: 6, height: 6)
                 Text(statusLabel)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(ignored ? Palette.muted : Palette.ink)
                 Text(kindLabel)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.footnote.weight(.medium))
                     .foregroundStyle(Palette.faint)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
                     .background(Palette.surface2, in: Capsule())
                 if !catName.isEmpty {
                     Text(catName)
-                        .font(.system(size: 11.5, weight: .medium))
+                        .font(.footnote.weight(.medium))
                         .foregroundStyle(Palette.catNameColor(catId))
-                        .lineLimit(1)
+                        .lines(1)
                 }
                 Spacer(minLength: 4)
                 if let timestamp, timestamp > 0 {
                     Text(TimeText.short(timestamp))
-                        .font(.system(size: 11.5))
+                        .font(.footnote)
                         .foregroundStyle(Palette.faint)
                 }
             }
 
             if let threadTitle, !threadTitle.isEmpty {
                 Text(threadTitle)
-                    .font(.system(size: 12))
+                    .font(.footnote)
                     .foregroundStyle(Palette.muted)
-                    .lineLimit(1)
+                    .lines(1)
             }
 
             Text(bodyText)
-                .font(.system(size: 13.5))
+                .font(.body)
                 .foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -797,7 +799,7 @@ struct TodoPanelSheet: View {
                         openConversation(openCoords.threadId, openCoords.messageId)
                     } label: {
                         Text(todo.t("mailboxV2Copy.openInPlace"))
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.footnote.weight(.medium))
                             .foregroundStyle(Palette.primary)
                     }
                     .buttonStyle(.plain)
@@ -817,7 +819,7 @@ struct TodoPanelSheet: View {
                         Text(isRestoring
                              ? todo.t("mailboxEntryCopy.mentionRestoring")
                              : todo.t(canRestoreMention ? "mailboxEntryCopy.mentionRestore" : "mailboxEntryCopy.restore"))
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.footnote.weight(.medium))
                             .foregroundStyle(Palette.body)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
@@ -846,14 +848,14 @@ struct TodoPanelSheet: View {
     private func undoBar(_ receipt: TodoTransientReceipt) -> some View {
         HStack(spacing: 12) {
             Text(receipt.text)
-                .font(.system(size: 13.5, weight: .medium))
+                .font(.subheadline.weight(.medium))
                 .foregroundStyle(Color.white)
             Spacer()
             Button {
                 Task { await todo.undoLastAction(client: app.client) }
             } label: {
                 Text(todo.t("mailboxV2Copy.undo"))
-                    .font(.system(size: 13.5, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Palette.amberSoft)
             }
             .buttonStyle(.plain)
@@ -870,7 +872,7 @@ struct TodoPanelSheet: View {
                 .font(Fonts.section)
                 .foregroundStyle(Palette.muted)
             Text("\(count)")
-                .font(.system(size: 12, weight: .medium))
+                .font(.footnote.weight(.medium))
                 .foregroundStyle(Palette.faint)
         }
     }

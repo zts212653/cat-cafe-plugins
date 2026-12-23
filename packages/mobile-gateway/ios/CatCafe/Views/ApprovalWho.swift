@@ -16,21 +16,21 @@ struct ApprovalWhoRow<Effort: View>: View {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
                     Text(app.todo.catDisplayName(catId, fallbackCats: app.mentionCats))
-                        .font(.system(size: 14.5, weight: .semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Palette.ink)
-                        .lineLimit(1)
+                        .lines(1)
                     if let note {
                         Text(note)
-                            .font(.system(size: 11.5))
+                            .font(.footnote)
                             .foregroundStyle(Palette.muted)
-                            .lineLimit(1)
+                            .lines(1)
                     }
                 }
                 if let model = app.approvalModel(catId) {
                     Text(verbatim: model)
-                        .font(.system(size: 12.5))
+                        .font(.footnote)
                         .foregroundStyle(Palette.muted)
-                        .lineLimit(1)
+                        .lines(1)
                 }
             }
             Spacer(minLength: 6)
@@ -78,7 +78,7 @@ struct ApprovalEffortWords: View {
     var body: some View {
         if let words {
             Text(verbatim: words)
-                .font(.system(size: 12.5, weight: .medium))
+                .font(.footnote.weight(.medium))
                 .foregroundStyle(chosen ? Palette.primary : Palette.muted)
                 .lineLimit(1)
                 .fixedSize()
@@ -125,10 +125,10 @@ struct ApprovalEffortMenu: View {
             } label: {
                 HStack(spacing: 5) {
                     Text(verbatim: words(settings))
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.footnote.weight(.medium))
                         .foregroundStyle(choice == nil ? Palette.muted : Palette.ink)
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 9.5, weight: .semibold))
+                        .font(.footnote.weight(.semibold)).imageScale(.small)
                         .foregroundStyle(Palette.muted)
                 }
                 .padding(.horizontal, 11)
@@ -156,6 +156,8 @@ struct ApprovalEffortMenu: View {
 /// The same people on a folded line of a batch: who, on which model, and how hard.
 struct ApprovalWhoLine: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .footnote) private var avatar: CGFloat = 18
     let who: [(catId: String, effort: CatEffort?)]
 
     var body: some View {
@@ -168,20 +170,41 @@ struct ApprovalWhoLine: View {
 
     private var people: some View {
         ForEach(who, id: \.catId) { one in
-            HStack(spacing: 5) {
-                CatAvatarOrBlank(cat: app.approvalCat(one.catId), size: 18)
-                Text(app.todo.catDisplayName(one.catId, fallbackCats: app.mentionCats))
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(Palette.body)
-                    .lineLimit(1)
-                if let model = app.approvalModel(one.catId) {
-                    Text(verbatim: model)
-                        .font(.system(size: 12))
-                        .foregroundStyle(Palette.muted)
-                        .lineLimit(1)
+            // Large text has room for the name and the effort; the model takes the line under them.
+            VStack(alignment: .leading, spacing: 1) {
+                if typeSize.isAccessibilitySize {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) { name(one.catId); effort(one) }
+                        VStack(alignment: .leading, spacing: 1) { name(one.catId); effort(one) }
+                    }
+                    model(one.catId)
+                } else {
+                    HStack(spacing: 5) { name(one.catId); model(one.catId); effort(one) }
                 }
-                if let effort = one.effort { ApprovalEffortWords(catId: one.catId, effort: effort) }
             }
+        }
+    }
+
+    private func name(_ catId: String) -> some View {
+        HStack(spacing: 5) {
+            CatAvatarOrBlank(cat: app.approvalCat(catId), size: min(avatar, 34))
+            Text(app.todo.catDisplayName(catId, fallbackCats: app.mentionCats))
+                .font(.footnote)
+                .foregroundStyle(Palette.body)
+                .lines(1)
+        }
+    }
+
+    @ViewBuilder private func effort(_ one: (catId: String, effort: CatEffort?)) -> some View {
+        if let effort = one.effort { ApprovalEffortWords(catId: one.catId, effort: effort) }
+    }
+
+    @ViewBuilder private func model(_ catId: String) -> some View {
+        if let model = app.approvalModel(catId) {
+            Text(verbatim: model)
+                .font(.footnote)
+                .foregroundStyle(Palette.muted)
+                .lines(1)
         }
     }
 }
@@ -196,8 +219,8 @@ struct ApprovalFoldRow: View {
     var body: some View {
         Button(action: toggle) {
             HStack(spacing: 5) {
-                Text(verbatim: words).font(.system(size: 13, weight: .medium))
-                Image(systemName: open ? "chevron.up" : "chevron.down").font(.system(size: 10, weight: .semibold))
+                Text(verbatim: words).font(.footnote.weight(.medium))
+                Image(systemName: open ? "chevron.up" : "chevron.down").font(.footnote.weight(.semibold))
                 Spacer(minLength: 0)
             }
             .foregroundStyle(Palette.muted)

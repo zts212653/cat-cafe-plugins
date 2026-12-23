@@ -14,6 +14,7 @@ struct HomeHeader: View {
             Text("Cat Café")
                 .font(Fonts.brand)
                 .foregroundStyle(Palette.ink)
+                .barTextSize()
             Spacer()
             InboxButton()
 

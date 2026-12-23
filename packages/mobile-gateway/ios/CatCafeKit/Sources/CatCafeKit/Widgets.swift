@@ -47,7 +47,7 @@ public struct WidgetPage: Hashable, Sendable {
 /// Then each height the box takes makes the page taller again, so the box keeps the height it has and the widget says
 /// so (web `viewport-feedback`).
 public struct WidgetHeight: Equatable, Sendable {
-    /// One measure of the page: its height, and the box it was laid out in (`innerHeight`, `innerWidth`).
+    /// One measure of the page: its height, and the box it was laid out in (the root's `clientHeight`, `clientWidth`).
     public struct Sample: Equatable, Sendable {
         public var content: Double
         public var viewportHeight: Double

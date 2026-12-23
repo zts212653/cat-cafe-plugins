@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 /// (相册 / 拍照 / 文件), floating `@` cat mention picker, grey quote bar, and send button.
 struct ComposerBar: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Binding var text: String
     let placeholder: String
     var offline: Bool
@@ -273,15 +274,15 @@ struct ComposerBar: View {
                     .accessibilityIdentifier("composerBodyTooLarge")
             }
             HStack(alignment: .bottom, spacing: 8) {
-                if hasAttachmentsSupport { plusButton }
+                if hasAttachmentsSupport { plusButton.barTextSize().padding(.bottom, buttonLift) }
                 TextField(placeholder, text: fieldText, selection: $selection, axis: .vertical)
                     .disabled(dictation.state == .recording || dictation.state == .finishing)
-                    .font(.system(size: 16))
+                    .font(.body)
                     .foregroundStyle(Palette.ink)
                     .tint(Palette.primary)
                     .lineLimit(1...6)
                     .focused(focused)
-                    .padding(.vertical, 9)
+                    .padding(.vertical, Self.fieldInset)
                     .padding(.leading, hasAttachmentsSupport ? 2 : 8)
                     .accessibilityLabel(placeholder)
                     .accessibilityIdentifier("composerField")
@@ -291,22 +292,26 @@ struct ComposerBar: View {
                     else { dictate(enable: false) }
                 } label: {
                     Image(systemName: dictation.state == .idle ? "mic" : "stop.fill")
-                        .font(.system(size: 17, weight: .medium))
+                        .font(.body.weight(.medium))
                         .foregroundStyle(dictation.state == .idle ? Palette.ink : Palette.primary)
                         .frame(width: 36, height: 38).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .barTextSize()
+                .padding(.bottom, buttonLift)
                 .disabled(dictation.state == .finishing || busy)
                 .accessibilityLabel(app.todo.t(dictation.state == .idle ? "chatComposerCopy.voice" : "chatComposerCopy.stopRecording"))
                 .accessibilityIdentifier("macDictation")
                 Button(action: send) {
                     Image(systemName: "arrow.up")
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.body.weight(.semibold))
                         .foregroundStyle(canSend ? Palette.canvas : Palette.muted)
                         .frame(width: 36, height: 36)
                         .background(canSend ? Palette.primary : Palette.surface3, in: Circle())
                 }
                 .buttonStyle(.plain)
+                .barTextSize()
+                .padding(.bottom, buttonLift)
                 .disabled(!canSend)
                 .accessibilityLabel(app.todo.t("chatComposerCopy.send"))
                 .accessibilityIdentifier("composerSend")
@@ -402,6 +407,10 @@ struct ComposerBar: View {
         onSend()
     }
 
+    /// The buttons keep their size as the text grows: this sets them level with its last line.
+    private var buttonLift: CGFloat { max(0, Self.fieldInset + ReadingText.main.line(typeSize) / 2 - 18) }
+    private static let fieldInset: CGFloat = 9
+
     private var plusButton: some View {
         Menu {
             if onPick != nil {
@@ -428,7 +437,7 @@ struct ComposerBar: View {
             }
         } label: {
             Image(systemName: "plus")
-                .font(.system(size: 17, weight: .medium))
+                .font(.body.weight(.medium))
                 .foregroundStyle(Palette.ink)
                 .frame(width: 36, height: 36)
                 .background(Palette.surface2, in: Circle())
@@ -508,7 +517,7 @@ struct ComposerBar: View {
                                 onRemovePicture?(picture.id)
                             } label: {
                                 Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 18))
+                                    .font(.title3)
                                     .symbolRenderingMode(.palette)
                                     .foregroundStyle(.white, Palette.ink.opacity(0.7))
                             }
@@ -539,25 +548,26 @@ struct ComposerBar: View {
                 ForEach(files) { item in
                     HStack(spacing: 6) {
                         Image(systemName: "doc")
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.footnote.weight(.medium))
                             .foregroundStyle(Palette.primary)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(item.name)
-                                .font(.system(size: 12.5, weight: .medium))
+                                .font(.footnote.weight(.medium))
                                 .foregroundStyle(Palette.ink)
                                 .lineLimit(1)
                                 .frame(maxWidth: 150, alignment: .leading)
                             Text(item.sizeText)
-                                .font(.system(size: 11))
+                                .font(.footnote)
                                 .foregroundStyle(Palette.faint)
                         }
                         Button {
                             onRemoveFile?(item.id)
                         } label: {
                             Image(systemName: "xmark")
-                                .font(.system(size: 10, weight: .bold))
+                                .font(.footnote.weight(.bold)).imageScale(.small)
                                 .foregroundStyle(Palette.muted)
                                 .frame(width: 20, height: 20)
+                                .barTextSize()
                                 .contentShape(Circle())
                         }
                         .buttonStyle(.plain)
@@ -586,7 +596,7 @@ struct ComposerBar: View {
 
     private func quietLine(_ symbol: String, _ words: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Image(systemName: symbol).font(.system(size: 11))
+            Image(systemName: symbol).font(.footnote)
             Text(verbatim: words)
         }
         .font(Fonts.meta)
@@ -605,7 +615,7 @@ struct ComposerBar: View {
         let target = app.todo.t("composerRoutingCopy.sendTo") + " " + names
         let explanation = routing.reasonCopyKey.map { app.todo.t($0, args: [.string(names)]) }
         return HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Image(systemName: blocked.isEmpty ? "paperplane" : "exclamationmark.circle").font(.system(size: 11))
+            Image(systemName: blocked.isEmpty ? "paperplane" : "exclamationmark.circle").font(.footnote)
             if !blocked.isEmpty {
                 let redirected = !routing.requiresConfirmation && !names.isEmpty
                 Text(redirected
@@ -639,11 +649,11 @@ struct QuoteComposerBar: View {
             VStack(alignment: .leading, spacing: 2) {
                 if let author = quote.authorName, !author.isEmpty {
                     Text(app.todo.t("replyBodyCopy.replyBy", args: [.string(author)]))
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(Palette.primaryActive)
                 }
                 Text(quote.text)
-                    .font(.system(size: 13))
+                    .font(.footnote)
                     .foregroundStyle(Palette.body)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
@@ -658,9 +668,10 @@ struct QuoteComposerBar: View {
             Spacer(minLength: 4)
             Button(action: onClear) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.footnote.weight(.semibold)).imageScale(.small)
                     .foregroundStyle(Palette.muted)
                     .frame(width: 24, height: 24)
+                    .barTextSize()
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
@@ -743,7 +754,7 @@ struct DraftConflictBar: View {
             Circle().fill(Palette.warning).frame(width: 7, height: 7)
             VStack(alignment: .leading, spacing: 6) {
                 Text(app.todo.t("chatComposerCopy.draftConflictTitle"))
-                    .font(.system(size: 13.5, weight: .medium))
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 choice(app.todo.t("chatComposerCopy.draftConflictRemoteLabel"), id: "useHostDraft", action: onUseHost)
@@ -764,7 +775,7 @@ struct DraftConflictBar: View {
 
     private func choice(_ label: String, id: String, action: @escaping () -> Void) -> some View {
         Button(label, action: action)
-            .font(.system(size: 13, weight: .medium))
+            .font(.footnote.weight(.medium))
             .foregroundStyle(Palette.primaryActive)
             .padding(.horizontal, 10)
             .frame(minHeight: 30)

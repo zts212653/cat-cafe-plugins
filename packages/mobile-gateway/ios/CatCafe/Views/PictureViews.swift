@@ -14,7 +14,7 @@ struct ImagesBlockView: View {
         VStack(alignment: trailing ? .trailing : .leading, spacing: 6) {
             if let title = images.title, !title.isEmpty {
                 Text(title)
-                    .font(.system(size: 13.5, weight: .medium))
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(Palette.body)
                     .lineLimit(2)
                     .multilineTextAlignment(trailing ? .trailing : .leading)
@@ -80,7 +80,7 @@ struct RemotePicture: View {
                 } label: {
                     placeholder {
                         VStack(spacing: 4) {
-                            Image(systemName: "photo").font(.system(size: 18))
+                            Image(systemName: "photo").font(.title3)
                             Text("没取到，点一下重试").font(Fonts.meta)
                         }
                         .foregroundStyle(Palette.muted)
@@ -212,7 +212,7 @@ struct PictureViewer: View {
         }()
         Group {
             if gone {
-                Text("这张图已经看不到了").font(.system(size: 15)).foregroundStyle(.white.opacity(0.75))
+                Text("这张图已经看不到了").font(.subheadline).foregroundStyle(.white.opacity(0.75))
             } else if let shown {
                 ZoomablePicture(image: shown, onClose: { dismiss() }, onDrag: { dragged = $0 }, onDragCancel: {
                     withAnimation(.easeOut(duration: 0.2)) { dragged = 0 }
@@ -238,7 +238,7 @@ struct PictureViewer: View {
                 Spacer()
                 if items.count > 1 {
                     Text(verbatim: "\(index + 1) / \(items.count)")
-                        .font(.system(size: 15, weight: .medium).monospacedDigit())
+                        .font(.subheadline.weight(.medium).monospacedDigit())
                         .foregroundStyle(.white)
                 }
                 Spacer()
@@ -257,7 +257,7 @@ struct PictureViewer: View {
             Spacer()
             if let words = current.flatMap({ $0.caption ?? $0.alt }) ?? title, !words.isEmpty {
                 Text(words)
-                    .font(.system(size: 14))
+                    .font(.subheadline)
                     .foregroundStyle(.white.opacity(0.9))
                     .lineLimit(3)
                     .multilineTextAlignment(.center)
@@ -275,9 +275,10 @@ struct PictureViewer: View {
 
     private func circle(_ symbol: String) -> some View {
         Image(systemName: symbol)
-            .font(.system(size: 16, weight: .semibold))
+            .font(.body.weight(.semibold))
             .foregroundStyle(.white)
             .frame(width: 40, height: 40)
+            .barTextSize()
             .background(.white.opacity(0.16), in: Circle())
     }
 }

@@ -19,15 +19,16 @@ struct ConversationWorks: View {
                     HStack(spacing: 6) {
                         Image(systemName: "square.stack")
                         Text("\(app.todo.t("headerCountsCopy.works")) \(count)")
-                        Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
                     }
-                    .font(.system(size: 13.5))
+                    .font(.subheadline)
                     .foregroundStyle(Palette.muted)
                     .lineLimit(1).fixedSize()
                     .padding(.horizontal, 16).padding(.vertical, 9)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .barTextSize()
                 .accessibilityIdentifier("conversationWorks")
             }
         }

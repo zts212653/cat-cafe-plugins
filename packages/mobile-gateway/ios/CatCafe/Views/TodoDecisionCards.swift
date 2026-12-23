@@ -54,7 +54,7 @@ struct TodoDecisionCardView: View {
                         Text(verbatim: title).fontWeight(.medium)
                     }
                     if original, let body = originalText["original.bodyMarkdown"]?.stringValue {
-                        Text(verbatim: body).font(.system(size: 13.5)).textSelection(.enabled)
+                        Text(verbatim: body).font(.body).textSelection(.enabled)
                     }
                     if original, let fields = originalText["original.fields"]?.arrayValue {
                         ForEach(Array(fields.enumerated()), id: \.offset) { _, field in
@@ -72,7 +72,7 @@ struct TodoDecisionCardView: View {
 
             if let openNotice = todo.noticesByItemId[item.id], !openNotice.isEmpty {
                 Text(openNotice)
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.footnote.weight(.medium))
                     .foregroundStyle(Palette.warningText)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 10)
@@ -88,10 +88,10 @@ struct TodoDecisionCardView: View {
             // Mobile-only fallback notice: zero write buttons on unknown/mismatched contracts.
             HStack(spacing: 6) {
                 Image(systemName: "desktopcomputer")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.footnote.weight(.medium))
                     .foregroundStyle(Palette.muted)
                 Text(todo.mobileText("mobile.todo.unsupportedCardNotice"))
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.footnote.weight(.medium))
                     .foregroundStyle(Palette.muted)
             }
             .padding(.horizontal, 10)
@@ -142,7 +142,7 @@ struct TodoDecisionCardView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(notices, id: \.self) { noticeKey in
                         Text(todo.t(noticeKey))
-                            .font(.system(size: 12.5, weight: .medium))
+                            .font(.footnote.weight(.medium))
                             .foregroundStyle(Palette.warningText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -155,7 +155,7 @@ struct TodoDecisionCardView: View {
 
             if let openNotice = todo.noticesByItemId[item.id], !openNotice.isEmpty {
                 Text(openNotice)
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.footnote.weight(.medium))
                     .foregroundStyle(Palette.warningText)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 10)
@@ -171,7 +171,7 @@ struct TodoDecisionCardView: View {
                 receiptPill(text, isError: false, isUnconfirmed: false)
             } else if derivation.mode == "read-only" && derivation.actions.allSatisfy({ !$0.enabled }) {
                 Text(todo.t("mailboxV2Copy.unconfirmedRead"))
-                    .font(.system(size: 12))
+                    .font(.footnote)
                     .foregroundStyle(Palette.warningText)
             }
 
@@ -234,7 +234,7 @@ struct TodoDecisionCardView: View {
         return VStack(alignment: .leading, spacing: 8) {
             if !takeaway.isEmpty {
                 Text(takeaway)
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.body.weight(.medium))
                     .foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -249,16 +249,15 @@ struct TodoDecisionCardView: View {
                         return field.value.stringValue ?? ""
                     }()
                     if !val.isEmpty {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        RowOrColumn(alignment: .firstTextBaseline, spacing: 8) {
                             Text(label)
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.footnote.weight(.medium))
                                 .foregroundStyle(Palette.faint)
                                 .frame(minWidth: 52, alignment: .leading)
                             Text(val)
-                                .font(.system(size: 13))
+                                .font(.subheadline)
                                 .foregroundStyle(Palette.ink)
                                 .fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 0)
                         }
                     }
                 }
@@ -277,10 +276,10 @@ struct TodoDecisionCardView: View {
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: isOriginalExpanded ? "chevron.down" : "chevron.right")
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.footnote.weight(.semibold)).imageScale(.small)
                                 .foregroundStyle(Palette.faint)
                             Text(todo.t("domainApprovalCopy.original"))
-                                .font(.system(size: 12.5, weight: .semibold))
+                                .font(.footnote.weight(.semibold))
                                 .foregroundStyle(Palette.ink)
                             Spacer()
                         }
@@ -294,7 +293,7 @@ struct TodoDecisionCardView: View {
                                 VStack(alignment: .leading, spacing: 4) {
                                     ForEach(Array(quotes.enumerated()), id: \.offset) { _, q in
                                         Text("“\(q)”")
-                                            .font(.system(size: 13))
+                                            .font(.subheadline)
                                             .foregroundStyle(Palette.body)
                                             .fixedSize(horizontal: false, vertical: true)
                                             .padding(.leading, 8)
@@ -307,7 +306,7 @@ struct TodoDecisionCardView: View {
 
                             if let reasonText = localizedCorrectionReason, !reasonText.isEmpty {
                                 Text(reasonText)
-                                    .font(.system(size: 12.5, weight: .medium))
+                                    .font(.footnote.weight(.medium))
                                     .foregroundStyle(Palette.warningText)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
@@ -318,11 +317,11 @@ struct TodoDecisionCardView: View {
                                         VStack(alignment: .leading, spacing: 2) {
                                             if let label = row.label {
                                                 Text(label)
-                                                    .font(.system(size: 11.5, weight: .medium))
+                                                    .font(.footnote.weight(.medium))
                                                     .foregroundStyle(Palette.faint)
                                             }
                                             Text(row.value)
-                                                .font(.system(size: 13))
+                                                .font(.subheadline)
                                                 .foregroundStyle(Palette.ink)
                                                 .fixedSize(horizontal: false, vertical: true)
                                         }
@@ -389,13 +388,13 @@ struct TodoDecisionCardView: View {
                         detailLine(label: todo.t("mailboxEntryCopy.accountabilityRequester"), value: accountabilityRequester)
                     }
                     Text(todo.t("mailboxEntryCopy.accountabilityHint"))
-                        .font(.system(size: 12))
+                        .font(.footnote)
                         .foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
             if let runtimePrompt, !runtimePrompt.isEmpty, runtimePrompt != fullSummary {
-                MarkdownView(text: runtimePrompt, fontSize: 13.5, fill: true)
+                MarkdownView(text: runtimePrompt)
                     .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -404,7 +403,7 @@ struct TodoDecisionCardView: View {
                 VStack(alignment: .leading, spacing: 5) {
                     if let title = work.workTitle, title != fullSummary {
                         Text(title)
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.footnote.weight(.semibold))
                             .foregroundStyle(Palette.ink)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -425,10 +424,10 @@ struct TodoDecisionCardView: View {
 
             HStack(spacing: 6) {
                 Image(systemName: "desktopcomputer")
-                    .font(.system(size: 12))
+                    .font(.footnote)
                     .foregroundStyle(Palette.muted)
                 Text(todo.mobileText("mobile.todo.unsupportedCardNotice"))
-                    .font(.system(size: 12.5))
+                    .font(.footnote)
                     .foregroundStyle(Palette.muted)
             }
             .padding(.horizontal, 10)
@@ -445,15 +444,14 @@ struct TodoDecisionCardView: View {
     }
 
     private func detailLine(label: String, value: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
+        RowOrColumn(alignment: .firstTextBaseline, spacing: 6) {
             Text("\(label)：")
-                .font(.system(size: 12, weight: .medium))
+                .font(.footnote.weight(.medium))
                 .foregroundStyle(Palette.faint)
             Text(value)
-                .font(.system(size: 13))
+                .font(.subheadline)
                 .foregroundStyle(Palette.body)
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
         }
     }
 
@@ -463,7 +461,7 @@ struct TodoDecisionCardView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Text(badge)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(Palette.primary)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
@@ -472,7 +470,7 @@ struct TodoDecisionCardView: View {
                 if let catId, !catId.isEmpty {
                     CatAvatarOrBlank(cat: app.approvalCat(catId), size: 20)
                     Text(todo.catDisplayName(catId, fallbackCats: app.mentionCats))
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.footnote.weight(.medium))
                         .foregroundStyle(Palette.catNameColor(catId))
                 }
 
@@ -483,7 +481,7 @@ struct TodoDecisionCardView: View {
                         onOpenThread(threadId, messageId)
                     } label: {
                         Text(todo.t("mailboxV2Copy.openShort"))
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.footnote.weight(.medium))
                             .foregroundStyle(Palette.muted)
                     }
                     .buttonStyle(.plain)
@@ -491,7 +489,7 @@ struct TodoDecisionCardView: View {
             }
 
             Text(title)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.body.weight(.semibold))
                 .foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -511,7 +509,7 @@ struct TodoDecisionCardView: View {
                     }
                 } label: {
                     Text(todo.t(action.copyKey))
-                        .font(.system(size: 13.5, weight: .semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(isPrimary ? Color.white : Palette.ink)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
@@ -532,10 +530,10 @@ struct TodoDecisionCardView: View {
     private func receiptPill(_ text: String, isError: Bool, isUnconfirmed: Bool) -> some View {
         HStack(spacing: 6) {
             Image(systemName: isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                .font(.system(size: 12))
+                .font(.footnote)
                 .foregroundStyle(isError ? Palette.critical : Palette.success)
             Text(text)
-                .font(.system(size: 12.5, weight: .medium))
+                .font(.footnote.weight(.medium))
                 .foregroundStyle(isError ? Palette.criticalText : Palette.successText)
                 .fixedSize(horizontal: false, vertical: true)
             if isUnconfirmed {
@@ -544,7 +542,7 @@ struct TodoDecisionCardView: View {
                     Task { await todo.rereadItem(item.id, client: app.client) }
                 } label: {
                     Text(todo.t("mailboxV2Copy.reread"))
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(Palette.primary)
                         .opacity(todo.rereadingItemIds.contains(item.id) ? 0.45 : 1)
                 }
@@ -586,10 +584,10 @@ struct TodoDecisionCardView: View {
             VStack(alignment: .leading, spacing: 2) {
                 if !label.isEmpty {
                     Text(verbatim: label)
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(Palette.faint)
                 }
-                MarkdownView(text: text, fontSize: 13.5, fill: true)
+                MarkdownView(text: text, size: .beside)
             }
         }
     }
@@ -614,6 +612,7 @@ struct TodoDecisionCardView: View {
 /// revision diff badges, `Approve all` / `Approve the other N`, and `Tell X what to change on these N…`.
 struct TodoRoundCardView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
     let roundKey: String
     let items: [OwnerAttentionItem]
     let onOpenThread: (String, String?) -> Void
@@ -622,6 +621,25 @@ struct TodoRoundCardView: View {
     @State private var expandedCardIds: Set<String> = []
 
     private var todo: TodoStore { app.todo }
+
+    @ViewBuilder private func marks(isNew: Bool, isWaiting: Bool) -> some View {
+        if isNew {
+            Text(todo.t("mailboxV2RoundCopy.newVersion"))
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Palette.infoText)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Palette.infoSoft, in: Capsule())
+        }
+        if isWaiting {
+            Text(todo.t("mailboxV2RoundCopy.waitingNew"))
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(Palette.warningText)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Palette.warningSoft, in: Capsule())
+        }
+    }
 
     var body: some View {
         let plan = todo.deriveRound(for: items, roundKey: roundKey, nowMs: app.nowMs)
@@ -638,16 +656,16 @@ struct TodoRoundCardView: View {
         let roundTitle = todo.t(titleKey, args: [.string(catName), .int(items.count)])
 
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
+            RowOrColumn {
                 Text(roundTitle)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(Palette.ink)
-                Spacer(minLength: 4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 if let threadTitle = items.first?.threadTitle, !threadTitle.isEmpty {
                     Text(threadTitle)
-                        .font(.system(size: 12))
+                        .font(.footnote)
                         .foregroundStyle(Palette.faint)
-                        .lineLimit(1)
+                        .lines(1)
                 }
             }
 
@@ -667,32 +685,21 @@ struct TodoRoundCardView: View {
                                 else { expandedCardIds.insert(item.id) }
                             }
                         } label: {
-                            HStack(alignment: .center, spacing: 8) {
+                            let large = typeSize.isAccessibilitySize
+                            HStack(alignment: large ? .firstTextBaseline : .center, spacing: 8) {
                                 Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                                    .font(.system(size: 11, weight: .semibold))
+                                    .font(.footnote.weight(.semibold)).imageScale(.small)
                                     .foregroundStyle(Palette.faint)
-                                Text(approval?.summary ?? item.ask ?? item.id)
-                                    .font(.system(size: 14, weight: .medium))
-                                    .foregroundStyle(Palette.ink)
-                                    .lineLimit(2)
-                                    .multilineTextAlignment(.leading)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(approval?.summary ?? item.ask ?? item.id)
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(Palette.ink)
+                                        .lines(2)
+                                        .multilineTextAlignment(.leading)
+                                    if large { marks(isNew: isNew, isWaiting: isWaiting) } // beside it they split its words
+                                }
                                 Spacer(minLength: 4)
-                                if isNew {
-                                    Text(todo.t("mailboxV2RoundCopy.newVersion"))
-                                        .font(.system(size: 11, weight: .semibold))
-                                        .foregroundStyle(Palette.infoText)
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(Palette.infoSoft, in: Capsule())
-                                }
-                                if isWaiting {
-                                    Text(todo.t("mailboxV2RoundCopy.waitingNew"))
-                                        .font(.system(size: 11, weight: .medium))
-                                        .foregroundStyle(Palette.warningText)
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(Palette.warningSoft, in: Capsule())
-                                }
+                                if !large { marks(isNew: isNew, isWaiting: isWaiting) }
                             }
                         }
                         .buttonStyle(.plain)
@@ -712,7 +719,7 @@ struct TodoRoundCardView: View {
                             let summary = formatRoundChanges(changes)
                             if !summary.isEmpty {
                                 Text("\(todo.t("mailboxV2RoundCopy.changed"))\(summary)")
-                                    .font(.system(size: 12))
+                                    .font(.footnote)
                                     .foregroundStyle(Palette.infoText)
                                     .padding(.leading, 19)
                             }
@@ -736,7 +743,7 @@ struct TodoRoundCardView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     if plan.askPhase == "sent-unlisted" {
                         Text(todo.t("mailboxV2RoundCopy.waitingNew"))
-                            .font(.system(size: 12.5, weight: .medium))
+                            .font(.footnote.weight(.medium))
                             .foregroundStyle(Palette.warningText)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
@@ -755,7 +762,7 @@ struct TodoRoundCardView: View {
                         )
                         VStack(alignment: .leading, spacing: 8) {
                             TextField(placeholder, text: binding, axis: .vertical)
-                                .font(.system(size: 13.5))
+                                .font(.body)
                                 .lineLimit(1...3)
                                 .disabled(revision.inputDisabled)
                                 .padding(.horizontal, 10)
@@ -774,7 +781,7 @@ struct TodoRoundCardView: View {
                                             todo.roundInstructions[roundKey] = ""
                                         } label: {
                                             Text(todo.t(clear.copyKey))
-                                                .font(.system(size: 13, weight: .medium))
+                                                .font(.footnote.weight(.medium))
                                                 .foregroundStyle(Palette.body)
                                                 .padding(.horizontal, 12)
                                                 .padding(.vertical, 7)
@@ -791,7 +798,7 @@ struct TodoRoundCardView: View {
                                             Task { await todo.executeRoundRevision(roundKey: roundKey, items: items, client: app.client) }
                                         } label: {
                                             Text(todo.t(send.copyKey, args: [.string(catName)]))
-                                                .font(.system(size: 13, weight: .semibold))
+                                                .font(.footnote.weight(.semibold))
                                                 .foregroundStyle(Color.white)
                                                 .padding(.horizontal, 14)
                                                 .padding(.vertical, 7)
@@ -813,7 +820,7 @@ struct TodoRoundCardView: View {
                             Task { await todo.executeRoundApprove(roundKey: roundKey, items: items, client: app.client) }
                         } label: {
                             Text(label)
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(Color.white)
                                 .padding(.vertical, 10)
                                 .frame(maxWidth: .infinity)
@@ -828,10 +835,10 @@ struct TodoRoundCardView: View {
             } else {
                 HStack(spacing: 6) {
                     Image(systemName: "desktopcomputer")
-                        .font(.system(size: 12))
+                        .font(.footnote)
                         .foregroundStyle(Palette.muted)
                     Text(todo.mobileText("mobile.todo.unsupportedCardNotice"))
-                        .font(.system(size: 12.5))
+                        .font(.footnote)
                         .foregroundStyle(Palette.muted)
                 }
                 .padding(.horizontal, 10)

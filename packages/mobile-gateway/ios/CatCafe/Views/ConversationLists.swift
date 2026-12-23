@@ -41,12 +41,12 @@ struct ConversationRowView: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 5) {
                     if conversation.pinned {
-                        Image(systemName: "pin.fill").font(.system(size: 10)).foregroundStyle(Palette.muted)
+                        Image(systemName: "pin.fill").font(.footnote).foregroundStyle(Palette.muted)
                     }
                     Text(conversation.title)
                         .font(Fonts.rowTitle)
                         .foregroundStyle(Palette.ink)
-                        .lineLimit(2)
+                        .lines(2)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -74,7 +74,7 @@ struct StatusLine: View {
         } ?? Text("")
         (name + Text(status.displayText).foregroundColor(Palette.statusColor(status.kind)))
             .font(Fonts.rowSub)
-            .lineLimit(1)
+            .lines(1)
     }
 }
 
@@ -127,9 +127,10 @@ struct GroupRowView: View {
             CatAvatarOrBlank(cat: group.latest.cat, size: 38, spinning: group.latest.status.kind.isActive)
                 .overlay(alignment: .bottomTrailing) {
                     Image(systemName: "square.stack.fill")
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.footnote.weight(.semibold)).imageScale(.small)
                         .foregroundStyle(Palette.body)
                         .frame(width: 17, height: 17)
+                        .barTextSize()
                         .background(Palette.canvas, in: Circle())
                         .overlay(Circle().strokeBorder(Palette.hairlineStrong))
                         .offset(x: 3, y: 3)
@@ -139,7 +140,7 @@ struct GroupRowView: View {
                     Text(group.name)
                         .font(Fonts.rowTitle)
                         .foregroundStyle(Palette.ink)
-                        .lineLimit(2)
+                        .lines(2)
                     Text("\(group.conversationCount) 条")
                         .font(Fonts.meta)
                         .foregroundStyle(Palette.muted)
@@ -150,7 +151,7 @@ struct GroupRowView: View {
                     + Text(" · ").foregroundColor(Palette.muted)
                     + Text(group.latest.status.displayText).foregroundColor(Palette.statusColor(group.latest.status.kind)))
                     .font(Fonts.rowSub)
-                    .lineLimit(1)
+                    .lines(1)
             }
             Spacer(minLength: 4)
             Badges(running: group.running, needsYou: group.needsYou, unread: group.unread)
@@ -188,7 +189,7 @@ struct ChildrenSheet: View {
                     RetryNote(text: reason) { Task { await fetch() } }
                 case .loaded(let list):
                     if list.conversations.isEmpty {
-                        Text("还没有子对话").font(.system(size: 14)).foregroundStyle(Palette.muted).padding(.top, 40)
+                        Text("还没有子对话").font(.subheadline).foregroundStyle(Palette.muted).padding(.top, 40)
                     } else {
                         ConversationListBody(conversations: list.conversations, onPick: onPick).padding(.top, 4)
                     }
@@ -259,7 +260,7 @@ struct GroupView: View {
         .background(Palette.surface1.ignoresSafeArea())
         .navigationTitle(navigationTitle)
         .toolbar(.visible, for: .navigationBar)
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { InboxButton() } }
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { InboxButton(inToolbar: true) } }
         .navigationBarTitleDisplayMode(.inline)
         .toolbarRole(.editor)
         .toolbarBackground(Palette.surface1, for: .navigationBar)
@@ -290,7 +291,7 @@ struct RetryNote: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Text(text).font(.system(size: 14)).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+            Text(text).font(.subheadline).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
             Button("重试", action: retry).buttonStyle(.bordered).tint(Palette.primary)
         }
         .padding(.top, 40)

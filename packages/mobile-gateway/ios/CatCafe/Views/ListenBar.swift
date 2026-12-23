@@ -22,7 +22,7 @@ struct ListenBar: View {
                         Text(verbatim: audio.current.isEmpty ? audio.title : audio.current)
                             .font(.footnote).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                         if audio.count > 1 {
-                            Text("\(audio.index + 1)/\(audio.count)").font(.caption.monospacedDigit())
+                            Text("\(audio.index + 1)/\(audio.count)").font(.footnote.monospacedDigit())
                         }
                     }
                     control("xmark", "closeListen") { audio.stop() }
@@ -50,7 +50,7 @@ struct ListenBar: View {
                     }
                 }
                 if audio.saveFailed {
-                    Button(app.todo.mobileText("mobile.listen.save")) { audio.checkpoint() }.font(.caption)
+                    Button(app.todo.mobileText("mobile.listen.save")) { audio.checkpoint() }.font(.footnote)
                 }
             }
             .buttonStyle(.plain).foregroundStyle(Palette.ink).tint(Palette.primary)

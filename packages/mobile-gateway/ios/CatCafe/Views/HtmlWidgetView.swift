@@ -23,6 +23,7 @@ final class WidgetPageCache {
 struct HtmlWidgetView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var typeSize
     let widget: MessageBlock.Widget
     let conversationId: String
     let messageId: String
@@ -40,7 +41,8 @@ struct HtmlWidgetView: View {
 
     private var cache: WidgetPageCache { app.store(for: conversationId).widgetPages }
     private var key: String { WidgetPageCache.key(messageId, widget.id) }
-    private var asked: CGFloat { min(Self.cap, CGFloat(widget.height ?? 300)) }
+    /// The height the cat asked for, in the page's pixels.
+    private var asked: CGFloat { min(Self.cap, CGFloat(widget.height ?? 300) * typeSize.pageZoom) }
     private var full: CGFloat { follow.height.map { CGFloat($0) } ?? asked }
     /// A page past the cap, shown: it folds, with the open/close row.
     private var folds: Bool {
@@ -52,7 +54,7 @@ struct HtmlWidgetView: View {
         VStack(spacing: 0) {
             if let title = widget.title, !title.isEmpty {
                 Text(title)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.footnote.weight(.medium))
                     .foregroundStyle(Palette.muted)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 12)
@@ -64,7 +66,7 @@ struct HtmlWidgetView: View {
             if case .ready = page, follow.followsTheBox {
                 rule
                 Text(String(localized: "内容高度依赖视口，无法确认完整内容可达。"))
-                    .font(.system(size: 12))
+                    .font(.footnote)
                     .foregroundStyle(Palette.warningText)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 12)
@@ -74,7 +76,7 @@ struct HtmlWidgetView: View {
             if folds {
                 rule
                 Button(expanded ? String(localized: "收起完整内容") : String(localized: "展开完整内容")) { expanded.toggle() }
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(Palette.warningText)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
@@ -97,7 +99,7 @@ struct HtmlWidgetView: View {
         switch page {
         case .loading:
             Text(String(localized: "正在准备完整内容…"))
-                .font(.system(size: 12))
+                .font(.footnote)
                 .foregroundStyle(Palette.muted)
                 .frame(maxWidth: .infinity)
                 .frame(height: asked)
@@ -115,7 +117,7 @@ struct HtmlWidgetView: View {
                 .accessibilityIdentifier("widgetPage-\(widget.id)")
         case .unavailable:
             Text(String(localized: "找不到这个 HTML 块，或你没有查看权限。"))
-                .font(.system(size: 12))
+                .font(.footnote)
                 .foregroundStyle(Palette.muted)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
@@ -123,9 +125,9 @@ struct HtmlWidgetView: View {
                 .padding(.vertical, 24)
         case .failed:
             VStack(spacing: 10) {
-                Text(String(localized: "读取 HTML 正文失败。")).font(.system(size: 12)).foregroundStyle(Palette.criticalText)
+                Text(String(localized: "读取 HTML 正文失败。")).font(.footnote).foregroundStyle(Palette.criticalText)
                 Button(String(localized: "重试")) { attempt += 1 }
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(Palette.warningText)
                     .accessibilityIdentifier("widgetRetry-\(widget.id)")
             }
@@ -175,18 +177,11 @@ struct HtmlWidgetView: View {
 /// height and the box it was laid out in read from the page after it loads and whenever its content size changes.
 ///
 /// The page is laid out at the box's width, as the web's iframe lays it out: without a viewport, iOS lays a page out
-/// 980 px wide and shrinks it into the box, so a cat's 16 px words came out about 6 pt tall. The viewport is given
+/// 980 px wide and shrinks it into the box, so a cat's 16 px words came out about 6 pt tall. The viewport (`PageZoom`) is given
 /// before the page has any content, so the page is never laid out at 980 first: in that moment a page sized by its
 /// viewport (100vh) measured 562 in a 200 box (the 980 layout's 530, and its margins), and the box took it. A page's
 /// own viewport comes later and is the one that holds.
 private struct WidgetWebView: UIViewRepresentable {
-    static let fitToBox = WKUserScript(source: """
-        var m = document.createElement('meta');
-        m.name = 'viewport';
-        m.content = 'width=device-width, initial-scale=1';
-        document.documentElement.appendChild(m);
-        """, injectionTime: .atDocumentStart, forMainFrameOnly: true)
-
     let html: String
     var onMeasure: (WidgetHeight.Sample) -> Void
     var onOpen: (URL) -> Void
@@ -196,16 +191,22 @@ private struct WidgetWebView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
-        config.userContentController.addUserScript(Self.fitToBox)
+        let zoom = context.environment.dynamicTypeSize.pageZoom
+        config.userContentController.addUserScript(PageZoom.fitting(zoom))
+        config.userContentController.addUserScript(PageZoom.over(zoom))
         let view = WKWebView(frame: .zero, configuration: config)
         view.isOpaque = false
         view.backgroundColor = .clear
         view.scrollView.isScrollEnabled = false
         view.scrollView.bounces = false
+        // The box is all the page's: under the top bar iOS would take the bar's height off its viewport, so the viewport
+        // was never the box, and a page sized by it went on growing.
+        view.scrollView.contentInsetAdjustmentBehavior = .never
         view.navigationDelegate = context.coordinator
         view.uiDelegate = context.coordinator
         context.coordinator.watch(view)
         context.coordinator.loaded = html
+        context.coordinator.zoom = zoom
         let pages = PlainHTTPBlock.pages(on: view.configuration.userContentController) { [weak view] page in
             view?.loadHTMLString(page, baseURL: nil)
         }
@@ -216,6 +217,11 @@ private struct WidgetWebView: UIViewRepresentable {
 
     func updateUIView(_ view: WKWebView, context: Context) {
         context.coordinator.parent = self
+        let zoom = context.environment.dynamicTypeSize.pageZoom
+        if context.coordinator.zoom != zoom {
+            context.coordinator.zoom = zoom
+            PageZoom.set(zoom, on: view)
+        }
         guard context.coordinator.loaded != html else {
             context.coordinator.pages?.retry()
             return
@@ -231,6 +237,7 @@ private struct WidgetWebView: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         var parent: WidgetWebView
         var loaded: String?
+        var zoom: CGFloat = 1
         /// Loads behind the plain-http rule (`PlainHTTPBlock`): nothing before it is on.
         var pages: RuledPageLoader<WKContentRuleList>?
         var sizeWatch: NSKeyValueObservation?
@@ -247,15 +254,25 @@ private struct WidgetWebView: UIViewRepresentable {
         }
 
         @MainActor func measure(_ view: WKWebView) {
-            let read = "[Math.ceil(document.documentElement.getBoundingClientRect().height), innerHeight, innerWidth]"
+            // Until the page is read the view holds an empty document, laid out 980 wide: 563 in a 212 box. The box took
+            // that for the page's height, and a page sized by its viewport then kept it. No user script runs in it.
+            // The box is `clientHeight`, the one this height was laid out in: `innerHeight` follows an enlarged page a step or
+            // two late, and the box took those steps too.
+            let read = """
+            window.__catcafeZoom && document.scrollingElement ? [document.documentElement.getBoundingClientRect().height,
+              document.scrollingElement.clientHeight, document.scrollingElement.clientWidth, visualViewport.scale] : null
+            """
             view.evaluateJavaScript(read) { [weak self] value, _ in
-                guard let self, let numbers = value as? [NSNumber], numbers.count == 3 else { return }
-                self.parent.onMeasure(.init(content: numbers[0].doubleValue, viewportHeight: numbers[1].doubleValue,
-                                            viewportWidth: numbers[2].doubleValue))
+                guard let self, let numbers = value as? [NSNumber], numbers.count == 4 else { return }
+                // The page counts in its own pixels, the row in points.
+                let scale = numbers[3].doubleValue
+                self.parent.onMeasure(.init(content: (numbers[0].doubleValue * scale).rounded(.up), viewportHeight: numbers[1].doubleValue * scale,
+                                            viewportWidth: numbers[2].doubleValue * scale))
             }
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            PageZoom.set(zoom, on: webView) // the size may have changed since the view was made
             measure(webView)
         }
 
