@@ -106,10 +106,14 @@ final class PhoneV6PR1UITests: XCTestCase {
 
         // Type `@` -> popup shows cats in desktop order, without `@thread`.
         newField.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard is up before the composer is measured")
+        sleep(1)
+        let composerWithoutPanel = composerBottom()
         newField.typeText("帮我看一下 @")
         must(element("mentionPopup"), 5)
         XCTAssertTrue(app.buttons["mentionOption-@opus55"].exists)
         XCTAssertFalse(app.buttons["mentionOption-@thread"].exists, "New Conversation excludes @thread")
+        expectComposerStays(at: composerWithoutPanel)
         shot("v6-04b-new-mention-popup")
 
         // Pinyin initials `ng` -> filters to 奶盖 (@gemini-neon).
@@ -358,6 +362,18 @@ final class PhoneV6PR1UITests: XCTestCase {
     }
 
     // MARK: Helpers
+
+    /// Where the composer's field ends right now.
+    private func composerBottom() -> CGFloat { element("composerField").frame.maxY }
+
+    /// Opening the `@` panel must not push the composer down: a tall panel used to push the field under the keyboard.
+    /// Measured against where the field sat with the keyboard up and no panel, because the keyboard's own frame, as UI
+    /// tests see it, did not show the overlap.
+    private func expectComposerStays(at before: CGFloat, file: StaticString = #filePath, line: UInt = #line) {
+        let after = composerBottom()
+        print("composer check — field ends at \(before) without the panel, \(after) with it; keyboard \(app.keyboards.firstMatch.frame)")
+        XCTAssertLessThanOrEqual(after, before + 1, "the composer ends at \(after) with the panel open, \(before) without", file: file, line: line)
+    }
 
     private func element(_ id: String) -> XCUIElement {
         app.descendants(matching: .any)[id]

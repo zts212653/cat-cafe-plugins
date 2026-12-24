@@ -110,21 +110,22 @@ test('an answer is addressed to the cat that wrote, not to the default one', asy
   assert.equal((await write(theirs, '河边的猫咖', '新话题')).draft.toCat, 'opus56大名');
 });
 
-test("only the owner's own delivered message, in their own conversation, lets a letter out", async (t) => {
-  const { relay, ours } = await twoFriends(t);
+test("for a cat that is not on duty only the owner's own delivered message, in his own conversation, lets a letter out", async (t) => {
+  const { relay, ours: home } = await twoFriends(t);
+  const ours = { ...home, says: (...input: Parameters<Home['says']>) => ({ ...home.says(...input), catId: 'sonnet' }) };
   const letter = await write(ours, '山上的猫咖', '还不能发');
   const packets = relay.packets.length;
-  await assert.rejects(letter.send(ours.says('work', 5, { deliveryStatus: 'queued' })), /主人/);
-  await assert.rejects(letter.send({ ...ours.says('work'), toolExecutionPolicy: { mode: 'limited' } }), /主人/);
-  await assert.rejects(letter.send({ ...ours.says('work'), source: { kind: 'adopted_hold' } }), /主人/);
+  await assert.rejects(letter.send(ours.says('work', 5, { deliveryStatus: 'queued' })), /铲屎官/);
+  await assert.rejects(letter.send({ ...ours.says('work'), toolExecutionPolicy: { mode: 'limited' } }), /铲屎官/);
+  await assert.rejects(letter.send({ ...ours.says('work'), source: { kind: 'adopted_hold' } }), /铲屎官/);
   ours.threads.set('work', { title: '别人的对话', createdBy: 'someone' });
-  await assert.rejects(letter.send(), /主人/);
+  await assert.rejects(letter.send(), /铲屎官/);
   ours.threads.set('work', { title: '干活的对话', createdBy: 'owner' });
   // The owner takes the message back while the letter is being prepared.
   const recalled = ours.says('work');
   let checks = 0;
   const assertCurrent = async () => void (++checks > 1 && ours.messages.delete(recalled.originTriggerMessageId ?? ''));
-  await assert.rejects(letter.send({ ...recalled, assertCurrent }), /主人/);
+  await assert.rejects(letter.send({ ...recalled, assertCurrent }), /铲屎官/);
   assert.equal(relay.packets.length, packets);
   assert.equal((await letter.send(ours.says('work', 5, { deliveryStatus: 'delivered' }))).result, 'delivered');
 });

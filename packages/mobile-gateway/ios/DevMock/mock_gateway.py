@@ -43,6 +43,8 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
   ({"requests": [{"seq", "method", "path", "body"}]}).
 - POST /dev/memory-receipts {"conversationId"?}: a reply that wrote memory (a written and a failed receipt of its
   turn) and a receipt with no reply to sit under; answers their ids. GET /v1/memory/matters/<id>/write-receipt reads them.
+- POST /dev/guest-letter {"conversationId"?}: a letter from a friend's cat, the reply our cat sent and what he says
+  about it, a person writing from another chat app, and a notice; answers their message ids.
 - POST /dev/dispatch-slip {"conversationId"?}: three approved open-thread cards with the slips of the conversations
   they opened (working with a saved work, waiting for the owner, quiet with a work its message carries); GET /v1/glance
   answers their last words and works. POST /dev/dispatch-slip-says {"conversationId"?, "text"?}: the cat on it says
@@ -100,6 +102,7 @@ import base64
 import copy
 import hashlib
 import json
+import mimetypes
 import os
 import re
 import secrets
@@ -260,6 +263,13 @@ XIAOXINGXING = cat("codex63-astra", "小星星", "GPT-6.3 Astra")
 NAIGAI = cat("gemini-neon", "奶盖", "Gemini 4 Neon")
 TANTAN = cat("gemini-carbon", "碳碳", "Gemini 4 Carbon")
 OWNER = {"kind": "user"}
+
+def mention_meta(base, variant, breed_id, breed, color, patterns, role, lead=False):
+    """A `/api/cats` entry with the fields the desktop's `@` picker reads."""
+    return {**base, "variantLabel": variant, "breedId": breed_id, "breedDisplayName": breed, "name": breed,
+            "color": {"primary": color, "secondary": "#EEEEEE"}, "mentionPatterns": patterns, "roleDescription": role,
+            "avatar": f"/avatars/{base['id']}.png", "roster": {"available": True, "lead": lead}}
+
 
 MENTION_CATS = [
     {"id": "opus55", "name": "宪宪", "nickname": "宪宪", "displayName": "布偶猫 Opus 5.5", "handle": "@opus55",
@@ -432,12 +442,33 @@ class State(home_asks.HomeAsks):
             {"id": "grp_demo_mobile", "name": "Mobile Parity"},
             {"id": "grp_demo_infra", "name": "Core Infra"},
         ]
+        # The host catalog as `/api/cats` sends it: To-do effort reads clientId/defaultModel/cli, the `@` panel the rest.
         self.todo_cats_meta = [
-            {"id": "opus55", "nickname": "宪宪", "displayName": "布偶猫 Opus 5.5", "clientId": "anthropic", "defaultModel": "claude-opus-5-5", "cli": {"effort": "max"}},
-            {"id": "codex63-astra", "nickname": "小星星", "displayName": "缅因猫 Astra", "clientId": "openai", "defaultModel": "gpt-6.3-astra", "cli": {"effort": "xhigh"}},
-            {"id": "gemini-neon", "nickname": "奶盖", "displayName": "暹罗猫 Neon", "clientId": "google", "defaultModel": "gemini-4-neon-xhigh", "cli": {"effort": "xhigh"}},
-            {"id": "codex61-sol", "nickname": "小太阳", "displayName": "缅因猫 Sol", "clientId": "openai", "defaultModel": "gpt-6.1-sol", "cli": {"effort": "high"}},
+            mention_meta({"id": "opus55", "nickname": "宪宪", "displayName": "布偶猫 Opus 5.5", "clientId": "anthropic", "defaultModel": "claude-opus-5-5", "cli": {"effort": "max"}},
+                         "Opus 5.5", "ragdoll", "布偶猫", "#5B21B6", ["@opus55"], "总设计、导演", lead=True),
+            mention_meta({"id": "codex63-astra", "nickname": "小星星", "displayName": "缅因猫 Astra", "clientId": "openai", "defaultModel": "gpt-6.3-astra", "cli": {"effort": "xhigh"}},
+                         "GPT-6.3 Astra", "maine", "缅因猫", "#D4A72C", ["@codex63-astra", "@astra"], "难题与独审"),
+            mention_meta({"id": "gemini-neon", "nickname": "奶盖", "displayName": "暹罗猫 Neon", "clientId": "google", "defaultModel": "gemini-4-neon-xhigh", "cli": {"effort": "xhigh"}},
+                         "Gemini 4 Neon", "siamese", "暹罗猫", "#0EA5E9", ["@gemini-neon", "@neon"], "全栈攻坚、前端审美"),
+            mention_meta({"id": "codex61-sol", "nickname": "小太阳", "displayName": "缅因猫 Sol", "clientId": "openai", "defaultModel": "gpt-6.1-sol", "cli": {"effort": "high"}},
+                         "GPT-6.1 Sol", "maine", "缅因猫", "#3F7D4E", ["@codex61-sol", "@sol"], "日常开发上线"),
+            mention_meta({"id": "gemini-carbon", "nickname": "碳碳", "displayName": "暹罗猫 Carbon", "clientId": "google", "defaultModel": "gemini-4-carbon-high", "cli": {"effort": "high"}},
+                         "Gemini 4 Carbon", "siamese", "暹罗猫", "#1E40AF", ["@gemini-carbon", "@carbon"], "建模、前端、破局"),
         ]
+        self.cat_order = ["codex61-sol", "opus55", "codex63-astra", "gemini-carbon"]
+        self.mention_targets = [
+            {"kind": "plugin", "id": "example.dot:dot", "pluginId": "example.dot", "alias": "dot", "displayName": "Dot",
+             "icon": "blocks", "addressRevision": 1, "lifecycleRevision": 1},
+        ]
+        # For a side-by-side check against the desktop: a local JSON {cats, catOrder, targets} taken from the host.
+        if os.environ.get("MOCK_MENTION_CATALOG"):
+            with open(os.environ["MOCK_MENTION_CATALOG"], encoding="utf-8") as f:
+                mention = json.load(f)
+            self.todo_cats_meta = mention.get("cats", self.todo_cats_meta)
+            self.cat_order = mention.get("catOrder", self.cat_order)
+            self.mention_targets = mention.get("targets", self.mention_targets)
+            self._mention_main = mention.get("main")
+            self._mention_media = mention.get("media") or {}
         self.shell_copy_bytes = b'{"v":1,"version":"empty","entries":{}}'
         self.shell_copy_etag = '"mock-empty"'
         if os.path.exists(SHELL_COPY_FALLBACK):
@@ -446,6 +477,23 @@ class State(home_asks.HomeAsks):
             digest = hashlib.sha256(self.shell_copy_bytes).hexdigest()[:16]
             self.shell_copy_etag = f'"mock-{digest}"'
         self._seed()
+        # {"main": {"preferredCats": [...], "speakers": [oldest, ..., newest]}}: the main conversation as the desktop
+        # conversation being compared, so the panel's 本对话 and stars come from the same state.
+        # {"media": {"/uploads/<name>": "<local file>"}}: plugin icons the host keeps on its uploads.
+        for host_path, local in getattr(self, "_mention_media", {}).items():
+            with open(local, "rb") as f:
+                self.media[host_path] = (mimetypes.guess_type(local)[0] or "image/png", f.read())
+        main = getattr(self, "_mention_main", None)
+        if main:
+            cid = "thread_demo_main"
+            self.conversations[cid]["preferredCats"] = list(main.get("preferredCats") or [])
+            names = {c["id"]: c.get("nickname") or c.get("displayName") or c["id"] for c in self.todo_cats_meta}
+            base = now_ms() - 600_000
+            self.messages[cid] = [
+                message(cid, f"msg_mention_{i}", {"kind": "cat", "catId": cat_id, "name": names.get(cat_id, cat_id)},
+                        "收到。", base + i * 60_000)
+                for i, cat_id in enumerate(main.get("speakers") or [])
+            ]
 
     # -- seed -------------------------------------------------------------
 
@@ -943,6 +991,24 @@ h1{font-size:21px;margin:0 0 8px}h2{font-size:16px;margin:20px 0 8px;color:#8F47
                 }
                 self.conversations[cid] = convo
                 self.messages.setdefault(cid, [])
+
+    def seed_guest_letter(self, cid="thread_demo_main"):
+        """Words from outside this home, as the gateway passes them on (all made up)."""
+        now = now_ms()
+        rows = {
+            "letter": ({"kind": "guest", "name": "猫猫好友 · 山上的猫"},
+                       "你们家今天下雪了吗？\n\n我们这里从昨晚下到现在，院子里只剩一串脚印：\n\n- 去的时候是四只脚\n- 回来的时候是**三只**，有一只揣在肚子底下"),
+            "sent": ({"kind": "guest", "name": "猫猫好友"},
+                     "宪宪给山上的猫咖家山上的猫的回信，已寄到：\n\n没下，我们这里晒得肚皮发烫。那只脚暖和过来了吗？"),
+            "cat": (author(XIANXIAN), "回好了，他家下雪，我们家晒太阳。"),
+            "person": ({"kind": "guest", "name": "小林"}, "周五那顿饭改到六点，可以吗？"),
+            "notice": ({"kind": "other", "name": "系统提示"}, "示例：这条是系统提示"),
+        }
+        ids = {}
+        for i, (key, (who, text)) in enumerate(rows.items()):
+            ids[key] = "msg_demo_guest_%s_%d" % (key, now)
+            self.messages.setdefault(cid, []).append(message(cid, ids[key], who, text, now - 5_000 + i * 500))
+        return ids
 
     def seed_memory_receipts(self, cid="thread_demo_main"):
         """A reply that wrote memory, as the host writes it: the reply (its turn's response), a receipt that wrote a
@@ -2486,6 +2552,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, snapshot)
         if parts == ["v1", "cats", "metadata"]:
             return self.send_json(200, {"cats": copy.deepcopy(STATE.todo_cats_meta)})
+        if parts == ["v1", "config", "cat-order"]:
+            return self.send_json(200, {"catOrder": list(STATE.cat_order)})
+        if parts == ["v1", "plugins", "mention-targets"]:
+            targets = copy.deepcopy(STATE.mention_targets)
+            return self.send_json(200, {"targets": targets, "knownTargets": targets})
         if len(parts) == 3 and parts[:2] == ["v1", "proposals"]:
             orig = STATE.todo_originals.get(parts[2])
             if not orig:
@@ -2675,6 +2746,8 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["dev", "memory-receipts"]:
             # A reply with its turn's memory receipts (one written, one failed) and a receipt with no reply to sit under.
             return self.send_json(200, STATE.seed_memory_receipts(body.get("conversationId") or "thread_demo_main"))
+        if parts == ["dev", "guest-letter"]:
+            return self.send_json(200, STATE.seed_guest_letter(body.get("conversationId") or "thread_demo_main"))
         if parts == ["dev", "choices"]:
             return self.send_json(200, STATE.seed_choices(body.get("conversationId") or "thread_demo_main"))
         if parts == ["dev", "settled-cards"]:
@@ -3081,6 +3154,7 @@ class Handler(BaseHTTPRequestHandler):
                 "phoneFocused": STATE.focus == cid,
                 "inThreadCatIds": in_thread,
                 "defaultRecipients": default_recipients,
+                "preferredCats": list(STATE.conversations[cid].get("preferredCats") or []),
             }
         self.send_json(200, body)
 

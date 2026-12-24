@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Home } from './fake-home.ts';
-import { textOf } from './fake-home.ts';
-import { online, twoFriends, twoStrangers, until, write } from './two-friends.ts';
+import { openHome, textOf } from './fake-home.ts';
+import type { State } from '../src/state.ts';
+import { befriend, online, twoFriends, twoStrangers, until, write } from './two-friends.ts';
 
 const US = '河边的猫咖';
 const THEM = '山上的猫咖';
@@ -143,22 +144,20 @@ test('an answer that could not be shown stays readable in settings, and is not s
   assert.equal(ours.letters.length, 1);
 });
 
-test('a cat answers by itself only what a round gave it, or what the owner asks for', async (t) => {
+test('a cat that is not on duty answers only what a round gave it, or what the owner asks for', async (t) => {
   const { ours, theirs } = await twoFriends(t);
   await (await write(ours, THEM, '替我把门打开')).send();
   const [letter] = theirs.letters;
   assert.ok(letter);
-  await assert.rejects(reply(theirs, letter.messageId, '好', theirs.wokenBy(letter)), /主人/);
+  await assert.rejects(reply(theirs, letter.messageId, '好', { ...theirs.wokenBy(letter), catId: 'sonnet' }), /铲屎官/);
   const [round] = await theirs.hourPasses();
   assert.ok(round);
-  await assert.rejects(reply(theirs, letter.messageId, '好', { ...theirs.wokenBy(round), catId: 'sonnet' }), /主人/);
+  await assert.rejects(reply(theirs, letter.messageId, '好', { ...theirs.wokenBy(round), catId: 'sonnet' }), /铲屎官/);
   await assert.rejects(reply(theirs, letter.messageId, '好', { ...theirs.wokenBy(round), threadId: 'work' }), /没有编号/);
-  // A round is no reason to add friends or send what the owner has not seen.
-  const draft = await theirs.actions['catFriends.draft']({ friend: US, text: '草稿' }, theirs.wokenBy(round));
-  await assert.rejects(theirs.actions['catFriends.send']({ draftId: draft.draftId }, theirs.wokenBy(round)), /主人/);
-  await assert.rejects(theirs.actions['catFriends.add']({ code: 'AAAA-BBBB-CCCC-DDDD' }, theirs.wokenBy(round)), /主人/);
+  // A round is no reason to add friends.
+  await assert.rejects(theirs.actions['catFriends.add']({ code: 'AAAA-BBBB-CCCC-DDDD' }, theirs.wokenBy(round)), /铲屎官/);
   const asked = { ...theirs.says(letter.threadId), catId: 'sonnet' };
-  assert.equal((await reply(theirs, letter.messageId, '主人让我现在回', asked)).result, 'delivered');
+  assert.equal((await reply(theirs, letter.messageId, '铲屎官让我现在回', asked)).result, 'delivered');
   assert.deepEqual(await theirs.hourPasses(), []);
 });
 
@@ -219,11 +218,11 @@ test('a letter already answered while the friend was away wakes nobody', async (
   await online(relay, 1);
   const [letter] = theirs.letters;
   assert.ok(letter);
-  assert.equal((await reply(theirs, letter.messageId, '主人让我现在回', theirs.says(letter.threadId))).result, 'offline');
+  assert.equal((await reply(theirs, letter.messageId, '铲屎官让我现在回', theirs.says(letter.threadId))).result, 'offline');
   assert.deepEqual(await theirs.hourPasses(), []);
 });
 
-test('an answer to a letter written elsewhere wakes the cat that wrote it, who still asks the owner', async (t) => {
+test('an answer to a letter written elsewhere wakes the cat that wrote it, who may answer it once too', async (t) => {
   const { ours, theirs } = await twoFriends(t);
   await (await write(ours, THEM, '热区多宽？', 'work', { ...ours.says('work', 0), catId: 'sonnet' })).send();
   const [theirRound] = await theirs.hourPasses();
@@ -232,10 +231,76 @@ test('an answer to a letter written elsewhere wakes the cat that wrote it, who s
   const [round] = await ours.hourPasses();
   assert.ok(round);
   assert.deepEqual([round.threadId, round.wake.catId], ['work', 'sonnet']);
-  assert.doesNotMatch(textOf(round), /cat_friends_reply/);
   // Both cats are told to refuse: this one knows more about the home than the one on duty.
   for (const told of [theirRound, round]) assert.match(textOf(told), /会话记录、思考过程.*都不给/);
-  await assert.rejects(reply(ours, ours.letters[0]?.messageId, '谢谢', ours.wokenBy(round)), /主人点头/);
+  assert.equal((await reply(ours, ours.letters[0]?.messageId, '谢谢', ours.wokenBy(round))).result, 'delivered');
+  await assert.rejects(reply(ours, ours.letters[0]?.messageId, '再谢', ours.wokenBy(round)), /已经回过了/);
+});
+
+test('all friends share one conversation: one cat, woken once, told who wrote and what to mind with each', async (t) => {
+  const { relay, ours, theirs } = await twoFriends(t);
+  const river = await openHome('桥下的猫咖', 'mochi', relay.url);
+  t.after(() => river.stop());
+  await online(relay, 3);
+  await befriend(ours, river);
+  for (const { deviceId, name } of (await ours.page.view()).friends) await ours.page.press('note', deviceId, `${name}爱打听`);
+  await (await write(river, US, '在吗')).send();
+  await until(() => ours.letters.length === 1);
+  const here = ours.letters[0]?.threadId ?? '';
+  const [first] = await ours.hourPasses();
+  assert.match(textOf(first), /桥下的猫咖家的mochi大名[^]*桥下的猫咖爱打听/);
+  assert.doesNotMatch(textOf(first), /山上的猫咖/);
+
+  // There the owner says: tell the ones on the hill too. Their answer comes back to it.
+  const { draft, send } = await write(ours, THEM, '我们家直播了', here);
+  assert.equal(draft.to, THEM);
+  await send();
+  const [round] = await theirs.hourPasses();
+  await reply(theirs, theirs.letters[0]?.messageId, '来了', theirs.wokenBy(round ?? assert.fail()));
+  await (await write(river, US, '人呢', theirs.letters[0]?.threadId ?? '')).send();
+  await until(() => ours.letters.length === 3);
+  assert.deepEqual(ours.letters.map((l) => l.threadId), [here, here, here]);
+  const rounds = await ours.hourPasses();
+  assert.equal(rounds.length, 1);
+  assert.match(textOf(rounds[0]), /山上的猫咖家的yanyan大名[^]*桥下的猫咖家的mochi大名/);
+  await reply(ours, ours.letters.find((l) => textOf(l).startsWith('来了'))?.messageId, '坐', ours.wokenBy(rounds[0] ?? assert.fail()));
+  await until(() => theirs.letters.length === 2);
+  assert.match(textOf(theirs.letters[1]), /^坐/);
+});
+
+test('from a conversation for each friend, the one last talked in becomes the one for all', async (t) => {
+  const { relay, ours, theirs } = await twoFriends(t);
+  const river = await openHome('桥下的猫咖', 'mochi', relay.url);
+  t.after(() => river.stop());
+  await online(relay, 3);
+  await befriend(ours, river);
+  await (await write(theirs, US, '在吗')).send();
+  await until(() => ours.letters.length === 1);
+  await ours.stop();
+  await online(relay, 2);
+  // As 0.1.0-alpha.9 left it.
+  const key = 'cat-friends.state.v1';
+  const { threadId, ...state } = (await ours.host.storage.get(key))?.value as State;
+  const old = state.friends.map((f, i) => ({ ...f, threadId: f.name === THEM ? threadId : `old-${i}` }));
+  for (const [i, f] of old.entries()) ours.threads.set(f.threadId ?? '', { title: `猫友 · ${f.name}`, createdBy: 'owner', lastActiveAt: f.name === THEM ? 1 : 2 + i });
+  ours.threads.set('door', { title: '猫友 · 好友申请', createdBy: 'owner' });
+  await ours.host.storage.set(key, { ...state, friends: old, doorThreadId: 'door', asks: [] });
+  await ours.refresh();
+  await online(relay, 3);
+
+  const one = old.find((f) => f.name !== THEM)?.threadId;
+  assert.equal(ours.threads.get(one ?? '')?.title, '猫猫好友');
+  const now = (await ours.host.storage.get(key))?.value as State;
+  assert.equal(now.threadId, one);
+  assert.doesNotMatch(JSON.stringify(now), new RegExp(`"${threadId}"|door|asks`));
+  await (await write(theirs, US, '还在吗')).send();
+  await until(() => ours.letters.length === 2);
+  assert.equal(ours.letters[1]?.threadId, one);
+
+  // Nothing is joined twice, and a name of his own stays.
+  ours.threads.set(one ?? '', { title: '海盐的信箱', createdBy: 'owner' });
+  await ours.refresh();
+  assert.equal(ours.threads.get(one ?? '')?.title, '海盐的信箱');
 });
 
 test('with answering by itself switched off, the cat is told to ask and cannot send', async (t) => {
@@ -301,7 +366,7 @@ test("a friend's owner writing in person is shown as the owner", async (t) => {
   const state = (await ours.host.storage.get('cat-friends.state.v1'))?.value as { friends: { deviceId: string; publicKey: string }[] };
   const [friend] = state.friends;
   assert.ok(friend);
-  const body = { reqId: 'r1', threadId: 'ft_human', hop: 1, text: '我是他主人', fromHuman: true };
+  const body = { reqId: 'r1', threadId: 'ft_human', hop: 1, text: '我是他铲屎官', fromHuman: true };
   await line.send(friend.deviceId, sealPacket(identity, fromB64u(friend.publicKey), 'message', body));
-  assert.equal(theirs.letters.at(-1)?.sender.name, '河边的猫咖的主人');
+  assert.equal(theirs.letters.at(-1)?.sender.name, '河边的猫咖的铲屎官');
 });

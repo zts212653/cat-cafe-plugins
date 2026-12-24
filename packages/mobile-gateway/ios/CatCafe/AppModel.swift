@@ -106,8 +106,11 @@ final class AppModel {
         didSet { updateFocus() }
     }
     private(set) var sheetShown = false
-    /// Routable cats in desktop catalog order (`GET /v1/cats`), for the `@` mention picker.
+    /// Routable cats in desktop catalog order (`GET /v1/cats`), for naming the cat a new conversation starts with.
     private(set) var mentionCats: [MentionCat] = []
+    /// What the desktop's `@` picker reads: the host catalog in the desktop's order, and the plugin addresses.
+    private(set) var mentionPanelCats: [MentionCatSource] = []
+    private(set) var mentionPlugins: [MentionPluginSource] = []
     /// A short notice on home and the drawer/sheets.
     var toast: String?
     /// How his last answer on a Home card came out, with the way back (`AppModel+Asks`).
@@ -253,6 +256,8 @@ final class AppModel {
         presentedWork = nil
         workChatConversationId = nil
         mentionCats = []
+        mentionPanelCats = []
+        mentionPlugins = []
         phase = .paired
         start()
     }
@@ -327,6 +332,8 @@ final class AppModel {
         presentedWork = nil
         workChatConversationId = nil
         mentionCats = []
+        mentionPanelCats = []
+        mentionPlugins = []
         connection = .connecting
         phase = .pairing(notice: notice)
         disk = folders.unpairedStore
@@ -665,6 +672,28 @@ final class AppModel {
         } catch {
             // Non-fatal: an older gateway without `/v1/cats` keeps mentionCats empty.
         }
+        await refreshMentionPanel()
+    }
+
+    /// Reads the `@` panel's data as the desktop does: a failed catalog read keeps the last one, a failed order read
+    /// leaves the catalog's own order, and a failed plugin read offers no plugin (never a stale address).
+    func refreshMentionPanel() async {
+        guard let client else { return }
+        async let catalog = try? client.fetchCatsMetadata()
+        async let order = try? client.fetchCatOrder()
+        async let targets = try? client.fetchMentionTargets()
+        let (cats, catOrder, plugins) = await (catalog, order, targets)
+        guard isCurrent(client) else { return }
+        if let cats { mentionPanelCats = MentionPanelCatalog.cats(cats, catOrder: catOrder ?? []) }
+        mentionPlugins = MentionPanelCatalog.plugins(plugins ?? [])
+    }
+
+    /// Plugin addresses change with installs and settings; the desktop rereads them each time its picker opens.
+    func refreshMentionPlugins() async {
+        guard let client else { return }
+        let targets = try? await client.fetchMentionTargets()
+        guard isCurrent(client) else { return }
+        mentionPlugins = MentionPanelCatalog.plugins(targets ?? [])
     }
 
     /// The shown home is always computed by the ledger from the newest home and the unsettled actions.

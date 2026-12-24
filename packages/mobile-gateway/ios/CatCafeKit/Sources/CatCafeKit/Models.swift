@@ -667,12 +667,15 @@ public struct GroupDetail: Codable, Hashable, Sendable {
 public struct Author: Codable, Hashable, Sendable {
     public enum Kind: Hashable, Sendable, Codable {
         case user, cat, other
+        /// Neither him nor a cat of this home: a friend's cat through a plugin, a person in another chat app.
+        case guest
         case unknown(String)
 
         public init(from decoder: Decoder) throws {
             switch try decoder.singleValueContainer().decode(String.self) {
             case "user": self = .user
             case "cat": self = .cat
+            case "guest": self = .guest
             case "other": self = .other
             case let raw: self = .unknown(raw)
             }
@@ -683,6 +686,7 @@ public struct Author: Codable, Hashable, Sendable {
             switch self {
             case .user: try container.encode("user")
             case .cat: try container.encode("cat")
+            case .guest: try container.encode("guest")
             case .other: try container.encode("other")
             case .unknown(let raw): try container.encode(raw)
             }
@@ -1066,10 +1070,12 @@ public struct ConversationDetail: Codable, Hashable, Sendable {
     public var inThreadCatIds: [String]
     /// Whom the host's routing preview (`content: ""`) would send the next plain message to; `nil` when omitted.
     public var defaultRecipients: [CatRef]?
+    /// The cats the host thread is set to (`preferredCats`); the `@` panel stars them, as the desktop's does.
+    public var preferredCats: [String]
 
     public init(conversation: Conversation, children: ChildrenSummary, hasMore: Bool, messages: [Message],
                 processView: ProcessView = .brief, draft: Draft = .empty, phoneFocused: Bool = false,
-                inThreadCatIds: [String] = [], defaultRecipients: [CatRef]? = nil) {
+                inThreadCatIds: [String] = [], defaultRecipients: [CatRef]? = nil, preferredCats: [String] = []) {
         self.conversation = conversation
         self.children = children
         self.hasMore = hasMore
@@ -1079,10 +1085,12 @@ public struct ConversationDetail: Codable, Hashable, Sendable {
         self.phoneFocused = phoneFocused
         self.inThreadCatIds = inThreadCatIds
         self.defaultRecipients = defaultRecipients
+        self.preferredCats = preferredCats
     }
 
     enum CodingKeys: String, CodingKey {
         case conversation, children, hasMore, messages, processView, draft, phoneFocused, inThreadCatIds, defaultRecipients
+        case preferredCats
     }
 
     public init(from decoder: Decoder) throws {
@@ -1096,6 +1104,7 @@ public struct ConversationDetail: Codable, Hashable, Sendable {
         phoneFocused = try c.decodeIfPresent(Bool.self, forKey: .phoneFocused) ?? false
         inThreadCatIds = try c.decodeIfPresent([String].self, forKey: .inThreadCatIds) ?? []
         defaultRecipients = try c.decodeIfPresent([CatRef].self, forKey: .defaultRecipients)
+        preferredCats = try c.decodeIfPresent([String].self, forKey: .preferredCats) ?? []
     }
 }
 

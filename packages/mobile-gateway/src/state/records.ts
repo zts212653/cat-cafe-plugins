@@ -29,6 +29,8 @@ export interface ThreadRecord {
   readonly lastActiveAt: number;
   readonly createdAt: number;
   readonly catHints: readonly string[];
+  /** The host's `preferredCats` as it is (the desktop composer's chosen cats; stars in its `@` picker). */
+  readonly preferredCats: readonly string[];
   readonly labels: readonly string[];
   /** The host's `bubbleCli` (null when unset); `expanded` is the phone's `detail` process view. */
   readonly bubbleCli: string | null;
@@ -107,6 +109,10 @@ export function toThreadRecord(t: UpstreamThread, previous?: ThreadRecord): Thre
     lastActiveAt: t.lastActiveAt ?? previous?.lastActiveAt ?? 0,
     createdAt: t.createdAt ?? previous?.createdAt ?? 0,
     catHints: hints.length ? hints : (previous?.catHints ?? []),
+    // The host drops the field when the last preferred cat is cleared: no field is none, not the old list.
+    preferredCats: Array.isArray(t.preferredCats)
+      ? t.preferredCats.filter((id): id is string => typeof id === 'string')
+      : [],
     labels: Array.isArray(t.labels) ? t.labels.filter((id): id is string => typeof id === 'string') : [],
     bubbleCli: typeof t.bubbleCli === 'string' ? t.bubbleCli : null,
     unread: t.unreadCount ?? previous?.unread ?? 0,

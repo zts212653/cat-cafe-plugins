@@ -24,6 +24,7 @@ struct NewConversationView: View {
     @State private var hostDefaultRecipients: [CatRef] = []
     @State private var defaultPreviewTask: Task<Void, Never>?
     @FocusState private var composerFocused: Bool
+    @State private var headerHeight: CGFloat = 0
 
     private var isCreating: Bool {
         app.isCreatingNewConversation(for: sessionId)
@@ -34,99 +35,109 @@ struct NewConversationView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            OfflineBar()
-            if !app.newConversationSavedDrafts.isEmpty {
-                savedDraftsStrip
+        // What the screen gives this page above the keyboard (see ConversationScreen).
+        GeometryReader { screen in
+            VStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    OfflineBar()
+                    if !app.newConversationSavedDrafts.isEmpty {
+                        savedDraftsStrip
+                    }
+                }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
+                Spacer(minLength: 0)
+                VStack(spacing: 12) {
+                    CatAvatarOrBlank(cat: hostDefaultRecipients.first, size: 46)
+                    Text("今天，想一起做点什么？")
+                        .font(.system(size: 15))
+                        .foregroundStyle(Palette.muted)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 28)
+                }
+                .padding(.top, 56)
+                // The `@` panel may cover the greeting: it gives way and is cut off instead of pushing the page.
+                .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
+                .clipped()
+                .contentShape(Rectangle())
+                .onTapGesture { composerFocused = false }
             }
-            Spacer(minLength: 0)
-            VStack(spacing: 12) {
-                CatAvatarOrBlank(cat: hostDefaultRecipients.first, size: 46)
-                Text("今天，想一起做点什么？")
-                    .font(.system(size: 15))
-                    .foregroundStyle(Palette.muted)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 28)
-            }
-            .padding(.top, 56)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .contentShape(Rectangle())
-            .onTapGesture { composerFocused = false }
-        }
-        .background(Palette.surface1.ignoresSafeArea())
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            // Freeze the current draft session & pairing folder by value so an in-flight photo/camera
-            // prepare routes back to the originating draft even if `sessionId` rotates via 「载入」.
-            let capturedSessionId = sessionId
-            let capturedFolder = originFolder ?? app.disk.directory
-            ComposerBar(
-                text: Binding(
-                    get: { text },
-                    set: { newValue in
+            .background(Palette.surface1.ignoresSafeArea())
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                // Freeze the current draft session & pairing folder by value so an in-flight photo/camera
+                // prepare routes back to the originating draft even if `sessionId` rotates via 「载入」.
+                let capturedSessionId = sessionId
+                let capturedFolder = originFolder ?? app.disk.directory
+                ComposerBar(
+                    text: Binding(
+                        get: { text },
+                        set: { newValue in
+                            guard isOnScreen else { return }
+                            text = newValue
+                            persistCurrentDraft()
+                        }
+                    ),
+                    placeholder: String(localized: "描述要做的事，或 @ 伙伴…"),
+                    offline: app.connection.isOffline,
+                    busy: isCreating,
+                    busyText: "正在新建对话…",
+                    focused: $composerFocused,
+                    routing: routing,
+                    pictures: pictures,
+                    files: files,
+                    inThreadCatIds: [],
+                    includeThreadGroup: false,
+                    // The `@` panel takes what is left above the keyboard, the greeting included: with a six-line
+                    // draft, keeping the greeting in sight left the panel almost nothing.
+                    room: screen.size.height - headerHeight,
+                    onPick: { picture in
+                        handlePickedPicture(picture, forSession: capturedSessionId, originFolder: capturedFolder)
+                    },
+                    onRemovePicture: { id in
                         guard isOnScreen else { return }
-                        text = newValue
+                        pictures.removeAll { $0.id == id }
                         persistCurrentDraft()
-                    }
-                ),
-                placeholder: String(localized: "描述要做的事，或 @ 伙伴…"),
-                offline: app.connection.isOffline,
-                busy: isCreating,
-                busyText: "正在新建对话…",
-                focused: $composerFocused,
-                routing: routing,
-                pictures: pictures,
-                files: files,
-                mentionCats: app.mentionCats,
-                inThreadCatIds: [],
-                includeThreadGroup: false,
-                onPick: { picture in
-                    handlePickedPicture(picture, forSession: capturedSessionId, originFolder: capturedFolder)
-                },
-                onRemovePicture: { id in
-                    guard isOnScreen else { return }
-                    pictures.removeAll { $0.id == id }
-                    persistCurrentDraft()
-                    refreshRouting(after: .zero)
-                },
-                onPickFile: { file in
-                    guard isOnScreen else { return }
-                    guard file.data.count <= ComposerFile.maxBytes else {
-                        errorToast = "单个文件不能超过 10 MB"
-                        return
-                    }
-                    guard files.count < ComposerFile.maxCount else {
-                        errorToast = "一条最多附 \(ComposerFile.maxCount) 个文件"
-                        return
-                    }
-                    guard pictures.count + files.count < ComposerFile.maxTotalAttachments else {
-                        errorToast = "一条最多附 \(ComposerFile.maxTotalAttachments) 个图片或文件"
-                        return
-                    }
-                    let nextFiles = files.map(\.file) + [file]
-                    guard !SendLimits.exceedsRequestBodyLimit(
-                        text: text,
-                        images: pictures.map(\.image),
-                        files: nextFiles
-                    ) else {
-                        errorToast = "这条附件总大小超过单次发送上限（60 MB），先去掉部分附件再添加"
-                        return
-                    }
-                    files.append(ComposerFile(file: file))
-                    persistCurrentDraft()
-                    refreshRouting(after: .zero)
-                },
-                onRemoveFile: { id in
-                    guard isOnScreen else { return }
-                    files.removeAll { $0.id == id }
-                    persistCurrentDraft()
-                    refreshRouting(after: .zero)
-                },
-                onNotice: { errorToast = $0 },
-                onPreparingChanged: { preparingMedia = $0 }
-            ) {
-                Task { await createAndSend() }
+                        refreshRouting(after: .zero)
+                    },
+                    onPickFile: { file in
+                        guard isOnScreen else { return }
+                        guard file.data.count <= ComposerFile.maxBytes else {
+                            errorToast = "单个文件不能超过 10 MB"
+                            return
+                        }
+                        guard files.count < ComposerFile.maxCount else {
+                            errorToast = "一条最多附 \(ComposerFile.maxCount) 个文件"
+                            return
+                        }
+                        guard pictures.count + files.count < ComposerFile.maxTotalAttachments else {
+                            errorToast = "一条最多附 \(ComposerFile.maxTotalAttachments) 个图片或文件"
+                            return
+                        }
+                        let nextFiles = files.map(\.file) + [file]
+                        guard !SendLimits.exceedsRequestBodyLimit(
+                            text: text,
+                            images: pictures.map(\.image),
+                            files: nextFiles
+                        ) else {
+                            errorToast = "这条附件总大小超过单次发送上限（60 MB），先去掉部分附件再添加"
+                            return
+                        }
+                        files.append(ComposerFile(file: file))
+                        persistCurrentDraft()
+                        refreshRouting(after: .zero)
+                    },
+                    onRemoveFile: { id in
+                        guard isOnScreen else { return }
+                        files.removeAll { $0.id == id }
+                        persistCurrentDraft()
+                        refreshRouting(after: .zero)
+                    },
+                    onNotice: { errorToast = $0 },
+                    onPreparingChanged: { preparingMedia = $0 }
+                ) {
+                    Task { await createAndSend() }
+                }
+                .background(ComposerBackdrop())
             }
-            .background(ComposerBackdrop())
         }
         .navigationTitle("新对话")
         .toolbar(.visible, for: .navigationBar)
@@ -143,7 +154,7 @@ struct NewConversationView: View {
             app.claimNewConversationEditor(sessionId: sessionId, originFolder: folder)
             syncFromStore()
             composerFocused = true
-            if app.mentionCats.isEmpty { Task { await app.refreshCats() } }
+            if app.mentionCats.isEmpty || app.mentionPanelCats.isEmpty { Task { await app.refreshCats() } }
             refreshHostDefaultRecipients()
             refreshRouting(after: .zero)
         }

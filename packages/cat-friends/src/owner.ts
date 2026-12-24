@@ -20,7 +20,7 @@ export async function requireOwnerMessage(host: CatFriendsHost, caller: Caller) 
     caller.ownerAuthProvenance === 'strict' &&
     caller.toolExecutionPolicy === undefined &&
     caller.source?.kind !== 'adopted_hold';
-  if (!direct) throw new Refusal('这一步要主人在这个对话里亲自开口才能做。先结束这一轮，等主人的下一句话');
+  if (!direct) throw new Refusal('这一步要铲屎官在这个对话里亲自开口才能做。先结束这一轮，等铲屎官的下一句话');
   await caller.assertCurrent();
   return message;
 }

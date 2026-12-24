@@ -1,14 +1,18 @@
 import { Befriend } from './befriend.ts';
+import { joinConversations } from './conversation.ts';
 import { Home } from './home.ts';
 import type { CatFriendsHost } from './host.ts';
 import { loadIdentity } from './identity.ts';
-import { Inbox } from './inbox.ts';
+import { Inbox, readLetter } from './inbox.ts';
 import { describe } from './letters.ts';
+import { Mailbox } from './mail.ts';
+import { Page } from './page.ts';
 import { Post } from './post.ts';
 import { friendIdOf } from './protocol/card.ts';
 import { fromB64u } from './protocol/keys.ts';
 import { NOT_A_FRIEND, openPacket, PacketError, sealPacket, type WirePacket } from './protocol/packet.ts';
 import { RelayClient } from './protocol/relay.ts';
+import { Rooms } from './rooms.ts';
 import { Rounds } from './rounds.ts';
 import { StateStore } from './state.ts';
 
@@ -19,16 +23,21 @@ const DEFAULT_ROUND_MINUTES = 60;
 export class CatFriends {
   readonly #home: Home;
   readonly #inbox: Inbox;
+  readonly #rooms: Rooms;
   readonly befriend: Befriend;
   readonly post: Post;
+  readonly page: Page;
   readonly #rounds: Rounds;
 
   constructor(host: CatFriendsHost) {
     const state = new StateStore(host.storage);
+    const mail = new Mailbox(host.dataPath);
     this.#home = new Home(host, state);
-    this.#inbox = new Inbox(host, state);
+    this.#inbox = new Inbox(host, state, mail);
     this.befriend = new Befriend(this.#home);
-    this.post = new Post(this.#home);
+    this.#rooms = new Rooms(this.#home, this.#inbox);
+    this.post = new Post(this.#home, this.#rooms, mail);
+    this.page = new Page(this, this.#home, mail);
     this.#rounds = new Rounds(this.#home);
   }
 
@@ -47,6 +56,7 @@ export class CatFriends {
       return;
     }
     home.identity ??= await loadIdentity(home.host.dataPath);
+    await joinConversations(home.host, home.state);
     home.settings = {
       homeName,
       receptionCat,
@@ -62,6 +72,7 @@ export class CatFriends {
       watch: () => home.watched,
       receive: (payload) => this.#receive(payload),
       onPresence: (id, online) => this.#presence(id, online),
+      onRooms: () => void this.#rooms.catchUp(),
       log: (level, message, fields) => home.host.log(level, message, fields),
     });
     home.problem = null;
@@ -78,8 +89,10 @@ export class CatFriends {
     this.#home.problem = '插件没有在运行';
   }
 
-  /** Runs every few minutes at no model cost: sends letters that were waiting, and starts a round when one is due. */
+  /** Runs every few minutes at no model cost: fetches and sends what was waiting, finds out about what nobody confirmed, and starts a round when one is due. */
   async tick(now?: number) {
+    await this.#rooms.catchUp();
+    await this.post.settle(now);
     await this.post.flush();
     return await this.#rounds.walk(now);
   }
@@ -98,7 +111,8 @@ export class CatFriends {
         friendId: friendIdOf(f.deviceId),
         online: online.has(f.deviceId),
         cats: f.cats.map((c) => c.name),
-        threadId: f.threadId ?? null,
+        /** From the owner, for our cats only. */
+        ...(f.note ? { ownersNote: f.note } : {}),
         addedAt: f.addedAt,
       })),
       requests: requests
@@ -147,7 +161,7 @@ export class CatFriends {
     const card = await this.#home.card();
     if (packet.kind === 'ping') return answer(card);
     if (packet.kind !== 'message') throw new PacketError('unexpected packet');
-    await this.#inbox.place(friend.deviceId, packet.body, settings.receptionCat);
+    await this.#inbox.place(friend.deviceId, readLetter(packet.body), settings.receptionCat);
     return answer({ accepted: true, targetCat: card.cats[0]?.name, cats: card.cats });
   }
 }
