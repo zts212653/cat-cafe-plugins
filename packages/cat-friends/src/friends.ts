@@ -1,17 +1,18 @@
 import { Befriend } from './befriend.ts';
-import { joinConversations } from './conversation.ts';
+import { partConversations } from './from-alpha10.ts';
 import { Home } from './home.ts';
-import type { CatFriendsHost } from './host.ts';
+import type { Caller, CatFriendsHost } from './host.ts';
 import { loadIdentity } from './identity.ts';
 import { Inbox, readLetter } from './inbox.ts';
 import { describe } from './letters.ts';
-import { Mailbox } from './mail.ts';
 import { Page } from './page.ts';
+import { fetchPicture, setFace } from './pictures.ts';
 import { Post } from './post.ts';
 import { friendIdOf } from './protocol/card.ts';
 import { fromB64u } from './protocol/keys.ts';
 import { NOT_A_FRIEND, openPacket, PacketError, sealPacket, type WirePacket } from './protocol/packet.ts';
 import { RelayClient } from './protocol/relay.ts';
+import { Refusal } from './refusal.ts';
 import { Rooms } from './rooms.ts';
 import { Rounds } from './rounds.ts';
 import { StateStore } from './state.ts';
@@ -31,13 +32,12 @@ export class CatFriends {
 
   constructor(host: CatFriendsHost) {
     const state = new StateStore(host.storage);
-    const mail = new Mailbox(host.dataPath);
     this.#home = new Home(host, state);
-    this.#inbox = new Inbox(host, state, mail);
+    this.#inbox = new Inbox(this.#home);
     this.befriend = new Befriend(this.#home);
     this.#rooms = new Rooms(this.#home, this.#inbox);
-    this.post = new Post(this.#home, this.#rooms, mail);
-    this.page = new Page(this, this.#home, mail);
+    this.post = new Post(this.#home, this.#rooms);
+    this.page = new Page(this, this.#home);
     this.#rounds = new Rounds(this.#home);
   }
 
@@ -56,7 +56,7 @@ export class CatFriends {
       return;
     }
     home.identity ??= await loadIdentity(home.host.dataPath);
-    await joinConversations(home.host, home.state);
+    await partConversations(home);
     home.settings = {
       homeName,
       receptionCat,
@@ -76,6 +76,7 @@ export class CatFriends {
       log: (level, message, fields) => home.host.log(level, message, fields),
     });
     home.problem = null;
+    await home.openMissing();
     await home.watch();
     // Others can only reach us while we are connected. With the door shut and nobody to hear from, stay off the relay.
     const { invite } = await home.state.read();
@@ -91,7 +92,9 @@ export class CatFriends {
 
   /** Runs every few minutes at no model cost: fetches and sends what was waiting, finds out about what nobody confirmed, and starts a round when one is due. */
   async tick(now?: number) {
+    if (!this.#home.problem) await this.#home.openMissing();
     await this.#rooms.catchUp();
+    await this.#home.state.forgetPictures();
     await this.post.settle(now);
     await this.post.flush();
     return await this.#rounds.walk(now);
@@ -122,8 +125,19 @@ export class CatFriends {
     };
   }
 
-  discard(draftId: string): Promise<unknown> {
-    return this.#home.state.deleteLetter(draftId);
+  /** The Host comes for a picture that lies in a letter. */
+  picture(reference: string, signal?: AbortSignal) {
+    return fetchPicture(this.#home, reference, signal);
+  }
+
+  setFace(input: Parameters<typeof setFace>[1], caller: Caller) {
+    return setFace(this.#home, input, caller);
+  }
+
+  /** A cat comes for the letters of this friend now, not when it is time. */
+  async visit(deviceId: string): Promise<void> {
+    const { woken } = await this.#rounds.walk(Date.now(), deviceId);
+    if (!woken) throw new Refusal('这会儿没叫到他，过一两分钟再试');
   }
 
   async remove(deviceId: string): Promise<void> {
@@ -144,7 +158,7 @@ export class CatFriends {
   }
 
   async #receive(payload: unknown): Promise<unknown> {
-    const { identity, settings } = this.#home.running();
+    const { identity } = this.#home.running();
     const head = payload as WirePacket | null;
     if ((head?.kind as string) === 'card_lookup') return await this.befriend.lookedUp(payload);
     const { friends, requests } = await this.#home.state.read();
@@ -159,9 +173,10 @@ export class CatFriends {
     if (!friend && request?.by === 'us') friend = await this.befriend.spokeUp(packet, request);
     if (!friend) throw new PacketError(NOT_A_FRIEND);
     const card = await this.#home.card();
+    await this.#home.meet(friend, packet.body);
     if (packet.kind === 'ping') return answer(card);
     if (packet.kind !== 'message') throw new PacketError('unexpected packet');
-    await this.#inbox.place(friend.deviceId, readLetter(packet.body), settings.receptionCat);
+    await this.#inbox.place(friend.deviceId, readLetter(friend.deviceId, packet.body));
     return answer({ accepted: true, targetCat: card.cats[0]?.name, cats: card.cats });
   }
 }

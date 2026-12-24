@@ -38,6 +38,8 @@ export async function startRelay() {
    * `looking` lets a test act before what was said there is handed over.
    */
   const roomFaults: { status?: number | undefined; noAnswer?: 'kept' | 'lost' | undefined; looking?: (() => Promise<void>) | undefined } = {};
+  /** Sealed files by path, and for those sent from home to home who may fetch them. */
+  const files = new Map<string, { bytes: Buffer; from?: string; to?: string }>();
   const push = (ids: string[], op: string, payload: object) => {
     for (const deviceId of ids) if (homes.has(deviceId)) say(homes.get(deviceId) as WebSocket, { op, payload });
   };
@@ -81,6 +83,11 @@ export async function startRelay() {
     for await (const chunk of req) chunks.push(chunk as Buffer);
     const body = Buffer.concat(chunks).toString();
     const { pathname, searchParams } = new URL(req.url ?? '/', 'http://relay');
+    const file = files.get(pathname);
+    if (file) {
+      if (!signedBy(req, pathname, '') || (file.to && file.to !== req.headers['x-clowder-device'])) return res.writeHead(403).end();
+      return res.writeHead(200, file.from ? { 'x-clowder-uploader': file.from, 'x-clowder-recipient': file.to } : {}).end(file.bytes);
+    }
     if (pathname.startsWith('/relay/rooms')) {
       const self = signedBy(req, pathname, body);
       const unheard = req.method === 'POST' ? roomFaults.noAnswer : undefined;
@@ -141,6 +148,7 @@ export async function startRelay() {
     packets,
     faults,
     rooms,
+    files,
     roomFaults,
     push,
     online: () => homes.size,

@@ -1,4 +1,6 @@
 import type { CatFriendsHost } from './host.ts';
+import { readAvatar } from './faces.ts';
+import { openMissing, requestId, settled } from './envelope.ts';
 import { clean, readCats } from './names.ts';
 import { b64u, deviceIdOf, type Identity } from './protocol/keys.ts';
 import { type OpenedPacket, openPacket, type PacketKind, sealPacket } from './protocol/packet.ts';
@@ -70,19 +72,37 @@ export class Home {
     const friend = await this.state.change((s) => {
       const before = s.friends.find((f) => f.deviceId === deviceId);
       const next: Friend = {
-        addedAt: Date.now(),
-        ...before,
+        ...(before ?? { addedAt: Date.now(), isNew: true }),
         deviceId,
         publicKey: b64u(publicKey),
         name: clean(body.name, 48) || clean(fallbackName, 48) || '猫咖好友',
         cats: readCats(body.cats),
+        ...avatarIn(body),
       };
       s.friends = [...s.friends.filter((f) => f.deviceId !== deviceId), next];
-      s.requests = s.requests.filter((r) => r.deviceId !== deviceId || r.outcome);
+      const open = s.requests.filter((r) => r.deviceId === deviceId && r.outcome !== 'accepted');
+      const answered = s.requests.filter((r) => r.deviceId === deviceId);
+      s.fates.push(...answered.map((r) => settled(deviceId, requestId(r), { end: 'friends' })));
+      s.requests = s.requests.filter((r) => !open.includes(r));
       return next;
     });
     await this.watch();
+    await this.openMissing();
     return friend;
+  }
+
+  /** Whatever fails here, the timer tries again. */
+  openMissing(): Promise<void> {
+    return openMissing(this).catch((error) => this.host.log('error', 'cat friends: somebody has no conversation yet', { error: String(error) }));
+  }
+
+  /** Whoever keeps his home sends his picture along with everything. */
+  async meet(friend: Friend, body: Record<string, unknown>): Promise<void> {
+    const { avatar } = avatarIn(body);
+    if (!avatar || avatar === friend.avatar) return;
+    await this.state.change((s) => {
+      for (const f of s.friends) if (f.deviceId === friend.deviceId) f.avatar = avatar;
+    });
   }
 
   /** Friends, and those we wait for an answer from: we want to know when they come online. */
@@ -91,4 +111,9 @@ export class Home {
     this.watched = [...friends, ...requests.filter((r) => r.by === 'us' && !r.outcome)].map((x) => x.deviceId);
     this.relay?.refreshWatch();
   }
+}
+
+function avatarIn(body: Record<string, unknown>): { avatar?: string } {
+  const avatar = readAvatar(body.senderAvatar ?? body.avatar);
+  return avatar ? { avatar } : {};
 }
