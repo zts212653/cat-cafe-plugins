@@ -30,6 +30,22 @@ final class PhoneGuestMessageUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [found], timeout: 12), .completed, "\(e.label) lacks \(words)", file: file, line: line)
     }
 
+    /// Drags the conversation slowly until the whole of `words` lies in the message list, below its header and above
+    /// the composer. A press at a point does not scroll: in large text the letter sat under the header, and the press
+    /// landed on the header instead.
+    private func bringIntoList(_ words: XCUIElement, containing value: String, file: StaticString = #filePath, line: UInt = #line) {
+        let list = app.scrollViews.containing(NSPredicate(format: "value CONTAINS %@", value)).firstMatch
+        let bottom = element("composerField").frame.minY
+        func inside() -> Bool { words.frame.minY >= list.frame.minY + 4 && words.frame.maxY <= bottom - 4 }
+        for _ in 0..<8 where !inside() {
+            let down = words.frame.minY < list.frame.minY + 4  // above the list's top: bring it down
+            list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: down ? 0.3 : 0.7))
+                .press(forDuration: 0.1, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: down ? 0.55 : 0.45)),
+                       withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        XCTAssertTrue(inside(), "the words are at \(words.frame), the list at \(list.frame), the composer at \(bottom)", file: file, line: line)
+    }
+
     private func shot(_ label: String) throws {
         guard let directory = env["CATCAFE_SCREENSHOT_DIR"] else { return }
         let file = URL(fileURLWithPath: directory).appendingPathComponent(label + ".png")
@@ -71,6 +87,7 @@ final class PhoneGuestMessageUITests: XCTestCase {
         // A long-press on the letter's words selects them: the system's own copy sits beside 「引用回复」, which no
         // whole-message menu has. The whole letter is quoted from the light row under it, as a cat reply is.
         let words = messageText("你们家今天下雪了吗")
+        bringIntoList(words, containing: "你们家今天下雪了吗")
         words.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1)
         wait(app.menuItems["引用回复"])
         XCTAssertTrue(app.menuItems["拷贝"].exists || app.menuItems["Copy"].exists, "the edit menu of a selection")
