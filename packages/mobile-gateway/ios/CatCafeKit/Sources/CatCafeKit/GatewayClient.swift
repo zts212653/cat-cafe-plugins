@@ -6,8 +6,9 @@ public enum GatewayError: Error, Equatable, Sendable {
     case http(status: Int, code: String?, message: String?)
     /// The server presented a certificate other than the paired one.
     case certificateMismatch
-    /// No candidate address answered (both the IP and the `.local` name).
-    case unreachable(String)
+    /// No candidate address answered (both the IP and the `.local` name; the tunnel and the relay), and on which
+    /// stretch of the way it broke, as far as the phone can tell.
+    case unreachable(String, at: LineBreak = .unknown)
     case decoding(String)
     case notPaired
 
@@ -20,6 +21,11 @@ public enum GatewayError: Error, Equatable, Sendable {
     public var isUnreachable: Bool {
         if case .unreachable = self { return true }
         return false
+    }
+
+    public var lineBreak: LineBreak? {
+        if case .unreachable(_, let at) = self { return at }
+        return nil
     }
 
     public var code: String? {
@@ -480,14 +486,21 @@ public final class GatewayClient: @unchecked Sendable {
         AsyncThrowingStream { continuation in
             let task = Task { [self] in
                 var lastError: Error = GatewayError.unreachable("no address")
+                var breaks: [LineBreak] = []
                 for base in orderedBases() {
                     var request = makeRequest("GET", base: base, path: ["v1", "events"], query: [], body: nil, authorized: true, timeout: 45)
                     request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
                     request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
                     if let lastEventId { request.setValue(lastEventId, forHTTPHeaderField: "Last-Event-ID") }
                     var opened = false
+                    let probe = StageProbe()
                     do {
-                        let (bytes, response) = try await streamSession.bytes(for: request)
+                        let (bytes, response) = try await streamSession.bytes(for: request, delegate: probe)
+                        if let line = lineAnswer(response) {
+                            breaks.append(line)
+                            lastError = GatewayError.unreachable("the line answered for the Mac", at: line)
+                            continue
+                        }
                         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                         guard status == 200 else {
                             var body = Data()
@@ -509,8 +522,11 @@ public final class GatewayClient: @unchecked Sendable {
                         continuation.finish()
                         return
                     } catch {
-                        let mapped = map(error, host: base.host() ?? "")
+                        // A stream that had opened gets its metrics only when it ends, so how far it got is known
+                        // here and not read from them; the reconnect that follows says where the way broke.
+                        let mapped = map(error, base: base, stage: opened ? .answering : probe.stage)
                         if !opened, Self.shouldTryNextAddress(mapped) {
+                            if let at = (mapped as? GatewayError)?.lineBreak { breaks.append(at) }
                             lastError = mapped
                             continue
                         }
@@ -518,7 +534,7 @@ public final class GatewayClient: @unchecked Sendable {
                         return
                     }
                 }
-                continuation.finish(throwing: lastError)
+                continuation.finish(throwing: Self.across(lastError, breaks))
             }
             continuation.onTermination = { _ in task.cancel() }
         }
@@ -529,11 +545,18 @@ public final class GatewayClient: @unchecked Sendable {
     func openSpeech(_ body: Data) async throws -> URLSession.AsyncBytes {
         guard deviceKey != nil else { throw GatewayError.notPaired }
         var last: Error = GatewayError.unreachable("no address")
+        var breaks: [LineBreak] = []
         for base in orderedBases() {
             let request = makeRequest("POST", base: base, path: ["v1", "speech", "stream"], query: [], body: body,
                                       headers: ["Accept": "text/event-stream"], authorized: true, timeout: 60)
+            let probe = StageProbe()
             do {
-                let (bytes, response) = try await streamSession.bytes(for: request)
+                let (bytes, response) = try await streamSession.bytes(for: request, delegate: probe)
+                if let line = lineAnswer(response) {
+                    breaks.append(line)
+                    last = GatewayError.unreachable("the line answered for the Mac", at: line)
+                    continue
+                }
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                 guard status == 200 else {
                     var errorBody = Data()
@@ -545,11 +568,12 @@ public final class GatewayClient: @unchecked Sendable {
             } catch let error as GatewayError { throw error }
             catch {
                 try Task.checkCancellation()
-                last = map(error, host: base.host() ?? "")
+                last = map(error, base: base, stage: probe.stage)
                 guard Self.shouldTryNextAddress(last) else { throw last }
+                if let at = (last as? GatewayError)?.lineBreak { breaks.append(at) }
             }
         }
-        throw last
+        throw Self.across(last, breaks)
     }
 
     // MARK: Plumbing
@@ -593,12 +617,23 @@ public final class GatewayClient: @unchecked Sendable {
                          authorized: Bool = true, timeout: TimeInterval = 10, passing: Set<Int> = []) async throws -> (Data, HTTPURLResponse) {
         if authorized, deviceKey == nil { throw GatewayError.notPaired }
         var lastError: Error = GatewayError.unreachable("no address")
+        var breaks: [LineBreak] = []
         var mayHaveReached = false
         for base in orderedBases() {
             let attemptBody = mayHaveReached ? (try retryBody?() ?? body) : body
             let request = makeRequest(method, base: base, path: path, query: query, body: attemptBody, headers: headers, authorized: authorized, timeout: timeout)
+            let probe = StageProbe()
             do {
-                let (data, response) = try await session.data(for: request)
+                let (data, response) = try await session.data(for: request, delegate: probe)
+                // The line's own server answered for a Mac it could not reach: the next line is tried as for an address
+                // that did not answer (on 自动, the relay after Cloudflare's 530). A 502 may come after the gateway had the
+                // request, so the retry is marked as one, as after any address that did not answer.
+                if let line = lineAnswer(response) {
+                    breaks.append(line)
+                    mayHaveReached = true
+                    lastError = GatewayError.unreachable("the line answered for the Mac", at: line)
+                    continue
+                }
                 guard let http = response as? HTTPURLResponse else { throw GatewayError.unreachable("not HTTP") }
                 preferredBase.withLock { $0 = base }
                 guard (200..<300).contains(http.statusCode) || passing.contains(http.statusCode) else {
@@ -608,13 +643,32 @@ public final class GatewayClient: @unchecked Sendable {
             } catch let error as GatewayError {
                 throw error
             } catch {
-                let mapped = map(error, host: base.host() ?? "")
+                let mapped = map(error, base: base, stage: probe.stage)
                 guard Self.shouldTryNextAddress(mapped) else { throw mapped }
                 if case GatewayError.unreachable = mapped { mayHaveReached = true }
+                if let at = (mapped as? GatewayError)?.lineBreak { breaks.append(at) }
                 lastError = mapped
             }
         }
-        throw lastError
+        throw Self.across(lastError, breaks)
+    }
+
+    /// The failure of one request across every line it tried, with where the way broke over all of them.
+    private static func across(_ last: Error, _ breaks: [LineBreak]) -> Error {
+        guard case GatewayError.unreachable(let why, _) = last, !breaks.isEmpty else { return last }
+        return GatewayError.unreachable(why, at: LineBreak.combined(breaks))
+    }
+
+    /// The line's server answering instead of the gateway (Cloudflare's 530, its connector's 502), or nil.
+    private func lineAnswer(_ response: URLResponse) -> LineBreak? {
+        guard let http = response as? HTTPURLResponse else { return nil }
+        return LineBreak.answered(status: http.statusCode, contentType: http.value(forHTTPHeaderField: "Content-Type"))
+    }
+
+    /// The tunnel's server (Cloudflare) ends TLS itself; the relay and the LAN carry it through to the Mac.
+    private func lineEndsTLS(_ base: URL) -> Bool {
+        guard let tunnelHost = endpoint.tunnelHost else { return false }
+        return base.host()?.lowercased() == tunnelHost.lowercased()
     }
 
     private static func shouldTryNextAddress(_ error: Error) -> Bool {
@@ -624,15 +678,16 @@ public final class GatewayClient: @unchecked Sendable {
         }
     }
 
-    private func map(_ error: Error, host: String) -> Error {
+    private func map(_ error: Error, base: URL, stage: LineBreak.Stage) -> Error {
         if error is GatewayError || error is CancellationError { return error }
         guard let urlError = error as? URLError else { return error }
         if urlError.code == .cancelled || urlError.code == .serverCertificateUntrusted || urlError.code == .secureConnectionFailed,
-           trust.lastHandshakeMismatched(host: host) {
+           trust.lastHandshakeMismatched(host: base.host() ?? "") {
             return GatewayError.certificateMismatch
         }
         if urlError.code == .cancelled, Task.isCancelled { return CancellationError() }
-        return GatewayError.unreachable("\(urlError.code.rawValue) \(urlError.localizedDescription)")
+        return GatewayError.unreachable("\(urlError.code.rawValue) \(urlError.localizedDescription)",
+                                        at: LineBreak.failed(urlError, stage: stage, lineEndsTLS: lineEndsTLS(base)))
     }
 
     private func httpError(status: Int, body: Data) -> GatewayError {

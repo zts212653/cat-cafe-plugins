@@ -153,21 +153,30 @@ struct StatusDot: View {
     }
 }
 
-/// The thin bar at the top while the event stream is down. History stays readable underneath.
+/// The thin bar at the top while the event stream is down, saying which stretch broke when the phone can tell.
+/// History stays readable underneath.
 struct OfflineBar: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        if case .offline(let retryAt) = app.connection {
+        if case .offline(let retryAt, let why) = app.connection {
             HStack(spacing: 8) {
                 Circle().fill(Palette.warning).frame(width: 7, height: 7)
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    let seconds = Int(max(0, retryAt.timeIntervalSince(context.date)).rounded(.up))
-                    Text(seconds > 0 ? "连不上家里，正在重连（\(seconds) 秒后重试）" : "连不上家里，正在重连")
-                        .font(.footnote)
-                        .foregroundStyle(Palette.ink)
-                        .lines(1)
-                        .minimumScaleFactor(0.85)
+                VStack(alignment: .leading, spacing: 2) {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        let seconds = Int(max(0, retryAt.timeIntervalSince(context.date)).rounded(.up))
+                        Text(seconds > 0 ? "\(Self.lead(why))，正在重连（\(seconds) 秒后重试）" : "\(Self.lead(why))，正在重连")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.ink)
+                            .lines(1)
+                            .minimumScaleFactor(0.85)
+                    }
+                    if why == .mac {
+                        Text("Mac 可能睡着了、网关没在跑，或 Mac 那边断网了")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 Spacer(minLength: 4)
                 Button("重试") { app.retryNow() }
@@ -185,6 +194,15 @@ struct OfflineBar: View {
             .transition(.move(edge: .top).combined(with: .opacity))
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("offlineBar")
+        }
+    }
+
+    private static func lead(_ why: LineBreak) -> String {
+        switch why {
+        case .mac: "Mac 没接上"
+        case .line: "线路不通"
+        case .phoneOffline: "手机没联网"
+        case .unknown: "连不上家里"
         }
     }
 }
