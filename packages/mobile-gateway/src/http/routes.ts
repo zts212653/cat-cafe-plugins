@@ -545,7 +545,6 @@ export function createRoutes(s: RouteServices) {
       defaultRecipientIdsOf(threadId),
     ]);
     const presenter = s.sync.presenter();
-    const children = presenter.children(threadId);
     const phoneFocused = [...(s.phoneFocus?.values() ?? [])].includes(threadId);
     const defaultRecipients = defaultIds
       ?.map((catId) => presenter.cat(catId))
@@ -567,7 +566,7 @@ export function createRoutes(s: RouteServices) {
     }
     sendJson(res, 200, {
       conversation: presenter.conversation(threadId),
-      children: { total: children.total, running: children.running },
+      children: presenter.childrenSummary(threadId),
       hasMore: page.hasMore,
       messages: page.messages,
       processView: processViewOf(s.store.threads.get(threadId)?.bubbleCli),
