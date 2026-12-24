@@ -143,6 +143,23 @@ test('a letter to someone offline waits, and leaves by itself when they are back
   assert.equal(theirs.letters.length, 1);
 });
 
+test('a letter he has not read is shown to him also when it had to wait, one he has read is not', async (t) => {
+  const { relay, ours, theirs } = await twoFriends(t);
+  await theirs.stop();
+  await online(relay, 1);
+  const caller = ours.says('work', 0);
+  const { draftId } = await ours.actions['catFriends.draft']({ friend: '山上的猫咖', text: '标签加上了' }, caller);
+  assert.equal((await ours.actions['catFriends.send']({ draftId }, caller)).result, 'offline');
+  assert.equal((await (await write(ours, '山上的猫咖', '看过的一封')).send()).result, 'offline');
+  const onThePage = await ours.actions['catFriends.draft']({ friend: '山上的猫咖', text: '在页面上点寄出的一封' }, caller);
+  assert.equal((await ours.page.press('send', onThePage.draftId)).result?.result, 'offline');
+  assert.deepEqual(ours.shown, []);
+  await theirs.refresh();
+  await until(() => theirs.letters.length === 3);
+  await until(async () => (await ours.actions['catFriends.list']({})).drafts.length === 0);
+  assert.deepEqual(ours.shown.map(textOf), ['opus56大名给山上的猫咖家yanyan大名的信，已寄到：\n\n标签加上了']);
+});
+
 test('friends who share a name are told apart by what the cat is shown', async (t) => {
   const { relay, ours } = await twoFriends(t);
   const namesake = await openHome('山上的猫咖', 'huahua', relay.url);

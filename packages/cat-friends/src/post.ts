@@ -21,8 +21,6 @@ interface Clearance {
   /** Runs when the letter is taken up and again right before it leaves; throws if it may not go. */
   still(): Promise<unknown>;
   letter?(letter: Letter): void;
-  /** The owner has not read it: the conversation shows it to him. */
-  unseen?(): boolean;
 }
 
 /** The relay may still be putting words in a room after we stopped waiting for its answer. */
@@ -88,16 +86,14 @@ export class Post {
       if (error instanceof Refusal && this.#onDuty(caller)) return null;
       throw error;
     });
-    let unseen = false;
     return await this.#alone(draftId, () =>
       this.#deliver(draftId, {
         still: said ? owner : () => caller.assertCurrent(),
         letter(letter) {
           if ((letter.writtenIn ?? letter.threadId) !== caller.threadId) throw new Refusal('草稿是在另一个对话里写的，要在那里发');
-          unseen = !said || said.timestamp <= letter.at;
-          if (unseen && !autoReply) throw new Refusal('铲屎官还没看过这份草稿。先给铲屎官看原文，等铲屎官回话');
+          letter.unseen = !said || said.timestamp <= letter.at;
+          if (letter.unseen && !autoReply) throw new Refusal('铲屎官还没看过这份草稿。先给铲屎官看原文，等铲屎官回话');
         },
-        unseen: () => unseen,
       }),
     ).catch(notInTheRoom);
   }
@@ -110,7 +106,7 @@ export class Post {
 
   /** The owner read the draft on the page and pressed the button there. */
   async sendFromPage(draftId: string) {
-    return await this.#alone(draftId, () => this.#deliver(draftId, { still: async () => {} })).catch(notInTheRoom);
+    return await this.#alone(draftId, () => this.#deliver(draftId, { still: async () => {}, letter: (letter) => void (letter.unseen = false) })).catch(notInTheRoom);
   }
 
   /** The owner's own words, written on the page. They leave at once, to where the two homes last talked. */
@@ -266,7 +262,7 @@ export class Post {
       this.#state
         .change((s) => noteSent(s, letter, sentAs))
         .then(() => (arrived ? this.#keep(letter, fromCatName) : undefined))
-        .then(() => (letter.answers || !letter.catId || clearance.unseen?.() ? showLetter(this.#home, letter, fromCatName, !arrived ? 'unknown' : sentAs.room ? 'posted' : 'arrived') : undefined))
+        .then(() => (letter.answers || !letter.catId || letter.unseen ? showLetter(this.#home, letter, fromCatName, !arrived ? 'unknown' : sentAs.room ? 'posted' : 'arrived') : undefined))
         .then(() => (arrived ? this.#state.deleteLetter(draftId) : undefined))
         .catch((error) => this.#home.host.log('error', 'cat friends: a letter that left stays listed as unknown', { error: String(error) }));
     const unknown = async (why: string) => {

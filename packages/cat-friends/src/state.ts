@@ -121,6 +121,8 @@ export interface Letter {
   exchange: Link | null;
   /** Cleared to leave, but it has not: the friend was offline, or this home stopped. It goes out by itself. */
   queued?: boolean;
+  /** The owner has not read it. Once it leaves, the conversation shows it to him. */
+  unseen?: boolean;
   /** What it answers without the owner's go-ahead, by message ID, or the owner's `Ask`. While it is kept, nobody answers that one again. */
   answers?: string;
   /** Where an `unknown` letter went. An answer can arrive before we hear that the letter did. */
