@@ -14,7 +14,7 @@ export const CALLS = Object.freeze([0, 15000, 35000, 60000]);
 
 export function createVisits() {
   let news = null;    // the latest { here, working, askedAt, deliveredAt }
-  let visit = null;   // { ask, paper, laid, stayed, calls, callAt }
+  let visit = null;   // { ask, paper, laid, stayed, calls, callAt, stood }
   let quietUntil = -Infinity;
   const told = { asked: 0, delivered: 0 };
 
@@ -54,6 +54,8 @@ export function createVisits() {
     },
     /** He calls now; true when he has before. */
     called() { visit.callAt = null; return visit.calls++ > 0; },
+    /** Standing before you: true once in a visit, he stays standing for a moment. */
+    stands() { const first = !visit.stood; visit.stood = true; return first; },
     /** He has something to put down before you. */
     get toLay() { return !!visit && visit.paper && !visit.laid; },
     laid() { visit.laid = true; },

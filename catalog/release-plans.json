@@ -192,7 +192,7 @@
     {
       "pluginId": "official.companion",
       "version": "0.1.0-alpha.54",
-      "integrity": "sha512-AMwDyIYiUWkac9MKrQIFLLvdGHeSy+cn+kXq8jykR7ZPu5JUTyN6LKpi0t+m5xWSqSXMzMS/brCoGV8m0FmMNQ==",
+      "integrity": "sha512-KtSAO+gSsed06hXpSvw059mI2yErH92PKqrW3rKJmhF2oHYVJ1RT6WK0XIe47tadlkPNsljO9NZbWPEMecnDkg==",
       "disposition": "defer",
       "owner": "opus56",
       "reviewBy": "2027-01-08T08:00:00Z",

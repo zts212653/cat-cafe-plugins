@@ -2,7 +2,7 @@
 // not come out of nothing, he does not tread on his sheet, he hardly ever holds still between his loops.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { saved, until, world } from './living-world-fixture.mjs';
+import { saved, until, world, WORLD } from './living-world-fixture.mjs';
 
 const SEEDS = [1, 2, 3, 4, 5, 6];
 const alone = (seed, scene = {}) => { const w = world({ seed }); w.engine.restoreScene(saved({ pose: { hub: 'SS', facing: 'right', x: 0.5 }, ball: null, paper: null, ...scene })); return w; };
@@ -79,4 +79,24 @@ test('when he moves on he goes somewhere else, also from where a play left him',
     w.run(900000, () => { const { fx } = w.brain.cat; if (Math.abs(fx - x) > 40) { x = fx; still = 0; } else worst = Math.max(worst, still += 16); });
     assert.ok(worst < 100000, `seed ${seed}: ${Math.round(worst / 1000)} s in one place`);
   }
+});
+
+test('his idles come by their weight, not the same one twice while there is another; one without any never does', () => {
+  const [V1, V2, V3] = ['FS_IDLE_V1', 'FS_IDLE_V2', 'FS_IDLE_V3'];
+  const played = (weights = {}) => {
+    const clips = { ...WORLD.clips }, n = { [V1]: 0, [V2]: 0, [V3]: 0 }; let was = null, on = null, twice = 0;
+    for (const id in weights) clips[id] = { ...clips[id], weight: weights[id] };
+    const w = world({ seed: 1, data: { ...WORLD, clips } });
+    w.run(900000, () => {
+      const { clip, kind } = w.brain.info(), now = kind === 'idle' ? clip : null;
+      if (now && now !== on) { if (now in n) { n[now]++; if (now === was) twice++; } was = now; }
+      on = now;
+    });
+    return { ...n, twice };
+  };
+  const even = played(); assert.equal(even.twice, 0);
+  for (const id of [V1, V2, V3]) assert.ok(even[id] > 10, JSON.stringify(even));
+  const more = played({ [V1]: 4 }); assert.ok(more[V1] > 1.3 * more[V2] && more[V1] > 1.3 * more[V3], JSON.stringify(more));
+  const without = played({ [V3]: 0 }); assert.equal(without[V3], 0); assert.ok(without[V2] > 10);
+  const one = played({ [V2]: 0, [V3]: 0 }); assert.equal(one[V2] + one[V3], 0); assert.ok(one.twice > 10, JSON.stringify(one));
 });

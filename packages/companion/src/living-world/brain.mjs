@@ -771,12 +771,14 @@ function act(hub, from) {
   if (hub === 'SS') return play('ss-to-fs');
   cat.act = 'idle'; return playIdle('FS');
 }
+// one of his idles there, by weight (the skin's; 1 without one), not the one just played when there is another
+const weight = n => C[n].weight ?? 1;
 function playIdle(hub) {
-  const opts = IDLES[hub], I = S.idle || {};
-  let pick = opts[Math.floor(rnd() * opts.length)];
-  if (opts.length > 1 && pick === I.lastIdle) pick = opts[(opts.indexOf(pick) + 1) % opts.length];
-  if (S.idle) S.idle.lastIdle = pick;
-  return play(pick);
+  const last = S.idle && S.idle.lastIdle, others = IDLES[hub].filter(n => n !== last && weight(n) > 0), opts = others.length ? others : IDLES[hub];
+  let u = rnd() * opts.reduce((all, n) => all + weight(n), 0), at = 0;
+  while (at < opts.length - 1 && u >= weight(opts[at])) u -= weight(opts[at++]);
+  if (S.idle) S.idle.lastIdle = opts[at];
+  return play(opts[at]);
 }
 // idle: whole loops of his own idles where he is, a hub frame between them; now and then down a pose (side sit, loaf,
 // nap) and back up; after a while to the other resting place
@@ -2031,7 +2033,9 @@ function stepCat() {
       if (cat.i === cat.exitRun.e) { const h = c.hub; cat.exitRun = null; return decide(h, 'exit'); }
       cat.i += cat.exitRun.dir; return;
     }
-    if (changed || cat.wantReact || kicked() || lureGo()) return startExitRun();
+    // standing there he cannot be stroked: your hand on him, and he sits down to it
+    const hand = c.hub === 'ST' && (S.ptr.down || strokeActive());
+    if (changed || cat.wantReact || kicked() || lureGo() || hand) return startExitRun();
   }
   if (cat.draft && cat.clip === 'fs-draft') {   // the draft leaves like an idle loop (startDraftExit)
     if (cat.exitRun) {
@@ -2578,7 +2582,8 @@ function layDelivery() {
   return true;
 }
 /** Standing before you: he puts down what he brought, on his other side when a toy lies on this one, or somewhere else when
- * one lies on both; to call you he turns to your pointer. Then he sits down. */
+ * one lies on both; to call you he turns to your pointer and looks about for one loop (a skin with an idle for that). Then he
+ * sits down. */
 function visitStand(from) {
   if (canLay()) {
     if (sheetRoom(cat.facing) != null) return play('ws-to-crouch');
@@ -2587,7 +2592,10 @@ function visitStand(from) {
     if (!atTarget(spotXY(spot))) { goIdleAt(spot); return decide('ST', from); }   // decide's own yardstick: with a shorter one the two called each other for ever
     visits.laid();   // nowhere at all
   }
-  play(visits.now.ask && WSET && yourSide() !== cat.facing ? 'ws-turn' : DOWN);
+  const { ask } = visits.now;
+  if (ask && WSET && yourSide() !== cat.facing) return play('ws-turn');
+  if (ask && IDLES.ST && visits.stands()) return playIdle('ST');
+  play(DOWN);
 }
 /** Sitting before you: puts down what he brought, turns to you and calls; while you are asked for something he keeps to
  * you (he had turned aside and lain down: 「像在执行随机动画」, hydrogen 12-24), an eye on your pointer (from his paw's one
