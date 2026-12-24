@@ -45,6 +45,10 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
   turn) and a receipt with no reply to sit under; answers their ids. GET /v1/memory/matters/<id>/write-receipt reads them.
 - POST /dev/guest-letter {"conversationId"?}: a letter from a friend's cat, the reply our cat sent and what he says
   about it, a person writing from another chat app, and a notice; answers their message ids.
+- POST /dev/subagents {"scene", "step"?, "conversationId"?}: helpers cats sent off (`subagents_fixture.py`); answers their
+  message ids. "several": three cats answer one question, one helper failed. "live": a cat at work with two helpers,
+  one step per call: "start", "words" (it says something meanwhile), "done". "batch": twelve in two phases. "stopped": a
+  reply cut off before it said a word. "reset": none of them happened. GET …/messages/<id>/subagents/<key> reads a helper's reports.
 - POST /dev/dispatch-slip {"conversationId"?}: three approved open-thread cards with the slips of the conversations
   they opened (working with a saved work, waiting for the owner, quiet with a work its message carries); GET /v1/glance
   answers their last words and works. POST /dev/dispatch-slip-says {"conversationId"?, "text"?}: the cat on it says
@@ -67,6 +71,8 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
 - POST /dev/ask-edit {"id", "text"}: the cat edited what it asks; no home says so until the app reads one.
 - POST /dev/pin-delay {"ms"}: the next pin or unpin is written that late.
 - POST /dev/offline {"seconds"}: drops every connection for that long, like 断网.
+- POST /dev/no-mac {"seconds"}: for that long answers every request as Cloudflare does while the Mac's tunnel is
+  not connected (530, an HTML page), and ends the open event streams so the phone meets it at once.
 - POST /dev/home-delay {"ms"}: the next GET /v1/home takes the home as it is when the request
   comes and answers it ms later (an old read that answers late).
 - POST /dev/preview-delay {"ms"}: every routing preview answers that late (0 to stop).
@@ -102,6 +108,7 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
 
 import home_activity_fixture as home_activity
 import home_asks_fixture as home_asks
+import subagents_fixture
 import argparse
 import base64
 import copy
@@ -400,6 +407,7 @@ class State(home_asks.HomeAsks):
         self.fixture_played = False
         self.focus = None
         self.offline_until = 0.0
+        self.no_mac_until = 0.0
         self.failed_client_ids = set()
         self.conversations = {}       # id -> Conversation
         self.messages = {}            # id -> [Message], oldest first
@@ -2407,6 +2415,14 @@ class Handler(BaseHTTPRequestHandler):
         return json.loads(raw or b"{}") if raw else {}
 
     def offline(self):
+        if time.time() < STATE.no_mac_until:
+            body = b"<html><body>error code: 1033</body></html>"
+            self.send_response(530)
+            self.send_header("Content-Type", "text/html; charset=UTF-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return True
         if time.time() < STATE.offline_until:
             self.close_connection = True
             try:
@@ -2690,6 +2706,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.older(cid, query)
             if len(parts) == 6 and parts[3] == "messages" and parts[5] == "process":
                 return self.process_detail(cid, parts[4])
+            if len(parts) == 7 and parts[3] == "messages" and parts[5] == "subagents":
+                reports = subagents_fixture.REPORTS.get((parts[4], parts[6]))
+                if reports is None:
+                    return self.error(404, "subagent_not_found", "没有这个帮手")
+                time.sleep(0.4)  # long enough to see the spinner
+                return self.send_json(200, {"messageId": parts[4], "key": parts[6], "reports": reports})
             if parts[3:] == ["children"]:
                 kids = STATE.children.get(cid, [])
                 return self.send_json(200, {"conversationId": cid, **children_counts(kids), "conversations": kids})
@@ -2778,6 +2800,11 @@ class Handler(BaseHTTPRequestHandler):
             with STATE.lock:
                 STATE.lock.notify_all()
             return self.send_json(200, {})
+        if parts == ["dev", "no-mac"]:
+            STATE.no_mac_until = time.time() + float(body.get("seconds", 25))
+            with STATE.lock:
+                STATE.lock.notify_all()
+            return self.send_json(200, {})
         if parts == ["dev", "home-delay"]:
             STATE.home_delay_ms = int(body.get("ms", 0))
             return self.send_json(200, {})
@@ -2811,6 +2838,10 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["dev", "memory-receipts"]:
             # A reply with its turn's memory receipts (one written, one failed) and a receipt with no reply to sit under.
             return self.send_json(200, STATE.seed_memory_receipts(body.get("conversationId") or "thread_demo_main"))
+        if parts == ["dev", "subagents"]:
+            return self.send_json(200, subagents_fixture.play(
+                STATE, message, author, OWNER, {"lead": XIANXIAN, "codex": XIAOXINGXING, "agy": NAIGAI},
+                body.get("conversationId") or "thread_demo_avatars", body.get("scene"), body.get("step"), now_ms()))
         if parts == ["dev", "guest-letter"]:
             return self.send_json(200, STATE.seed_guest_letter(body.get("conversationId") or "thread_demo_main"))
         if parts == ["dev", "choices"]:
@@ -3896,7 +3927,7 @@ class Handler(BaseHTTPRequestHandler):
                         STATE.lock.wait(timeout=1.0)
                     pending = STATE.events[cursor:]
                     cursor = len(STATE.events)
-                if time.time() < STATE.offline_until:
+                if time.time() < max(STATE.offline_until, STATE.no_mac_until):
                     return
                 for event_id, name, data in pending:
                     self.wfile.write(f"id: {event_id}\nevent: {name}\ndata: {data}\n\n".encode("utf-8"))

@@ -22,6 +22,8 @@ export interface AgentEvent {
   readonly errorCode?: string;
   readonly errorDisposition?: 'transient' | 'terminal';
   readonly providerTeardown?: string;
+  /** What a provider signal is about; `subexecution` is news of a helper the cat sent off. */
+  readonly semanticEvent?: { readonly kind?: string };
 }
 
 export interface AgentEffect {

@@ -17,6 +17,7 @@ struct LeadReplyView: View {
     var highlighted = false
     var onLink: (InAppLink) -> Void
     var onQuote: ((QuoteSelection) -> Void)? = nil
+    var onSubagents: () -> Void = {}
     var onChoose: (MessageBlock.Card, MessageBlock.Action) -> Void
 
     var body: some View {
@@ -38,6 +39,9 @@ struct LeadReplyView: View {
                     choose: onChoose
                 )
             )
+            if let subagents = message.subagents {
+                SubagentsLine(subagents: subagents, messageId: message.id, ruled: message.saysSomething, open: onSubagents)
+            }
             MessageActionRow(message: message, onQuote: onQuote)
         }
         // A run of one cat's replies reads as one turn.
