@@ -258,6 +258,10 @@ private struct WidgetWebView: UIViewRepresentable {
             }
         }
 
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            videoFullScreen?.reset()
+        }
+
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             measure(webView)
         }

@@ -806,6 +806,10 @@ struct HTMLWorkWebView: UIViewRepresentable {
 
         init(_ parent: HTMLWorkWebView) { self.parent = parent }
 
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            videoFullScreen?.reset()
+        }
+
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             isReady = true
             lastPinsHash = nil

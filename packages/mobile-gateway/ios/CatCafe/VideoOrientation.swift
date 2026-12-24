@@ -48,19 +48,34 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 /// Tells `VideoOrientation` when a video on a cat's page goes full screen and when it comes back. One per web view.
 ///
 /// The script and its handler live in their own content world, so the page can neither post to the handler nor take
-/// the listeners off; an event the page makes up itself is not trusted and is ignored.
+/// the listeners off; an event the page makes up itself is not trusted and is ignored. The exit is heard on the video
+/// that went full screen, not on the document: a page that swaps that video out while it plays full screen gets its
+/// exit sent to the old element only, which has left the page by then. Leaving the page or losing the web content
+/// process also counts as leaving full screen.
 @MainActor
 final class WebVideoFullScreen: NSObject, WKScriptMessageHandler {
     private static let name = "catcafeVideoFullScreen"
     private static let script = WKUserScript(source: """
         (function () {
+          let current = null;
           function tell(on) {
-            return function (event) {
-              if (event.isTrusted) window.webkit.messageHandlers.\(name).postMessage(on);
-            };
+            window.webkit.messageHandlers.\(name).postMessage(on);
           }
-          document.addEventListener('webkitbeginfullscreen', tell(true), true);
-          document.addEventListener('webkitendfullscreen', tell(false), true);
+          function finish(event) {
+            if (!event.isTrusted || !current) return;
+            current.removeEventListener('webkitendfullscreen', finish, true);
+            current = null;
+            tell(false);
+          }
+          // A page may replace the video before WebKit sends its exit event. Keep listening on the video itself.
+          document.addEventListener('webkitbeginfullscreen', function (event) {
+            if (!event.isTrusted || current === event.target) return;
+            if (current) current.removeEventListener('webkitendfullscreen', finish, true);
+            current = event.target;
+            current.addEventListener('webkitendfullscreen', finish, true);
+            tell(true);
+          }, true);
+          window.addEventListener('pagehide', finish, true);
         })();
         """, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .defaultClient)
 
@@ -73,6 +88,10 @@ final class WebVideoFullScreen: NSObject, WKScriptMessageHandler {
 
     func stop(_ controller: WKUserContentController) {
         controller.removeScriptMessageHandler(forName: Self.name, contentWorld: .defaultClient)
+        reset()
+    }
+
+    func reset() {
         VideoOrientation.shared.player(self, isFullScreen: false)
     }
 
