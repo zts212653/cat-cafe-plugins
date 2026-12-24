@@ -106,6 +106,19 @@ public struct WidgetHeight: Equatable, Sendable {
     private static func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) <= tolerance }
 }
 
+/// One widget's heights, one for each size its page is shown at (`pageZoom`). A page sized by its box, measured in the
+/// height it had at another size, would add its margins to that height with every change of size.
+public struct WidgetHeights: Equatable, Sendable {
+    private var bySize: [Double: WidgetHeight] = [:]
+
+    public init() {}
+
+    /// Empty for a size the page has not been measured at.
+    public subscript(zoom: Double) -> WidgetHeight { bySize[zoom] ?? WidgetHeight() }
+
+    public mutating func take(_ sample: WidgetHeight.Sample, zoom: Double) { bySize[zoom, default: WidgetHeight()].take(sample) }
+}
+
 extension GatewayClient {
     /// `GET /v1/conversations/:id/messages/:messageId/widgets/:blockId`: one widget's page. The host answers 404 for a
     /// widget it will not show (`GatewayError.http(status: 404, …)`); an answer that is not this widget throws.

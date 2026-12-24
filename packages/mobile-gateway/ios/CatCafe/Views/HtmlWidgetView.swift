@@ -7,7 +7,7 @@ import WebKit
 @MainActor
 final class WidgetPageCache {
     var pages: [String: String] = [:]
-    var heights: [String: WidgetHeight] = [:]
+    var heights: [String: WidgetHeights] = [:]
 
     static func key(_ messageId: String, _ blockId: String) -> String { "\(messageId)\u{1F}\(blockId)" }
 }
@@ -28,7 +28,7 @@ struct HtmlWidgetView: View {
     let conversationId: String
     let messageId: String
     @State private var page: Load = .loading
-    @State private var follow = WidgetHeight()
+    @State private var heights = WidgetHeights()
     @State private var expanded = false
     @State private var attempt = 0
 
@@ -41,8 +41,10 @@ struct HtmlWidgetView: View {
 
     private var cache: WidgetPageCache { app.store(for: conversationId).widgetPages }
     private var key: String { WidgetPageCache.key(messageId, widget.id) }
+    private var zoom: CGFloat { typeSize.pageZoom }
+    private var follow: WidgetHeight { heights[Double(zoom)] }
     /// The height the cat asked for, in the page's pixels.
-    private var asked: CGFloat { min(Self.cap, CGFloat(widget.height ?? 300) * typeSize.pageZoom) }
+    private var asked: CGFloat { min(Self.cap, CGFloat(widget.height ?? 300) * zoom) }
     private var full: CGFloat { follow.height.map { CGFloat($0) } ?? asked }
     /// A page past the cap, shown: it folds, with the open/close row.
     private var folds: Bool {
@@ -105,7 +107,9 @@ struct HtmlWidgetView: View {
                 .frame(height: asked)
                 .background(Palette.surface2)
         case .ready(let html):
-            WidgetWebView(html: html, onMeasure: measured, onOpen: open)
+            // Another size is another web view: what this one still measures belongs to the size it was made for.
+            WidgetWebView(html: html, zoom: zoom, onMeasure: { [zoom] in measured($0, at: zoom) }, onOpen: open)
+                .id(zoom)
                 .frame(height: expanded ? full : min(full, Self.cap))
                 .overlay(alignment: .bottom) {
                     if full > Self.cap && !expanded {
@@ -136,11 +140,11 @@ struct HtmlWidgetView: View {
         }
     }
 
-    private func measured(_ sample: WidgetHeight.Sample) {
-        var next = follow
-        next.take(sample)
-        guard next != follow else { return }
-        follow = next
+    private func measured(_ sample: WidgetHeight.Sample, at zoom: CGFloat) {
+        var next = heights
+        next.take(sample, zoom: Double(zoom))
+        guard next != heights else { return }
+        heights = next
         cache.heights[key] = next
     }
 
@@ -151,7 +155,7 @@ struct HtmlWidgetView: View {
 
     private func load() async {
         if let html = cache.pages[key] {
-            follow = cache.heights[key] ?? WidgetHeight()
+            heights = cache.heights[key] ?? WidgetHeights()
             page = .ready(html)
             return
         }
@@ -183,6 +187,7 @@ struct HtmlWidgetView: View {
 /// own viewport comes later and is the one that holds.
 private struct WidgetWebView: UIViewRepresentable {
     let html: String
+    let zoom: CGFloat
     var onMeasure: (WidgetHeight.Sample) -> Void
     var onOpen: (URL) -> Void
 
@@ -191,7 +196,6 @@ private struct WidgetWebView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
-        let zoom = context.environment.dynamicTypeSize.pageZoom
         config.userContentController.addUserScript(PageZoom.fitting(zoom))
         config.userContentController.addUserScript(PageZoom.over(zoom))
         let view = WKWebView(frame: .zero, configuration: config)
@@ -206,7 +210,6 @@ private struct WidgetWebView: UIViewRepresentable {
         view.uiDelegate = context.coordinator
         context.coordinator.watch(view)
         context.coordinator.loaded = html
-        context.coordinator.zoom = zoom
         let pages = PlainHTTPBlock.pages(on: view.configuration.userContentController) { [weak view] page in
             view?.loadHTMLString(page, baseURL: nil)
         }
@@ -217,11 +220,6 @@ private struct WidgetWebView: UIViewRepresentable {
 
     func updateUIView(_ view: WKWebView, context: Context) {
         context.coordinator.parent = self
-        let zoom = context.environment.dynamicTypeSize.pageZoom
-        if context.coordinator.zoom != zoom {
-            context.coordinator.zoom = zoom
-            PageZoom.set(zoom, on: view)
-        }
         guard context.coordinator.loaded != html else {
             context.coordinator.pages?.retry()
             return
@@ -237,7 +235,6 @@ private struct WidgetWebView: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         var parent: WidgetWebView
         var loaded: String?
-        var zoom: CGFloat = 1
         /// Loads behind the plain-http rule (`PlainHTTPBlock`): nothing before it is on.
         var pages: RuledPageLoader<WKContentRuleList>?
         var sizeWatch: NSKeyValueObservation?
@@ -272,7 +269,6 @@ private struct WidgetWebView: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            PageZoom.set(zoom, on: webView) // the size may have changed since the view was made
             measure(webView)
         }
 

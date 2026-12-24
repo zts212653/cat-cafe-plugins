@@ -87,13 +87,15 @@ final class PhoneTextSizeUITests: XCTestCase {
         wait(card)
         sleep(1)
         try shot("\(label)-inbox")
-        // What he answers with is on the screen's width, whatever the size.
+        // Opened, what he answers with can be reached and is on the screen's width, whatever the size.
+        app.staticTexts["Mobile To-do Contract Parity"].firstMatch.tap()
         for id in ["todoAction-prop_demo_round_1-approve", "todoAction-prop_demo_round_1-reject"] {
             let button = app.buttons[id]
-            guard button.exists else { continue }
+            reveal(button)
             XCTAssertGreaterThanOrEqual(button.frame.minX, 0, id)
             XCTAssertLessThanOrEqual(button.frame.maxX, app.frame.width + 0.5, id)
         }
+        try shot("\(label)-inbox-open")
         app.swipeUp()
         sleep(1)
         try shot("\(label)-inbox-2")
@@ -113,6 +115,10 @@ final class PhoneTextSizeUITests: XCTestCase {
         wait(element("mentionPopup"))
         sleep(1)
         try shot("\(label)-mention")
+        wait(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'mentionFamily-'")).firstMatch)
+        element("mentionPopup").swipeUp(velocity: .slow) // on to the families
+        sleep(1)
+        try shot("\(label)-mention-families")
         element("composerField").typeText(XCUIKeyboardKey.delete.rawValue)
         app.navigationBars.buttons.element(boundBy: 0).tap()
 
@@ -134,6 +140,15 @@ final class PhoneTextSizeUITests: XCTestCase {
         app.buttons["workViewerClose"].tap()
         app.buttons["tabHome"].tap()
         wait(element("star-thread_demo_main"))
+    }
+
+    /// Scrolls the sheet until `e` can be tapped; the drag starts beside the cards, and goes on for long ones.
+    private func reveal(_ e: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        for _ in 0..<20 where !(e.exists && e.isHittable) {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.75))
+            from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.35)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        XCTAssertTrue(e.exists && e.isHittable, "never came into view: \(e)", file: file, line: line)
     }
 
     private func launch(phoneSize: String? = nil) throws {

@@ -134,11 +134,44 @@ final class PhoneWidgetUITests: XCTestCase {
         try stopsTheBox(zoom: 1.75, phoneSize: "UICTContentSizeCategoryAccessibilityL")
     }
 
+    /// He tries the largest size and goes back to the phone's own: the same widget stands as high as it did.
+    func testTheBoxGoesBackWithTheSize() throws {
+        continueAfterFailure = false
+        _ = try open("thread_demo_garden", seeding: ["conversationId": "thread_demo_garden", "set": "height"])
+        let screen = element("widgetPage-widget_screen")
+        bring(element("widgetHeightNote-widget_screen"))
+        let before = Double(screen.frame.height)
+        for (largest, height) in [(true, (200 + 32) * 1.75), (false, before)] {
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            wait(app.buttons["drawerButton"])
+            app.buttons["drawerButton"].tap()
+            wait(app.buttons["drawerSettings"])
+            app.buttons["drawerSettings"].tap()
+            wait(app.sliders["textSizeSlider"])
+            if largest { app.sliders["textSizeSlider"].adjust(toNormalizedSliderPosition: 1) }
+            else { app.switches["textSizeFollow"].switches.firstMatch.tap() }
+            app.buttons["settingsDone"].tap()
+            wait(element("star-thread_demo_garden"))
+            element("star-thread_demo_garden").tap()
+            bring(element("widgetHeightNote-widget_screen"))
+            sleep(2)
+            print("widget heights: \(largest ? "largest" : "back") \(screen.frame.height), first \(before)")
+            XCTAssertEqual(Double(screen.frame.height), height, accuracy: largest ? 18 : 1, largest ? "its first height at the largest size" : "as before")
+            try shot("widgets-screen-\(largest ? "largest" : "back")")
+        }
+    }
+
+    /// Scrolls up to an earlier row: large text leaves it above the screen, where the list has not built it.
+    private func bring(_ e: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        for _ in 0..<8 where !e.waitForExistence(timeout: 3) { app.swipeDown(velocity: .slow) }
+        XCTAssertTrue(e.exists, "Expected \(e)", file: file, line: line)
+    }
+
     private func stopsTheBox(zoom: Double, phoneSize: String? = nil) throws {
         continueAfterFailure = false
         _ = try open("thread_demo_garden", seeding: ["conversationId": "thread_demo_garden", "set": "height"], phoneSize: phoneSize)
         let note = element("widgetHeightNote-widget_screen")
-        wait(note)
+        bring(note)
         XCTAssertEqual(note.label, "内容高度依赖视口，无法确认完整内容可达。")
         let screen = element("widgetPage-widget_screen")
         let settled = screen.frame.height

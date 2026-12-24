@@ -29,16 +29,18 @@ function sizeArgument(text: string): string {
   return text.trim();
 }
 
+/** Where a font is given a size, on one line or several, whether it follows Dynamic Type (`size:`) or not (`fixedSize:`). */
+const SIZED = /\.system\(\s*size:|[sS]ystemFont\(\s*ofSize:|\.custom\([^)]*?(?:size|fixedSize):|UIFont\(\s*(?:name|descriptor):[^)]*?size:|\.withSize\(/g;
+/** The two caption styles, 12 and 11, as SwiftUI and UIKit write them; not a picture's own `caption`. */
+const CAPTION = /(?:\bFont|\bTextStyle|[(,:?=]\s*|\breturn\s+)\.caption[12]?\b/g;
+
 export function fixedSizes(source: string, drawn: string[] = []): string[] {
-  const found: string[] = [];
-  for (const [index, line] of source.split('\n').entries()) {
-    for (const call of line.matchAll(/(?:\.system\(size:|[sS]ystemFont\(ofSize:|\.custom\([^)]*size:)\s*/g)) {
-      const size = sizeArgument(line.slice(call.index + call[0].length));
-      if (!drawn.includes(size)) found.push(`${index + 1}: size ${size}`);
-    }
-    if (/\.font\(\s*\.caption2?\b|\.system\(\s*\.caption2?\b|forTextStyle:\s*\.caption/.test(line)) found.push(`${index + 1}: a caption style is under 13`);
-  }
-  return found;
+  const line = (index: number) => source.slice(0, index).split('\n').length;
+  const sized = [...source.matchAll(SIZED)].map((call) => ({ index: call.index, size: sizeArgument(source.slice(call.index + call[0].length)) }));
+  return [
+    ...sized.filter(({ size }) => !drawn.includes(size)).map(({ index, size }) => ({ index, what: `size ${size}` })),
+    ...[...source.matchAll(CAPTION)].map(({ index, 0: found }) => ({ index: index + found.indexOf('.caption'), what: 'a caption style is under 13' })),
+  ].sort((a, b) => a.index - b.index).map(({ index, what }) => `${line(index)}: ${what}`);
 }
 
 test('every text in the phone app follows the size he reads at', () => {
@@ -56,6 +58,15 @@ test('the check sees a fixed size however it is written', () => {
   assert.deepEqual(fixedSizes('let f = UIFont.systemFont(ofSize: 11)'), ['1: size 11']);
   assert.deepEqual(fixedSizes('a\n.font(on ? .body : .system(size: max(9, r * 0.8)))'), ['2: size max(9, r * 0.8)']);
   assert.deepEqual(fixedSizes('.font(.caption.weight(.semibold))'), ['1: a caption style is under 13']);
+  assert.deepEqual(fixedSizes('.font(\n  .system(\n    size: 11,\n    weight: .medium))'), ['2: size 11']);
+  assert.deepEqual(fixedSizes('let f = Font.system(size: 11)'), ['1: size 11']);
+  assert.deepEqual(fixedSizes('.font(.custom("Menlo", fixedSize: 10))\n.font(.custom("Menlo", size: 12, relativeTo: .body))'), ['1: size 10', '2: size 12']);
+  assert.deepEqual(fixedSizes('UIFont(name: "Menlo", size: 10)\nfont.withSize(9)'), ['1: size 10', '2: size 9']);
+  for (const caption of ['.font(Font.caption2)', '.font(small ? .caption : .body)', '.font(.system(.caption2, design: .monospaced))',
+    'let f: Font = .caption', 'UIFont.preferredFont(forTextStyle: .caption1)', 'UIFont.TextStyle.caption2']) {
+    assert.deepEqual(fixedSizes(caption), ['1: a caption style is under 13'], caption);
+  }
+  assert.deepEqual(fixedSizes('.accessibilityLabel(item.alt ?? item.caption ?? "")\nif let words = current.flatMap({ $0.caption ?? $0.alt }) {}'), []);
   assert.deepEqual(fixedSizes('.font(.footnote.weight(.medium))'), []);
   assert.deepEqual(fixedSizes('.font(.system(size: size * 0.42))', ['size * 0.42']), []);
 });
