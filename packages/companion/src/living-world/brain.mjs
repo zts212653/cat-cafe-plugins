@@ -10,6 +10,7 @@
 // hidden). Positions are window px: (fx, fy) is where his paws stand; k = window px per canvas px (STAND_H canvas px =
 // his standing height, S.size window px).
 import { GAIT, halfSteps, planRun, runTime, skidLen, skidSteps, unlike } from './gait.mjs';
+import { createVisits } from './visit.mjs';
 
 export function createDirectorBrain({ data: WD, now = () => performance.now(), seed = 7, hitContext = null, reducedMotion = () => false }) {
 const sum = (a, i0 = 0, i1) => (a || []).slice(i0, i1).reduce((p, v) => p + v, 0);
@@ -718,7 +719,10 @@ function decide(hub, from) {
   if (cat.wall) return wallNext(hub, from);
   if (hub === 'WALK' && cat.walk) { if (cat.goalVer !== S.goalVer || toyWaits()) cat.walk.c = 0; return play('walk', WALK_ENTER); }
   if (cat.play) return playDecide(hub, from);
-  if (hub === 'CROUCH') return playBack('ws-to-crouch');   // never left crouching or pinning without a play
+  if (hub === 'CROUCH') {   // never left crouching or pinning without a play
+    if (visits.toLay && layDelivery()) return hold('CROUCH', LAY_MS);
+    return playBack('ws-to-crouch');
+  }
   if (hub === 'PIN') return play('pounce-to-ss');
   if (cat.goalVer !== S.goalVer) { cat.path = null; cat.goalVer = S.goalVer; }
   if (toyWaits()) { cat.path = null; return hold(hub, 48); }
@@ -755,7 +759,7 @@ function move(hub) {
 function act(hub, from) {
   const g = S.goal;
   if (hub === 'WALK') { cat.walk = cat.walk || { c: 0, f: 1 }; cat.walk.c = 0; return play('walk', WALK_ENTER); }
-  if (hub === 'ST') return play(keptTurn() && WSET ? 'ws-turn' : DOWN);
+  if (hub === 'ST') return visits.now ? visitStand(from) : play(keptTurn() && WSET ? 'ws-turn' : DOWN);
   if (g.kind === 'idle') return idleAct(hub, from);
   if (hub === 'LOAF') return play('loaf-to-ss');
   if (hub === 'NAP') return play('nap-to-ss');
@@ -777,10 +781,12 @@ function idleAct(hub, from) {
   // where he is and still answers your hand and what you give him
   if (!I.arrived) {
     I.arrived = true; I.since = S.simT; I.relocateAt = S.simT + rr(RELOCATE_MS[0], RELOCATE_MS[1]);
-    if (S.behavior) { rollDraft(I, S.simT); rollExtras(I); } else Object.assign(I, { draft: false, ball: false, settle: false, groom: false });
+    if (S.behavior && !visits.now) { rollDraft(I, S.simT); rollExtras(I); } else Object.assign(I, { draft: false, ball: false, settle: false, groom: false });
   }
+  // he came to you: he stays till you have seen it. A sheet you gave him meanwhile he studies first (it had lain there unread: 奶盖 12-24)
+  if (visits.now) { I.relocateAt = Infinity; if (!I.giftDraft && visitAct(hub, justArrived)) return; }
   // a stay always ends: one that began where a play left him, on his way somewhere, had no end yet (he never moved on again)
-  if (S.behavior && I.relocateAt === Infinity) I.relocateAt = S.simT + rr(RELOCATE_MS[0], RELOCATE_MS[1]);
+  else if (S.behavior && I.relocateAt === Infinity) I.relocateAt = S.simT + rr(RELOCATE_MS[0], RELOCATE_MS[1]);
   const fromLoop = from && C[from] && (C[from].kind === 'hub' || C[from].kind === 'idle');
   if (S.behavior && S.simT >= I.relocateAt && (hub === 'FS' || hub === 'SS')) { relocate(); return decide(hub, from); }
   const r = rnd(), draftDue = DRAFT && I.draft && !I.drafted;
@@ -790,13 +796,13 @@ function idleAct(hub, from) {
     // A draft stint: once he faces you (straight after turning to you, or after a loop), the sheet; from a side-sit loop
     // he turns to you first
     case 'FS': if (S.pinFS) return playIdle('FS');   // the recordings' hook: front-sit idles only
-               if (takeUpKept('FS')) return;
+               if (!visits.now && takeUpKept('FS')) return;
                if (I.giftDraft) { I.giftDraft = false; if (draftDue && startDraft()) return; }   // you gave him his sheet
                if (settleDue && (justArrived || from === 'ss-to-fs')) { I.settled = true; return startExtra('sit-settle'); }
                if (draftDue && (fromLoop || from === 'ss-to-fs') && startDraft()) return;
                if (fromLoop && r < 0.35) return play('fs-to-ss'); return playIdle('FS');
     case 'SS':
-      if (takeUpKept('SS')) return;
+      if (!visits.now && takeUpKept('SS')) return;
       if (settleDue && justArrived) return play('ss-to-fs');
       if (draftDue && (fromLoop || I.giftDraft)) return play('ss-to-fs');
       if (I.ball && !I.balled && fromLoop && startBat()) return;   // a ball stint: he bats it, then goes after it
@@ -865,13 +871,18 @@ function paperReach(P) {
   const D = C['fs-draft'], n = nearRel(P), peak = D.pawX[D.reachPeak] - REFX;
   return P.side === cat.facing && n <= peak - 2 && n >= D.pawX[0] - REFX ? n : null;
 }
-function layPaper(I, born) {
-  const D = C['fs-draft'], L = seg('floorL'), sp = spotXY(I.spot); if (!L || !sp) return null;
-  const nx = cat.fx + cat.facing * (D.pawX[D.reachPeak] - REFX - PAPER_INSET) * V.k, r = paperRect(nx, cat.facing, L.y), m = 4;
+/** Where a sheet would lie on this side of him: its near edge; null when it has no room there. */
+function sheetRoom(side) {
+  const D = C['fs-draft'], L = seg('floorL'); if (!L) return null;
+  const nx = cat.fx + side * (D.pawX[D.reachPeak] - REFX - PAPER_INSET) * V.k, r = paperRect(nx, side, L.y), m = 4;
   if (r.x < m || r.x + r.w > V.W - m) return null;   // the whole sheet on screen
   const b = boxGeom(); if (b && hits(r, { x: b.x0, y: b.top, w: b.w, h: b.h })) return null;   // not under the box
   if (ball && ball.x + ballR() > r.x && ball.x - ballR() < r.x + r.w) return null;   // not on his ball
   if (plane && plane.phase !== 'fly' && plane.x + planeLen() / 2 > r.x && plane.x - planeLen() / 2 < r.x + r.w) return null;   // nor his plane
+  return nx;
+}
+function layPaper(I, born) {
+  const L = seg('floorL'), nx = L && spotXY(I.spot) ? sheetRoom(cat.facing) : null; if (nx == null) return null;
   if (paper && paper.key !== I.spot.key) oldPaper = { ...paper, gone: born };   // taken along: fades out over there
   return (paper = { key: I.spot.key, seg: L.id, nx, side: cat.facing, born });
 }
@@ -881,7 +892,7 @@ function rollDraft(I, born) {
   if (putOff()) return;   // something of his still waits (Terra #339; the card): nothing new in its place
   if (!DRAFT || !I.spot || !DRAFT_SPOTS.has(I.spot.key) || cat.seg !== 'floorL') return;
   const forced = draftNextStint; draftNextStint = null;
-  if (forced === false || (drnd() >= 1 / DRAFT_EVERY && !forced)) return;
+  if (forced === false || (drnd() >= visits.draftChance(1 / DRAFT_EVERY) && !forced)) return;
   const P = paperAt(I.spot.key);   // here already: as he left it (pulled in: no second pull); elsewhere or none: laid here
   I.draft = P ? paperReach(P) != null : !!layPaper(I, born);
 }
@@ -2056,6 +2067,7 @@ function startReact(name, why) {
 function reactStep() {
   const R = cat.react, c = clip(), H = holdOf(c), last = c.frames.length - 1;
   if (R.why === 'hat') return hatStep();
+  if (R.why === 'call') return callStep(R);
   if (R.phase === 'out') { if (cat.i > 0) { cat.i--; return; } return finishReact(); }
   if (R.why === 'paws' || R.why === 'retain' || !H) {   // played once, forwards, back on the hub at its end
     if (cat.i >= last) return finishReact();
@@ -2202,7 +2214,7 @@ function pointerRules() {
   }
   // a press becomes your hand: on the hat zone (front sit) rubbing his beret, lower down petting him; during the hat it
   // is still your hand (rubbing again, or petting once the hat is put right), never a click
-  if (d && !d.pet && (d.moved || t - d.t > PRESS_MS) && (reactHub() || (cat.react && (cat.react.why === 'sniff' || cat.react.why === 'hat')))) {
+  if (d && !d.pet && (d.moved || t - d.t > PRESS_MS) && (reactHub() || (cat.react && ['sniff', 'hat', 'call'].includes(cat.react.why)))) {
     const hub = reactHub(), why = handWhy(d.x, d.y, hub || C[cat.react.name].frm);
     if (cat.react || reactFor(why, hub)) { d.pet = true; d.why = why; if (!cat.react) cat.wantReact = why; }
   }
@@ -2486,6 +2498,122 @@ function layGiftDraft() {
   return true;
 }
 
+// ---- he comes to you (visit.mjs: when and for how long). Beside your pointer, BY_YOU of his heights off it, so that he sits
+// where you look and not on what you point at; further off when a toy, the box or the edge is there; far enough for a walk,
+// so you see him come. There he puts down what he brought (LAY_MS with his head down over it; till his own art of carrying a
+// sheet is in, it is his draft sheet), or sits down facing your pointer and calls (CALL): he reaches towards it with his
+// paw and looks at it, twice, and once when he calls again (twice each time: 「略带烦人」, hydrogen 12-24). Till you answer he keeps an eye on it (WATCH_MS at a time), and turns round to it once it has
+// stayed on his other side for ASIDE_MS (not each time it crosses him)
+const visits = createVisits();
+let brought = false;   // the sheet he brought lies there
+const BY_YOU = [1.4, 1.9, 2.4, 2.9, 3.4], VISIT_WALK = 2.2, LAY_MS = 450, OVER_HIM = 0.5;
+const CALL = [['fs-retain', 3], ['fs-sniff', 1500], ['fs-retain', 3], ['fs-sniff', 2500]], WATCH_MS = [2500, 4500], REACH = [15, 25], ASIDE_MS = 6000;
+const canLay = () => visits.toLay && DRAFT && cat.seg === 'floorL';
+/** The side of him your pointer is on; the one he faces while it is over him or was never seen. */
+const yourSide = () => (S.ptr.x >= 0 && Math.abs(S.ptr.x - cat.fx) > OVER_HIM * S.size ? Math.sign(S.ptr.x - cat.fx) : cat.facing);
+/** Sitting on the floor at x he would hide a toy of his (「球被身子挡住拿不到」, the owner 11-28). */
+function onToy(x) {
+  const x0 = x - 0.5 * S.size, x1 = x + 0.5 * S.size, on = (a, b) => b > x0 && a < x1, b = boxGeom();
+  if (b && on(b.x0, b.x1)) return true;
+  if (ball && !ball.held && !ball.ceil && on(ball.x - ballR(), ball.x + ballR())) return true;
+  if (plane && plane.phase !== 'fly' && on(plane.x - planeLen() / 2, plane.x + planeLen() / 2)) return true;
+  const r = paper && Number.isFinite(paper.nx) ? paperRect(paper.nx, paper.side, 0) : null;
+  return !!r && on(r.x, r.x + r.w);
+}
+function visitSpot() {
+  const fl = seg('floorL'), b = boxGeom(), size = S.size, D = canLay() ? (C['fs-draft'].pawX[C['fs-draft'].reachPeak] - REFX) * V.k + paperW() : 0;
+  const you = S.ptr.x >= 0 ? clamp(S.ptr.x, 0.2 * V.W, 0.8 * V.W) : 0.5 * V.W, far = x => Math.abs(x - cat.fx);
+  // room for him, and for the sheet on the side he comes facing
+  const fits = x => { const d = Math.sign(x - cat.fx) || cat.facing, x0 = Math.min(x - 0.5 * size, x + d * D), x1 = Math.max(x + 0.5 * size, x + d * D);
+    return x >= fl.x0 && x <= fl.x1 && x0 >= 4 && x1 <= V.W - 4 && !(b && x0 < b.x1 && x1 > b.x0) && !onToy(x); };
+  const near = BY_YOU.flatMap(k => [you - k * size, you + k * size].sort((p, q) => far(p) - far(q))), all = [...near, ...Object.values(SPOTS).map(q => q * V.W)].filter(fits);
+  const x = all.find(q => far(q) >= VISIT_WALK * size) ?? all[0] ?? clamp(near[0], fl.x0, fl.x1);
+  return { key: 'visit', seg: 'floorL', off: x - fl.x0 };
+}
+function visitStep(dt) {
+  const withYou = !!(gift || cat.play || cat.pounce || S.fetch || fetching() || cat.draft || (S.idle && S.idle.giftDraft));
+  // he went after a toy of yours and sat down elsewhere, the sheet gone with its place: he puts it down again
+  if (brought && !paper && !withYou) { brought = false; visits.lost(); }
+  const busy = withYou || cat.react || cat.wantReact || cat.wall || cat.hop || cat.fade || S.ptr.down || boxDrag;
+  const what = visits.step(S.simT, dt, { free: !busy, withYou, on: S.behavior });
+  if (what === 'come') {
+    goIdleAt(visitSpot()); if (visits.toLay) putAway(); if (reduced()) cat.clip = 'hub-FS';
+  }
+  if (what === 'go') {   // off to one of his places, not just a step aside, and not onto a toy
+    const away = idleSpots().filter(sp => Math.abs(spotXY(sp).x - cat.fx) >= VISIT_WALK * S.size), free = away.filter(sp => sp.seg === 'box' || !onToy(spotXY(sp).x)), to = free.length ? free : away;
+    goIdleAt(to[Math.floor(rnd() * to.length)] || S.idle.spot);
+    draftNextStint = false;   // a sheet of his own right after would read as the one he brought
+  }
+  if (reduced() && canLay() && atTarget(targetOf())) {   // held still: it is simply there
+    if (sheetRoom(cat.facing) == null) cat.facing = -cat.facing;
+    if (!layDelivery()) visits.laid();
+  }
+}
+/** His own sheet goes as he sets out with one for you: fading only as the new one lay there, it looked the same one moved
+ * (「纸片一开始就存在」, hydrogen 12-24). */
+function putAway() {
+  if (!paper) return;
+  oldPaper = { ...paper, gone: S.simT }; paper = null; if (S.resume && S.resume.kind === 'draft') S.resume = null;
+}
+/** Puts the sheet down on the side he faces; false when it has no room there any more. */
+function layDelivery() {
+  if (sheetRoom(cat.facing) == null) return false;
+  putAway(); layPaper(S.idle, S.simT); visits.laid(); brought = true;
+  return true;
+}
+/** Standing before you: he puts down what he brought, on his other side when a toy lies on this one, or somewhere else when
+ * one lies on both; to call you he turns to your pointer. Then he sits down. */
+function visitStand(from) {
+  if (canLay()) {
+    if (sheetRoom(cat.facing) != null) return play('ws-to-crouch');
+    if (sheetRoom(-cat.facing) != null) return play('ws-turn');
+    const spot = visitSpot();
+    if (!atTarget(spotXY(spot))) { goIdleAt(spot); return decide('ST', from); }   // decide's own yardstick: with a shorter one the two called each other for ever
+    visits.laid();   // nowhere at all
+  }
+  play(visits.now.ask && WSET && yourSide() !== cat.facing ? 'ws-turn' : DOWN);
+}
+/** Sitting before you: puts down what he brought, turns to you and calls; while you are asked for something he keeps to
+ * you (he had turned aside and lain down: 「像在执行随机动画」, hydrogen 12-24), an eye on your pointer (from his paw's one
+ * lift alone it read as a passing hello: opus55 12-24). False: he does what he likes there. */
+function visitAct(hub, justArrived) {
+  const { ask } = visits.now, lay = canLay(), aside = WSET && yourSide() !== cat.facing;
+  if (hub === 'LOAF' || hub === 'NAP') { if (ask || lay) play(hub === 'LOAF' ? 'loaf-to-ss' : 'nap-to-ss'); return ask || lay; }
+  if (lay) { play(hub === 'SS' ? UP : WSET ? 'fs-to-ws' : 'fs-to-ss'); return true; }
+  if (hub === 'SS') { if (ask || justArrived) play('ss-to-fs'); return ask || justArrived; }
+  if (!ask || hub !== 'FS') return false;
+  const I = S.idle;
+  I.asideAt = aside ? I.asideAt ?? S.simT : null;
+  if (aside && S.simT - I.asideAt >= ASIDE_MS) play('fs-to-ws');
+  else if (visits.callDue(S.simT)) { if (aside) play('fs-to-ws'); else { const again = visits.called(); I.watched = true; startCall(again ? CALL.slice(2) : CALL); } }
+  else if (!I.watched && !aside && S.ptr.x >= 0) { I.watched = true; startCall([['fs-sniff', rr(WATCH_MS[0], WATCH_MS[1])]]); }
+  else { I.watched = false; playIdle('FS'); }
+  return true;
+}
+/** steps: [his paw's clip, how many times it goes there and back] or [the look's, how long]. */
+function startCall(steps) {
+  const [[name, much], ...next] = steps;
+  cat.react = { name, why: 'call', phase: 'in', dir: 1, t0: S.simT, much, next, beats: 0, until: 0 };
+  play(name);
+}
+function callStep(R) {
+  const look = R.name === 'fs-sniff', [a, b] = look ? clip().sniffHold : REACH;
+  // a toy, your hand on him, something to put down, or you have seen it: he does not finish calling first, but sits back
+  // the shorter way
+  if (S.ptr.down) R.then = 'pet';
+  if (!R.over && (gift || S.ptr.down || strokeActive() || canLay() || !(visits.now && visits.now.ask))) Object.assign(R, { over: true, next: [], phase: 'out', back: cat.i < clip().frames.length / 2 });
+  if (R.back) { if (cat.i > 0) { cat.i--; return; } return finishReact(); }
+  if (R.phase === 'in' && cat.i >= (look ? a : b)) { R.phase = 'hold'; R.dir = look ? 1 : -1; R.until = S.simT + R.much; }
+  if (R.phase === 'hold') {
+    if (cat.i >= b) R.dir = -1; else if (cat.i <= a && R.dir < 0) { R.dir = 1; R.beats++; }
+    if (look ? S.simT >= R.until || yourSide() !== cat.facing : R.beats >= R.much) R.phase = 'out';
+    else { cat.i += R.dir; return; }
+  }
+  if (cat.i < clip().frames.length - 1) { cat.i++; return; }
+  if (R.next.length && yourSide() === cat.facing) return startCall(R.next);   // not away from you
+  return finishReact();
+}
+
 // ---- what a kept scene left unfinished (Terra #339; the card's Phase C rule, F336: kept till he really takes it up, a ball,
 // your hand or the box only put it off). The new clips are not the card's frame for frame: each is taken up from where it
 // starts on its hub, the beret from the daze (tiltHold), a groom or a draft from their first frame
@@ -2524,7 +2652,7 @@ function goSit(x) {
   setGoal({ kind: 'idle' });
 }
 // standing by his seat facing away from a draft that waits: round to it before he sits (act)
-function keptTurn() { const K = waiting(), x = K && K.kind === 'draft' && !S.hatKept ? draftSeat() : null; return x != null && atSeat(x) && cat.facing !== paper.side; }
+function keptTurn() { const K = visits.now ? null : waiting(), x = K && K.kind === 'draft' && !S.hatKept ? draftSeat() : null; return x != null && atSeat(x) && cat.facing !== paper.side; }
 // the same sheet, laid again where his paw comes down (it fades out there and in here, as when he takes it along)
 function relayPaper() {
   const D = C['fs-draft'];
@@ -2602,11 +2730,12 @@ function advance(dt) {
   if (!ready() || !V.W) return;
   if (!started) startCat();
   tidyUp();
-  if (reduced()) { if (!stillness) { stillness = true; becomeStill(); } settleStill(); S.restHub = restHub(); reducedPose(); return; }
+  if (reduced()) { if (!stillness) { stillness = true; becomeStill(); } settleStill(); visitStep(dt); S.restHub = restHub(); reducedPose(); return; }
   if (stillness) { stillness = false; wakeFromStill(); }
   pointerRules();
   giftStep();
   fetchStep();
+  visitStep(dt);
   if (cat.fade) stepFade();
   else if (clip().kind === 'hub' && (cat.goalVer !== S.goalVer || cat.wantReact || kicked())) { cat.acc = 0; decide(clip().hub, cat.clip); }   // on the hub frame: leave at once
   cat.acc += dt; let guard = 0;
@@ -2774,7 +2903,7 @@ function resetScene() { paper = oldPaper = null; ball = oldBall = null; plane = 
 function resetCat() {
   Object.assign(cat, { clip: 'hub-FS', i: 0, acc: 0, loops: 0, facing: 1, last: '', seg: 'floorL', fx: 80, fy: 0, path: null, walk: null, fade: null,
     exitRun: null, holdMs: 800, alpha: 1, act: 'idle', wall: null, rev: false, hop: null, bridge: null, react: null, wantReact: null, draft: null, xa: null, play: null, pounce: null, back: false });
-  hearts.length = 0; boxDrag = null; S.ptr.down = null; S.idle = null; started = false;
+  hearts.length = 0; boxDrag = null; S.ptr.down = null; S.idle = null; started = false; visits.again();
   if (V.W) measure();
 }
 
@@ -2790,12 +2919,13 @@ return {
   // it is already under way; turned back on, the next resting place rolls its own
   setBehavior(on) { S.behavior = !!on; if (!on && S.idle) Object.assign(S.idle, { relocateAt: Infinity, trip: null, draft: false, ball: false, settle: false, groom: false }); },
   setCanMoveBox(fn) { canMoveBox = fn; },
+  hear: visits.hear,
   // what he is doing, for the scene watch and for tests
   info: () => ({
     clip: cat.clip, kind: clip().kind, i: cat.i, seg: cat.seg, fx: Math.round(cat.fx), fy: Math.round(cat.fy), facing: cat.facing,
     act: cat.act, settled: started && settled(), hub: restHub(), goal: S.goal.kind, idleSpot: S.idle && S.idle.spot ? S.idle.spot.key : null,
     wall: cat.wall ? { side: cat.wall.side, to: cat.wall.to } : null, play: cat.play ? cat.play.mode + ':' + cat.play.phase : null,
-    react: cat.react ? cat.react.why : null, draft: !!cat.draft, gift: gift ? gift.kind : null,
+    react: cat.react ? cat.react.why : null, visit: visits.now ? { ask: visits.now.ask, paper: visits.now.paper } : null, draft: !!cat.draft, gift: gift ? gift.kind : null,
     plane: plane ? { x: Math.round(plane.x), h: Math.round(plane.h), phase: plane.phase, nd: plane.nd, high: !!(plane.fly && plane.fly.high) } : null,
     paper: paper ? Math.round(paper.nx) : null, sheet: paper && Number.isFinite(paper.nx) ? (r => [Math.round(r.x), Math.round(r.x + r.w)])(paperRect(paper.nx, paper.side, 0)) : null, ball: ball ? { x: Math.round(ball.x), v: Math.round(ball.v), h: Math.round(ball.h || 0), air: !!ball.air, held: !!ball.held, ceil: !!ball.ceil } : null, box: T.box ? Math.round(T.box.x) : null,
     simT: Math.round(S.simT), size: S.size, k: +V.k.toFixed(4),

@@ -3,6 +3,7 @@ export function homeLine(reply) {
   if (reply?.kind !== 'home') return { text: '—', idle: true };
   const parts = [];
   if (reply.needsLook) parts.push(`${reply.needsLook} 项待看`);
+  if (reply.results) parts.push(`${reply.results} 个新结果`);
   if (reply.working) parts.push(`${reply.working} 在干活`);
   return { text: parts.join(' · ') || '都歇着', idle: !reply.working };
 }

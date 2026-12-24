@@ -202,6 +202,17 @@ test('a gift accepted while the first read is pending is kept when the read find
   assert.deepEqual(b.reports()[0].snapshot.box, placed, 'the first archive starts from what this body shows');
 });
 
+test('what the Host says of the home reaches him: he comes to you about it, and goes once you have seen it', async () => {
+  const b = await body([{ kind: 'scene', status: 'not_found' }]);
+  await b.started;
+  b.emit({ kind: 'body-household', here: true, working: 2, askedAt: 100, deliveredAt: 0 });
+  b.step(3);
+  assert.deepEqual(b.brain.info().visit, { ask: true, paper: false });
+  b.emit({ kind: 'body-household', here: true, working: 2, askedAt: 0, deliveredAt: 0 });
+  b.step(3);
+  assert.equal(b.brain.info().visit, null);
+});
+
 test('a failed first read keeps playing without writing; a later empty read keeps what he has', async () => {
   let answer;
   const b = await body([() => new Promise(resolve => { answer = resolve; }), { kind: 'scene', status: 'not_found' }], { waitForRead: false });

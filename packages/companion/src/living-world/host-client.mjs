@@ -13,6 +13,8 @@
 //   the cat at the height he already has.
 // - Preferences: body-preferences carries the owner's 自主活动 setting (behaviorEnabled), which this window cannot read
 //   either; the Host sends it when the body opens and whenever it changes. Before the first one he lives as if it is on.
+// - Home: body-household {here, working, askedAt, deliveredAt}, counts and times of what goes on at home (visit.mjs). A Host
+//   that does not send it leaves him to his own life, as before.
 // - Stored fields (bridge 1.9): body-area may name the scene fields the Host stores (sceneFields). The six of bridge 1.8
 //   are written as before; box (where you moved the box, the owner 11-28 #003454) only while the latest body-area names it.
 //   A body-area without the list is an older Host: no box. The world hears the set whenever it changes.
@@ -34,6 +36,7 @@ const sameRects = (a, b) => a.length === b.length && a.every((rect, index) => sa
 const copyRect = rect => ({ x: rect.x, y: rect.y, width: rect.width, height: rect.height });
 const encode = value => (value === undefined ? undefined : JSON.stringify(value));
 const positiveInteger = value => Number.isInteger(value) && value > 0;
+const count = value => Number.isInteger(value) && value >= 0;
 const standHeight = value => (Number.isInteger(value) && value >= STAND_HEIGHT_MIN && value <= STAND_HEIGHT_MAX ? value : undefined);
 /** The fields this body writes for a body-area's sceneFields: 1.8's six, plus box when the Host names it. Names it does
  * not know, repeats and anything but a list of names add nothing (the contract caps the list at the seven names). */
@@ -171,6 +174,9 @@ export function createBodyHostClient({
       world?.onPreferences({ behaviorEnabled: event.behaviorEnabled });
     } else if (event.kind === 'body-gift' && GIFT_KINDS.includes(event.gift)) {
       world?.onGift?.(event.gift);
+    } else if (event.kind === 'body-household' && typeof event.here === 'boolean' && (event.working === null || count(event.working))
+      && count(event.askedAt) && count(event.deliveredAt)) {
+      world?.onHousehold?.({ here: event.here, working: event.working, askedAt: event.askedAt, deliveredAt: event.deliveredAt });
     }
   }
   function onVisibility() {
