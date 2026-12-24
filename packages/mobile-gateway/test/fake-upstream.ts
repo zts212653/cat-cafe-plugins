@@ -804,6 +804,13 @@ export async function startFakeUpstream(state: FakeState): Promise<FakeUpstream>
       return json(res, 201, thread);
     }
     if (path === '/api/cats') return json(res, 200, { cats: state.cats });
+    if (path === '/api/schedule/templates')
+      return json(res, 200, { templates: [{ templateId: 'reminder', label: '定时提醒', paramSchema: { targetCatId: { type: 'string' } } }] });
+    const effortsPath = path.match(/^\/api\/threads\/([^/]+)\/members\/effort$/);
+    if (req.method === 'GET' && effortsPath) {
+      if (effortsPath[1] === 'default') return json(res, 400, { error: 'Effort overrides are not available on the shared default thread' });
+      return json(res, 200, { threadId: effortsPath[1], members: [{ catId: 'opus55', override: 'high', inherited: 'max' }] });
+    }
     if (path === '/api/plugin-manager/addressed-targets') {
       const targets = [{ kind: 'plugin', id: 'example.dot:dot', pluginId: 'example.dot', alias: 'dot', displayName: 'Dot', icon: 'blocks', addressRevision: 1, lifecycleRevision: 1 }];
       return json(res, 200, { targets, knownTargets: targets });

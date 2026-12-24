@@ -16,6 +16,25 @@ final class GatewayClientTests: XCTestCase {
         GatewayClient(endpoint: endpoint, deviceKey: "mgk_demo_key", protocolClasses: [StubProtocol.self])
     }
 
+    /// How hard a cat thinks in a conversation: what was chosen there, else its own; the shared one holds none (400).
+    func testReadsOneCatsEffortInAConversation() async {
+        func effort(_ status: Int, _ body: String, in conversation: String = "thread_demo_main") async -> CatEffort {
+            StubProtocol.answer(status: status, body: body)
+            return await client().fetchEffort(of: "opus55", in: conversation)
+        }
+        let chosen = await effort(200, #"{"members":[{"catId":"gemini-neon","override":"low"},{"catId":"opus55","override":"high"}]}"#)
+        let own = await effort(200, #"{"members":[{"catId":"opus55","override":null}]}"#)
+        let absent = await effort(200, #"{"members":[{"catId":"gemini-neon","override":"low"}]}"#)
+        let shared = await effort(400, #"{"error":"Effort overrides are not available on the shared default thread"}"#, in: "default")
+        XCTAssertEqual([chosen, own, absent, shared], [.chosen("high"), .inherited, .inherited, .inherited])
+        // The gateway refuses an id it cannot take with 400 too, and a row may not say: neither is the cat's own effort.
+        let refused = await effort(400, #"{"error":{"code":"bad_request","message":"Invalid conversation id"}}"#)
+        let unsaid = await effort(200, #"{"members":[{"catId":"opus55"}]}"#)
+        let failed = await effort(503, "{}")
+        XCTAssertEqual([refused, unsaid, failed], [.unread, .unread, .unread])
+        XCTAssertEqual(StubProtocol.recorded.first?.path, "/v1/conversations/thread_demo_main/efforts")
+    }
+
     func testSetHomeSendsPutWithTheFlag() async throws {
         StubProtocol.answer(status: 200, body: #"{"conversationId":"thread_demo_learning","onHome":false,"run":1,"version":42}"#)
         let response = try await client().setHome("thread_demo_learning", onHome: false)

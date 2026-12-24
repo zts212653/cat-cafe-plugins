@@ -259,6 +259,16 @@ test('to-do passthrough: forwards owner-attention, approval-hub, shell-copy ETag
     assert.equal(draft.body.draft.revision, 3);
     assert.match(draft.body.draft.text, /第二行内容/);
 
+    // 7b. Who runs a scheduled task and how hard: the conversation's own efforts, and whether its template takes a cat.
+    const efforts = await call(g.port, 'GET', `/v1/conversations/${MAIN}/efforts`, { key });
+    assert.equal(efforts.status, 200);
+    assert.deepEqual(efforts.body.members.map((m: { catId: string; override: string }) => [m.catId, m.override]), [['opus55', 'high']]);
+    assert.equal((await call(g.port, 'GET', '/v1/conversations/default/efforts', { key })).status, 400, 'the shared conversation holds none');
+    const templates = await call(g.port, 'GET', '/v1/schedule/templates', { key });
+    assert.deepEqual([templates.status, templates.body.templates[0].label], [200, '定时提醒']);
+    assert.ok('targetCatId' in templates.body.templates[0].paramSchema);
+    assert.equal((await call(g.port, 'GET', `/v1/conversations/${MAIN}/efforts`)).status, 401);
+
     // 8. Producer F128 / F139 / F221 GET & POST endpoints carry CSRF + Origin and exact bodies.
     const f128Approve = await call(g.port, 'POST', '/v1/proposals/example-prop-1/approve', {
       key,
