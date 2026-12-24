@@ -269,9 +269,11 @@ final class PhoneV6PR2UITests: XCTestCase {
             return nil
         }
 
-        target.doubleTap()
+        // As the page's bar tells him to. A double tap selects the word on iOS 27.2 and shows no menu, and a press on a
+        // word already selected shows none either.
+        target.press(forDuration: 1.2)
         if let found = findAction() { return found }
-        target.press(forDuration: 0.9)
+        target.doubleTap()
         if let found = findAction() { return found }
         return app.menuItems[title]
     }

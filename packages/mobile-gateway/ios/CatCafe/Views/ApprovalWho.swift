@@ -11,29 +11,32 @@ struct ApprovalWhoRow<Effort: View>: View {
     @ViewBuilder var effort: () -> Effort
 
     var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            CatAvatarOrBlank(cat: app.approvalCat(catId), size: 30)
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 6) {
-                    Text(app.todo.catDisplayName(catId, fallbackCats: app.mentionCats))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
-                        .lines(1)
-                    if let note {
-                        Text(note)
+        // Beside the effort, large text broke the name into a column of single letters.
+        RowOrColumn(spacing: 10) {
+            HStack(spacing: 10) {
+                CatAvatarOrBlank(cat: app.approvalCat(catId), size: 30)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 6) {
+                        Text(app.todo.catDisplayName(catId, fallbackCats: app.mentionCats))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Palette.ink)
+                            .lines(1)
+                        if let note {
+                            Text(note)
+                                .font(.footnote)
+                                .foregroundStyle(Palette.muted)
+                                .lines(1)
+                        }
+                    }
+                    if let model = app.approvalModel(catId) {
+                        Text(verbatim: model)
                             .font(.footnote)
                             .foregroundStyle(Palette.muted)
                             .lines(1)
                     }
                 }
-                if let model = app.approvalModel(catId) {
-                    Text(verbatim: model)
-                        .font(.footnote)
-                        .foregroundStyle(Palette.muted)
-                        .lines(1)
-                }
             }
-            Spacer(minLength: 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
             effort()
         }
         .frame(minHeight: 36)
