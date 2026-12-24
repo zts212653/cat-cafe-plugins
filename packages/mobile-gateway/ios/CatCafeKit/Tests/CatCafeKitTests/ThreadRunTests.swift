@@ -63,6 +63,14 @@ final class ThreadRunTests: XCTestCase {
         XCTAssertEqual(words(.zh).line(late, now: now), "1 小时 30 分 / 1 小时 · 已超时限，仍在运行")
     }
 
+    func testAStopIsOnlySpokenOfWhenARestartCouldBringTheTurnBack() {
+        XCTAssertNil(words(.zh).stopNotice(.requested(unconfirmed: false)))
+        XCTAssertNil(words(.zh).stopNotice(.over), "it had ended by itself: not a failure")
+        XCTAssertEqual(words(.zh).stopNotice(.requested(unconfirmed: true)), "已请求停止 · 未能确认停止记录已保存，若此时重启，原回合仍可能被自动续接。")
+        XCTAssertEqual(words(.en).stopNotice(.requested(unconfirmed: true)),
+                       "Stop requested · The stop record could not be confirmed. This turn may resume automatically after a restart.")
+    }
+
     func testTheCountsNameOnlyTheGroupsThatHoldSomething() {
         let all = ThreadRunCounts(needsLook: 1, working: 3, jobs: 2)
         XCTAssertEqual(words(.zh).parts(all).map(\.text), ["1 项待看", "3 在干活", "2 后台"])

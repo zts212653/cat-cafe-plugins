@@ -51,10 +51,12 @@ public final class GatewayClient: @unchecked Sendable {
         case comment(String)
     }
 
+    /// What came of asking a cat to stop, from its conversation and from "Happening now" alike.
     public enum StopResult: Equatable, Sendable {
-        case stopped
-        /// `409`: `execution_replaced` or `execution_not_active`.
-        case notStopped(code: String)
+        /// The host took it. `unconfirmed`: it may not have recorded it, so a restart could resume the turn.
+        case requested(unconfirmed: Bool)
+        /// `409`: that run is over, or another took its place. Nothing to say; read again.
+        case over
     }
 
     public convenience init(endpoint: GatewayEndpoint, deviceKey: String?) {
@@ -357,11 +359,16 @@ public final class GatewayClient: @unchecked Sendable {
 
     public func stop(_ id: String, executionId: String, invocationId: String) async throws -> StopResult {
         let body = try encoder.encode(StopRequest(executionId: executionId, invocationId: invocationId))
+        return try await askToStop(["v1", "conversations", id, "stop"], body: body)
+    }
+
+    func askToStop(_ path: [String], body: Data) async throws -> StopResult {
+        struct Receipt: Decodable { let stopIntentPersistence: String? }
         do {
-            _ = try await perform("POST", path: ["v1", "conversations", id, "stop"], body: body)
-            return .stopped
-        } catch GatewayError.http(409, let code, _) {
-            return .notStopped(code: code ?? "execution_not_active")
+            let (data, _) = try await perform("POST", path: path, body: body, timeout: 15)
+            return .requested(unconfirmed: try decode(Receipt.self, data).stopIntentPersistence == "unconfirmed")
+        } catch GatewayError.http(409, _, _) {
+            return .over
         }
     }
 
