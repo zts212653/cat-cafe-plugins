@@ -1,9 +1,5 @@
 import Foundation
 
-public struct HomeStopReceipt: Decodable, Sendable {
-    public let stopIntentPersistence: String?
-}
-
 public extension GatewayClient {
     func readHomeHappeningNow() async throws -> HomeHappeningNow {
         let (data, _) = try await perform("GET", path: ["v1", "home", "happening-now"], timeout: 15)
@@ -12,14 +8,13 @@ public extension GatewayClient {
         return projection
     }
 
-    func stopHomeLiveExecution(_ execution: HomeLiveExecution) async throws -> HomeStopReceipt {
+    func stopHomeLiveExecution(_ execution: HomeLiveExecution) async throws -> StopResult {
         guard execution.canStop, let invocation = execution.turnInvocationId else {
             throw GatewayError.decoding("Live execution identity unavailable")
         }
         let path = ["v1", "conversations", execution.threadId, "executions", execution.executionId, "cancel"]
         let body = try encoder.encode(["catId": execution.catId, "expectedInvocationId": invocation])
-        let (data, _) = try await perform("POST", path: path, body: body, timeout: 15)
-        return try decode(HomeStopReceipt.self, data)
+        return try await askToStop(path, body: body)
     }
 
     func cancelHomeHold(_ taskId: String) async throws {

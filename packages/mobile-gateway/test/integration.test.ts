@@ -239,6 +239,16 @@ test('gateway end to end against a fake Cat Café', async (t) => {
     const ok = await call(port, 'POST', `/v1/conversations/${CHILD}/stop`, { key, body });
     assert.deepEqual([ok.status, ok.body], [200, {}]);
     assert.deepEqual(upstream.cancels.at(-1).body, { catId: 'opus55', expectedInvocationId: 'inv_demo_child' });
+    // The usual answer for a cat at work: asked to stop, its model still winding down.
+    upstream.state.cancel = () => ({ status: 202, body: { ok: true, status: 'pending', cancelled: false, cancellationRequested: true } });
+    const pending = await call(port, 'POST', `/v1/conversations/${CHILD}/stop`, { key, body });
+    assert.deepEqual([pending.status, pending.body], [200, {}]);
+    upstream.state.cancel = () => ({ status: 202, body: { ok: true, status: 'pending', cancelled: false, cancellationRequested: true, stopIntentPersistence: 'unconfirmed' } });
+    const unconfirmed = await call(port, 'POST', `/v1/conversations/${CHILD}/stop`, { key, body });
+    assert.deepEqual([unconfirmed.status, unconfirmed.body], [200, { stopIntentPersistence: 'unconfirmed' }]);
+    upstream.state.cancel = () => ({ status: 200, body: { ok: true, cancelled: false, reconciled: false } });
+    const over = await call(port, 'POST', `/v1/conversations/${CHILD}/stop`, { key, body });
+    assert.deepEqual([over.status, over.body.code], [409, 'execution_not_active']);
     const unknown = await call(port, 'POST', `/v1/conversations/${CHILD}/stop`, { key, body: { executionId: 'exec_demo_gone', invocationId: 'inv_demo_x' } });
     assert.deepEqual([unknown.status, unknown.body.code], [409, 'execution_not_active']);
     const half = await call(port, 'POST', `/v1/conversations/${CHILD}/stop`, { key, body: { executionId: 'exec_demo_child' } });
