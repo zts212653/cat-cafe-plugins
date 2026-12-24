@@ -4,13 +4,13 @@
 // he walks, sits and calls is the brain's.
 //   come   for each thing once, when you are at the computer and he is free: to call you (ask), to bring a sheet (paper)
 //   stay   STAY_MS, counted while you are there; you away, he waits. He calls with his paw CALLS times, further and
-//          further apart, and otherwise sits there facing you; by a sheet he minds his own business
+//          further apart, and otherwise watches your pointer; by a sheet he minds his own business
 //   go     once you have seen it (the Host says 0: his card was open, or it was decided), or when the stay is over. Then he
 //          leaves you alone for AGAIN_MS, also with something new
 export const STAY_MS = Object.freeze({ ask: 180000, paper: 120000 });
 export const AGAIN_MS = 600000;
-/** ms to each call: the first from when he sits down before you, the others from the one before */
-export const CALLS = Object.freeze([1200, 15000, 45000, 75000]);
+/** ms to each call: the first as soon as he sits before you, the others from the end of the one before */
+export const CALLS = Object.freeze([0, 6000, 25000, 60000]);
 
 export function createVisits() {
   let news = null;    // the latest { here, working, askedAt, deliveredAt }
@@ -56,6 +56,7 @@ export function createVisits() {
     /** He has something to put down before you. */
     get toLay() { return !!visit && visit.paper && !visit.laid; },
     laid() { visit.laid = true; },
+    lost() { if (visit) visit.laid = false; },
     /** He was put somewhere else (his saved scene was read): what he was here for brings him again, from there. */
     again() {
       if (visit?.ask) told.asked = 0;
