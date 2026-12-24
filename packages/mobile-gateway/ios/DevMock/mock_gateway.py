@@ -555,21 +555,32 @@ h1{font-size:21px;margin:0 0 8px}h2{font-size:16px;margin:20px 0 8px;color:#8F47
 
         # A cat's page with a video on it. The video is in the page (a blob), since pages get nothing over plain http;
         # 「全屏看」 plays it, which on an iPhone opens it full screen. A moment later the page pauses it, so the player's
-        # buttons stay on screen for a test to press (a playing one hides them).
+        # buttons stay on screen for a test to press (a playing one hides them). 「全屏后换片」 plays it the same way, then
+        # swaps in a fresh video element while it is full screen, as a page does when it moves to an end card or the next
+        # clip: WebKit closes full screen and tells only the old element, which has left the page by then.
         page_with_video = """<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>body{font-family:-apple-system,sans-serif;background:#FCF7F0;color:#141413;margin:0;padding:22px 18px;line-height:1.7}
 h1{font-size:21px;margin:0 0 8px}video{display:block;width:100%;aspect-ratio:16/9;background:#000;border-radius:10px;margin-top:12px}
 button{font:inherit;font-size:17px;padding:10px 20px;border:0;border-radius:999px;background:#8F4730;color:#fff;margin-top:14px}</style></head>
 <body><h1>网页里的视频</h1><p>点「全屏看」，手机横过来就能横着看。</p>
-<video id="v" controls></video><button id="go">全屏看</button>
+<video id="v" controls></video><button id="go">全屏看</button> <button id="swap">全屏后换片</button>
 <script>
 var bytes = atob('""" + base64.b64encode(TEST_PATTERN_MP4).decode("ascii") + """');
 var data = new Uint8Array(bytes.length);
 for (var i = 0; i < bytes.length; i++) data[i] = bytes.charCodeAt(i);
 var v = document.getElementById('v');
 v.src = URL.createObjectURL(new Blob([data], {type: 'video/mp4'}));
-document.getElementById('go').addEventListener('click', function () { v.play(); });
-v.addEventListener('webkitbeginfullscreen', function () { setTimeout(function () { v.pause(); }, 1500); });
+var swapping = false;
+document.getElementById('go').addEventListener('click', function () { swapping = false; v.play(); });
+document.getElementById('swap').addEventListener('click', function () { swapping = true; v.play(); });
+v.addEventListener('webkitbeginfullscreen', function () {
+  if (!swapping) { setTimeout(function () { v.pause(); }, 1500); return; }
+  setTimeout(function () {
+    var next = v.cloneNode(false);
+    next.id = 'v2';
+    v.parentNode.replaceChild(next, v);
+  }, 2500);
+});
 </script></body></html>"""
 
         self.works = {
