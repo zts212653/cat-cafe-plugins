@@ -332,19 +332,28 @@ final class PhoneLearningUITests: XCTestCase {
         XCTAssertFalse((editor.value as? String ?? "").contains("Run this"), "only the code, not the message")
     }
 
-    /// A heading or a link with no words of its own sits in a run without breaking the conversation, and the same
-    /// words on both sides of a rule quote the copy that was pressed, at its own place in the body.
-    func testEmptyBlocksAndRepeatedWordsKeepTheirPlace() throws {
+    // The conversation shows a cat's reply in bubbles split at blank lines, each mapped back to its place in the
+    // reply on its own; these replies have no blank line, so each is one bubble and the run inside it is what is tested.
+
+    /// A heading, or a heading that is only a link with no words, sits in a run without breaking the conversation.
+    func testEmptyHeadingsKeepTheConversation() throws {
         try launch()
         element("star-thread_demo_main").tap()
         wait(element("composerField"))
         // Joining this run used to read the style of an empty block's last character, which crashed the app.
-        _ = try insertMessage("#\nWords under an empty heading\n\n[](https://example.org)\n\nWords after an empty link")
+        _ = try insertMessage("#\nWords under an empty heading\n## [](https://example.org)\nWords after an empty link")
         wait(app.textViews.matching(NSPredicate(format: "value CONTAINS %@ AND value CONTAINS %@",
                                                 "Words under an empty heading", "Words after an empty link")).firstMatch)
         try shot("selection-empty-blocks")
-        // Two runs that look alike: the second used to be handed the first one's place in the body.
-        let body = "snowfall\n\n---\n\nsnowfall"
+    }
+
+    /// The same words on both sides of a rule are two runs that look alike; the pressed copy is quoted at its own
+    /// place in the reply, not the first copy's.
+    func testRepeatedWordsQuoteThePressedCopy() throws {
+        try launch()
+        element("star-thread_demo_main").tap()
+        wait(element("composerField"))
+        let body = "snowfall\n-----\nsnowfall"
         let id = try insertMessage(body)
         let copies = app.textViews.matching(NSPredicate(format: "value == %@", "snowfall"))
         let second = copies.element(boundBy: 1)
@@ -359,7 +368,7 @@ final class PhoneLearningUITests: XCTestCase {
         let selected = try sendQuote()
         XCTAssertEqual(selected["messageId"] as? String, id)
         XCTAssertEqual(selected["text"] as? String, "snowfall")
-        let place = ("snowfall\n\n---\n\n" as NSString).length
+        let place = ("snowfall\n-----\n" as NSString).length
         XCTAssertEqual(selected["selectionStart"] as? Int, place, "the pressed copy's place, not the first copy's")
         XCTAssertEqual(selected["selectionEnd"] as? Int, place + ("snowfall" as NSString).length)
     }
