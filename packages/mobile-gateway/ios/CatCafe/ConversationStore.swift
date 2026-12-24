@@ -1252,16 +1252,13 @@ final class ConversationStore: TodoMentionReplySender {
         stopping = true
         defer { stopping = false }
         do {
-            switch try await client.stop(id, executionId: run.executionId, invocationId: run.invocationId) {
-            case .stopped:
-                break // the `status` event brings the new state
-            case .notStopped(let code):
-                toast = code == "execution_replaced" ? "它已经开始新一轮了" : "它这一轮已经结束了"
-                await refresh()
-            }
+            let result = try await client.stop(id, executionId: run.executionId, invocationId: run.invocationId)
+            if let notice = app?.todo.happening.stopNotice(result) { toast = notice }
+            // Once the host took it, the `status` event brings the new state.
+            if result == .over { await refresh() }
         } catch {
             app?.handle(error)
-            toast = "没停下来：\(AppModel.describe(error))"
+            toast = app?.todo.t("executionDetailCopy.stopFailed")
         }
     }
 

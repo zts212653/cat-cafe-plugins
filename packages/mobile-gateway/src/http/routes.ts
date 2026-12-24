@@ -506,15 +506,20 @@ export function createRoutes(s: RouteServices) {
     } catch (error) {
       throw upstreamFailure(error);
     }
-    const b = (response.body ?? {}) as { code?: string; cancelled?: boolean };
+    const b = (response.body ?? {}) as { code?: string; cancelled?: boolean; stopIntentPersistence?: string };
     if (response.status === 409 && b.code === 'EXECUTION_REPLACED') throw new HttpError(409, 'execution_replaced', 'It has already started a new round');
     if (response.status === 409) throw new HttpError(409, 'execution_not_active', 'That run has already finished');
     if (response.status === 503) throw new HttpError(503, 'stop_unavailable', 'Stopping is unavailable right now; try again');
     if (response.status === 404) throw new HttpError(404, 'conversation_not_found', 'No such conversation');
-    if (response.status !== 200) throw new HttpError(502, 'upstream_error', `Cat Café answered ${response.status}`);
-    if (b.cancelled === false) throw new HttpError(409, 'execution_not_active', 'That run has already finished');
+    // 202: the host took the stop and the cat is still winding down. The usual answer for a cat at work.
+    if (response.status !== 200 && response.status !== 202) {
+      throw new HttpError(502, 'upstream_error', `Cat Café answered ${response.status}`);
+    }
+    if (response.status === 200 && b.cancelled === false) {
+      throw new HttpError(409, 'execution_not_active', 'That run has already finished');
+    }
     void s.sync.refreshExecutionsNow().catch(() => {});
-    sendJson(res, 200, {});
+    sendJson(res, 200, b.stopIntentPersistence === 'unconfirmed' ? { stopIntentPersistence: 'unconfirmed' } : {});
   }
 
   /**
