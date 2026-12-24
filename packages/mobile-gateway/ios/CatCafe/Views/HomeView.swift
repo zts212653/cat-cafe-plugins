@@ -107,7 +107,7 @@ struct HomeView: View {
                 } else {
                     VStack(spacing: 10) {
                         ProgressView()
-                        Text("正在连家里…").font(.system(size: 14)).foregroundStyle(Palette.muted)
+                        Text("正在连家里…").font(.subheadline).foregroundStyle(Palette.muted)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.top, 80)
@@ -146,7 +146,7 @@ struct HomeView: View {
 
     private var pullHint: some View {
         Text(pull > Self.pullToSky ? LocalizedStringKey("松手打开星图") : LocalizedStringKey("继续下拉，打开星图"))
-            .font(.system(size: 13))
+            .font(.footnote)
             .foregroundStyle(Palette.faint)
             .padding(.top, max(0, pull / 2 - 8))
             .opacity(Double(min(1, max(0, (pull - 20) / 50))))
@@ -203,7 +203,7 @@ struct HomeView: View {
 
     private func note(_ text: String, id: String) -> some View {
         Text(text)
-            .font(.system(size: 15))
+            .font(.subheadline)
             .lineSpacing(4)
             .foregroundStyle(Palette.body)
             .multilineTextAlignment(.center)

@@ -41,6 +41,38 @@ public struct MobileCopyEntry: Sendable, Hashable {
 public enum MobileOnlyCopy {
     public static let allEntries: [MobileCopyEntry] = [
         MobileCopyEntry(
+            key: "mobile.textSize.title",
+            platform: .ios,
+            scene: "Settings: the section that sets how big the app's text is",
+            reason: "The desktop's text follows the browser's zoom; the phone app has no other place to make its text bigger.",
+            zh: "字号",
+            en: "Text size"
+        ),
+        MobileCopyEntry(
+            key: "mobile.textSize.followPhone",
+            platform: .ios,
+            scene: "Settings, text size: follow the phone's own Text Size",
+            reason: "iOS has a Text Size of its own.",
+            zh: "跟随手机的文字大小",
+            en: "Match the phone's text size"
+        ),
+        MobileCopyEntry(
+            key: "mobile.textSize.sample",
+            platform: .ios,
+            scene: "Settings, text size: a message as a conversation sets it, resized under the slider",
+            reason: "The desktop's text follows the browser's zoom; the phone app has no other place to make its text bigger.",
+            zh: "调到你读着**不费劲**为止。对话、信箱和作品都会跟着变。",
+            en: "Drag until this is **easy to read**. Chats, your inbox and works all follow."
+        ),
+        MobileCopyEntry(
+            key: "mobile.textSize.sampleBeside",
+            platform: .ios,
+            scene: "Settings, text size: the smaller line under the sample message",
+            reason: "The desktop's text follows the browser's zoom; the phone app has no other place to make its text bigger.",
+            zh: "次要的字也一起变",
+            en: "Smaller text changes too"
+        ),
+        MobileCopyEntry(
             key: "mobile.input.off",
             platform: .ios,
             scene: "Mac speech recognizer is off when the phone microphone is tapped",
@@ -105,6 +137,14 @@ public enum MobileOnlyCopy {
             scene: "Foreground banner while reading a conversation",
             reason: "The phone has no persistent sidebar alongside a conversation.",
             zh: "%@ 找你：%@", en: "%@ needs you: %@"
+        ),
+        MobileCopyEntry(
+            key: "mobile.todo.firstMessageAndSettings",
+            platform: .ios,
+            scene: "The row that folds an open-thread card's first message, project, group and pin",
+            reason: "Open, they are longer than the phone's screen; the desktop card shows them all at once.",
+            zh: "第一条消息和设置",
+            en: "First message and settings"
         ),
         MobileCopyEntry(
             key: "mobile.todo.unsupportedCardNotice",

@@ -94,14 +94,16 @@ extension Color {
     }
 }
 
+/// The type scale is iOS's own text styles, so all of it follows the size he reads at (`TextSizeSetting`): `.body` for what
+/// he came to read, `.subheadline` beside it, `.footnote` for labels and times, `.title…` for headings. Nothing is set in
+/// points and nothing is smaller than `.footnote` (13); `test/phone-text-size.test.ts` checks.
 enum Fonts {
     /// The brand mark only (DESIGN.md: serif for display titles, weight 400).
-    static let brand = Font.system(size: 30, weight: .regular, design: .serif)
-    static let message = Font.system(size: 16)
-    static let rowTitle = Font.system(size: 15, weight: .medium)
-    static let rowSub = Font.system(size: 13)
-    static let section = Font.system(size: 13, weight: .semibold)
-    static let meta = Font.system(size: 12)
+    static let brand = Font.system(.title, design: .serif, weight: .regular)
+    static let rowTitle = Font.body.weight(.medium)
+    static let rowSub = Font.subheadline
+    static let section = Font.footnote.weight(.semibold)
+    static let meta = Font.footnote
 }
 
 enum TimeText {

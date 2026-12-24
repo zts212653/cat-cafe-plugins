@@ -29,14 +29,14 @@ struct ConversationTasksSheet: View {
                 } else if let errorMessage, tasks.isEmpty {
                     VStack(spacing: 10) {
                         Text(errorMessage)
-                            .font(.system(size: 14))
+                            .font(.subheadline)
                             .foregroundStyle(Palette.muted)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 24)
                         Button("再试一次") {
                             Task { await load() }
                         }
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Palette.primary)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 8)
@@ -47,13 +47,13 @@ struct ConversationTasksSheet: View {
                 } else if tasks.isEmpty {
                     VStack(spacing: 8) {
                         Image(systemName: "checklist")
-                            .font(.system(size: 26))
+                            .font(.title)
                             .foregroundStyle(Palette.faint)
                         Text("这条对话里还没有任务")
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.subheadline.weight(.medium))
                             .foregroundStyle(Palette.ink)
                         Text("当你在对话里把一件事交给猫猫做，这里会列出每件事的进度和做出来的东西。")
-                            .font(.system(size: 13.5))
+                            .font(.subheadline)
                             .foregroundStyle(Palette.muted)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 28)
@@ -120,9 +120,9 @@ private struct TaskSummaryRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Text(task.title)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Palette.ink)
-                        .lineLimit(2)
+                        .lines(2)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                         .layoutPriority(1) // two pills leave less room: it wraps rather than ends in "…"
@@ -132,9 +132,9 @@ private struct TaskSummaryRow: View {
 
                 if !task.plan.isEmpty {
                     Text(task.plan)
-                        .font(.system(size: 13.5))
+                        .font(.subheadline)
                         .foregroundStyle(Palette.muted)
-                        .lineLimit(2)
+                        .lines(2)
                         .multilineTextAlignment(.leading)
                 }
 
@@ -150,12 +150,12 @@ private struct TaskSummaryRow: View {
                         Text(TimeText.short(task.updatedAt))
                     }
                 }
-                .font(.system(size: 12))
+                .font(.footnote)
                 .foregroundStyle(Palette.faint)
             }
 
             Image(systemName: "chevron.right")
-                .font(.system(size: 11.5, weight: .semibold))
+                .font(.footnote.weight(.semibold)).imageScale(.small)
                 .foregroundStyle(Palette.faint)
                 .padding(.top, 6)
         }
@@ -194,81 +194,87 @@ struct TaskDetailView: View {
     @State private var stopAttempt = EntrustedDecisionAttempt()
     @State private var toast: String?
     @FocusState private var composerFocused: Bool
+    @State private var offlineBarHeight: CGFloat = 0
 
     var body: some View {
-        VStack(spacing: 0) {
-            OfflineBar()
-            if loading && detail == nil {
-                VStack(spacing: 10) {
-                    ProgressView()
-                    Text("正在读取任务…")
-                        .font(Fonts.rowSub)
-                        .foregroundStyle(Palette.muted)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let errorMessage, detail == nil {
-                VStack(spacing: 12) {
-                    Text(errorMessage)
-                        .font(.system(size: 14))
-                        .foregroundStyle(Palette.muted)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 24)
-                    Button("再试一次") {
-                        Task { await load() }
+        // What the screen gives this page above the keyboard (see ConversationScreen).
+        GeometryReader { screen in
+            VStack(spacing: 0) {
+                OfflineBar()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { offlineBarHeight = $0 }
+                if loading && detail == nil {
+                    VStack(spacing: 10) {
+                        ProgressView()
+                        Text("正在读取任务…")
+                            .font(Fonts.rowSub)
+                            .foregroundStyle(Palette.muted)
                     }
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Palette.primary)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .background(Palette.primarySoft, in: Capsule())
-                    .buttonStyle(.plain)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let task = detail {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
-                        headerSection(task)
-                        if task.status != .done && task.status != .cancelled, let blocker = task.blocker, !blocker.isEmpty {
-                            blockerCard(blocker, needsMe: task.needsMe)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let errorMessage, detail == nil {
+                    VStack(spacing: 12) {
+                        Text(errorMessage)
+                            .font(.subheadline)
+                            .foregroundStyle(Palette.muted)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 24)
+                        Button("再试一次") {
+                            Task { await load() }
                         }
-                        if !task.steps.isEmpty {
-                            stepsSection(task)
-                        }
-                        if !task.works.isEmpty {
-                            producedWorksSection(task)
-                        }
-                        if !task.threadWorks.isEmpty {
-                            threadWorksSection(task)
-                        }
-                        if task.canAccept {
-                            acceptActionSection(task)
-                        }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.primary)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(Palette.primarySoft, in: Capsule())
+                        .buttonStyle(.plain)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 14)
-                    .padding(.bottom, 28)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let task = detail {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 18) {
+                            headerSection(task)
+                            if task.status != .done && task.status != .cancelled, let blocker = task.blocker, !blocker.isEmpty {
+                                blockerCard(blocker, needsMe: task.needsMe)
+                            }
+                            if !task.steps.isEmpty {
+                                stepsSection(task)
+                            }
+                            if !task.works.isEmpty {
+                                producedWorksSection(task)
+                            }
+                            if !task.threadWorks.isEmpty {
+                                threadWorksSection(task)
+                            }
+                            if task.canAccept {
+                                acceptActionSection(task)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.top, 14)
+                        .padding(.bottom, 28)
+                    }
+                    .refreshable { await load() }
                 }
-                .refreshable { await load() }
             }
-        }
-        .background(Palette.surface1.ignoresSafeArea())
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if let task = detail, !task.targetThreadId.isEmpty {
-                TaskBottomComposerStrip(
-                    targetThreadId: task.targetThreadId,
-                    targetThreadTitle: task.targetThreadTitle,
-                    focused: $composerFocused,
-                    onOpenThread: {
-                        composerFocused = false
-                        app.open(conversationId: task.targetThreadId, title: task.targetThreadTitle)
-                    },
-                    onSent: {
-                        toast = "已发给「\(task.targetThreadTitle.isEmpty ? "对话" : task.targetThreadTitle)」"
-                    },
-                    onNotice: { notice in
-                        toast = notice
-                    }
-                )
+            .background(Palette.surface1.ignoresSafeArea())
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if let task = detail, !task.targetThreadId.isEmpty {
+                    TaskBottomComposerStrip(
+                        targetThreadId: task.targetThreadId,
+                        targetThreadTitle: task.targetThreadTitle,
+                        focused: $composerFocused,
+                        room: screen.size.height - offlineBarHeight,
+                        onOpenThread: {
+                            composerFocused = false
+                            app.open(conversationId: task.targetThreadId, title: task.targetThreadTitle)
+                        },
+                        onSent: {
+                            toast = "已发给「\(task.targetThreadTitle.isEmpty ? "对话" : task.targetThreadTitle)」"
+                        },
+                        onNotice: { notice in
+                            toast = notice
+                        }
+                    )
+                }
             }
         }
         .navigationTitle("任务")
@@ -279,7 +285,7 @@ struct TaskDetailView: View {
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                InboxButton()
+                InboxButton(inToolbar: true)
                 taskMenuButton
             }
         }
@@ -319,7 +325,7 @@ struct TaskDetailView: View {
     private func headerSection(_ task: TaskDetail) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(task.title)
-                .font(.system(size: 22, weight: .semibold))
+                .font(.title2.weight(.semibold))
                 .foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -329,14 +335,14 @@ struct TaskDetailView: View {
                     AvatarView(cat: cat, size: 18, ring: false)
                 }
                 Text(statusMetaLine(task))
-                    .font(.system(size: 13))
+                    .font(.footnote)
                     .foregroundStyle(Palette.muted)
-                    .lineLimit(1)
+                    .lines(1)
             }
 
             if !task.plan.isEmpty {
                 Text(task.plan)
-                    .font(.system(size: 15))
+                    .font(.subheadline)
                     .foregroundStyle(Palette.body)
                     .lineSpacing(4)
                     .fixedSize(horizontal: false, vertical: true)
@@ -360,15 +366,15 @@ struct TaskDetailView: View {
     private func blockerCard(_ blocker: String, needsMe: Bool) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: needsMe ? "hand.raised.fill" : "pause.circle")
-                .font(.system(size: 14))
+                .font(.subheadline)
                 .foregroundStyle(needsMe ? Palette.waitingDot : Palette.criticalText)
                 .padding(.top, 2)
             VStack(alignment: .leading, spacing: 3) {
                 Text(app.todo.t(needsMe ? "scheduleCopy.needsJudgment" : "scheduleCopy.status.blocked"))
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(needsMe ? Palette.waitingLabel : Palette.criticalText)
                 Text(blocker)
-                    .font(.system(size: 14))
+                    .font(.subheadline)
                     .foregroundStyle(Palette.ink)
                     .lineSpacing(3)
             }
@@ -415,10 +421,10 @@ struct TaskDetailView: View {
                     } label: {
                         HStack(spacing: 8) {
                             Image(systemName: earlierStepsExpanded ? "chevron.down" : "chevron.right")
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.footnote.weight(.semibold)).imageScale(.small)
                                 .foregroundStyle(Palette.faint)
                             Text("较早的 \(earlierSteps.count) 个步骤")
-                                .font(.system(size: 13.5, weight: .medium))
+                                .font(.subheadline.weight(.medium))
                                 .foregroundStyle(Palette.muted)
                             Spacer()
                         }
@@ -460,10 +466,10 @@ struct TaskDetailView: View {
                     } label: {
                         HStack(spacing: 6) {
                             Text("还有 \(hiddenTodoCount) 步")
-                                .font(.system(size: 13.5, weight: .medium))
+                                .font(.subheadline.weight(.medium))
                                 .foregroundStyle(Palette.muted)
                             Image(systemName: "chevron.right")
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.footnote.weight(.semibold)).imageScale(.small)
                                 .foregroundStyle(Palette.faint)
                             Spacer()
                         }
@@ -511,7 +517,7 @@ struct TaskDetailView: View {
                     .font(Fonts.section)
                     .foregroundStyle(Palette.muted)
                 Text("来自同一条执行线，暂未明确归属本任务")
-                    .font(.system(size: 12))
+                    .font(.footnote)
                     .foregroundStyle(Palette.faint)
             }
             .padding(.horizontal, 4)
@@ -546,10 +552,10 @@ struct TaskDetailView: View {
                         .controlSize(.small)
                 } else {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.subheadline.weight(.bold))
                 }
                 Text("收下")
-                    .font(.system(size: 15.5, weight: .semibold))
+                    .font(.body.weight(.semibold))
             }
             .foregroundStyle(primaryHighlight ? .white : Palette.primary)
             .frame(maxWidth: .infinity)
@@ -602,7 +608,7 @@ struct TaskDetailView: View {
             }
         } label: {
             Image(systemName: "ellipsis")
-                .font(.system(size: 16, weight: .semibold))
+                .font(.body.weight(.semibold))
                 .foregroundStyle(Palette.ink)
         }
         .accessibilityLabel("任务操作")
@@ -752,12 +758,12 @@ private struct TaskStepRow: View {
                 .padding(.top, 2)
             VStack(alignment: .leading, spacing: 3) {
                 Text(step.title)
-                    .font(.system(size: 14.5, weight: emphasized ? .medium : .regular))
+                    .font(.subheadline.weight(emphasized ? .medium : .regular))
                     .foregroundStyle(step.status == .done && !emphasized ? Palette.muted : Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 if !isTerminal, let note = step.note, !note.isEmpty {
                     Text(note)
-                        .font(.system(size: 12.5))
+                        .font(.footnote)
                         .foregroundStyle(needsMe ? Palette.waitingLabel : Palette.criticalText)
                 }
             }
@@ -773,7 +779,7 @@ private struct TaskStepRow: View {
         switch step.status {
         case .done:
             Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 16))
+                .font(.body)
                 .foregroundStyle(Palette.success)
         case .doing:
             Circle()
@@ -802,9 +808,9 @@ private struct TaskStatusIndicator: View {
         case .doing:
             Circle().fill(Palette.info).frame(width: 9, height: 9)
         case .done:
-            Image(systemName: "checkmark.circle.fill").font(.system(size: 13)).foregroundStyle(Palette.success)
+            Image(systemName: "checkmark.circle.fill").font(.footnote).foregroundStyle(Palette.success)
         case .cancelled:
-            Image(systemName: "stop.circle.fill").font(.system(size: 13)).foregroundStyle(Palette.faint)
+            Image(systemName: "stop.circle.fill").font(.footnote).foregroundStyle(Palette.faint)
         default:
             Circle().strokeBorder(Palette.hairlineStrong, lineWidth: 1.5).frame(width: 9, height: 9)
         }
@@ -828,7 +834,7 @@ private struct TaskStatusPill: View {
 
     private func pill(_ text: String, _ foreground: Color, _ background: Color) -> some View {
         Text(text)
-            .font(.system(size: 12, weight: .semibold))
+            .font(.footnote.weight(.semibold))
             .foregroundStyle(foreground)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
@@ -870,6 +876,8 @@ private struct TaskBottomComposerStrip: View {
     let targetThreadId: String
     let targetThreadTitle: String
     var focused: FocusState<Bool>.Binding
+    /// What the composer may take, `@` panel open; see `ComposerBar.room`.
+    var room: CGFloat = .infinity
     let onOpenThread: () -> Void
     let onSent: () -> Void
     let onNotice: (String) -> Void
@@ -879,9 +887,10 @@ private struct TaskBottomComposerStrip: View {
         HStack(alignment: .bottom, spacing: 6) {
             Button(action: onOpenThread) {
                 Image(systemName: "bubble.left.and.bubble.right")
-                    .font(.system(size: 16, weight: .medium))
+                    .font(.body.weight(.medium))
                     .foregroundStyle(Palette.ink)
                     .frame(width: 38, height: 38)
+                    .barTextSize()
                     .background(Palette.canvas, in: Circle())
                     .overlay(Circle().strokeBorder(Palette.hairline))
             }
@@ -900,9 +909,10 @@ private struct TaskBottomComposerStrip: View {
                 quote: store.draftQuote,
                 pictures: store.pictures,
                 files: store.files,
-                mentionCats: app.mentionCats,
                 inThreadCatIds: store.inThreadCatIds,
+                preferredCatIds: store.preferredCatIds,
                 includeThreadGroup: true,
+                room: room,
                 onPick: store.attach,
                 onRemovePicture: store.detach,
                 onPickFile: store.attachFile,

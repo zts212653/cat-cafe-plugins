@@ -506,15 +506,20 @@ export function createRoutes(s: RouteServices) {
     } catch (error) {
       throw upstreamFailure(error);
     }
-    const b = (response.body ?? {}) as { code?: string; cancelled?: boolean };
+    const b = (response.body ?? {}) as { code?: string; cancelled?: boolean; stopIntentPersistence?: string };
     if (response.status === 409 && b.code === 'EXECUTION_REPLACED') throw new HttpError(409, 'execution_replaced', 'It has already started a new round');
     if (response.status === 409) throw new HttpError(409, 'execution_not_active', 'That run has already finished');
     if (response.status === 503) throw new HttpError(503, 'stop_unavailable', 'Stopping is unavailable right now; try again');
     if (response.status === 404) throw new HttpError(404, 'conversation_not_found', 'No such conversation');
-    if (response.status !== 200) throw new HttpError(502, 'upstream_error', `Cat Café answered ${response.status}`);
-    if (b.cancelled === false) throw new HttpError(409, 'execution_not_active', 'That run has already finished');
+    // 202: the host took the stop and the cat is still winding down. The usual answer for a cat at work.
+    if (response.status !== 200 && response.status !== 202) {
+      throw new HttpError(502, 'upstream_error', `Cat Café answered ${response.status}`);
+    }
+    if (response.status === 200 && b.cancelled === false) {
+      throw new HttpError(409, 'execution_not_active', 'That run has already finished');
+    }
     void s.sync.refreshExecutionsNow().catch(() => {});
-    sendJson(res, 200, {});
+    sendJson(res, 200, b.stopIntentPersistence === 'unconfirmed' ? { stopIntentPersistence: 'unconfirmed' } : {});
   }
 
   /**
@@ -545,7 +550,6 @@ export function createRoutes(s: RouteServices) {
       defaultRecipientIdsOf(threadId),
     ]);
     const presenter = s.sync.presenter();
-    const children = presenter.children(threadId);
     const phoneFocused = [...(s.phoneFocus?.values() ?? [])].includes(threadId);
     const defaultRecipients = defaultIds
       ?.map((catId) => presenter.cat(catId))
@@ -567,13 +571,14 @@ export function createRoutes(s: RouteServices) {
     }
     sendJson(res, 200, {
       conversation: presenter.conversation(threadId),
-      children: { total: children.total, running: children.running },
+      children: presenter.childrenSummary(threadId),
       hasMore: page.hasMore,
       messages: page.messages,
       processView: processViewOf(s.store.threads.get(threadId)?.bubbleCli),
       draft,
       phoneFocused,
       inThreadCatIds: inThread,
+      preferredCats: s.store.threads.get(threadId)?.preferredCats ?? [],
       ...(defaultRecipients ? { defaultRecipients } : {}),
     });
   }
@@ -798,7 +803,10 @@ export function createRoutes(s: RouteServices) {
     const matterWrite = path.match(/^\/v1\/memory\/matters\/([^/]+)\/write-receipt$/);
     if (method === 'GET' && matterWrite) return memory.matterWriteReceipt(decodeSegment(matterWrite[1]!), url, res);
     if (method === 'GET' && path === '/v1/cats/metadata') return todo.catsMetadata(res);
+    if (method === 'GET' && path === '/v1/plugins/mention-targets') return todo.mentionTargets(res);
+    if (method === 'GET' && path === '/v1/config/cat-order') return todo.catOrder(res);
     if (method === 'GET' && path === '/v1/config/thread-attention') return todo.threadAttentionConfig(res);
+    if (method === 'GET' && path === '/v1/schedule/templates') return todo.scheduleTemplates(res);
 
     // Explicit allowlisted To-do / Approval Hub / Batch 1 Producer passthrough routes.
     if (path === '/v1/todo') {
@@ -921,7 +929,7 @@ export function createRoutes(s: RouteServices) {
       if (method !== 'GET') throw new HttpError(405, 'method_not_allowed', 'Method not allowed');
       return processDetail(decodeURIComponent(processMatch[1]!), decodeURIComponent(processMatch[2]!), res);
     }
-    const conv = path.match(/^\/v1\/conversations\/([^/]+)(\/(messages|stop|children|home|home-face|general|process-view|draft|routing-preview|read|tasks))?$/);
+    const conv = path.match(/^\/v1\/conversations\/([^/]+)(\/(messages|stop|children|home|home-face|general|process-view|draft|efforts|routing-preview|read|tasks))?$/);
     if (!conv) throw new HttpError(404, 'not_found', 'No such endpoint');
     const threadId = decodeURIComponent(conv[1]!);
     const sub = conv[3];
@@ -954,6 +962,7 @@ export function createRoutes(s: RouteServices) {
     if (method === 'PUT' && sub === 'general') return home.setGeneral(threadId, device, req, res);
     if (method === 'PUT' && sub === 'process-view') return setProcessView(threadId, device, req, res);
     if (method === 'GET' && sub === 'draft') return todo.conversationDraft(threadId, res);
+    if (method === 'GET' && sub === 'efforts') return todo.conversationEfforts(threadId, res);
     if (method === 'PUT' && sub === 'draft') return putDraft(threadId, device, req, res);
     if (method === 'POST' && sub === 'routing-preview') return routingPreview.forThread(threadId, req, res);
     if (method === 'GET' && sub === 'children') {

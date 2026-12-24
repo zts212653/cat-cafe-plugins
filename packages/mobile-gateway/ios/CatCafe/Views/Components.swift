@@ -112,11 +112,11 @@ struct CountBadge: View {
 
     var body: some View {
         Text(label)
-            .font(.system(size: 11.5, weight: .semibold))
+            .font(.footnote.weight(.semibold))
             .monospacedDigit()
             .foregroundStyle(foreground)
             .padding(.horizontal, 7)
-            .frame(height: 20)
+            .frame(minHeight: 20)
             .background(background, in: Capsule())
             .fixedSize()
     }
@@ -164,14 +164,14 @@ struct OfflineBar: View {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     let seconds = Int(max(0, retryAt.timeIntervalSince(context.date)).rounded(.up))
                     Text(seconds > 0 ? "连不上家里，正在重连（\(seconds) 秒后重试）" : "连不上家里，正在重连")
-                        .font(.system(size: 13))
+                        .font(.footnote)
                         .foregroundStyle(Palette.ink)
-                        .lineLimit(1)
+                        .lines(1)
                         .minimumScaleFactor(0.85)
                 }
                 Spacer(minLength: 4)
                 Button("重试") { app.retryNow() }
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.footnote.weight(.medium))
                     .foregroundStyle(Palette.primaryActive)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 3)
@@ -197,7 +197,7 @@ struct ToastModifier: ViewModifier {
         content.overlay(alignment: .top) {
             if let text {
                 Text(text)
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(Palette.ink)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 9)
@@ -230,7 +230,7 @@ struct HeaderCircleButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: 16, weight: .medium))
+                .font(.body.weight(.medium))
                 .foregroundStyle(Palette.ink)
                 .frame(width: 38, height: 38)
                 .background(Palette.canvas, in: Circle())
@@ -238,6 +238,7 @@ struct HeaderCircleButton: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .barTextSize()
         .accessibilityLabel(accessibilityLabel)
         .accessibilityIdentifier(identifier ?? "")
     }

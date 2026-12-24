@@ -1,0 +1,21 @@
+ns: catFriends
+inserts:
+  - id: cat-friends-add
+    anchor: rail.add
+    at: inside
+    node:
+      title: t:catFriends.add
+      hint: t:catFriends.addHint
+      icon: users
+      open: { request: add }
+  - id: conversations
+    anchor: sidebar.view
+    at: inside
+    node:
+      title: t:catFriends.friends
+      icon: users
+      threads: $.conversations.threads
+      sources: { conversations: conversations }
+requests:
+  add: { path: page/add }
+  conversations: { path: page/conversations, refreshMs: 60000 }

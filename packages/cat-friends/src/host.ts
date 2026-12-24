@@ -1,3 +1,9 @@
+export type Element = { elementId: string } & (
+  | { kind: 'text'; payload: { text: string } }
+  /** The Host asks us for the bytes under this reference, once the message is accepted, and shows it when it has them. */
+  | { kind: 'media_ref'; payload: { type: 'image'; reference: string; sourceId: string; fileName: string } }
+);
+
 /** The parts of the module Host this plugin uses. */
 export interface CatFriendsHost {
   readonly dataPath: string;
@@ -8,9 +14,11 @@ export interface CatFriendsHost {
     set(key: string, value: unknown): Promise<unknown>;
     delete(key: string): Promise<unknown>;
   };
-  readonly members?: { get(catId: string): Promise<{ readonly nickname?: string; readonly displayName?: string } | null> };
+  readonly members?: { get(catId: string): Promise<{ readonly nickname?: string; readonly displayName?: string; readonly avatar?: string } | null> };
   readonly threads: {
     get(threadId: string): Promise<{ readonly id: string; readonly createdBy?: string } | null>;
+    /** The last active first. */
+    list(page: { limit: number; before?: { lastActiveAt: number; id: string } }): Promise<readonly { readonly id: string; readonly title: string | null; readonly lastActiveAt: number }[]>;
     create(input: { title: string; participants?: readonly string[] }): Promise<{ readonly id: string }>;
   };
   readonly messaging: {
@@ -18,8 +26,10 @@ export interface CatFriendsHost {
       readonly threadId: string;
       readonly userId: string;
       readonly timestamp: number;
+      readonly content?: string;
       readonly deliveryStatus?: string;
       readonly from?: { readonly kind: string; readonly userId?: string };
+      readonly contentBlocks?: readonly { readonly type: string; readonly url?: string }[];
     } | null>;
     send(input: {
       threadId: string;
@@ -30,11 +40,29 @@ export interface CatFriendsHost {
       sender: { id: string; name: string };
       payload: {
         provenance: { epistemicStatus: 'observation' };
-        elements: readonly { elementId: string; kind: 'text'; payload: { text: string } }[];
+        elements: readonly Element[];
       };
+      /** What `media_ref` elements belong to. */
+      sourceEventId?: string;
+      /** Next to pictures the Host shows only what is in here. */
+      contentBlocks?: readonly ({ type: 'text'; text: string } | { type: 'image'; url: string })[];
+      /** `letter` is drawn as an envelope around the words; `aside` folds them away behind one line. */
+      meta?: { letter: object } | { aside: string };
     }): Promise<{ readonly messageId: string }>;
   };
   log(level: 'debug' | 'info' | 'warn' | 'error', message: string, fields?: Readonly<Record<string, unknown>>): void;
+}
+
+/** A request from our own page. The Host lets only the owner make one. */
+export interface PageRequest {
+  readonly query?: Readonly<Record<string, unknown>>;
+  readonly body?: unknown;
+  readonly headers?: Readonly<Record<string, unknown>>;
+}
+
+/** A webhook's action is not handed the request itself: the Host puts it next to the parameters from the manifest. */
+export interface PageCall {
+  readonly request: PageRequest;
 }
 
 /** Host-supplied facts about the calling turn; tool input never contributes to them. */

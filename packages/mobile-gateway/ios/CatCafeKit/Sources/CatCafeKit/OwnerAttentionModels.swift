@@ -679,6 +679,17 @@ public struct HostCatMetadata: Codable, Sendable, Hashable, Identifiable {
     public let cli: JSONValue?
     public let agyProfile: JSONValue?
     public let configurationSource: String?
+    /// The cat a message or a scheduled task that names none goes to.
+    public let isDefaultResponder: Bool?
+    // Read by the `@` panel, as the desktop's picker reads them (`MentionPanelCatalog`).
+    public let breedId: String?
+    public let breedDisplayName: String?
+    public let name: String?
+    public let avatar: String?
+    public let roleDescription: String?
+    public let provider: String?
+    public let color: JSONValue?
+    public let roster: JSONValue?
 
     public var label: String {
         if let nickname, !nickname.isEmpty { return nickname }

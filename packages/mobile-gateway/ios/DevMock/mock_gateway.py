@@ -43,6 +43,8 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
   ({"requests": [{"seq", "method", "path", "body"}]}).
 - POST /dev/memory-receipts {"conversationId"?}: a reply that wrote memory (a written and a failed receipt of its
   turn) and a receipt with no reply to sit under; answers their ids. GET /v1/memory/matters/<id>/write-receipt reads them.
+- POST /dev/guest-letter {"conversationId"?}: a letter from a friend's cat, the reply our cat sent and what he says
+  about it, a person writing from another chat app, and a notice; answers their message ids.
 - POST /dev/dispatch-slip {"conversationId"?}: three approved open-thread cards with the slips of the conversations
   they opened (working with a saved work, waiting for the owner, quiet with a work its message carries); GET /v1/glance
   answers their last words and works. POST /dev/dispatch-slip-says {"conversationId"?, "text"?}: the cat on it says
@@ -75,6 +77,11 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
   meanwhile) and answers 202 with it, adding no message.
 - POST /dev/send-delay {"ms"}: the next send waits that long before it is answered (to pick more pictures while
   one is on its way).
+- POST /dev/todo-fixtures {"roundCards"}: a made-up inbox with every kind of item; its batch of open-thread cards has
+  that many (2 when left out).
+- POST /dev/approvals {"answers": [{"ms", "status"}, ...]}: how the next open-thread approvals are answered, one each,
+  in order: `ms` late, and with a `status` refused, the card still open when it is read again (to look at the other
+  cards of a batch meanwhile).
 - POST /dev/pictures {"conversationId"}: a cat posts two made-up pictures with a title, then one alone
   (`images` blocks; GET /v1/media?u= serves them, like the gateway). A send may carry `images` too
   (1 to 4, base64): its message shows them, read back from /v1/media.
@@ -100,6 +107,7 @@ import base64
 import copy
 import hashlib
 import json
+import mimetypes
 import os
 import re
 import secrets
@@ -122,6 +130,15 @@ SHELL_COPY_FALLBACK = os.path.normpath(
     os.path.join(HERE, "..", "CatCafeKit", "Sources", "CatCafeKit", "Resources", "todo-shell-copy-fallback.json")
 )
 ACTIVE = ("thinking", "working", "replying")
+RUN_KINDS = ("needsLook", "working", "jobs")
+
+
+def children_counts(kids):
+    """The summary of a conversation's sub-threads, as the gateway sends it."""
+    return {"total": len(kids), "running": sum(1 for c in kids if "run" in c),
+            "runs": {kind: sum(1 for c in kids if c.get("run", {}).get("kind") == kind) for kind in RUN_KINDS}}
+
+
 CONV_KEYS = ("id", "title", "pinned", "cat", "status", "running", "needsYou", "unread", "lastHumanAt", "presentation", "homePinned", "isGeneral")
 HOME_ROWS = 12
 
@@ -272,6 +289,13 @@ NAIGAI = cat("gemini-neon", "奶盖", "Gemini 4 Neon")
 TANTAN = cat("gemini-carbon", "碳碳", "Gemini 4 Carbon")
 OWNER = {"kind": "user"}
 
+def mention_meta(base, variant, breed_id, breed, color, patterns, role, lead=False):
+    """A `/api/cats` entry with the fields the desktop's `@` picker reads."""
+    return {**base, "variantLabel": variant, "breedId": breed_id, "breedDisplayName": breed, "name": breed,
+            "color": {"primary": color, "secondary": "#EEEEEE"}, "mentionPatterns": patterns, "roleDescription": role,
+            "avatar": f"/avatars/{base['id']}.png", "roster": {"available": True, "lead": lead}}
+
+
 MENTION_CATS = [
     {"id": "opus55", "name": "宪宪", "nickname": "宪宪", "displayName": "布偶猫 Opus 5.5", "handle": "@opus55",
      "handles": ["@opus55"], "model": "Opus 5.5", "breedId": "ragdoll", "breedName": "布偶猫", "role": "总设计、导演",
@@ -397,6 +421,8 @@ class State(home_asks.HomeAsks):
         # Host uploads by path (made-up pictures and the ones sent from the phone): (mime, bytes).
         self.media = {}
         self.send_delay_ms = 0
+        self.approval_answers = []        # dev: how the next open-thread approvals are answered, one each
+        self.approvals_refused = set()    # item ids of the ones refused that way
         self.create_delay_ms = 0
         self.sends_on_way = {}            # clientId -> Event set when that send is answered
         # The gateway counts its starts in its data folder; the mock keeps none, so it starts from the
@@ -443,12 +469,33 @@ class State(home_asks.HomeAsks):
             {"id": "grp_demo_mobile", "name": "Mobile Parity"},
             {"id": "grp_demo_infra", "name": "Core Infra"},
         ]
+        # The host catalog as `/api/cats` sends it: To-do effort reads clientId/defaultModel/cli, the `@` panel the rest.
         self.todo_cats_meta = [
-            {"id": "opus55", "nickname": "宪宪", "displayName": "布偶猫 Opus 5.5", "clientId": "anthropic", "defaultModel": "claude-opus-5-5", "cli": {"effort": "max"}},
-            {"id": "codex63-astra", "nickname": "小星星", "displayName": "缅因猫 Astra", "clientId": "openai", "defaultModel": "gpt-6.3-astra", "cli": {"effort": "xhigh"}},
-            {"id": "gemini-neon", "nickname": "奶盖", "displayName": "暹罗猫 Neon", "clientId": "google", "defaultModel": "gemini-4-neon-xhigh", "cli": {"effort": "xhigh"}},
-            {"id": "codex61-sol", "nickname": "小太阳", "displayName": "缅因猫 Sol", "clientId": "openai", "defaultModel": "gpt-6.1-sol", "cli": {"effort": "high"}},
+            mention_meta({"id": "opus55", "nickname": "宪宪", "displayName": "布偶猫 Opus 5.5", "clientId": "anthropic", "defaultModel": "claude-opus-5-5", "cli": {"effort": "max"}},
+                         "Opus 5.5", "ragdoll", "布偶猫", "#5B21B6", ["@opus55"], "总设计、导演", lead=True),
+            mention_meta({"id": "codex63-astra", "nickname": "小星星", "displayName": "缅因猫 Astra", "clientId": "openai", "defaultModel": "gpt-6.3-astra", "cli": {"effort": "xhigh"}},
+                         "GPT-6.3 Astra", "maine", "缅因猫", "#D4A72C", ["@codex63-astra", "@astra"], "难题与独审"),
+            mention_meta({"id": "gemini-neon", "nickname": "奶盖", "displayName": "暹罗猫 Neon", "clientId": "google", "defaultModel": "gemini-4-neon-xhigh", "cli": {"effort": "xhigh"}},
+                         "Gemini 4 Neon", "siamese", "暹罗猫", "#0EA5E9", ["@gemini-neon", "@neon"], "全栈攻坚、前端审美"),
+            mention_meta({"id": "codex61-sol", "nickname": "小太阳", "displayName": "缅因猫 Sol", "clientId": "openai", "defaultModel": "gpt-6.1-sol", "cli": {"effort": "high"}},
+                         "GPT-6.1 Sol", "maine", "缅因猫", "#3F7D4E", ["@codex61-sol", "@sol"], "日常开发上线"),
+            mention_meta({"id": "gemini-carbon", "nickname": "碳碳", "displayName": "暹罗猫 Carbon", "clientId": "google", "defaultModel": "gemini-4-carbon-high", "cli": {"effort": "high"}},
+                         "Gemini 4 Carbon", "siamese", "暹罗猫", "#1E40AF", ["@gemini-carbon", "@carbon"], "建模、前端、破局"),
         ]
+        self.cat_order = ["codex61-sol", "opus55", "codex63-astra", "gemini-carbon"]
+        self.mention_targets = [
+            {"kind": "plugin", "id": "example.dot:dot", "pluginId": "example.dot", "alias": "dot", "displayName": "Dot",
+             "icon": "blocks", "addressRevision": 1, "lifecycleRevision": 1},
+        ]
+        # For a side-by-side check against the desktop: a local JSON {cats, catOrder, targets} taken from the host.
+        if os.environ.get("MOCK_MENTION_CATALOG"):
+            with open(os.environ["MOCK_MENTION_CATALOG"], encoding="utf-8") as f:
+                mention = json.load(f)
+            self.todo_cats_meta = mention.get("cats", self.todo_cats_meta)
+            self.cat_order = mention.get("catOrder", self.cat_order)
+            self.mention_targets = mention.get("targets", self.mention_targets)
+            self._mention_main = mention.get("main")
+            self._mention_media = mention.get("media") or {}
         self.shell_copy_bytes = b'{"v":1,"version":"empty","entries":{}}'
         self.shell_copy_etag = '"mock-empty"'
         if os.path.exists(SHELL_COPY_FALLBACK):
@@ -457,6 +504,23 @@ class State(home_asks.HomeAsks):
             digest = hashlib.sha256(self.shell_copy_bytes).hexdigest()[:16]
             self.shell_copy_etag = f'"mock-{digest}"'
         self._seed()
+        # {"main": {"preferredCats": [...], "speakers": [oldest, ..., newest]}}: the main conversation as the desktop
+        # conversation being compared, so the panel's 本对话 and stars come from the same state.
+        # {"media": {"/uploads/<name>": "<local file>"}}: plugin icons the host keeps on its uploads.
+        for host_path, local in getattr(self, "_mention_media", {}).items():
+            with open(local, "rb") as f:
+                self.media[host_path] = (mimetypes.guess_type(local)[0] or "image/png", f.read())
+        main = getattr(self, "_mention_main", None)
+        if main:
+            cid = "thread_demo_main"
+            self.conversations[cid]["preferredCats"] = list(main.get("preferredCats") or [])
+            names = {c["id"]: c.get("nickname") or c.get("displayName") or c["id"] for c in self.todo_cats_meta}
+            base = now_ms() - 600_000
+            self.messages[cid] = [
+                message(cid, f"msg_mention_{i}", {"kind": "cat", "catId": cat_id, "name": names.get(cat_id, cat_id)},
+                        "收到。", base + i * 60_000)
+                for i, cat_id in enumerate(main.get("speakers") or [])
+            ]
 
     # -- seed -------------------------------------------------------------
 
@@ -517,7 +581,26 @@ class State(home_asks.HomeAsks):
             self._make("thread_demo_cards", "示例：卡片怎么写", NAIGAI, "idle", "安静", unread=2),
             self._make("thread_demo_oom", "示例：向量服务内存越界", XIAOXINGXING, "error", "出错了：内存不够"),
         ]
-        self.children[main] = kids
+        # What runs in them, as the host judges it: one to look at, cats at work, a command on its own.
+        now = now_ms()
+        kids += [
+            self._make("thread_demo_silent", "示例：算子精度复核", XIAOTAIYANG, "working", "在跑命令"),
+            self._make("thread_demo_overdue", "示例：夜里的长测试", XIAOXINGXING, "replied", "刚回"),
+            self._make("thread_demo_command", "示例：打包和上传", NAIGAI, "replied", "刚回"),
+        ]
+        runs = {
+            "thread_demo_silent": {"kind": "needsLook", "cats": [XIAOTAIYANG],
+                                   "activity": {"kind": "quiet", "elapsedMs": 1_260_000, "step": {"toolName": "Bash"}}},
+            "thread_demo_overdue": {"kind": "needsLook", "cats": [XIAOXINGXING],
+                                    "job": {"startedAt": now - 5_400_000, "limitMs": 3_600_000, "finalizing": False}},
+            "thread_demo_command": {"kind": "jobs", "cats": [NAIGAI],
+                                    "job": {"startedAt": now - 3_120_000, "limitMs": None, "finalizing": False}},
+        }
+        for kid in kids:
+            run = runs.get(kid["id"]) or ({"kind": "working", "cats": [kid["cat"]]} if kid["status"]["kind"] in ACTIVE else None)
+            if run:
+                kid["run"] = run
+        self.children[main] = sorted(kids, key=lambda k: RUN_KINDS.index(k["run"]["kind"]) if "run" in k else len(RUN_KINDS))
 
         for cid, convo in self.conversations.items():
             if cid not in self.messages:
@@ -1000,6 +1083,24 @@ v.addEventListener('webkitbeginfullscreen', function () {
                 self.conversations[cid] = convo
                 self.messages.setdefault(cid, [])
 
+    def seed_guest_letter(self, cid="thread_demo_main"):
+        """Words from outside this home, as the gateway passes them on (all made up)."""
+        now = now_ms()
+        rows = {
+            "letter": ({"kind": "guest", "name": "猫猫好友 · 山上的猫"},
+                       "你们家今天下雪了吗？\n\n我们这里从昨晚下到现在，院子里只剩一串脚印：\n\n- 去的时候是四只脚\n- 回来的时候是**三只**，有一只揣在肚子底下"),
+            "sent": ({"kind": "guest", "name": "猫猫好友"},
+                     "宪宪给山上的猫咖家山上的猫的回信，已寄到：\n\n没下，我们这里晒得肚皮发烫。那只脚暖和过来了吗？"),
+            "cat": (author(XIANXIAN), "回好了，他家下雪，我们家晒太阳。"),
+            "person": ({"kind": "guest", "name": "小林"}, "周五那顿饭改到六点，可以吗？"),
+            "notice": ({"kind": "other", "name": "系统提示"}, "示例：这条是系统提示"),
+        }
+        ids = {}
+        for i, (key, (who, text)) in enumerate(rows.items()):
+            ids[key] = "msg_demo_guest_%s_%d" % (key, now)
+            self.messages.setdefault(cid, []).append(message(cid, ids[key], who, text, now - 5_000 + i * 500))
+        return ids
+
     def seed_memory_receipts(self, cid="thread_demo_main"):
         """A reply that wrote memory, as the host writes it: the reply (its turn's response), a receipt that wrote a
         matter page and one that failed, both of that turn; then a receipt of a stopped turn with no reply to sit under."""
@@ -1109,6 +1210,15 @@ v.addEventListener('webkitbeginfullscreen', function () {
             self.add_message(card)
         self.emit("home", self.home_body())
         return {"cards": [c["id"] for c in cards], "conversations": [k for k, _, _ in kids], "work": work_ref}
+
+    def dispatch_slip_runs(self, kid, run):
+        """What runs on `kid` is now `run`, as home's `working` says it."""
+        with self.lock:
+            for item in self.home["working"]:
+                if item["id"] == kid:
+                    item["run"] = run
+        self.emit("home", self.home_body())
+        return {}
 
     def dispatch_slip_says(self, kid, text):
         """The cat on `kid` says something new: its last line moves and so does its time as a moon on home (the
@@ -1493,7 +1603,7 @@ v.addEventListener('webkitbeginfullscreen', function () {
         self.emit("attention", {"snapshotVersion": ver, "generatedAt": now})
         return {"snapshotVersion": ver}
 
-    def seed_todo_fixtures(self):
+    def seed_todo_fixtures(self, round_cards=2):
         """Seed rich synthetic To-do Batch 1 fixtures for bilingual zh/en verification (all 7 desktop groups + F128 round + F139 + F221 + F225 fallback + settled history)."""
         now = now_ms()
         with self.lock:
@@ -1549,8 +1659,8 @@ v.addEventListener('webkitbeginfullscreen', function () {
                 "trigger": {"type": "cron", "expression": "0 9 * * 1-5", "timezone": "America/Los_Angeles"},
                 "deliveryThreadId": "thread_demo_main",
                 "expectedFingerprint": "fp_demo_before",
-                "previousParams": {"prompt": "Check nightly status", "limit": 5},
-                "params": {"prompt": "Check nightly status and send bilingual digest", "limit": 10},
+                "previousParams": {"prompt": "Check nightly status", "limit": 5, "targetCatId": "codex61-sol"},
+                "params": {"prompt": "Check nightly status and send bilingual digest", "limit": 10, "targetCatId": "codex61-sol"},
             }
             t1_detail = {
                 "takeaway": "Keep desktop wording verbatim on shared mobile surfaces; never invent parallel copy.",
@@ -1624,14 +1734,14 @@ v.addEventListener('webkitbeginfullscreen', function () {
                         "kind": "update",
                         "taskId": "sched_demo_daily",
                         "expectedFingerprint": "fp_demo_before",
-                        "params": {"prompt": "Check nightly status and send bilingual digest", "limit": 10},
+                        "params": {"prompt": "Check nightly status and send bilingual digest", "limit": 10, "targetCatId": "codex61-sol"},
                         "taskSnapshot": {
                             "id": "sched_demo_daily",
                             "templateId": "tpl_digest",
                             "enabled": True,
                             "deliveryThreadId": "thread_demo_main",
                             "trigger": {"type": "cron", "expression": "0 9 * * 1-5", "timezone": "America/Los_Angeles"},
-                            "params": {"prompt": "Check nightly status", "limit": 5},
+                            "params": {"prompt": "Check nightly status", "limit": 5, "targetCatId": "codex61-sol"},
                             "display": {
                                 "label": "Weekday morning digest",
                                 "description": "Summarizes open overnight runs and posts into the main thread.",
@@ -2003,6 +2113,18 @@ v.addEventListener('webkitbeginfullscreen', function () {
                     },
                 }
             ]
+            # More cards of the same batch, like the second one.
+            for n in range(3, round_cards + 1):
+                pid, title = f"prop_demo_round_{n}", f"Approval Card Batch {n}"
+                self.todo_originals[pid] = {**self.todo_originals[p2_id], "proposalId": pid, "title": title}
+                card = copy.deepcopy(self.todo_items[1])
+                card.update({"id": f"decision:approval:F128:{pid}", "ask": title})
+                approval = card["decision"]["approval"]
+                approval.update({"proposalId": pid, "summary": title, "navigation": nav("thread_demo_main", f"msg_demo_round_{n}")})
+                approval["detail"]["title"] = title
+                self.todo_items.insert(n - 1, card)
+            self.approval_answers = []
+            self.approvals_refused = set()
             self.todo_undo_store = {}
             self.todo_settled_by_item_id = {}
             self.todo_mentions_omitted = False
@@ -2484,6 +2606,8 @@ class Handler(BaseHTTPRequestHandler):
                 outage = STATE.handoff_outage if item_id == "decision:approval:F225:example-f225" else None
                 if outage in ("read", "recover"):
                     STATE.handoff_outage = "recover" if outage == "read" else None
+                if item_id in STATE.approvals_refused:
+                    outage = "recover"
             if outage == "read":
                 return self.send_json(503, {"error": "Confirmation unavailable"})
             if found:
@@ -2542,11 +2666,21 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, snapshot)
         if parts == ["v1", "cats", "metadata"]:
             return self.send_json(200, {"cats": copy.deepcopy(STATE.todo_cats_meta)})
+        if parts == ["v1", "config", "cat-order"]:
+            return self.send_json(200, {"catOrder": list(STATE.cat_order)})
+        if parts == ["v1", "plugins", "mention-targets"]:
+            targets = copy.deepcopy(STATE.mention_targets)
+            return self.send_json(200, {"targets": targets, "knownTargets": targets})
         if len(parts) == 3 and parts[:2] == ["v1", "proposals"]:
             orig = STATE.todo_originals.get(parts[2])
             if not orig:
                 return self.error(404, "proposal_not_found", "Proposal not found")
             return self.send_json(200, {"proposal": copy.deepcopy(orig)})
+        if parts == ["v1", "schedule", "templates"]:
+            return self.send_json(200, {"templates": [{"templateId": "tpl_digest", "label": "Digest", "paramSchema": {"targetCatId": {"type": "string"}}}]})
+        if len(parts) == 4 and parts[:2] == ["v1", "conversations"] and parts[3] == "efforts":
+            return self.send_json(200, {"threadId": parts[2], "members": [
+                {"catId": "codex61-sol", "override": "high", "inherited": "xhigh"}, {"catId": "opus55", "override": None, "inherited": "max"}]})
         if len(parts) == 3 and parts[:2] == ["v1", "schedule-proposals"]:
             orig = STATE.todo_originals.get(parts[2])
             if not orig:
@@ -2614,9 +2748,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.process_detail(cid, parts[4])
             if parts[3:] == ["children"]:
                 kids = STATE.children.get(cid, [])
-                return self.send_json(200, {"conversationId": cid, "total": len(kids),
-                                            "running": sum(1 for c in kids if c["status"]["kind"] in ACTIVE),
-                                            "conversations": kids})
+                return self.send_json(200, {"conversationId": cid, **children_counts(kids), "conversations": kids})
         if len(parts) == 3 and parts[:2] == ["v1", "groups"]:
             return self.group(parts[2])
         if len(parts) == 3 and parts[:2] == ["v1", "avatars"]:
@@ -2667,6 +2799,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {})
         if parts == ["dev", "send-delay"]:
             STATE.send_delay_ms = int(body.get("ms", 0))
+            return self.send_json(200, {})
+        if parts == ["dev", "approvals"]:
+            with STATE.lock:
+                STATE.approval_answers = list(body.get("answers") or [])
             return self.send_json(200, {})
         if parts == ["dev", "pictures"]:
             return self.plant_pictures(body.get("conversationId") or "thread_demo_main")
@@ -2731,12 +2867,18 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["dev", "memory-receipts"]:
             # A reply with its turn's memory receipts (one written, one failed) and a receipt with no reply to sit under.
             return self.send_json(200, STATE.seed_memory_receipts(body.get("conversationId") or "thread_demo_main"))
+        if parts == ["dev", "guest-letter"]:
+            return self.send_json(200, STATE.seed_guest_letter(body.get("conversationId") or "thread_demo_main"))
         if parts == ["dev", "choices"]:
             return self.send_json(200, STATE.seed_choices(body.get("conversationId") or "thread_demo_main"))
         if parts == ["dev", "settled-cards"]:
             return self.send_json(200, STATE.seed_settled_cards(body.get("conversationId") or "thread_demo_main"))
         if parts == ["dev", "dispatch-slip"]:
             return self.send_json(200, STATE.seed_dispatch_slip(body.get("conversationId") or "thread_demo_main"))
+        if parts == ["dev", "dispatch-slip-job"]:
+            job = {"startedAt": now_ms() - int(body.get("minutes") or 52) * 60_000, "limitMs": None, "finalizing": False}
+            return self.send_json(200, STATE.dispatch_slip_runs(body.get("conversationId") or "thread_demo_slip_run",
+                                                                {"kind": "jobs", "cats": [XIAOXINGXING], "job": job}))
         if parts == ["dev", "dispatch-slip-says"]:
             said = STATE.dispatch_slip_says(body.get("conversationId") or "thread_demo_slip_run", body.get("text") or "示例：又说了一句。")
             return self.send_json(200, said) if said else self.send_json(404, {"code": "not_found", "message": "No such slip"})
@@ -2779,7 +2921,7 @@ class Handler(BaseHTTPRequestHandler):
             STATE.emit("attention", {"snapshotVersion": ver, "generatedAt": now})
             return self.send_json(200, {"snapshotVersion": ver})
         if parts == ["dev", "todo-fixtures"]:
-            return self.send_json(200, STATE.seed_todo_fixtures())
+            return self.send_json(200, STATE.seed_todo_fixtures(int(body.get("roundCards", 2))))
         if parts == ["dev", "todo-partial-mentions"]:
             with STATE.lock:
                 STATE.todo_mentions_omitted = bool(body.get("omitted"))
@@ -2941,6 +3083,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, STATE.todo_request_revision(body.get("proposalIds") or [], body.get("instruction") or ""))
         if len(parts) == 4 and parts[:2] == ["v1", "proposals"]:
             if parts[3] == "approve":
+                with STATE.lock:
+                    answer = STATE.approval_answers.pop(0) if STATE.approval_answers else {}
+                time.sleep(int(answer.get("ms", 0)) / 1000)
+                if answer.get("status"):
+                    with STATE.lock:
+                        STATE.approvals_refused.add(f"decision:approval:F128:{parts[2]}")
+                    return self.send_json(int(answer["status"]), {"error": "Decision unavailable"})
                 return self.send_json(200, STATE.todo_settle_proposal("F128", parts[2], "accepted"))
             if parts[3] == "reject":
                 return self.send_json(200, STATE.todo_settle_proposal("F128", parts[2], "rejected"))
@@ -3129,7 +3278,7 @@ class Handler(BaseHTTPRequestHandler):
                 ]
             body = {
                 "conversation": convo_copy,
-                "children": {"total": len(kids), "running": sum(1 for c in kids if c["status"]["kind"] in ACTIVE)},
+                "children": children_counts(kids),
                 "hasMore": len(msgs) > len(page),
                 "messages": page,
                 "processView": STATE.process_views.get(cid, "brief"),
@@ -3137,6 +3286,7 @@ class Handler(BaseHTTPRequestHandler):
                 "phoneFocused": STATE.focus == cid,
                 "inThreadCatIds": in_thread,
                 "defaultRecipients": default_recipients,
+                "preferredCats": list(STATE.conversations[cid].get("preferredCats") or []),
             }
         self.send_json(200, body)
 

@@ -137,7 +137,7 @@ final class FixtureTests: XCTestCase {
         let detail = try decoder.decode(ConversationDetail.self, from: Fixtures.data("conversation.json"))
         XCTAssertEqual(detail.conversation.id, "thread_demo_main")
         XCTAssertEqual(detail.conversation.presentation, .lead)
-        XCTAssertEqual(detail.children, ChildrenSummary(total: 71, running: 6))
+        XCTAssertEqual(detail.children, ChildrenSummary(total: 71, running: 6, runs: ThreadRunCounts(needsLook: 1, working: 3, jobs: 2)))
         XCTAssertTrue(detail.hasMore)
         XCTAssertEqual(detail.messages.map(\.author.kind), [.cat, .user, .cat])
         XCTAssertLessThan(detail.messages[0].at, detail.messages[2].at, "newest last")
@@ -180,6 +180,15 @@ final class FixtureTests: XCTestCase {
         XCTAssertNil(owner.process)
         XCTAssertEqual(detail.messages[2].process?.toolCalls, 4)
         XCTAssertEqual(detail.messages[2].process?.headline, "4 次工具调用 · 42 秒")
+    }
+
+    func testAGuestKeepsItsNameAndAnUnknownAuthorItsKind() throws {
+        let letter = #"{"id":"m","conversationId":"c","author":{"kind":"guest","name":"猫猫好友 · 山上的猫"},"text":"下雪了","at":1}"#
+        let m = try decoder.decode(Message.self, from: Data(letter.utf8))
+        XCTAssertEqual(m.author, Author(kind: .guest, name: "猫猫好友 · 山上的猫"))
+        XCTAssertEqual(try decoder.decode(Author.self, from: JSONEncoder().encode(m.author)), m.author)
+        let later = try decoder.decode(Author.self, from: Data(#"{"kind":"someone-new"}"#.utf8))
+        XCTAssertEqual(later.kind, .unknown("someone-new"))
     }
 
     func testOlderEventsWithoutLeadFieldsStillDecode() throws {

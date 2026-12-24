@@ -95,6 +95,22 @@ final class WidgetsTests: XCTestCase {
         XCTAssertFalse(shrinks.followsTheBox)
     }
 
+    /// He tries a larger size and goes back: a page of 100vh stands at its first height for that size each time, not at
+    /// the last size's height and its margins once more.
+    func testEachSizeHasAHeightOfItsOwn() {
+        var heights = WidgetHeights()
+        func settle(_ zoom: Double) -> Double? {
+            for _ in 0..<6 { // the page is laid out in the box over the zoom, 32 px taller than it
+                let box = heights[zoom].height ?? 200 * zoom
+                heights.take(.init(content: (box + 32 * zoom).rounded(.up), viewportHeight: box, viewportWidth: 370), zoom: zoom)
+            }
+            return heights[zoom].height
+        }
+        XCTAssertEqual([1.0625, 1.75, 1.0625, 1.75].map(settle), [247, 406, 247, 406])
+        XCTAssertTrue(heights[1.0625].followsTheBox)
+        XCTAssertNil(heights[1.1875].height, "a size not shown yet starts at the height the cat asked for")
+    }
+
     func testBoxNotLaidOutOrTurnedIsNotFeedback() {
         var follow = WidgetHeight()
         follow.take(.init(content: 16, viewportHeight: 0, viewportWidth: 0))

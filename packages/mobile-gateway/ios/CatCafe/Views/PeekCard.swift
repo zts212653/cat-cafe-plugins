@@ -186,13 +186,13 @@ struct PeekOverlay: View {
     private var header: some View {
         HStack(alignment: .top, spacing: 8) {
             if let cat = peek.cat { AvatarView(cat: cat, size: 26, ring: false) }
-            (Text(peek.cat?.name ?? "").font(.system(size: 14, weight: .semibold)).foregroundColor(ink)
-                + Text(peek.cat == nil ? peek.title : " · \(peek.title)").font(.system(size: 12)).foregroundColor(secondary))
-                .lineLimit(2)
+            (Text(peek.cat?.name ?? "").font(.subheadline.weight(.semibold)).foregroundColor(ink)
+                + Text(peek.cat == nil ? peek.title : " · \(peek.title)").font(.footnote).foregroundColor(secondary))
+                .lines(2)
                 .padding(.top, 4)
             Spacer(minLength: 4)
             if peek.asked == nil {
-                Text(peek.since).font(.system(size: 12)).foregroundStyle(secondary).lineLimit(1).fixedSize().padding(.top, 5)
+                Text(peek.since).font(.footnote).foregroundStyle(secondary).lineLimit(1).fixedSize().padding(.top, 5)
             }
             if let pinned = peek.homePinned {
                 Menu {
@@ -208,9 +208,10 @@ struct PeekOverlay: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(secondary)
                         .frame(width: 30, height: 26)
+                        .barTextSize()
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel("更多操作")
@@ -224,23 +225,23 @@ struct PeekOverlay: View {
         return VStack(alignment: .leading, spacing: 6) {
             if chip, let asked = peek.asked {
                 // When it asked, above its words, as on the desktop: a week-old @ reads differently.
-                (Text("@你").font(.system(size: 11, weight: .semibold)).foregroundColor(openColor)
-                    + Text(verbatim: " · \(asked)").font(.system(size: 12)).foregroundColor(secondary))
+                (Text("@你").font(.footnote.weight(.semibold)).foregroundColor(openColor)
+                    + Text(verbatim: " · \(asked)").font(.footnote).foregroundColor(secondary))
                     .padding(.trailing, correctable ? 80 : 0)
                 if let ask = peek.ask {
                     // What it asks first, its own words under it in grey, as on the desktop.
-                    Text(verbatim: ask).font(.system(size: 13.5, weight: .medium)).foregroundColor(ink)
+                    Text(verbatim: ask).font(.body.weight(.medium)).foregroundColor(ink)
                         .accessibilityIdentifier("peekAsk")
-                    Text(MessageText.inline(text)).font(.system(size: 12.5)).foregroundColor(secondary).lineLimit(4)
+                    Text(MessageText.inline(text)).font(.footnote).foregroundColor(secondary).lineLimit(4)
                 } else {
-                    Text(MessageText.inline(text)).font(.system(size: 13.5)).foregroundColor(ink)
+                    Text(MessageText.inline(text)).font(.subheadline).foregroundColor(ink)
                 }
             } else {
-                (chip ? Text("@你 ").font(.system(size: 11, weight: .semibold)).foregroundColor(openColor) : Text("最新 · ").font(.system(size: 12)).foregroundColor(secondary))
-                    + Text(chip ? MessageText.inline(text) : AttributedString(text)).font(.system(size: 13.5)).foregroundColor(ink)
+                (chip ? Text("@你 ").font(.footnote.weight(.semibold)).foregroundColor(openColor) : Text("最新 · ").font(.footnote).foregroundColor(secondary))
+                    + Text(chip ? MessageText.inline(text) : AttributedString(text)).font(.subheadline).foregroundColor(ink)
             }
             if peek.moreWaiting > 0 {
-                Text("这里还有 \(peek.moreWaiting) 件在等你").font(.system(size: 12)).foregroundStyle(secondary)
+                Text("这里还有 \(peek.moreWaiting) 件在等你").font(.footnote).foregroundStyle(secondary)
             }
         }
         .lineSpacing(3)
@@ -253,7 +254,7 @@ struct PeekOverlay: View {
         .overlay(alignment: .topTrailing) {
             if correctable {
                 Button(app.todo.t("homeConstellationCopy.peek.notNeeded")) { answer(.notForMe) }
-                    .font(.system(size: 12))
+                    .font(.footnote)
                     .foregroundStyle(secondary)
                     .buttonStyle(.plain)
                     .padding(.horizontal, 6)
@@ -277,11 +278,11 @@ struct PeekOverlay: View {
                 }
                 if let status = peek.status {
                     (Text("近况 · ").fontWeight(.medium).foregroundColor(ink) + Text(verbatim: status))
-                        .lineLimit(2)
+                        .lines(2)
                         .accessibilityIdentifier("peekStatus")
                 }
             }
-            .font(.system(size: 12))
+            .font(.subheadline)
             .foregroundStyle(secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 8)
@@ -309,7 +310,7 @@ struct PeekOverlay: View {
                 .frame(maxWidth: .infinity)
                 .accessibilityIdentifier("peekOpen")
         }
-        .font(.system(size: 13))
+        .font(.footnote)
         .buttonStyle(.plain)
         .padding(.vertical, 10)
         .overlay(alignment: .top) { Rectangle().fill(night ? Color(hex: 0x2E2C28) : Palette.surface3).frame(height: 1).padding(.horizontal, -14) }
@@ -345,7 +346,7 @@ struct PeekOverlay: View {
     }
 
     private func stamp(_ text: String, color: Color) -> some View {
-        Text(verbatim: text).font(.system(size: 13, weight: .bold)).foregroundStyle(color)
+        Text(verbatim: text).font(.footnote.weight(.bold)).foregroundStyle(color)
             .padding(.horizontal, 8).padding(.vertical, 2)
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(color, lineWidth: 2))
     }

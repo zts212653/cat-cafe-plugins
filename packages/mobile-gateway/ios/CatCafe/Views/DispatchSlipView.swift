@@ -74,11 +74,11 @@ struct DispatchSlipView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text(title)
-                            .font(.system(size: 14.5, weight: .semibold))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Palette.ink)
-                            .lineLimit(1)
+                            .lines(1)
                         Text("›")
-                            .font(.system(size: 14.5))
+                            .font(.subheadline)
                             .foregroundStyle(Palette.muted)
                     }
                 }
@@ -93,11 +93,11 @@ struct DispatchSlipView: View {
                             .foregroundStyle(Palette.body)
                         Text("·")
                     }
-                    Text(status(facts.tone, when: when))
-                        .foregroundStyle(facts.tone == .quiet ? Palette.muted : toneColor(facts.tone))
+                    Text(status(facts, when: when))
+                        .foregroundStyle(toneColor(facts.tone))
                         .accessibilityIdentifier("dispatchSlipStatus-\(conversationId)")
                 }
-                .font(.system(size: 12.5))
+                .font(.footnote)
                 .foregroundStyle(Palette.muted)
 
                 if let line = glance?.line {
@@ -105,13 +105,13 @@ struct DispatchSlipView: View {
                         onLink(.conversation(id: conversationId, messageId: line.messageId))
                     } label: {
                         (Text(latestLabel(facts.tone, when: when))
-                            .font(.system(size: 12))
+                            .font(.footnote)
                             .foregroundStyle(Palette.muted)
                          + Text("  ")
                          + Text(line.text)
-                            .font(.system(size: 13.5))
+                            .font(.subheadline)
                             .foregroundStyle(Palette.body))
-                            .lineLimit(2)
+                            .lines(2)
                             .multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -124,9 +124,9 @@ struct DispatchSlipView: View {
                         openWork(work)
                     } label: {
                         Label(work.title, systemImage: "square.on.square")
-                            .font(.system(size: 12.5, weight: .medium))
+                            .font(.footnote.weight(.medium))
                             .foregroundStyle(Palette.body)
-                            .lineLimit(1)
+                            .lines(1)
                             .padding(.horizontal, 9)
                             .padding(.vertical, 5)
                             .background(Palette.canvas, in: RoundedRectangle(cornerRadius: 8))
@@ -145,7 +145,7 @@ struct DispatchSlipView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(background(facts.tone), in: RoundedRectangle(cornerRadius: 10))
         .overlay {
-            if facts.tone == .quiet { RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.hairline) }
+            if background(facts.tone) == Palette.canvas { RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.hairline) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("dispatchSlip-\(conversationId)")
@@ -166,10 +166,12 @@ struct DispatchSlipView: View {
         return "最新 · \(when)"
     }
 
-    private func status(_ tone: DispatchSlip.Tone, when: String?) -> String {
-        switch tone {
+    /// A command or a silent turn is told as the list of sub-threads tells it.
+    private func status(_ facts: DispatchSlip.Facts, when: String?) -> String {
+        switch facts.tone {
         case .waiting: "等你"
         case .running: "在做"
+        case .look, .job: facts.run.map { app.todo.happening.line($0, now: app.nowMs) } ?? ""
         case .quiet: when ?? "没在做"
         }
     }
@@ -177,16 +179,16 @@ struct DispatchSlipView: View {
     private func toneColor(_ tone: DispatchSlip.Tone) -> Color {
         switch tone {
         case .running: Palette.info
-        case .waiting: Palette.warning
-        case .quiet: Palette.muted
+        case .look, .waiting: Palette.warning
+        case .job, .quiet: Palette.muted
         }
     }
 
     private func background(_ tone: DispatchSlip.Tone) -> Color {
         switch tone {
         case .running: Palette.infoSoft
-        case .waiting: Palette.warningSoft
-        case .quiet: Palette.canvas
+        case .look, .waiting: Palette.warningSoft
+        case .job, .quiet: Palette.canvas
         }
     }
 
@@ -200,7 +202,7 @@ struct DispatchSlipView: View {
     }
 }
 
-/// Running turns; waiting and quiet are a dot, as the desktop slip marks them.
+/// A cat at work turns; everything else is a dot, as the desktop slip marks them.
 private struct ToneMark: View {
     let tone: DispatchSlip.Tone
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -217,9 +219,9 @@ private struct ToneMark: View {
                 .animation(.linear(duration: 1).repeatForever(autoreverses: false), value: turning)
                 .onAppear { turning = !reduceMotion }
                 .accessibilityHidden(true)
-        case .waiting:
+        case .look, .waiting:
             Circle().fill(Palette.warning).frame(width: 7, height: 7).accessibilityHidden(true)
-        case .quiet:
+        case .job, .quiet:
             Circle().fill(Palette.muted).frame(width: 7, height: 7).accessibilityHidden(true)
         }
     }

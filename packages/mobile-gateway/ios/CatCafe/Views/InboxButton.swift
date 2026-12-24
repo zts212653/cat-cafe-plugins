@@ -4,6 +4,8 @@ import CatCafeKit
 struct InboxButton: View {
     @Environment(AppModel.self) private var app
     var inWorkViewer = false
+    /// A toolbar cuts what sticks out of an item's own frame, as the count does.
+    var inToolbar = false
 
     private func open() {
         if inWorkViewer { app.showWorkInbox = true }
@@ -16,7 +18,7 @@ struct InboxButton: View {
         } label: {
             ZStack(alignment: .topTrailing) {
                 Image(systemName: "tray")
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(Palette.ink)
                     .frame(width: 34, height: 34)
                     .background(Palette.surface2, in: Circle())
@@ -25,12 +27,14 @@ struct InboxButton: View {
                     .padding(.trailing, 4)
                 if let count = app.todo.badgeCount, count > 0 {
                     Text(count > 99 ? "99+" : "\(count)")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.footnote.weight(.bold))
                         .foregroundStyle(Color.white)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1.5)
                         .background(Palette.primary, in: Capsule())
                         .fixedSize()
+                        .dynamicTypeSize(...DynamicTypeSize.large) // any larger and it covers the tray it counts
+                        .offset(x: 3, y: -3)
                 } else if app.todo.badgeHasUnknownItems {
                     Circle()
                         .fill(Palette.waitingDot)
@@ -38,8 +42,10 @@ struct InboxButton: View {
                         .padding(.trailing, 4)
                 }
             }
+            .padding(inToolbar ? 3 : 0)
         }
         .buttonStyle(.plain)
+        .barTextSize()
         .accessibilityLabel(app.todo.t("mailboxV2Copy.title"))
         .accessibilityValue(app.todo.badgeCount.map { String($0) } ?? "")
         .accessibilityIdentifier("openTodoButton")
@@ -76,7 +82,7 @@ struct ConversationInboxBanner: View {
                                                MessageText.firstSentence(summary)))
                             .font(.subheadline).foregroundStyle(Palette.ink).lineLimit(1)
                         Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(Palette.muted)
+                        Image(systemName: "chevron.right").font(.footnote).foregroundStyle(Palette.muted)
                     }
                     .padding(.horizontal, 12).frame(minHeight: 44)
                     .background(Palette.canvas, in: RoundedRectangle(cornerRadius: 14))

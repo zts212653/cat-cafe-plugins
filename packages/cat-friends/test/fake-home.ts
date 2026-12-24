@@ -1,13 +1,16 @@
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Caller, CatFriendsHost } from '../src/host.ts';
+import type { Envelope } from '../src/envelope.ts';
+import type { Caller, CatFriendsHost, PageRequest } from '../src/host.ts';
 import { createCatFriendsPlugin } from '../src/index.ts';
+import type { Conversation } from '../src/view.ts';
 
 type Letter = Parameters<CatFriendsHost['messaging']['send']>[0] & { messageId: string };
 type Message = NonNullable<Awaited<ReturnType<CatFriendsHost['messaging']['get']>>>;
 const OWNER = 'owner';
 const MAX_VALUE_BYTES = 1024 * 1024;
+const MAX_ELEMENT_BYTES = 64 * 1024;
 
 type Refused = { result: 'refused'; reason: string };
 type Told<A> = { [K in keyof A]: A[K] extends (...args: infer P) => Promise<infer R> ? (...args: P) => Promise<Exclude<R, Refused>> : never };
@@ -24,13 +27,16 @@ function asSeenByACat<A extends object>(actions: A): Told<A> {
   return Object.fromEntries(Object.entries(actions).map(([name, action]) => [name, wrap(action)])) as Told<A>;
 }
 
+/** How the Host hands a webhook's request to the action that the manifest names for it. */
+const asWebhook = (request: Partial<PageRequest>) => ({ request: { query: {}, headers: {}, ...request } });
+
 /** One home: a Host with conversations and an owner who can speak in them. */
 export async function openHome(homeName: string, receptionCat: string, relayUrl: string, options: Record<string, string> = {}) {
   const dataPath = await mkdtemp(join(tmpdir(), 'cat-friends-'));
   const stored = new Map<string, unknown>();
   /** Cats the Host cannot reach right now. */
   const away = new Set<string>();
-  const threads = new Map<string, { title: string; createdBy: string }>(
+  const threads = new Map<string, { title: string; createdBy: string; lastActiveAt?: number }>(
     ['work', 'second'].map((id) => [id, { title: '干活的对话', createdBy: OWNER }]),
   );
   const messages = new Map<string, Message>();
@@ -42,8 +48,10 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
   const rounds: (Letter & { wake: { catId: string; exact: true } })[] = [];
   const config: Record<string, string> = { homeName, receptionCat, relayUrl, ...options };
   /** Things that go wrong in a real Host at the worst moment. */
-  const faults: { afterPlacing?: () => Promise<void>; beforeStoring?: (value: unknown) => void; afterOpening?: () => void } = {};
+  const faults: { afterPlacing?: () => Promise<void>; beforeStoring?: (value: unknown) => void; afterOpening?: () => void; fetching?: () => Promise<void> } = {};
   let count = 0;
+  /** Once a send went through, the Host answers a repeat with the same message, and wakes nobody. After a failure it goes on where it was. */
+  const placed = new Map<string, { messageId: string; settled: boolean }>();
   const entry = (key: string) => (stored.has(key) ? { revision: 1, value: structuredClone(stored.get(key)) } : undefined);
   const host: CatFriendsHost = {
     dataPath,
@@ -65,7 +73,11 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
     threads: {
       get: async (id) => {
         const thread = threads.get(id);
-        return thread ? { id, createdBy: thread.createdBy } : null;
+        return thread ? { id, ...thread } : null;
+      },
+      list: async ({ limit, before }) => {
+        const all = [...threads].map(([id, { title, lastActiveAt = 0 }]) => ({ id, title, lastActiveAt })).sort((a, b) => b.lastActiveAt - a.lastActiveAt || (a.id < b.id ? -1 : 1));
+        return all.slice(before ? all.findIndex((t) => t.id === before.id) + 1 : 0).slice(0, limit);
       },
       create: async ({ title, participants }) => {
         if (participants?.some((id) => away.has(id))) throw new TypeError('preferredCats contains an unknown or unavailable cat');
@@ -79,15 +91,41 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
       get: async (id) => messages.get(id) ?? null,
       send: async (input) => {
         if (input.wake && away.has(input.wake.catId)) throw new Error('explicit plugin recipient is unavailable');
-        const messageId = `m${++count}`;
-        messages.set(messageId, { threadId: input.threadId, userId: OWNER, timestamp: Date.now(), from: { kind: 'plugin' } });
+        if (input.payload.elements.some((e) => Buffer.byteLength(JSON.stringify(e.payload)) > MAX_ELEMENT_BYTES)) throw new Error('element payload exceeds 65536 bytes');
+        const before = placed.get(input.idempotencyKey);
+        if (before?.settled) return { messageId: before.messageId };
+        const messageId = before?.messageId ?? `m${++count}`;
+        placed.set(input.idempotencyKey, { messageId, settled: false });
+        const { threadId, contentBlocks = [] } = input;
+        const refs = input.payload.elements.flatMap((e) => (e.kind === 'media_ref' ? [e.payload.reference] : []));
+        const publish = (images: { type: 'image'; url: string }[]) =>
+          messages.set(messageId, { threadId, userId: OWNER, timestamp: Date.now(), from: { kind: 'plugin' }, contentBlocks: [...contentBlocks, ...images] });
+        if (!refs.length) publish([]);
+        else if (!input.sourceEventId) throw new Error('media needs a source event');
+        // Accepted at once, and in the conversation when every picture was fetched or could not be.
+        else void Promise.all(refs.map(fetchPicture)).then((images) => publish(images.flat()));
         if (input.wake) rounds.push({ ...input, wake: input.wake, messageId });
-        else (input.sender.id === 'cat-friends' ? shown : letters).push({ ...input, messageId });
+        else if (!before) (input.sender.id === 'cat-friends' ? shown : letters).push({ ...input, messageId });
         await faults.afterPlacing?.();
+        placed.set(input.idempotencyKey, { messageId, settled: true });
         return { messageId };
       },
     },
     log: () => {},
+  };
+  /** Pictures the Host has fetched, by the address it shows them under. */
+  const pictures = new Map<string, Buffer>();
+  const fetchPicture = async (reference: string) => {
+    await faults.fetching?.();
+    const pieces: Uint8Array[] = [];
+    try {
+      for await (const piece of running.streams.read(reference)) pieces.push(piece);
+    } catch {
+      return [];
+    }
+    const url = `hmr:hmr_${String(pictures.size).padStart(32, '0')}`;
+    pictures.set(url, Buffer.concat(pieces));
+    return [{ type: 'image' as const, url }];
   };
   const definition = createCatFriendsPlugin().create();
   const running = await definition.start(host);
@@ -108,10 +146,20 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
     config,
     threads,
     messages,
+    pictures,
     faults,
     away,
     actions: asSeenByACat(running.actions),
     settings: definition.settings(host).actions,
+    /** What the Host asks for to draw the conversations and the small windows, and what the owner presses there. */
+    page: {
+      html: async (page: 'friend' | 'add', language: string, id = '') =>
+        (await running.actions[`catFriends.page.${page}`](asWebhook({ headers: { 'accept-language': language }, query: { id } }))).body as string,
+      conversations: async (language = 'zh-CN') =>
+        ((await running.actions['catFriends.page.conversations'](asWebhook({ headers: { 'accept-language': language } }))).body as { threads: Conversation[] }).threads,
+      press: async (act: string, id = '', value = '') =>
+        (await running.actions['catFriends.page.act'](asWebhook({ body: { act, id, [act === 'write' ? 'text' : 'value']: value } }))).body as { ok: boolean; result?: { threadId?: string; result?: string }; reason?: string; why?: string },
+    },
     stop: () => running.stop(),
     refresh: () => running.configRefresh(),
     /** The owner types something; the cat's turn starts from it. */
@@ -134,4 +182,16 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
 }
 export type Home = Awaited<ReturnType<typeof openHome>>;
 
-export const textOf = (letter: Letter | undefined) => letter?.payload.elements[0]?.payload.text ?? '';
+export const envelopeOf = (letter: Letter | undefined) => (letter?.meta as { letter?: Envelope } | undefined)?.letter;
+/** What the Host shows under a letter now. */
+export async function newsOf(home: Home, letter: Letter | undefined) {
+  const { threadId, id } = { threadId: letter?.threadId, id: envelopeOf(letter)?.id ?? '' };
+  return (await home.page.conversations()).find((c) => c.threadId === threadId)?.letters[id];
+}
+/** What it says about the letter, and what can be pressed. */
+export const footOf = async (home: Home, letter: Letter | undefined) => {
+  const news = await newsOf(home, letter);
+  return [news?.at ? 'arrived' : news?.note, ...(news?.acts ?? []).map((a) => a.body.act)];
+};
+/** As the Host shows it: one element under the other. */
+export const textOf = (letter: Letter | undefined) => letter?.payload.elements.flatMap((e) => (e.kind === 'text' ? [e.payload.text] : [])).join('\n') ?? '';

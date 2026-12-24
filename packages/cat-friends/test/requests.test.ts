@@ -37,15 +37,18 @@ test('asking by ID makes friends once the other owner agrees, and both owners he
 
   const [knock] = await theirs.hourPasses();
   assert.ok(knock);
-  assert.equal(theirs.threads.get(knock.threadId)?.title, '猫友 · 好友申请');
+  assert.equal(theirs.threads.get(knock.threadId)?.title, '河边的猫咖');
+  assert.equal(textOf(theirs.letters[0]), '我是河边那家');
   assert.match(textOf(knock), /河边的猫咖.*我是河边那家/);
   assert.deepEqual(await theirs.hourPasses(), []);
-  await assert.rejects(theirs.actions['catFriends.answerRequest']({ from: '河边的猫咖', accept: true }, theirs.wokenBy(knock)), /主人/);
+  await assert.rejects(theirs.actions['catFriends.answerRequest']({ from: '河边的猫咖', accept: true }, theirs.wokenBy(knock)), /铲屎官/);
   await settle(theirs, '河边的猫咖', true);
   assert.deepEqual([await names(ours), await names(theirs)], [['山上的猫咖'], ['河边的猫咖']]);
 
-  const [news] = await ours.hourPasses();
+  const [first, news, ...more] = await ours.hourPasses();
   assert.ok(news);
+  assert.equal(more.length, 0);
+  assert.match(textOf(first), /第一封信/);
   assert.deepEqual([news.threadId, news.wake.catId], ['work', 'opus56']);
   assert.match(textOf(news), /山上的猫咖同意了/);
   assert.deepEqual(await ours.hourPasses(), []);
@@ -95,7 +98,7 @@ test('a yes given while the asking home was away reaches it when it comes back',
   assert.deepEqual([await names(ours), await names(theirs)], [[], ['河边的猫咖']]);
   await ours.refresh();
   await until(async () => (await names(ours)).length === 1);
-  assert.match(textOf((await ours.hourPasses())[0]), /同意了/);
+  assert.match(textOf((await ours.hourPasses())[1]), /同意了/);
 });
 
 test('with the door shut strangers learn nothing, and nobody stays on the relay for them', async (t) => {

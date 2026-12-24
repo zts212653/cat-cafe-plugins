@@ -16,6 +16,51 @@ final class GatewayClientTests: XCTestCase {
         GatewayClient(endpoint: endpoint, deviceKey: "mgk_demo_key", protocolClasses: [StubProtocol.self])
     }
 
+    /// How hard a cat thinks in a conversation: what was chosen there, else its own; the shared one holds none (400).
+    func testReadsOneCatsEffortInAConversation() async {
+        func effort(_ status: Int, _ body: String, in conversation: String = "thread_demo_main") async -> CatEffort {
+            StubProtocol.answer(status: status, body: body)
+            return await client().fetchEffort(of: "opus55", in: conversation)
+        }
+        let chosen = await effort(200, #"{"members":[{"catId":"gemini-neon","override":"low"},{"catId":"opus55","override":"high"}]}"#)
+        let own = await effort(200, #"{"members":[{"catId":"opus55","override":null}]}"#)
+        let absent = await effort(200, #"{"members":[{"catId":"gemini-neon","override":"low"}]}"#)
+        let shared = await effort(400, #"{"error":"Effort overrides are not available on the shared default thread"}"#, in: "default")
+        XCTAssertEqual([chosen, own, absent, shared], [.chosen("high"), .inherited, .inherited, .inherited])
+        // The gateway refuses an id it cannot take with 400 too, and a row may not say: neither is the cat's own effort.
+        let refused = await effort(400, #"{"error":{"code":"bad_request","message":"Invalid conversation id"}}"#)
+        let unsaid = await effort(200, #"{"members":[{"catId":"opus55"}]}"#)
+        let failed = await effort(503, "{}")
+        XCTAssertEqual([refused, unsaid, failed], [.unread, .unread, .unread])
+        XCTAssertEqual(StubProtocol.recorded.first?.path, "/v1/conversations/thread_demo_main/efforts")
+    }
+
+    /// From its conversation or from "Happening now", one stop comes out the same.
+    func testBothPlacesHearTheSameAboutAStop() async throws {
+        let execution = try JSONDecoder().decode(HomeLiveExecution.self, from: Data(#"{"executionId":"exec_demo","turnInvocationId":"inv_demo","threadId":"thread_demo_main","catId":"opus55","kind":"live_invocation","startedAt":1,"cancelability":{"state":"cancelable","target":{"kind":"live_invocation","executionId":"exec_demo","threadId":"thread_demo_main","catId":"opus55"}}}"#.utf8))
+        func both(_ status: Int, _ body: String) async throws -> [GatewayClient.StopResult] {
+            StubProtocol.answer(status: status, body: body)
+            let there = try await client().stop("thread_demo_main", executionId: "exec_demo", invocationId: "inv_demo")
+            StubProtocol.answer(status: status, body: body)
+            return [there, try await client().stopHomeLiveExecution(execution)]
+        }
+        let plain: GatewayClient.StopResult = .requested(unconfirmed: false)
+        let unconfirmed: GatewayClient.StopResult = .requested(unconfirmed: true)
+        let taken = try await both(200, "{}")
+        let windingDown = try await both(202, #"{"ok":true,"status":"pending","cancelled":false,"cancellationRequested":true}"#)
+        let unrecorded = try await both(202, #"{"ok":true,"cancelled":false,"stopIntentPersistence":"unconfirmed"}"#)
+        let ended = try await both(409, #"{"code":"execution_not_active","message":"over"}"#)
+        XCTAssertEqual([taken, windingDown, unrecorded, ended], [[plain, plain], [plain, plain], [unconfirmed, unconfirmed], [.over, .over]])
+        XCTAssertEqual(Array(StubProtocol.recorded.map(\.path).prefix(2)),
+                       ["/v1/conversations/thread_demo_main/stop", "/v1/conversations/thread_demo_main/executions/exec_demo/cancel"])
+        do {
+            _ = try await both(503, #"{"code":"stop_unavailable","message":"later"}"#)
+            XCTFail("a stop the host could not take is a failure")
+        } catch {
+            XCTAssertEqual(error as? GatewayError, .http(status: 503, code: "stop_unavailable", message: "later"))
+        }
+    }
+
     func testSetHomeSendsPutWithTheFlag() async throws {
         StubProtocol.answer(status: 200, body: #"{"conversationId":"thread_demo_learning","onHome":false,"run":1,"version":42}"#)
         let response = try await client().setHome("thread_demo_learning", onHome: false)

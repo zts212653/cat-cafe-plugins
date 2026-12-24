@@ -154,6 +154,8 @@ public struct Conversation: Codable, Hashable, Sendable, Identifiable {
     public var homePinned: Bool
     /// Carries the 「总」 label: shown on the bottom 「总」 tab.
     public var isGeneral: Bool
+    /// What runs in it, on the list of sub-threads; `nil` when nothing does, or the gateway does not say.
+    public var run: ThreadRun?
 
     public init(id: String, title: String, pinned: Bool = false, cat: CatRef?, status: ConversationStatus,
                 running: Int = 0, needsYou: Int = 0, unread: Int = 0, lastHumanAt: EpochMs? = nil, parentId: String? = nil,
@@ -175,6 +177,7 @@ public struct Conversation: Codable, Hashable, Sendable, Identifiable {
 
     enum CodingKeys: String, CodingKey {
         case id, title, pinned, cat, status, running, needsYou, unread, lastHumanAt, parentId, presentation, homePinned, isGeneral
+        case run
     }
 
     public init(from decoder: Decoder) throws {
@@ -184,6 +187,7 @@ public struct Conversation: Codable, Hashable, Sendable, Identifiable {
         pinned = try c.decodeIfPresent(Bool.self, forKey: .pinned) ?? false
         cat = try c.decodeIfPresent(CatRef.self, forKey: .cat)
         status = try c.decode(ConversationStatus.self, forKey: .status)
+        run = c.decodeRun(forKey: .run)
         running = try c.decodeIfPresent(Int.self, forKey: .running) ?? 0
         needsYou = try c.decodeIfPresent(Int.self, forKey: .needsYou) ?? 0
         unread = try c.decodeIfPresent(Int.self, forKey: .unread) ?? 0
@@ -198,6 +202,19 @@ public struct Conversation: Codable, Hashable, Sendable, Identifiable {
     public var displayCat: CatRef? {
         if status.kind.isActive, let activeCat = status.cat { return activeCat }
         return cat
+    }
+
+    /// A cat is in a turn and saying something: not one that may be stuck.
+    public var isAtWork: Bool { status.kind.isActive && run?.kind != .needsLook }
+
+    /// The run its row tells in place of its status: one to look at, or a command while no cat is at work (a cat the
+    /// gateway hears working is newer than its list of runs). A cat at work keeps its status, which says what it is at.
+    public var saidRun: ThreadRun? {
+        switch run?.kind {
+        case .needsLook: run
+        case .jobs: status.kind.isActive ? nil : run
+        case .working, nil: nil
+        }
     }
 }
 
@@ -404,6 +421,18 @@ public struct WorkingItem: Codable, Hashable, Sendable, Identifiable {
     public var parentId: String?
     public var cat: CatRef?
     public var startedAt: EpochMs
+    /// What runs there; `nil` when the gateway does not say.
+    public var run: ThreadRun?
+}
+
+extension WorkingItem {
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(id: try c.decode(String.self, forKey: .id), title: try c.decode(String.self, forKey: .title),
+                  parentId: try c.decodeIfPresent(String.self, forKey: .parentId),
+                  cat: try c.decodeIfPresent(CatRef.self, forKey: .cat),
+                  startedAt: try c.decode(EpochMs.self, forKey: .startedAt), run: c.decodeRun(forKey: .run))
+    }
 }
 
 /// Where the home composer sends: the star the owner spoke in last. The app writes the button label.
@@ -667,12 +696,15 @@ public struct GroupDetail: Codable, Hashable, Sendable {
 public struct Author: Codable, Hashable, Sendable {
     public enum Kind: Hashable, Sendable, Codable {
         case user, cat, other
+        /// Neither him nor a cat of this home: a friend's cat through a plugin, a person in another chat app.
+        case guest
         case unknown(String)
 
         public init(from decoder: Decoder) throws {
             switch try decoder.singleValueContainer().decode(String.self) {
             case "user": self = .user
             case "cat": self = .cat
+            case "guest": self = .guest
             case "other": self = .other
             case let raw: self = .unknown(raw)
             }
@@ -683,6 +715,7 @@ public struct Author: Codable, Hashable, Sendable {
             switch self {
             case .user: try container.encode("user")
             case .cat: try container.encode("cat")
+            case .guest: try container.encode("guest")
             case .other: try container.encode("other")
             case .unknown(let raw): try container.encode(raw)
             }
@@ -1048,6 +1081,8 @@ public struct ReplyTurn: Codable, Hashable, Sendable {
 public struct ChildrenSummary: Codable, Hashable, Sendable {
     public var total: Int
     public var running: Int
+    /// The running ones by what runs in them; `nil` from a gateway that does not say.
+    public var runs: ThreadRunCounts?
 }
 
 public struct ConversationDetail: Codable, Hashable, Sendable {
@@ -1066,10 +1101,12 @@ public struct ConversationDetail: Codable, Hashable, Sendable {
     public var inThreadCatIds: [String]
     /// Whom the host's routing preview (`content: ""`) would send the next plain message to; `nil` when omitted.
     public var defaultRecipients: [CatRef]?
+    /// The cats the host thread is set to (`preferredCats`); the `@` panel stars them, as the desktop's does.
+    public var preferredCats: [String]
 
     public init(conversation: Conversation, children: ChildrenSummary, hasMore: Bool, messages: [Message],
                 processView: ProcessView = .brief, draft: Draft = .empty, phoneFocused: Bool = false,
-                inThreadCatIds: [String] = [], defaultRecipients: [CatRef]? = nil) {
+                inThreadCatIds: [String] = [], defaultRecipients: [CatRef]? = nil, preferredCats: [String] = []) {
         self.conversation = conversation
         self.children = children
         self.hasMore = hasMore
@@ -1079,10 +1116,12 @@ public struct ConversationDetail: Codable, Hashable, Sendable {
         self.phoneFocused = phoneFocused
         self.inThreadCatIds = inThreadCatIds
         self.defaultRecipients = defaultRecipients
+        self.preferredCats = preferredCats
     }
 
     enum CodingKeys: String, CodingKey {
         case conversation, children, hasMore, messages, processView, draft, phoneFocused, inThreadCatIds, defaultRecipients
+        case preferredCats
     }
 
     public init(from decoder: Decoder) throws {
@@ -1096,6 +1135,7 @@ public struct ConversationDetail: Codable, Hashable, Sendable {
         phoneFocused = try c.decodeIfPresent(Bool.self, forKey: .phoneFocused) ?? false
         inThreadCatIds = try c.decodeIfPresent([String].self, forKey: .inThreadCatIds) ?? []
         defaultRecipients = try c.decodeIfPresent([CatRef].self, forKey: .defaultRecipients)
+        preferredCats = try c.decodeIfPresent([String].self, forKey: .preferredCats) ?? []
     }
 }
 
@@ -1106,13 +1146,14 @@ public struct MessagesPage: Codable, Hashable, Sendable {
 }
 
 /// `GET /v1/conversations?scope=all&cursor=` (`nextCursor`) and
-/// `GET /v1/conversations/:id/children` (`conversationId`, `total`, `running`).
+/// `GET /v1/conversations/:id/children` (`conversationId`, `total`, `running`, `runs`).
 public struct ConversationList: Codable, Hashable, Sendable {
     public var conversations: [Conversation]
     public var nextCursor: String?
     public var conversationId: String?
     public var total: Int?
     public var running: Int?
+    public var runs: ThreadRunCounts?
 }
 
 // MARK: - Pairing, send, stop
