@@ -127,6 +127,23 @@ test('his idles come by their weight, not the same one twice while there is anot
   const one = played({ [V2]: 0, [V3]: 0 }); assert.equal(one[V2] + one[V3], 0); assert.ok(one.twice > 10, JSON.stringify(one));
 });
 
+test('with four idles or more in a pose, two others come before one of them comes back, also when he has moved on', () => {
+  const pool = {}; for (const [id, c] of Object.entries(WORLD.clips)) if (c.kind === 'idle' && c.weight !== 0) (pool[c.hub] = pool[c.hub] || []).push(id);
+  const rich = Object.keys(pool).filter(hub => pool[hub].length > 3); assert.deepEqual(rich.sort(), ['FS', 'LOAF', 'SS']);
+  for (const seed of SEEDS) {
+    const w = alone(seed), before = {}; let on = null;
+    w.run(600000, () => {
+      const { clip, kind } = w.brain.info(), now = kind === 'idle' ? clip : null;
+      if (now && now !== on && rich.includes(WORLD.clips[now].hub)) {
+        const last = before[WORLD.clips[now].hub] || []; assert.ok(!last.includes(now), `seed ${seed}: ${now} after ${last}`);
+        before[WORLD.clips[now].hub] = [now, last[0]];
+      }
+      on = now;
+    });
+    for (const hub of rich) assert.ok(before[hub], `seed ${seed}: ${hub}`);
+  }
+});
+
 test('every pose he rests in has an idle, which starts and ends on its drawing and repeats none', () => {
   const idles = Object.entries(WORLD.clips).filter(([, c]) => c.kind === 'idle');
   for (const hub of ['FS', 'SS', 'LOAF', 'NAP', 'ST']) assert.ok(idles.some(([, c]) => c.hub === hub), hub);

@@ -98,6 +98,7 @@ const S = {
   // what a kept scene left unfinished (restoreScene): the beret askew till he starts putting it right (hatKept), a draft or a
   // groom till he takes it up again (resume: { kind, frame } as kept); lastSolo, the last of his own things he did
   hatKept: false, resume: null, lastSolo: null,
+  rested: {},   // by pose, the last idles he had there, newest first (playIdle)
 };
 const reduced = () => reducedMotion();
 const V = { W: 0, H: 0, dpr: 1, k: kOf(S.size) };
@@ -697,7 +698,7 @@ function startIdle(opts = {}) {
   const d = sp => { const p = spotXY(sp), s = p && seg(p.seg); return s ? Math.hypot(p.x - here.x, s.y - here.y) : 1e9; };
   cands.sort((a, b) => d(a) - d(b));
   const spot = cands[0] || { key: 'M', seg: 'floorL' };
-  S.idle = { spot, arrived: false, relocateAt: Infinity, since: S.simT, napped: false, lastIdle: null };
+  S.idle = { spot, arrived: false, relocateAt: Infinity, since: S.simT, napped: false };
   setGoal({ kind: 'idle' });
 }
 function relocate() {
@@ -771,13 +772,14 @@ function act(hub, from) {
   if (hub === 'SS') return play('ss-to-fs');
   cat.act = 'idle'; return playIdle('FS');
 }
-// one of his idles there, by weight (the skin's; 1 without one), not the one just played when there is another
+// one of his idles there, by weight (the skin's; 1 without one), not the one just played when there is another; of four or
+// more neither of the last two (12-24, 小导演: the same look up came 5 times in 75 s, once 3 s after itself), wherever he sat
 const weight = n => C[n].weight ?? 1;
 function playIdle(hub) {
-  const last = S.idle && S.idle.lastIdle, others = IDLES[hub].filter(n => n !== last), opts = others.length ? others : IDLES[hub];
-  let u = rnd() * opts.reduce((all, n) => all + weight(n), 0), at = 0;
+  const all = IDLES[hub], last = (S.rested[hub] || []).slice(0, Math.min(all.length - 1, all.length > 3 ? 2 : 1)), opts = all.filter(n => !last.includes(n));
+  let u = rnd() * opts.reduce((sum, n) => sum + weight(n), 0), at = 0;
   while (at < opts.length - 1 && u >= weight(opts[at])) u -= weight(opts[at++]);
-  if (S.idle) S.idle.lastIdle = opts[at];
+  S.rested[hub] = [opts[at], ...last].slice(0, 2);
   return play(opts[at]);
 }
 // idle: whole loops of his own idles where he is, a hub frame between them; now and then down a pose (side sit, loaf,
@@ -2671,7 +2673,7 @@ function draftSeat() {
 }
 const atSeat = x => cat.seg === 'floorL' && Math.abs(cat.fx - x) <= tolFor('floorL');
 function goSit(x) {
-  S.idle = { ...(S.idle || {}), spot: { key: 'here', seg: 'floorL', off: x - seg('floorL').x0 }, arrived: false, relocateAt: Infinity, napped: false, trip: null, lastIdle: null };
+  S.idle = { ...(S.idle || {}), spot: { key: 'here', seg: 'floorL', off: x - seg('floorL').x0 }, arrived: false, relocateAt: Infinity, napped: false, trip: null };
   setGoal({ kind: 'idle' });
 }
 // standing by his seat facing away from a draft that waits: round to it before he sits (act)
@@ -2733,7 +2735,7 @@ function startCat() {
     S.resume = K && K.kind === 'groom' && C['ss-groom'] ? K : K && K.kind === 'draft' && sitByPaper() ? K : null;
     S.hatKept = !!R.hat && HAT;
     const hub = S.hatKept ? 'FS' : S.resume ? (S.resume.kind === 'groom' ? 'SS' : 'FS') : R.hub || 'FS';
-    S.idle = { spot: floorSpotNear(cat.fx), arrived: true, since: S.simT, relocateAt: S.simT + rr(9000, 14000), napped: hub === 'NAP', lastIdle: null };
+    S.idle = { spot: floorSpotNear(cat.fx), arrived: true, since: S.simT, relocateAt: S.simT + rr(9000, 14000), napped: hub === 'NAP' };
     setGoal({ kind: 'idle' });
     cat.goalVer = S.goalVer; cat.act = 'idle';
     if (S.hatKept && !reduced()) return startKeptHat();   // as he was left: the beret tipped, dazed, then he puts it right
