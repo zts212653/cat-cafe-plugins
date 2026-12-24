@@ -2568,7 +2568,7 @@ function visitStand(from) {
     if (sheetRoom(cat.facing) != null) return play('ws-to-crouch');
     if (sheetRoom(-cat.facing) != null) return play('ws-turn');
     const spot = visitSpot();
-    if (Math.abs(spotXY(spot).x - cat.fx) > OVER_HIM * S.size) { goIdleAt(spot); return decide('ST', from); }
+    if (!atTarget(spotXY(spot))) { goIdleAt(spot); return decide('ST', from); }   // decide's own yardstick: with a shorter one the two called each other for ever
     visits.laid();   // nowhere at all
   }
   play(visits.now.ask && WSET && yourSide() !== cat.facing ? 'ws-turn' : DOWN);

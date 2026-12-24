@@ -218,6 +218,23 @@ test('a toy where the sheet should lie: he puts it on his other side, or sits el
   }
 });
 
+test('no room for the sheet on either side, and the next place only a step away: he does not get stuck on it', () => {
+  // whether to go elsewhere and whether he is there had two yardsticks: between them he asked himself for ever (奶盖 12-24)
+  for (const width of [560, 640, 760]) for (const seed of SEEDS) for (let k = 0; k < 24; k++) {
+    const w = desk({ seed, px: null });
+    w.engine.layout(width, 860, 150); w.engine.pointerMove((0.1 + 0.8 * (k / 23)) * width, 300);
+    w.engine.restoreScene(saved({ pose: { hub: 'SS', facing: 'right', x: 0.1 + 0.1 * (k % 9) }, ball: { x: 0.03, h: 0, ceil: false }, paper: null, box: { x: 0.8 } }));
+    w.run(300);
+    w.tell({ deliveredAt: 100 });
+    until(w, 15000, i => i.clip === 'ws-turn' || i.clip === 'walk-stop' || i.clip === 'walk-stop-far');
+    const { cat, S, T } = w.brain, side = 0.6 * S.size;
+    w.brain.ballState().x = cat.fx + cat.facing * side; if (T.box) T.box.x = cat.fx - cat.facing * 1.1 * S.size;
+    assert.ok(until(w, 60000, i => i.settled && !i.play && !i.gift), `width ${width} seed ${seed} k ${k}: he sits down`);
+    let walked = 0; w.run(20000, () => { if (w.brain.cat.walk) walked += 16; });
+    assert.ok(walked < 12000, `width ${width} seed ${seed} k ${k}: no pacing (${walked} ms)`);
+  }
+});
+
 test('he goes after your ball and sits down elsewhere: the sheet he brought is there again', () => {
   let again = 0;
   for (const seed of SEEDS) for (const gift of ['ball', 'plane']) {
