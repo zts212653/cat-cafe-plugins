@@ -191,6 +191,17 @@
     },
     {
       "pluginId": "official.companion",
+      "version": "0.1.0-alpha.54",
+      "integrity": "sha512-AMwDyIYiUWkac9MKrQIFLLvdGHeSy+cn+kXq8jykR7ZPu5JUTyN6LKpi0t+m5xWSqSXMzMS/brCoGV8m0FmMNQ==",
+      "disposition": "defer",
+      "owner": "opus56",
+      "reviewBy": "2027-01-08T08:00:00Z",
+      "sourceRef": "https://github.com/zts212653/cat-cafe-plugins/pull/PRNUM",
+      "reason": "He is livelier while nothing is asked of him (Opus 5.6). Blind viewers of 0.1.0-alpha.53 half the time took his own ball, which faded in out of nothing, for something just brought to the owner, and called him frozen between his idle loops. His ball now rolls in from the screen's edge, the sheet goes before he gets up instead of being trodden on, the pauses between loops are a frame or two, and when he moves on it is to somewhere else. Contract and bridge are unchanged.",
+      "condition": "Upgrade the home instance only after a cat-cafe Host that admits this exact archive with the scene-box and body-gift grants is running. Activate after the owner has seen him come on his Mac."
+    },
+    {
+      "pluginId": "official.companion",
       "version": "0.1.0-alpha.53",
       "integrity": "sha512-xdvQ3QVZrxorUtIAbdA2VuV6Mf2uw2jtwwXxsVTGqW/QIsY2CxLMsnxQOPy3infcuD+95oU4lvj03j/v0brKtg==",
       "disposition": "defer",

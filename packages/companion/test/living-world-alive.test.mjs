@@ -1,0 +1,82 @@
+// He is alive while nothing is asked of him (the owner 12-24: 「我感觉还是呆板了点」; opus55's second look the same day): his ball does
+// not come out of nothing, he does not tread on his sheet, he hardly ever holds still between his loops.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { saved, until, world } from './living-world-fixture.mjs';
+
+const SEEDS = [1, 2, 3, 4, 5, 6];
+const alone = (seed, scene = {}) => { const w = world({ seed }); w.engine.restoreScene(saved({ pose: { hub: 'SS', facing: 'right', x: 0.5 }, ball: null, paper: null, ...scene })); return w; };
+
+test('a ball of his own rolls in from the edge he faces and stops before his paws; he bats it there', () => {
+  let came = 0;
+  for (const seed of SEEDS) {
+    const w = alone(seed), W = w.engine.view.W; let was = null, batted = 0;
+    for (let n = 0; n < 6; n++) { w.brain.extrasNext({ ball: true, settle: false, groom: false }); w.run(60000, () => {
+      const i = w.brain.info(), b = i.ball;
+      if (b && !was) { came++; assert.ok(b.x < 5 || b.x > W - 5, `seed ${seed}: in over the edge (${b.x})`); assert.equal(Math.sign(b.x - i.fx), i.facing, 'on the side he faces'); }
+      if (b && was && !i.play) assert.ok(Math.abs(b.x - was.x) < 60, `seed ${seed}: never somewhere else at once`);
+      if (i.clip === 'ball-bat') batted++;
+      was = b;
+    }); }
+    assert.ok(batted, `seed ${seed}: he plays with it`);
+  }
+  assert.ok(came >= SEEDS.length);
+});
+
+test('his ball lies somewhere else: he goes after it there, no second one comes', () => {
+  let played = 0;
+  for (const seed of SEEDS) {
+    const w = alone(seed, { ball: { x: 0.9, h: 0, ceil: false } }), { x } = w.brain.ballState();
+    // two minutes: longer than that it does not lie about
+    if (!until(w, 118000, i => { if (!w.brain.S.idle?.ball) { w.brain.draftNext(false); w.brain.extrasNext({ ball: true, settle: false, groom: false }); } return i.play?.startsWith('ball'); })) continue;
+    played++;
+    assert.equal(w.brain.ballState().x, x, `seed ${seed}: the one that lay there`);
+    assert.ok(until(w, 40000, i => !i.play && Math.abs(i.fx - i.ball.x) < 2.5 * i.size), `seed ${seed}: by it`);
+  }
+  assert.ok(played >= 4, `${played} of ${SEEDS.length}`);
+});
+
+test('his way leads over the sheet by him: it is gone before he is on it', () => {
+  let went = 0;
+  for (const seed of SEEDS) for (const [at, to] of [[0.3, 1200], [0.7, 1200], [0.6, 150], [0.4, 150]]) {
+    const w = alone(seed); w.brain.walkTo(at * w.engine.view.W);
+    assert.ok(until(w, 20000, i => i.settled)); w.engine.give('draft');
+    assert.ok(until(w, 20000, i => i.draft) && until(w, 30000, i => !i.draft && i.settled && i.sheet));
+    const [x0, x1] = w.brain.info().sheet, { fx } = w.brain.cat;
+    w.brain.walkTo(to);
+    const over = ((x0 + x1) / 2 - fx) * (to - (x0 + x1) / 2) > 0; went += over;
+    assert.ok(until(w, 20000, i => { if (over && i.sheet && Math.abs(i.fx - (x0 + x1) / 2) < 0.5 * (x1 - x0)) assert.fail(`seed ${seed}: he treads on it`); return i.settled && Math.abs(i.fx - to) < 60; }));
+  }
+  assert.ok(went > 4, `${went} ways led over it`);
+});
+
+test('you have seen what he brought: the sheet goes as he gets up, and he is never on it', () => {
+  for (const seed of SEEDS) for (const px of [0.3, 0.5, 0.7]) {
+    const w = alone(seed, { pose: { hub: 'SS', facing: 'right', x: 0.15 } }), tell = at => w.engine.setHousehold({ here: true, working: 0, askedAt: 0, deliveredAt: at });
+    tell(0); w.engine.pointerMove(px * w.engine.view.W, 300); w.run(300); tell(100);
+    assert.ok(until(w, 25000, i => i.sheet && i.settled)); w.run(6000);
+    const [x0, x1] = w.brain.info().sheet, { fx } = w.brain.cat;
+    tell(0);
+    assert.ok(until(w, 6000, i => !i.sheet), `seed ${seed}: gone`);
+    assert.ok(Math.abs(w.brain.cat.fx - fx) < 2, `seed ${seed}: before he sets out`);
+    const t = w.now();
+    assert.ok(until(w, 9000, () => Math.abs(w.brain.cat.fx - fx) > 4));
+    const over = Math.sign(w.brain.cat.fx - fx) === Math.sign((x0 + x1) / 2 - fx);
+    assert.ok(!over || w.now() - t > 450, `seed ${seed}: it has faded before he walks there`);
+  }
+});
+
+test('between his loops he is on one drawing for a frame or two, not a second', () => {
+  let still = 0, all = 0, longest = 0;
+  for (const seed of SEEDS) { const w = alone(seed); let run = 0; w.run(600000, () => { all += 16; if (w.brain.info().kind === 'hub') { still += 16; run += 16; longest = Math.max(longest, run); } else run = 0; }); }
+  assert.ok(still / all < 0.05, `${(100 * still / all).toFixed(1)} % of the time`);
+  assert.ok(longest < 1000, `${longest} ms`);
+});
+
+test('when he moves on he goes somewhere else, also from where a play left him', () => {
+  for (const seed of SEEDS) {
+    const w = alone(seed); let still = 0, worst = 0, x = 0;
+    w.run(900000, () => { const { fx } = w.brain.cat; if (Math.abs(fx - x) > 40) { x = fx; still = 0; } else worst = Math.max(worst, still += 16); });
+    assert.ok(worst < 100000, `seed ${seed}: ${Math.round(worst / 1000)} s in one place`);
+  }
+});
