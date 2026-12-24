@@ -1,5 +1,7 @@
 /** Wire types of protocol v1 (packages/mobile-gateway/protocol/PROTOCOL.md). */
 
+import type { RunKind, ThreadRun } from './thread-run.js';
+
 export interface CatRef {
   readonly id: string;
   readonly name: string;
@@ -66,6 +68,22 @@ export interface Conversation {
   readonly isGeneral?: boolean;
 }
 
+/** What runs in a conversation, as the host judged it (thread-run.ts): a cat at work, a command on its own, or one to look at. */
+export interface ConversationRun extends Omit<ThreadRun, 'catIds'> {
+  readonly cats: readonly CatRef[];
+}
+
+/** A conversation in the list of those opened from another; no `run` when nothing runs in it, or the host does not say. */
+export type SubConversation = Conversation & { readonly run?: ConversationRun };
+
+export interface ChildrenSummary {
+  readonly total: number;
+  /** Those with anything running, a command on its own included. */
+  readonly running: number;
+  /** The same split by what runs in them; left out from a host that does not say. */
+  readonly runs?: Readonly<Record<RunKind, number>>;
+}
+
 export type ConversationSlot = { readonly kind: 'conversation' } & Conversation;
 
 export interface GroupSlot {
@@ -89,6 +107,7 @@ export interface WorkingItem {
   readonly parentId: string | null;
   readonly cat: CatRef | null;
   readonly startedAt: number;
+  readonly run?: ConversationRun;
 }
 
 /** Why a star is on home, for small chips; the app skips kinds it does not know. */

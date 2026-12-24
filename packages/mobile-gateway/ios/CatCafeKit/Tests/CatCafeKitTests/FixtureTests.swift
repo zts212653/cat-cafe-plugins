@@ -137,7 +137,7 @@ final class FixtureTests: XCTestCase {
         let detail = try decoder.decode(ConversationDetail.self, from: Fixtures.data("conversation.json"))
         XCTAssertEqual(detail.conversation.id, "thread_demo_main")
         XCTAssertEqual(detail.conversation.presentation, .lead)
-        XCTAssertEqual(detail.children, ChildrenSummary(total: 71, running: 6))
+        XCTAssertEqual(detail.children, ChildrenSummary(total: 71, running: 6, runs: ThreadRunCounts(needsLook: 1, working: 3, jobs: 2)))
         XCTAssertTrue(detail.hasMore)
         XCTAssertEqual(detail.messages.map(\.author.kind), [.cat, .user, .cat])
         XCTAssertLessThan(detail.messages[0].at, detail.messages[2].at, "newest last")

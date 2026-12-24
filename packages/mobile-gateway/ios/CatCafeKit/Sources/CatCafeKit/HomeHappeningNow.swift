@@ -140,8 +140,8 @@ public struct HomeHoldWait: Decodable, Sendable {
 }
 
 public struct HomeWorkingEntry: Decodable, Sendable, Identifiable {
-    public struct Activity: Decodable, Sendable {
-        public struct Step: Decodable, Sendable {
+    public struct Activity: Codable, Hashable, Sendable {
+        public struct Step: Codable, Hashable, Sendable {
             public let toolName: String?
         }
 

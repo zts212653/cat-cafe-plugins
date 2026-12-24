@@ -29,7 +29,7 @@ struct ConversationRowView: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 11) {
-            CatAvatarOrBlank(cat: conversation.displayCat, size: 38, spinning: conversation.status.kind.isActive)
+            CatAvatarOrBlank(cat: conversation.displayCat, size: 38, spinning: conversation.isAtWork)
                 .overlay(alignment: .topTrailing) {
                     if conversation.needsYou > 0 {
                         Circle().fill(Palette.warning)
@@ -50,7 +50,11 @@ struct ConversationRowView: View {
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                StatusLine(cat: conversation.displayCat, status: conversation.status, showModel: showModel)
+                if let run = conversation.saidRun {
+                    ThreadRunLine(run: run)
+                } else {
+                    StatusLine(cat: conversation.displayCat, status: conversation.status, showModel: showModel)
+                }
             }
             Spacer(minLength: 4)
             Badges(running: conversation.running, needsYou: conversation.needsYou, unread: conversation.unread)
@@ -191,12 +195,17 @@ struct ChildrenSheet: View {
                     if list.conversations.isEmpty {
                         Text("还没有子对话").font(.subheadline).foregroundStyle(Palette.muted).padding(.top, 40)
                     } else {
+                        // Under the title rather than in it: a phone's title bar cuts the line short.
+                        if let runs = app.todo.happening.coloured(list.runs) {
+                            runs.font(Fonts.rowSub).monospacedDigit()
+                                .accessibilityIdentifier("childrenRuns")
+                        }
                         ConversationListBody(conversations: list.conversations, onPick: onPick).padding(.top, 4)
                     }
                 }
             }
             .background(Palette.surface1)
-            .navigationTitle(title)
+            .navigationTitle(app.todo.childrenTitle(total))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -211,18 +220,10 @@ struct ChildrenSheet: View {
         .task { await fetch() }
     }
 
-    /// The fetched list's own counts win over the conversation header's.
-    private var title: String {
-        var total = summary?.total
-        var running = summary?.running
-        if case .loaded(let list) = load {
-            total = list.total ?? total
-            running = list.running ?? running
-        }
-        let base = app.todo.t("headerCountsCopy.subThreads")
-        guard let total else { return base }
-        let summaryText = app.todo.t("headerCountsCopy.subThreadsSummary", args: [.int(total), .int(running ?? 0)])
-        return "\(base) \(summaryText)"
+    /// The fetched list's own count wins over the conversation header's.
+    private var total: Int? {
+        if case .loaded(let list) = load, let total = list.total { return total }
+        return summary?.total
     }
 
     private func fetch() async {

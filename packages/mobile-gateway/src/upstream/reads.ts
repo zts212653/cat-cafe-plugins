@@ -5,6 +5,7 @@ import { parseHomeData, type HomeData } from '../model/home-data.js';
 import type { OwnerLabel } from '../model/labels.js';
 import type { UpstreamMessage } from '../model/messages.js';
 import { parseUpstreamProposal, type UpstreamProposal } from '../model/proposals.js';
+import { parseThreadRuns, type ThreadRun } from '../model/thread-run.js';
 import type { UpstreamCat, UpstreamExecution, UpstreamGroup, UpstreamThread } from '../state/store.js';
 import { query, UpstreamError, type UpstreamClient } from './http.js';
 
@@ -95,8 +96,12 @@ export async function readGroups(upstream: UpstreamClient): Promise<UpstreamGrou
   return (await upstream.json<{ groups?: UpstreamGroup[] }>('GET', '/api/config/thread-attention')).groups ?? [];
 }
 
-export async function readExecutions(upstream: UpstreamClient): Promise<UpstreamExecution[]> {
-  return (await upstream.json<{ executions?: UpstreamExecution[] }>('GET', '/api/executions/active?scope=all')).executions ?? [];
+/** What runs now, and what the host says each conversation is up to (null from a host older than that, see thread-run.ts). */
+export async function readExecutions(
+  upstream: UpstreamClient,
+): Promise<{ readonly executions: UpstreamExecution[]; readonly threadRuns: Map<string, ThreadRun> | null }> {
+  const body = await upstream.json<{ executions?: UpstreamExecution[]; threadRuns?: unknown }>('GET', '/api/executions/active?scope=all');
+  return { executions: body.executions ?? [], threadRuns: parseThreadRuns(body.threadRuns) };
 }
 
 /**
