@@ -46,6 +46,8 @@ struct ConversationScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var highlightId: String?
     @FocusState private var composerFocused: Bool
+    @State private var headerHeight: CGFloat = 0
+    @State private var barsAboveComposer: CGFloat = 0
 
     private var isLead: Bool { store.conversation?.presentation == .lead }
 
@@ -57,68 +59,80 @@ struct ConversationScreen: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if !embeddedInWorkSheet {
-                OfflineBar()
-            }
-            if embeddedAsGeneral {
-                generalTopBar
-            } else if !embeddedInWorkSheet {
-                titleStrip
-            }
-            HStack(spacing: 0) {
-                childrenRow
-                if !embeddedInWorkSheet {
-                    ConversationWorks(store: store)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.surface2)
-            messages
-        }
-        .background(Palette.surface1.ignoresSafeArea())
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        // What the screen gives this conversation above the keyboard, read here because the content's own size grows
+        // past it when the composer asks for too much.
+        GeometryReader { screen in
             VStack(spacing: 0) {
-                if store.draftSync.conflict != nil {
-                    DraftConflictBar(onUseHost: store.useHostDraft, onUseLocal: store.useLocalDraft)
-                        .padding(.top, 8)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                VStack(spacing: 0) {
+                    if !embeddedInWorkSheet {
+                        OfflineBar()
+                    }
+                    if embeddedAsGeneral {
+                        generalTopBar
+                    } else if !embeddedInWorkSheet {
+                        titleStrip
+                    }
+                    HStack(spacing: 0) {
+                        childrenRow
+                        if !embeddedInWorkSheet {
+                            ConversationWorks(store: store)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Palette.surface2)
                 }
-                if store.replacedDraft != nil {
-                    UndoDraftChip { store.undoReplacedDraft() }
-                        .padding(.top, 8)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-                // The host's draft: typing is saved there, so the desktop composer shows it too.
-                ComposerBar(
-                    text: Binding(get: { store.draft }, set: { store.editDraft($0) }),
-                    placeholder: composerPlaceholder,
-                    offline: app.connection.isOffline,
-                    focused: $composerFocused,
-                    routing: store.routing,
-                    quote: store.draftQuote,
-                    pictures: store.pictures,
-                    files: store.files,
-                    mentionCats: app.mentionCats,
-                    inThreadCatIds: store.inThreadCatIds,
-                    includeThreadGroup: true,
-                    onPick: store.attach,
-                    onRemovePicture: store.detach,
-                    onPickFile: store.attachFile,
-                    onRemoveFile: store.detachFile,
-                    onClearQuote: { store.setQuote(nil) },
-                    onNotice: { store.toast = $0 }
-                ) {
-                    store.sendComposer()
-                }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
+                messages
             }
-            .animation(.easeOut(duration: 0.2), value: store.replacedDraft)
-            // Whom the text goes to follows the text, however it changed.
-            .onChange(of: store.draft) { _, _ in store.refreshRouting() }
-            .onChange(of: app.connection.isOffline) { _, offline in if !offline { store.refreshRouting(after: .zero) } }
-            .task { store.refreshRouting(after: .zero) }
-            .animation(.easeOut(duration: 0.2), value: store.draftSync.conflict)
-            .background(ComposerBackdrop())
+            .background(Palette.surface1.ignoresSafeArea())
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 0) {
+                    VStack(spacing: 0) {
+                        if store.draftSync.conflict != nil {
+                            DraftConflictBar(onUseHost: store.useHostDraft, onUseLocal: store.useLocalDraft)
+                                .padding(.top, 8)
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                        }
+                        if store.replacedDraft != nil {
+                            UndoDraftChip { store.undoReplacedDraft() }
+                                .padding(.top, 8)
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                        }
+                    }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barsAboveComposer = $0 }
+                    // The host's draft: typing is saved there, so the desktop composer shows it too.
+                    ComposerBar(
+                        text: Binding(get: { store.draft }, set: { store.editDraft($0) }),
+                        placeholder: composerPlaceholder,
+                        offline: app.connection.isOffline,
+                        focused: $composerFocused,
+                        routing: store.routing,
+                        quote: store.draftQuote,
+                        pictures: store.pictures,
+                        files: store.files,
+                        inThreadCatIds: store.inThreadCatIds,
+                        preferredCatIds: store.preferredCatIds,
+                        includeThreadGroup: true,
+                        // The header stays; the messages may shrink to nothing while the `@` panel is open.
+                        room: screen.size.height - headerHeight - barsAboveComposer,
+                        onPick: store.attach,
+                        onRemovePicture: store.detach,
+                        onPickFile: store.attachFile,
+                        onRemoveFile: store.detachFile,
+                        onClearQuote: { store.setQuote(nil) },
+                        onNotice: { store.toast = $0 }
+                    ) {
+                        store.sendComposer()
+                    }
+                }
+                .animation(.easeOut(duration: 0.2), value: store.replacedDraft)
+                // Whom the text goes to follows the text, however it changed.
+                .onChange(of: store.draft) { _, _ in store.refreshRouting() }
+                .onChange(of: app.connection.isOffline) { _, offline in if !offline { store.refreshRouting(after: .zero) } }
+                .task { store.refreshRouting(after: .zero) }
+                .animation(.easeOut(duration: 0.2), value: store.draftSync.conflict)
+                .background(ComposerBackdrop())
+            }
         }
         .task(id: store.replacedDraft) {
             // The 撤销 offer stays for a moment only.
@@ -191,7 +205,7 @@ struct ConversationScreen: View {
             if !embeddedAsGeneral && !embeddedInWorkSheet {
                 app.didOpen(store.id)
             }
-            if app.mentionCats.isEmpty { Task { await app.refreshCats() } }
+            if app.mentionCats.isEmpty || app.mentionPanelCats.isEmpty { Task { await app.refreshCats() } }
         }
         .onDisappear {
             store.leftEnd()

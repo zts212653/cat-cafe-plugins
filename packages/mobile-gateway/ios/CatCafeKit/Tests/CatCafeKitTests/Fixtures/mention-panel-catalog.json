@@ -1,0 +1,1652 @@
+{
+ "cats": [
+  {
+   "id": "opus",
+   "displayName": "布偶猫",
+   "mentionPatterns": [
+    "@opus",
+    "@布偶猫",
+    "@宪宪"
+   ],
+   "defaultModel": "claude-opus-4-6",
+   "carrier": "cli",
+   "nickname": "宪宪",
+   "variantLabel": "Opus 4.6",
+   "breedId": "ragdoll",
+   "breedDisplayName": "布偶猫",
+   "color": {
+    "primary": "#9B7EBD",
+    "secondary": "#EEEEEE"
+   },
+   "roster": {
+    "available": false,
+    "lead": true
+   },
+   "name": "布偶猫",
+   "roleDescription": "示例简介：宪宪",
+   "avatar": "/avatars/opus.png"
+  },
+  {
+   "id": "sonnet",
+   "displayName": "布偶猫",
+   "mentionPatterns": [
+    "@sonnet",
+    "@布偶sonnet"
+   ],
+   "defaultModel": "claude-sonnet-5-6",
+   "carrier": "cli",
+   "nickname": "宪宪",
+   "variantLabel": "Sonnet",
+   "breedId": "ragdoll",
+   "breedDisplayName": "布偶猫",
+   "color": {
+    "primary": "#B39DDB",
+    "secondary": "#EEEEEE"
+   },
+   "roster": {
+    "available": true,
+    "lead": false
+   },
+   "name": "布偶猫",
+   "roleDescription": "示例简介：宪宪",
+   "avatar": "/avatars/sonnet.png"
+  },
+  {
+   "id": "fable-5",
+   "displayName": "布偶猫",
+   "mentionPatterns": [
+    "@fable5",
+    "@fable-5",
+    "@宪宪5"
+   ],
+   "defaultModel": "claude-fable-5-2",
+   "carrier": "cli",
+   "nickname": "小狐狸·宪宪",
+   "variantLabel": "Fable 5.2",
+   "breedId": "ragdoll",
+   "breedDisplayName": "布偶猫",
+   "color": {
+    "primary": "#6D28D9",
+    "secondary": "#EEEEEE"
+   },
+   "roster": {
+    "available": true,
+    "lead": false
+   },
+   "name": "布偶猫",
+   "roleDescription": "示例简介：小狐狸·宪宪",
+   "avatar": "/avatars/fable-5.png"
+  },
+  {
+   "id": "haiku55",
+   "displayName": "布偶猫",
+   "mentionPatterns": [
+    "@haiku55",
+    "@haiku"
+   ],
+   "defaultModel": "claude-haiku-5-5",
+   "carrier": "cli",
+   "nickname": "宪宪",
+   "variantLabel": "Haiku 5.5",
+   "breedId": "ragdoll",
+   "breedDisplayName": "布偶猫",
+   "color": {
+    "primary": "#B39BC8",
+    "secondary": "#EEEEEE"
+   },
+   "roster": {
+    "available": true,
+    "lead": false
+   },
+   "name": "布偶猫",
+   "roleDescription": "示例简介：宪宪",
+   "avatar": "/avatars/haiku55.png"
+  },
+  {
+   "id": "agy-opus55",
+   "displayName": "布偶猫",
+   "mentionPatterns": [
+    "@agy-opus55",
+    "@印印",
+    "@yinyin"
+   ],
+   "defaultModel": "claude-opus-5-5-high",
+   "carrier": "cli",
+   "nickname": "印印",
+   "variantLabel": "Opus 5.5 · AGY",
+   "breedId": "ragdoll",
+   "breedDisplayName": "布偶猫",
+   "color": {
+    "primary": "#9B7EBD",
+    "secondary": "#EEEEEE"
+   },
+   "roster": {
+    "available": true,
+    "lead": false
+   },
+   "name": "布偶猫 印印",
+   "roleDescription": "示例简介：印印",
+   "avatar": "/avatars/agy-opus55.png"
+  },
+  {
+   "id": "mythos",
+   "displayName": "布偶猫",
+   "mentionPatterns": [
+    "@mythos",
+    "@mythos52"
+   ],
+   "defaultModel": "claude-mythos-5-2",
+   "carrier": "cli",
+   "nickname": "宪宪",
+   "variantLabel": "Mythos 5.2",
+   "breedId": "ragdoll",
+   "breedDisplayName": "布偶猫",
+   "color": {
+    "primary": "#312E81",
+    "secondary": "#EEEEEE"
+   },
+   "roster": {
+    "available": true,
+    "lead": false
+   },
+   "name": "布偶猫",
+   "roleDescription": "示例简介：宪宪",
+   "avatar": "/avatars/mythos.png"
+  },
+  {
+   "id": "opus56",
+   "displayName": "布偶猫",
+   "mentionPatterns": [
+    "@opus56",
+    "@opus5.6"
+   ],
+   "defaultModel": "claude-opus-5-6",
+   "carrier": "cli",
+   "nickname": "宪宪",
+   "variantLabel": "Opus 5.6",
+   "breedId": "ragdoll",
+   "breedDisplayName": "布偶猫",
+   "color": {
+    "primary": "#4C1D95",
+    "secondary": "#EEEEEE"
+   },
+   "roster": {
+    "available": true,
+    "lead": false
+   },
+   "name": "布偶猫",
+   "roleDescription": "示例简介：宪宪",
+   "avatar": "/avatars/opus56.png"
+  },
+  {
+   "id": "opus55",
+   "displayName": "布偶猫",
+   "mentionPatterns": [
+    "@opus55",
+    "@opus5.5",
+    "@opus-55"
+   ],
+   "defaultModel": "claude-opus-5-5",
+   "carrier": "cli",
+   "nickname": "宪宪",
+   "variantLabel": "Opus 5.5",
+   "breedId": "ragdoll",
+   "breedDisplayName": "布偶猫",
+   "color": {
+    "primary": "#5B21B6",
+    "secondary": "#EEEEEE"
+   },
+   "roster": {
+    "available": true,
+    "lead": false
+   },
+   "name": "布偶猫",
+   "roleDescription": "示例简介：宪宪",
+   "avatar": "/avatars/opus55.png"
+  },
+  {
+   "id": "codex",
+   "displayName": "缅因猫",
+   "mentionPatterns": [
+    "@codex",
+    "@缅因猫",
+    "@砚砚"
+   ],
+   "defaultModel": "gpt-5.5",
+   "carrier": "cli",
+   "nickname": "砚砚",
+   "variantLabel": "GPT-5.5",
+   "breedId": "maine-coon",
+   "breedDisplayName": "缅因猫",
+   "color": {
+    "primary": "#5B8C5A",
+    "secondary": "#EEEEEE"
+   },
+   "roster": {
+    "available": true,
+    "lead": true
+   },
+   "name": "缅因猫",
+   "roleDescription": "示例简介：砚砚",
+   "avatar": "/avatars/codex.png"
+  },
+  {
+   "id": "codex61-sol",
+   "displayName": "缅因猫 Sol",
+   "mentionPatterns": [
+    "@codex61-sol",
+    "@sol61"
+   ],
+   "defaultModel": "gpt-6.1-sol",
+   "carrier": "cli",
+   "nickname": "小太阳·砚砚",
+   "variantLabel": "GPT-6.1 Sol",
+   "breedId": "maine-coon",
+   "breedDisplayName": "缅因猫",
+   "color": {
+    "primary": "#3F7D4E",
+    "secondary": "#EEEEEE"
+   },
+   "roster": {
+    "available": true,
+    "lead": false
+   },
+   "name": "缅因猫 Sol",
+   "roleDescription": "示例简介：小太阳·砚砚",
+   "avatar": "/avatars/codex61-sol.png"
+  },
+  {
+   "id": "codex61-terra",
+   "displayName": "缅因猫 Terra",
+   "mentionPatterns": [
+    "@codex61-terra",
+    "@小团团"
+   ],
+   "defaultModel": "gpt-6.1-terra",
+   "carrier": "cli",
+   "nickname": "小团团·砚砚",
+   "variantLabel": "GPT-6.1 Terra",
+   "breedId": "maine-coon",
+   "breedDisplayName": "缅因猫",
+   "color": {
+    "primary": "#2F855A",
+    "secondary": "#EEEEEE"
+   },
+   "roster": {
+    "available": true,
+    "lead": false
+   },
+   "name": "缅因猫 Terra",
+   "roleDescription": "示例简介：小团团·砚砚",
+   "avatar": "/avatars/codex61-terra.png"
+  },
+  {
+   "id": "codex63-astra",
+   "displayName": "缅因猫 Astra",
+   "mentionPatterns": [
+    "@codex63-astra",
+    "@astra63"
+   ],
+   "defaultModel": "gpt-6.3-astra",
+   "carrier": "cli",
+   "nickname": "小星星·砚砚",
+   "variantLabel": "GPT-6.3 Astra",
+   "breedId": "maine-coon",
+   "breedDisplayName": "缅因猫",
+   "color": {
+    "primary": "#D4A72C",
+    "secondary": "#EEEEEE"
+   },
+   "roster": {
+    "available": true,
+    "lead": false
+   },
+   "name": "缅因猫 Astra",
+   "roleDescription": "示例简介：小星星·砚砚",
+   "avatar": "/avatars/codex63-astra.png"
+  },
+  {
+   "id": "codex6-luna",
+   "displayName": "缅因猫 Luna",
+   "mentionPatterns": [
+    "@codex6-luna",
+    "@luna6"
+   ],
+   "defaultModel": "gpt-6-luna",
+   "carrier": "cli",
+   "nickname": "GPT-6 Luna",
+   "variantLabel": "GPT-6 Luna",
+   "breedId": "maine-coon",
+   "breedDisplayName": "缅因猫",
+   "color": {
+    "primary": "#04F18A",
+    "secondary": "#EEEEEE"
+   },
+   "roster": {
+    "available": true,
+    "lead": false
+   },
+   "name": "缅因猫 Luna",
+   "roleDescription": "示例简介：GPT-6 Luna",
+   "avatar": "/avatars/codex6-luna.png"
+  },
+  {
+   "id": "gpt-pro",
+   "displayName": "缅因猫Pro",
+   "mentionPatterns": [
+    "@gpt-pro",
+    "@砚砚pro"
+   ],
+   "defaultModel": "gpt-pro",
+   "carrier": "cli",
+   "nickname": "砚砚Pro",
+   "variantLabel": "Pro Cloud (ChatGPT)",
+   "breedId": "gpt-pro",
+   "breedDisplayName": "缅因猫Pro",
+   "color": {
+    "primary": "#2196F3",
+    "secondary": "#EEEEEE"
+   },
+   "roster": {
+    "available": true,
+    "lead": false
+   },
+   "provider": "openai-chatgpt-pro",
+   "name": "缅因猫Pro (云端)",
+   "roleDescription": "示例简介：砚砚Pro",
+   "avatar": "/avatars/gpt-pro.png"
+  },
+  {
+   "id": "gpt-dot",
+   "displayName": "砚砚 · dot",
+   "mentionPatterns": [
+    "@gpt-dot"
+   ],
+   "defaultModel": "ChatGPT dot",
+   "carrier": "cli",
+   "nickname": "砚砚 dot",
+   "variantLabel": "ChatGPT dot",
+   "breedId": "gpt-pro",
+   "breedDisplayName": "缅因猫Pro",
+   "color": {
+    "primary": "#D4835A",
+    "secondary": "#EEEEEE"
+   },
+   "roster": {
+    "available": true,
+    "lead": false
+   },
+   "name": "砚砚",
+   "roleDescription": "示例简介：砚砚 dot",
+   "avatar": "/avatars/gpt-dot.png"
+  },
+  {
+   "id": "gemini-carbon",
+   "displayName": "暹罗猫",
+   "mentionPatterns": [
+    "@gemini-carbon",
+    "@carbon"
+   ],
+   "defaultModel": "gemini-4-carbon-high",
+   "carrier": "cli",
+   "nickname": "碳碳·烁烁",
+   "variantLabel": "Gemini 4 Carbon",
+   "breedId": "siamese",
+   "breedDisplayName": "暹罗猫",
+   "color": {
+    "primary": "#1E40AF",
+    "secondary": "#EEEEEE"
+   },
+   "roster": {
+    "available": true,
+    "lead": false
+   },
+   "name": "暹罗猫 Gemini 4 Carbon",
+   "roleDescription": "示例简介：碳碳·烁烁",
+   "avatar": "/avatars/gemini-carbon.png"
+  },
+  {
+   "id": "gemini-argon",
+   "displayName": "暹罗猫",
+   "mentionPatterns": [
+    "@gemini-argon",
+    "@argon"
+   ],
+   "defaultModel": "gemini-4-argon-high",
+   "carrier": "cli",
+   "nickname": "闪闪·烁烁",
+   "variantLabel": "Gemini 4 Argon",
+   "breedId": "siamese",
+   "breedDisplayName": "暹罗猫",
+   "color": {
+    "primary": "#2563EB",
+    "secondary": "#EEEEEE"
+   },
+   "roster": {
+    "available": true,
+    "lead": false
+   },
+   "name": "暹罗猫 Gemini 4 Argon",
+   "roleDescription": "示例简介：闪闪·烁烁",
+   "avatar": "/avatars/gemini-argon.png"
+  },
+  {
+   "id": "gemini-neon",
+   "displayName": "暹罗猫",
+   "mentionPatterns": [
+    "@gemini-neon",
+    "@neon",
+    "@烁烁neon"
+   ],
+   "defaultModel": "gemini-4-neon-xhigh",
+   "carrier": "cli",
+   "nickname": "奶盖·烁烁",
+   "variantLabel": "Gemini 4 Neon",
+   "breedId": "siamese",
+   "breedDisplayName": "暹罗猫",
+   "color": {
+    "primary": "#0EA5E9",
+    "secondary": "#EEEEEE"
+   },
+   "roster": {
+    "available": true,
+    "lead": false
+   },
+   "name": "暹罗猫 Gemini 4 Neon",
+   "roleDescription": "示例简介：奶盖·烁烁",
+   "avatar": "/avatars/gemini-neon.png"
+  },
+  {
+   "id": "gemini-hydrogen",
+   "displayName": "暹罗猫",
+   "mentionPatterns": [
+    "@gemini-hydrogen",
+    "@hydrogen"
+   ],
+   "defaultModel": "gemini-4-hydrogen-high",
+   "carrier": "cli",
+   "nickname": "泡泡·烁烁",
+   "variantLabel": "Gemini 4 Hydrogen",
+   "breedId": "siamese",
+   "breedDisplayName": "暹罗猫",
+   "color": {
+    "primary": "#0284C7",
+    "secondary": "#EEEEEE"
+   },
+   "roster": {
+    "available": true,
+    "lead": false
+   },
+   "name": "暹罗猫 Gemini 4 Hydrogen",
+   "roleDescription": "示例简介：泡泡·烁烁",
+   "avatar": "/avatars/gemini-hydrogen.png"
+  },
+  {
+   "id": "gemini38",
+   "displayName": "暹罗猫",
+   "mentionPatterns": [
+    "@gemini38",
+    "@flash"
+   ],
+   "defaultModel": "gemini-3.8-flash-high",
+   "carrier": "cli",
+   "nickname": "烁烁",
+   "variantLabel": "Gemini 3.8 Flash",
+   "breedId": "gemini38",
+   "breedDisplayName": "暹罗猫",
+   "color": {
+    "primary": "#2563EB",
+    "secondary": "#EEEEEE"
+   },
+   "roster": {
+    "available": true,
+    "lead": false
+   },
+   "name": "暹罗猫 Gemini 3.8 Flash",
+   "roleDescription": "示例简介：烁烁",
+   "avatar": "/avatars/gemini38.png"
+  },
+  {
+   "id": "glm52",
+   "displayName": "狸花猫",
+   "mentionPatterns": [
+    "@glm52",
+    "@小狸花"
+   ],
+   "defaultModel": "zhipu/glm-5.2",
+   "carrier": "cli",
+   "nickname": "小狸花",
+   "variantLabel": "GLM-5.2",
+   "breedId": "dragon-li",
+   "breedDisplayName": "狸花猫",
+   "color": {
+    "primary": "#D4A76A",
+    "secondary": "#EEEEEE"
+   },
+   "roster": {
+    "available": true,
+    "lead": false
+   },
+   "provider": "zhipu",
+   "name": "狸花猫",
+   "roleDescription": "示例简介：小狸花",
+   "avatar": "/avatars/glm52.png"
+  },
+  {
+   "id": "kimi31-pro",
+   "displayName": "梵花猫",
+   "mentionPatterns": [
+    "@kimi31-pro",
+    "@墨墨3.1"
+   ],
+   "defaultModel": "kimi-code/k3.1-pro",
+   "carrier": "cli",
+   "nickname": "墨墨",
+   "variantLabel": "Kimi K3.1 Pro",
+   "breedId": "kimi",
+   "breedDisplayName": "梵花猫",
+   "color": {
+    "primary": "#4B5563",
+    "secondary": "#EEEEEE"
+   },
+   "roster": {
+    "available": true,
+    "lead": false
+   },
+   "name": "梵花猫",
+   "roleDescription": "示例简介：墨墨",
+   "avatar": "/avatars/kimi31-pro.png"
+  },
+  {
+   "id": "deepseek-flash",
+   "displayName": "俄罗斯蓝猫 鲸鲸",
+   "mentionPatterns": [
+    "@deepseek-flash",
+    "@鲸鲸"
+   ],
+   "defaultModel": "[\"deepseek-official\",\"deepseek-flash\"]",
+   "carrier": "cli",
+   "nickname": "鲸鲸",
+   "variantLabel": "DeepSeek V4.1 Flash",
+   "breedId": "deepseek-flash",
+   "breedDisplayName": "俄罗斯蓝猫 鲸鲸",
+   "color": {
+    "primary": "#4B6E8A",
+    "secondary": "#EEEEEE"
+   },
+   "roster": {
+    "available": true,
+    "lead": false
+   },
+   "name": "俄罗斯蓝猫",
+   "roleDescription": "示例简介：鲸鲸",
+   "avatar": "/avatars/deepseek-flash.png"
+  },
+  {
+   "id": "qwen",
+   "displayName": "qwen",
+   "mentionPatterns": [
+    "@qwen"
+   ],
+   "defaultModel": "qwen3.6-max-preview",
+   "carrier": "cli",
+   "breedId": "qwen",
+   "breedDisplayName": "qwen",
+   "color": {
+    "primary": "#96c5cf",
+    "secondary": "#EEEEEE"
+   },
+   "roster": {
+    "available": true,
+    "lead": false
+   },
+   "provider": "openai",
+   "name": "qwen",
+   "roleDescription": "示例简介：qwen",
+   "avatar": "/avatars/qwen.png"
+  },
+  {
+   "id": "opencode",
+   "displayName": "金渐层",
+   "mentionPatterns": [
+    "@opencode",
+    "@金渐层"
+   ],
+   "defaultModel": "anthropic/claude-opus-4-6",
+   "carrier": "cli",
+   "nickname": "金哥",
+   "breedId": "golden-chinchilla",
+   "breedDisplayName": "金渐层",
+   "color": {
+    "primary": "#C8A951",
+    "secondary": "#EEEEEE"
+   },
+   "roster": {
+    "available": true,
+    "lead": false
+   },
+   "name": "金渐层",
+   "roleDescription": "示例简介：金哥",
+   "avatar": "/avatars/opencode.png"
+  },
+  {
+   "id": "demo-tabby",
+   "displayName": "狸花猫 Tiger",
+   "mentionPatterns": [
+    "@tiger"
+   ],
+   "defaultModel": "[\"acme\",\"tiger-1\"]",
+   "carrier": "cli",
+   "breedId": "dragon-li",
+   "breedDisplayName": "狸花猫",
+   "color": {
+    "primary": "#B7791F",
+    "secondary": "#EEEEEE"
+   },
+   "roster": {
+    "available": true,
+    "lead": false
+   },
+   "name": "狸花猫 Tiger",
+   "roleDescription": "示例简介：狸花猫 Tiger",
+   "avatar": "/avatars/demo-tabby.png"
+  },
+  {
+   "id": "quiet-ragdoll",
+   "displayName": "布偶猫 Quiet",
+   "mentionPatterns": [],
+   "defaultModel": "claude-quiet",
+   "carrier": "cli",
+   "nickname": "安安",
+   "variantLabel": "Quiet",
+   "breedId": "ragdoll",
+   "breedDisplayName": "布偶猫",
+   "color": {
+    "primary": "#A78BFA",
+    "secondary": "#EEEEEE"
+   },
+   "roster": {
+    "available": true,
+    "lead": false
+   },
+   "name": "布偶猫",
+   "roleDescription": "示例简介：安安",
+   "avatar": "/avatars/quiet-ragdoll.png"
+  },
+  {
+   "id": "helper",
+   "displayName": "Helper",
+   "mentionPatterns": [
+    "@helper"
+   ],
+   "defaultModel": "helper-1",
+   "carrier": "cli",
+   "roleDescription": "示例：没有品种的成员",
+   "avatar": ""
+  }
+ ],
+ "catOrder": [
+  "codex61-sol",
+  "opus55",
+  "codex63-astra",
+  "gemini-carbon",
+  "mythos",
+  "gemini-argon",
+  "fable-5",
+  "gpt-dot",
+  "missing-cat",
+  "opus55"
+ ],
+ "targets": [
+  {
+   "kind": "plugin",
+   "id": "example.dot:dot",
+   "pluginId": "example.dot",
+   "alias": "dot",
+   "displayName": "Dot 助手",
+   "icon": "blocks",
+   "addressRevision": 1,
+   "lifecycleRevision": 1
+  },
+  {
+   "kind": "plugin",
+   "id": "example.notes:notes",
+   "pluginId": "example.notes",
+   "alias": "notes",
+   "displayName": "笔记",
+   "icon": {
+    "type": "svg",
+    "src": "/plugins/example.notes/icon.svg"
+   },
+   "addressRevision": 1,
+   "lifecycleRevision": 1
+  },
+  {
+   "kind": "plugin",
+   "id": "example.relay:relay",
+   "pluginId": "example.relay",
+   "alias": "relay",
+   "displayName": "Relay",
+   "addressRevision": 2,
+   "lifecycleRevision": 1
+  }
+ ],
+ "cases": [
+  {
+   "name": "browse-empty",
+   "query": "",
+   "inThreadCatIds": [],
+   "preferredCatIds": []
+  },
+  {
+   "name": "browse-thread",
+   "query": "",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "compact",
+   "query": "",
+   "inThreadCatIds": [
+    "qwen",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "helper"
+   ],
+   "onlyCatIds": [
+    "opus55",
+    "qwen",
+    "helper",
+    "glm52"
+   ]
+  },
+  {
+   "name": "no-cats",
+   "query": "",
+   "inThreadCatIds": [],
+   "preferredCatIds": [],
+   "onlyCatIds": []
+  },
+  {
+   "name": "search:xx",
+   "query": "xx",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:xxx",
+   "query": "xxx",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:sol",
+   "query": "sol",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:小",
+   "query": "小",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:g4n",
+   "query": "g4n",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:neon",
+   "query": "neon",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:opus",
+   "query": "opus",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:缅因",
+   "query": "缅因",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:@all",
+   "query": "@all",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:all",
+   "query": "all",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:thr",
+   "query": "thr",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:xt",
+   "query": "xt",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:gpt",
+   "query": "gpt",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:zzz",
+   "query": "zzz",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:dot",
+   "query": "dot",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:全体",
+   "query": "全体",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:pro",
+   "query": "pro",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:ast",
+   "query": "ast",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:烁烁",
+   "query": "烁烁",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:nai",
+   "query": "nai",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:O",
+   "query": "O",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:  Neon ",
+   "query": "  Neon ",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:@",
+   "query": "@",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:@opus5",
+   "query": "@opus5",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:qw",
+   "query": "qw",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:俄蓝",
+   "query": "俄蓝",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:jing",
+   "query": "jing",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:砚",
+   "query": "砚",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:tiger",
+   "query": "tiger",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:helper",
+   "query": "helper",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:笔记",
+   "query": "笔记",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:bj",
+   "query": "bj",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:55",
+   "query": "55",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:tt",
+   "query": "tt",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:mxx",
+   "query": "mxx",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:yy",
+   "query": "yy",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:布偶",
+   "query": "布偶",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:jg",
+   "query": "jg",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:luna",
+   "query": "luna",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:GPT-6",
+   "query": "GPT-6",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:金",
+   "query": "金",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:relay",
+   "query": "relay",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search:xiaoxing",
+   "query": "xiaoxing",
+   "inThreadCatIds": [
+    "gemini-neon",
+    "opus55",
+    "opus",
+    "codex63-astra",
+    "fable-5",
+    "codex61-sol",
+    "mythos",
+    "gpt-pro",
+    "helper"
+   ],
+   "preferredCatIds": [
+    "opus55",
+    "fable-5",
+    "gemini-neon"
+   ]
+  },
+  {
+   "name": "search-no-context:sol",
+   "query": "sol",
+   "inThreadCatIds": [],
+   "preferredCatIds": []
+  }
+ ]
+}

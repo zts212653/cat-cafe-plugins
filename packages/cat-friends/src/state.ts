@@ -14,8 +14,10 @@ export interface Friend {
   name: string;
   cats: RemoteCat[];
   addedAt: number;
-  /** The conversation that receives this friend's unprompted letters. */
-  threadId?: string;
+  /** What the owner wants our cats to keep in mind with this friend. It never leaves this home. */
+  note?: string;
+  /** The owner has seen, on the page, what arrived until then. */
+  seenAt?: number;
 }
 
 /** Where the next letter goes: an exchange of letters, or the room with this ID, which has no last hop. */
@@ -92,7 +94,9 @@ export interface Letter {
   deviceId: string;
   to: string;
   toCat: string;
+  /** Where it was written, and its answer belongs. */
   threadId: string;
+  /** The cat that wrote it. Empty when the owner did. */
   catId: string;
   text: string;
   at: number;
@@ -100,7 +104,9 @@ export interface Letter {
   exchange: Link | null;
   /** Cleared to leave, but it has not: the friend was offline, or this home stopped. It goes out by itself. */
   queued?: boolean;
-  /** The message ID of the letter it answers without the owner. While it is kept, nobody answers that one again. */
+  /** The owner has not read it. Once it leaves, the conversation shows it to him. */
+  unseen?: boolean;
+  /** The letter it answers without the owner's go-ahead, by message ID. While it is kept, nobody answers that one again. */
   answers?: string;
   /** Where an `unknown` letter went. An answer can arrive before we hear that the letter did. */
   sentAs?: Link;
@@ -116,8 +122,8 @@ export interface State {
   requests: Request[];
   rooms: Room[];
   lastRoundAt: number;
-  /** The conversation where new requests are announced. */
-  doorThreadId?: string;
+  /** The conversation where letters nobody here asked for lie, and new requests are announced. */
+  threadId?: string;
 }
 
 const KEY = 'cat-friends.state.v1';
@@ -167,7 +173,7 @@ export class StateStore {
       const letters = await this.letters();
       const letter = await write(await this.read(), letters);
       if (letters.length >= LIMITS.letters)
-        throw new Refusal(`没发出的信已经满了 ${LIMITS.letters} 封，这封没有存。请主人到「猫猫好友」设置页删掉不要的`);
+        throw new Refusal(`没发出的信已经满了 ${LIMITS.letters} 封，这封没有存。请铲屎官到「猫猫好友」设置页删掉不要的`);
       await this.#storage.set(LETTER + letter.id, letter);
       return letter;
     });

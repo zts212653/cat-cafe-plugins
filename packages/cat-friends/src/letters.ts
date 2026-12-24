@@ -29,9 +29,11 @@ export function isAnswered(received: Received, letters: Letter[]): boolean {
   return received.answered || letters.some((l) => l.answers === received.messageId);
 }
 
+export const shorten = (text: string, max: number) => (max < text.length ? `${cut(text, max)}…` : text);
+
 export function describe(letter: Letter, friends: Friend[], max = Number.POSITIVE_INFINITY) {
   const { id: draftId, to, deviceId, toCat, at } = letter;
-  const text = max < letter.text.length ? `${cut(letter.text, max)}…` : letter.text;
+  const text = shorten(letter.text, max);
   return { draftId, state: statusOf(letter, friends), to, deviceId, toCat, text, at };
 }
 
@@ -42,11 +44,12 @@ export function describe(letter: Letter, friends: Friend[], max = Number.POSITIV
 export function chooseExchange(
   state: State,
   friend: Friend,
+  threadId: string,
   caller: Caller,
   replyTo?: string,
 ): { exchange: Letter['exchange']; writtenBy?: string | undefined } {
   if (replyTo === 'new') return { exchange: null };
-  const here = (x: { deviceId: string; threadId: string }) => x.deviceId === friend.deviceId && x.threadId === caller.threadId;
+  const here = (x: { deviceId: string; threadId: string }) => x.deviceId === friend.deviceId && x.threadId === threadId;
   const received = state.received.filter(here);
   const wanted = replyTo ?? caller.originTriggerMessageId;
   const answered = received.find((r) => r.messageId === wanted);
@@ -61,6 +64,12 @@ export function chooseExchange(
   const latest = heard.flatMap((e) => last(e) ?? []).slice(-10);
   const choices = latest.map((r) => `${r.messageId}（${r.fromCat}，${new Date(r.at).toLocaleString('zh-CN')}）`);
   throw new Refusal(`这个对话里和${friend.name}家有 ${heard.length} 段往来。用 replyTo 写明回哪封来信，另起一封就填 new。来信：${choices.join('；') || '还没有'}`);
+}
+
+/** Where the two homes last talked. Null starts a new exchange, also when that place is used up. */
+export function latestExchange(state: State, deviceId: string): Link | null {
+  const last = state.exchanges.findLast((e) => e.deviceId === deviceId && e.heard);
+  return last && !last.spent ? linkTo(last.id, last) : null;
 }
 
 /** One hop on in the exchange it continues. A used-up exchange starts afresh, at hop 1. */

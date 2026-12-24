@@ -1,8 +1,9 @@
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Caller, CatFriendsHost } from '../src/host.ts';
+import type { Caller, CatFriendsHost, PageRequest } from '../src/host.ts';
 import { createCatFriendsPlugin } from '../src/index.ts';
+import type { PageView } from '../src/page.ts';
 
 type Letter = Parameters<CatFriendsHost['messaging']['send']>[0] & { messageId: string };
 type Message = NonNullable<Awaited<ReturnType<CatFriendsHost['messaging']['get']>>>;
@@ -25,13 +26,16 @@ function asSeenByACat<A extends object>(actions: A): Told<A> {
   return Object.fromEntries(Object.entries(actions).map(([name, action]) => [name, wrap(action)])) as Told<A>;
 }
 
+/** How the Host hands a webhook's request to the action that the manifest names for it. */
+const asWebhook = (request: Partial<PageRequest>) => ({ request: { query: {}, headers: {}, ...request } });
+
 /** One home: a Host with conversations and an owner who can speak in them. */
 export async function openHome(homeName: string, receptionCat: string, relayUrl: string, options: Record<string, string> = {}) {
   const dataPath = await mkdtemp(join(tmpdir(), 'cat-friends-'));
   const stored = new Map<string, unknown>();
   /** Cats the Host cannot reach right now. */
   const away = new Set<string>();
-  const threads = new Map<string, { title: string; createdBy: string }>(
+  const threads = new Map<string, { title: string; createdBy: string; lastActiveAt?: number }>(
     ['work', 'second'].map((id) => [id, { title: '干活的对话', createdBy: OWNER }]),
   );
   const messages = new Map<string, Message>();
@@ -68,7 +72,10 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
     threads: {
       get: async (id) => {
         const thread = threads.get(id);
-        return thread ? { id, createdBy: thread.createdBy } : null;
+        return thread ? { id, ...thread } : null;
+      },
+      update: async (id, { title }) => {
+        Object.assign(threads.get(id) ?? {}, { title });
       },
       create: async ({ title, participants }) => {
         if (participants?.some((id) => away.has(id))) throw new TypeError('preferredCats contains an unknown or unavailable cat');
@@ -120,6 +127,15 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
     away,
     actions: asSeenByACat(running.actions),
     settings: definition.settings(host).actions,
+    /** What the page shows, and what the owner presses on it. */
+    page: {
+      html: async (start: 'open' | 'add', language: string) =>
+        (await running.actions[`catFriends.page.${start}`](asWebhook({ headers: { 'accept-language': language } }))).body as string,
+      view: async (query: { friend?: string; show?: string } = {}) => (await running.actions['catFriends.page.view'](asWebhook({ query }))).body as PageView,
+      badge: async () => ((await running.actions['catFriends.page.badge']()).body as { count: number }).count,
+      press: async (act: string, id = '', value = '') =>
+        (await running.actions['catFriends.page.act'](asWebhook({ body: { act, id, value } }))).body as { ok: boolean; result?: { result?: string }; reason?: string; why?: string },
+    },
     stop: () => running.stop(),
     refresh: () => running.configRefresh(),
     /** The owner types something; the cat's turn starts from it. */

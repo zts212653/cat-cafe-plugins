@@ -214,6 +214,19 @@ export function createTodoRoutes(s: RouteServices, guards: TodoRouteGuards) {
     return forwardGet('/api/schedule/templates', res);
   }
 
+  /**
+   * `GET /v1/plugins/mention-targets` → `GET /api/plugin-manager/addressed-targets`: the plugins the desktop's
+   * `@` picker offers under 快捷, so the phone's picker reads the same list.
+   */
+  async function mentionTargets(res: ServerResponse): Promise<void> {
+    return forwardGet('/api/plugin-manager/addressed-targets', res);
+  }
+
+  /** `GET /v1/config/cat-order` → `GET /api/config/cat-order`: the order the desktop sorts `/api/cats` by. */
+  async function catOrder(res: ServerResponse): Promise<void> {
+    return forwardGet('/api/config/cat-order', res);
+  }
+
   /** `GET /v1/conversations/:id/draft` → `GET /api/threads/:id/composer-draft` (Drafts group full-text read). */
   async function conversationDraft(rawThreadId: string, res: ServerResponse): Promise<void> {
     const threadId = safeId(rawThreadId, 'conversation id', 300);
@@ -308,6 +321,8 @@ export function createTodoRoutes(s: RouteServices, guards: TodoRouteGuards) {
     shellCopy,
     threadAttentionConfig,
     catsMetadata,
+    mentionTargets,
+    catOrder,
     conversationDraft,
     conversationEfforts,
     scheduleTemplates,

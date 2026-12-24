@@ -108,58 +108,31 @@ final class PhoneV6PR1Tests: XCTestCase {
         XCTAssertEqual(decoded.files?.first?.name, "plan.md")
     }
 
-    func testMentionPickerTriggerDetectionOrderingPinyinAndApply() {
-        // Trigger detection rules.
+    func testMentionTriggerDetectionAndApply() {
+        // Trigger detection rules (the desktop's `detectMenuTrigger`).
         XCTAssertEqual(MentionPicker.detectTrigger(in: "@")?.query, "")
         XCTAssertEqual(MentionPicker.detectTrigger(in: "你好 @xx")?.query, "xx")
         XCTAssertNil(MentionPicker.detectTrigger(in: "user@example.com"))
         XCTAssertNil(MentionPicker.detectTrigger(in: "@opus55 "))
         XCTAssertNil(MentionPicker.detectTrigger(in: "@1234567890123")) // > 12 chars
 
-        let cats: [MentionCat] = [
-            MentionCat(id: "opus55", name: "宪宪", nickname: "宪宪", displayName: "布偶猫 Opus 5.5",
-                       handle: "@opus55", handles: ["@opus55"], model: "Opus 5.5",
-                       breedId: "ragdoll", breedName: "布偶猫", avatarUrl: "/v1/avatars/opus55", isLead: true),
-            MentionCat(id: "gemini-neon", name: "奶盖", nickname: "奶盖·烁烁", displayName: "暹罗猫 Neon",
-                       handle: "@gemini-neon", handles: ["@gemini-neon", "@neon"], model: "Gemini 4 Neon",
-                       breedId: "siamese", breedName: "暹罗猫", avatarUrl: "/v1/avatars/gemini-neon"),
-            MentionCat(id: "gemini-carbon", name: "碳碳", nickname: "碳碳·烁烁", displayName: "暹罗猫 Carbon",
-                       handle: "@gemini-carbon", handles: ["@gemini-carbon"], model: "Gemini 4 Carbon",
-                       breedId: "siamese", breedName: "暹罗猫", avatarUrl: "/v1/avatars/gemini-carbon"),
+        // What the panel offers for `ng` is inserted in place of `@ng`, without doubling the space after it.
+        let cats = [
+            MentionCatSource(id: "opus55", displayName: "布偶猫", nickname: "宪宪", variantLabel: "Opus 5.5",
+                             breedId: "ragdoll", breedDisplayName: "布偶猫", mentionPatterns: ["@opus55"]),
+            MentionCatSource(id: "gemini-neon", displayName: "暹罗猫", nickname: "奶盖·烁烁", variantLabel: "Gemini 4 Neon",
+                             breedId: "siamese", breedDisplayName: "暹罗猫", mentionPatterns: ["@gemini-neon", "@neon"]),
         ]
-
-        // Empty query puts in-thread cats first (most recent first), then remaining desktop catalog order, then groups.
-        let empty = MentionPicker.options(cats: cats, inThreadCatIds: ["gemini-carbon", "opus55"], query: "", includeThreadGroup: true)
-        XCTAssertEqual(empty.prefix(3).map(\.handle), ["@gemini-carbon", "@opus55", "@gemini-neon"])
-        XCTAssertTrue(empty.contains(where: { $0.handle == "@thread" }))
-        XCTAssertTrue(empty.contains(where: { $0.handle == "@all" }))
-        // Breed group matches AgentRouter (`@全体{displayName}` / `@all-{breedId}`), NOT `@<breedId>`.
-        XCTAssertTrue(empty.contains(where: { $0.handle == "@全体暹罗猫" })) // 2 siamese cats
-        XCTAssertFalse(empty.contains(where: { $0.handle == "@siamese" }))
-        XCTAssertFalse(empty.contains(where: { $0.handle == "@全体布偶猫" })) // only 1 ragdoll cat
-
-        // Searching by `@all-siamese`, `siamese`, or Chinese `全体暹罗` finds the breed group and inserts `@全体暹罗猫 `.
-        let byAsciiBreed = MentionPicker.options(cats: cats, inThreadCatIds: [], query: "all-siamese")
-        XCTAssertEqual(byAsciiBreed.first?.handle, "@全体暹罗猫")
-        let breedTrigger = MentionPicker.detectTrigger(in: "@all-siamese")!
-        let breedApplied = MentionPicker.apply(byAsciiBreed.first!, to: "@all-siamese", trigger: breedTrigger)
-        XCTAssertEqual(breedApplied.text, "@全体暹罗猫 ")
-
-        // New conversation hides @thread.
-        let newConv = MentionPicker.options(cats: cats, inThreadCatIds: [], query: "", includeThreadGroup: false)
-        XCTAssertFalse(newConv.contains(where: { $0.handle == "@thread" }))
-        XCTAssertEqual(newConv.prefix(3).map(\.handle), ["@opus55", "@gemini-neon", "@gemini-carbon"])
-
-        // Pinyin initials & full match.
-        let byInitials = MentionPicker.options(cats: cats, inThreadCatIds: [], query: "ng")
-        XCTAssertEqual(byInitials.first?.handle, "@gemini-neon")
-        let byFullPinyin = MentionPicker.options(cats: cats, inThreadCatIds: [], query: "xianxian")
-        XCTAssertEqual(byFullPinyin.first?.handle, "@opus55")
-
-        // Apply replaces `@ng` cleanly with trailing space.
+        let first = MentionPanel.build(MentionPanelInput(cats: cats, query: "ng")).flatItems.first
+        XCTAssertEqual(first?.insert, "@gemini-neon ")
         let trigger = MentionPicker.detectTrigger(in: "请 @ng 看一下", cursorUTF16: 5)!
-        let applied = MentionPicker.apply(byInitials.first!, to: "请 @ng 看一下", trigger: trigger)
+        let applied = MentionPicker.apply(insert: first!.insert, to: "请 @ng 看一下", trigger: trigger)
         XCTAssertEqual(applied.text, "请 @gemini-neon 看一下")
+        XCTAssertEqual(applied.cursorUTF16, 14)
+
+        let atEnd = MentionPicker.apply(insert: "@全体暹罗猫 ", to: "@暹罗", trigger: MentionPicker.detectTrigger(in: "@暹罗")!)
+        XCTAssertEqual(atEnd.text, "@全体暹罗猫 ")
+        XCTAssertEqual(atEnd.cursorUTF16, 7)
     }
 
     func testUnsentCopiesPersistsFilesAcrossGiveBackWriteFailureAndRelaunch() throws {

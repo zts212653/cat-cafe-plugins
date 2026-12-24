@@ -1,5 +1,5 @@
 import { CatFriends } from './friends.ts';
-import type { Caller, CatFriendsHost } from './host.ts';
+import type { Caller, CatFriendsHost, PageCall } from './host.ts';
 import { requireOwnerMessage } from './owner.ts';
 import { told } from './refusal.ts';
 import { friendRows, letterRows } from './settings-rows.ts';
@@ -74,6 +74,12 @@ export function createCatFriendsPlugin() {
               'catFriends.send': (input: { draftId: string }, caller?: Caller) => told(friends.post.send(input.draftId, requireCaller(caller))),
               'catFriends.reply': (input: { replyTo: string; text: string }, caller?: Caller) => told(friends.post.reply(input, requireCaller(caller))),
               'catFriends.tick': () => friends.tick(),
+              'catFriends.page.open': ({ request }: PageCall) => friends.page.html(request, 'letters'),
+              'catFriends.page.add': ({ request }: PageCall) => friends.page.html(request, 'add'),
+              'catFriends.page.badge': () => friends.page.badge(),
+              'catFriends.page.view': ({ request }: PageCall) => friends.page.view(request),
+              'catFriends.page.portrait': ({ request }: PageCall) => friends.page.portrait(request),
+              'catFriends.page.act': ({ request }: PageCall) => friends.page.act(request),
             },
             tick: (now: number) => friends.tick(now),
             configRefresh: begin,

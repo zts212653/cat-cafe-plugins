@@ -811,6 +811,10 @@ export async function startFakeUpstream(state: FakeState): Promise<FakeUpstream>
       if (effortsPath[1] === 'default') return json(res, 400, { error: 'Effort overrides are not available on the shared default thread' });
       return json(res, 200, { threadId: effortsPath[1], members: [{ catId: 'opus55', override: 'high', inherited: 'max' }] });
     }
+    if (path === '/api/plugin-manager/addressed-targets') {
+      const targets = [{ kind: 'plugin', id: 'example.dot:dot', pluginId: 'example.dot', alias: 'dot', displayName: 'Dot', icon: 'blocks', addressRevision: 1, lifecycleRevision: 1 }];
+      return json(res, 200, { targets, knownTargets: targets });
+    }
     if (path === '/api/config/cat-order') return json(res, 200, { catOrder: state.catOrder ?? [] });
     if (path.startsWith('/api/concierge/') && req.method !== 'GET' && path !== '/api/concierge/work/mentions/restore') {
       conciergeWrites.push(`${req.method} ${path}`);

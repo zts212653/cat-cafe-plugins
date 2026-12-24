@@ -1012,7 +1012,7 @@
       },
       "icon": {
         "type": "png",
-        "src": "renderer/skins/ragdoll-v1.png"
+        "src": "renderer/skins/xianxian-still.png"
       },
       "publisher": {
         "id": "clowder-ai",
@@ -1025,6 +1025,108 @@
         "voice"
       ],
       "versions": [
+        {
+          "version": "0.1.0-alpha.52",
+          "contractVersion": "0.1.0",
+          "manifestPath": "plugin.yaml",
+          "artifact": {
+            "kind": "npm",
+            "packageName": "@clowder-ai/companion",
+            "version": "0.1.0-alpha.52",
+            "tarballUrl": "https://registry.npmjs.org/@clowder-ai/companion/-/companion-0.1.0-alpha.52.tgz",
+            "integrity": "sha512-pWpGM/onOv3N9hkAB7ClY0Q1pzWLipNAmIsMywBo6NvpGpK76ULhSABCji62d/H0yBsk1U26nx/yuxl2LDp9kw==",
+            "shasum": "b1fe2af65a9b92095d48eca2d54332489d4eee5f",
+            "provenance": {
+              "repository": "https://github.com/zts212653/cat-cafe-plugins",
+              "sourceDirectory": "packages/companion"
+            }
+          }
+        },
+        {
+          "version": "0.1.0-alpha.51",
+          "contractVersion": "0.1.0",
+          "manifestPath": "plugin.yaml",
+          "artifact": {
+            "kind": "npm",
+            "packageName": "@clowder-ai/companion",
+            "version": "0.1.0-alpha.51",
+            "tarballUrl": "https://registry.npmjs.org/@clowder-ai/companion/-/companion-0.1.0-alpha.51.tgz",
+            "integrity": "sha512-65kBj76BjjlgLWFoCtOei0caiZzRR/cNWHQaN62zn05p6bYw3SFOFgS+d18ad8w6Ca8/oi0AQCY9oX/cQaP51w==",
+            "shasum": "d28e975a0c4532e4a53019863a66742854370379",
+            "provenance": {
+              "repository": "https://github.com/zts212653/cat-cafe-plugins",
+              "sourceDirectory": "packages/companion"
+            }
+          }
+        },
+        {
+          "version": "0.1.0-alpha.50",
+          "contractVersion": "0.1.0",
+          "manifestPath": "plugin.yaml",
+          "artifact": {
+            "kind": "npm",
+            "packageName": "@clowder-ai/companion",
+            "version": "0.1.0-alpha.50",
+            "tarballUrl": "https://registry.npmjs.org/@clowder-ai/companion/-/companion-0.1.0-alpha.50.tgz",
+            "integrity": "sha512-DMMgDTUUCYTtxqbMNau7qlTWyczLiZcVtnUY/o67uaMVixbsOdxHl+UbfW8XtOMB+hZRUAa6RpKXqWJ/qpiiMw==",
+            "shasum": "aa2a36787329d6ffb6de8961982bb6e3382e0b15",
+            "provenance": {
+              "repository": "https://github.com/zts212653/clowder-ai-plugins",
+              "sourceDirectory": "packages/companion"
+            }
+          }
+        },
+        {
+          "version": "0.1.0-alpha.49",
+          "contractVersion": "0.1.0",
+          "manifestPath": "plugin.yaml",
+          "artifact": {
+            "kind": "npm",
+            "packageName": "@clowder-ai/companion",
+            "version": "0.1.0-alpha.49",
+            "tarballUrl": "https://registry.npmjs.org/@clowder-ai/companion/-/companion-0.1.0-alpha.49.tgz",
+            "integrity": "sha512-RD4KDvoJn1oHVwaK6nweMChjs0/r3cGESzrovqAab8CxzDEn9fEA1JHeaHzIujzb2kf6AIN1ZahsxXGEHuzoKg==",
+            "shasum": "d0ac099c7afc2a834a5c41bdb7d0452fbbd1e32f",
+            "provenance": {
+              "repository": "https://github.com/zts212653/clowder-ai-plugins",
+              "sourceDirectory": "packages/companion"
+            }
+          }
+        },
+        {
+          "version": "0.1.0-alpha.48",
+          "contractVersion": "0.1.0",
+          "manifestPath": "plugin.yaml",
+          "artifact": {
+            "kind": "npm",
+            "packageName": "@clowder-ai/companion",
+            "version": "0.1.0-alpha.48",
+            "tarballUrl": "https://registry.npmjs.org/@clowder-ai/companion/-/companion-0.1.0-alpha.48.tgz",
+            "integrity": "sha512-JLCQNy5iU4+gnzRS8q2l0LSD6Q+DYzEqqGTRFoKEjFmIGJvRwEq2bOOm/wzzUshPM5dcCa5MxPxslrBrb51Low==",
+            "shasum": "7137f03cc1cc680804b4119e8ad449e3e2b1628c",
+            "provenance": {
+              "repository": "https://github.com/zts212653/clowder-ai-plugins",
+              "sourceDirectory": "packages/companion"
+            }
+          }
+        },
+        {
+          "version": "0.1.0-alpha.47",
+          "contractVersion": "0.1.0",
+          "manifestPath": "plugin.yaml",
+          "artifact": {
+            "kind": "npm",
+            "packageName": "@clowder-ai/companion",
+            "version": "0.1.0-alpha.47",
+            "tarballUrl": "https://registry.npmjs.org/@clowder-ai/companion/-/companion-0.1.0-alpha.47.tgz",
+            "integrity": "sha512-X2NA0YDxk99UAyCnjzOxw+nNALIqOICuINR3Jy09tKqoUUH3jgIrGwr61ppsNkJg67nqTZ9zw8nPrryU0rqCjw==",
+            "shasum": "639189af04fdbd7c1de6537804895f87796ecab6",
+            "provenance": {
+              "repository": "https://github.com/zts212653/clowder-ai-plugins",
+              "sourceDirectory": "packages/companion"
+            }
+          }
+        },
         {
           "version": "0.1.0-alpha.46",
           "contractVersion": "0.1.0",

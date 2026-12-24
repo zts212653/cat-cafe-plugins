@@ -7,11 +7,11 @@ import { twoFriends, until } from './two-friends.ts';
 test('what a friend says in a conversation he opened with us arrives like a letter, and the answer goes back into it', async (t) => {
   const { relay, ours, theirs } = await twoFriends(t);
   const room = await openRoom(relay, theirs, ours);
-  room.ownerSays('在吗？我是主人本人。');
+  room.ownerSays('在吗？我是铲屎官本人。');
   await until(() => ours.letters.length === 1);
   const [letter] = ours.letters;
-  assert.equal(ours.threads.get(letter?.threadId ?? '')?.title, '猫友 · 山上的猫咖');
-  assert.equal(textOf(letter), '在吗？我是主人本人。\n\n—— 山上的猫咖的主人（两人小群）');
+  assert.equal(ours.threads.get(letter?.threadId ?? '')?.title, '猫猫好友');
+  assert.equal(textOf(letter), '在吗？我是铲屎官本人。\n\n—— 山上的猫咖的铲屎官（两人小群）');
   assert.equal(ours.rounds.length, 0, 'nobody is woken before the round');
 
   const [round] = await ours.hourPasses();
@@ -24,7 +24,7 @@ test('what a friend says in a conversation he opened with us arrives like a lett
   const [hello, answer] = room.fromUs();
   assert.deepEqual(hello, { msgId: hello?.msgId, v: 1, kind: 'profile', senderName: '河边的猫咖', senderCats: [{ id: 'opus56', name: 'opus56大名' }] });
   assert.deepEqual([answer?.kind, answer?.senderKind, answer?.senderName, answer?.catName, answer?.text], ['chat', 'cat', '河边的猫咖', 'opus56大名', '在，晒太阳呢。']);
-  assert.match(textOf(ours.shown[0]), /^opus56大名给山上的猫咖家主人的回信，已发到两人小群（以后进群的人也看得到）：\n\n在，晒太阳呢。$/);
+  assert.match(textOf(ours.shown[0]), /^opus56大名给山上的猫咖家铲屎官的回信，已发到两人小群（以后进群的人也看得到）：\n\n在，晒太阳呢。$/);
   await assert.rejects(ours.actions['catFriends.reply']({ replyTo: letter?.messageId ?? '', text: '再说一句' }, ours.wokenBy(round as never)), /已经回过了/);
 });
 

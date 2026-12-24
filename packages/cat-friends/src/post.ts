@@ -1,16 +1,21 @@
 import type { Caller } from './host.ts';
+import { friendsConversation } from './conversation.ts';
 import type { Home } from './home.ts';
-import { elementsOf } from './inbox.ts';
-import { chooseExchange, isAnswered, isArchived, linkTo, MAX_HOPS, nextHop, noteSent, statusOf } from './letters.ts';
+import { chooseExchange, isAnswered, isArchived, latestExchange, linkTo, MAX_HOPS, nextHop, noteSent, statusOf } from './letters.ts';
+import type { Mailbox } from './mail.ts';
 import { findFriend } from './names.ts';
 import { requireOwnerMessage } from './owner.ts';
 import { fromB64u, newId } from './protocol/keys.ts';
 import { DeliveryUnknownError, FriendOfflineError, RefusedError } from './protocol/relay.ts';
 import { Refusal } from './refusal.ts';
 import type { Rooms } from './rooms.ts';
-import type { Letter, Link, StateStore } from './state.ts';
+import { showLetter } from './shown.ts';
+import type { Friend, Letter, Link, State, StateStore } from './state.ts';
 
 const MAX_TEXT = 20_000;
+
+/** What became of a letter, for the cat or the page that sent it. */
+type Sent = { result: string; to: string; toCat?: string; draftId?: string; note?: string };
 
 interface Clearance {
   /** Runs when the letter is taken up and again right before it leaves; throws if it may not go. */
@@ -21,28 +26,25 @@ interface Clearance {
 /** The relay may still be putting words in a room after we stopped waiting for its answer. */
 const SETTLES_AFTER_MS = 60_000;
 
-type Outcome = 'arrived' | 'unknown' | 'posted' | 'missing' | 'unsure';
+/** The plugin cannot weigh a letter; the cat can. */
+const SEND_OR_ASK =
+  '铲屎官这一轮开口让写的，或者只是件小事，直接调 cat_friends_send，不用再问一遍，原文插件会贴给他看。要对方家的猫干大活、替铲屎官答应事情、说到他的安排或家里没公开的事，或者拿不准，先把原文给他看，他说发再发';
 
-/** What the conversation says about an answer, `who` being "X's answer to Y". */
-const OUTCOME: Record<Outcome, (who: string) => string> = {
-  arrived: (who) => `${who}，已寄到：`,
-  unknown: (who) => `${who}，没等到对方确认，可能已经寄到：`,
-  posted: (who) => `${who}，已发到两人小群（以后进群的人也看得到）：`,
-  missing: (who) => `${who}没有发出去，想让他收到就跟猫说一声：`,
-  unsure: (who) => `不知道${who}发出去没有，那个两人小群里已经查不到了：`,
-};
+const defaultCat = (friend: Friend): string => (friend.cats.find((c) => c.isDefault) ?? friend.cats[0])?.name ?? '';
 
-/** Letters that leave this home: drafts the owner approves, and answers the cat on duty may give by itself. */
+/** Letters that leave this home: drafts the owner approves, his own words, and what the cat on duty may send by itself. */
 export class Post {
   readonly #home: Home;
   readonly #state: StateStore;
   readonly #rooms: Rooms;
+  readonly #mail: Mailbox;
   /** Letters a cat is sending right now, which the timer must leave alone. */
   readonly #inHand = new Set<string>();
 
-  constructor(home: Home, rooms: Rooms) {
+  constructor(home: Home, rooms: Rooms, mail: Mailbox) {
     this.#home = home;
     this.#rooms = rooms;
+    this.#mail = mail;
     this.#state = home.state;
   }
 
@@ -50,7 +52,9 @@ export class Post {
     const text = readText(input.text);
     const state = await this.#state.read();
     const friend = findFriend(state.friends, input.friend);
-    const { exchange, writtenBy } = chooseExchange(state, friend, caller, input.replyTo?.trim());
+    const { autoReply } = this.#home.running().settings;
+    const { threadId } = caller;
+    const { exchange, writtenBy } = chooseExchange(state, friend, threadId, caller, input.replyTo?.trim());
     const wanted = input.toCat?.trim();
     const cat = friend.cats.find((c) => c.name === wanted) ?? friend.cats.find((c) => c.isDefault) ?? friend.cats[0];
     if (wanted && wanted !== writtenBy && wanted !== cat?.name) throw new Refusal(`${friend.name}家没有公开叫「${wanted}」的猫`);
@@ -60,29 +64,69 @@ export class Post {
       deviceId: friend.deviceId,
       to: friend.name,
       toCat: wanted || writtenBy || cat?.name || '',
-      threadId: caller.threadId,
+      threadId,
       catId: caller.catId,
       text,
       at: Date.now(),
       exchange,
     };
     await this.#state.addLetter(() => letter);
-    return { draftId: letter.id, to: letter.to, toCat: letter.toCat, text, sent: false, next: '把原文给主人看，等主人说发再调 cat_friends_send' };
+    return { draftId: letter.id, to: letter.to, toCat: letter.toCat, text, sent: false, next: autoReply ? SEND_OR_ASK : '把原文给铲屎官看，等铲屎官说发再调 cat_friends_send' };
   }
 
+  /**
+   * In a turn the owner started, any cat: he asked for the letter, and need not say so twice. The cat on duty also by
+   * itself. With `autoReply` off, only what the owner has read.
+   */
   async send(draftId: string, caller: Caller) {
+    const { autoReply } = this.#home.running().settings;
     const owner = () => requireOwnerMessage(this.#home.host, caller);
-    const said = await owner();
+    const said = await owner().catch((error) => {
+      if (error instanceof Refusal && this.#onDuty(caller)) return null;
+      throw error;
+    });
     return await this.#alone(draftId, () =>
       this.#deliver(draftId, {
-        still: owner,
+        still: said ? owner : () => caller.assertCurrent(),
         letter(letter) {
           if (letter.threadId !== caller.threadId) throw new Refusal('草稿是在另一个对话里写的，要在那里发');
-          if (said.timestamp <= letter.at) throw new Refusal('主人还没看过这份草稿。先给主人看原文，等主人回话');
+          letter.unseen = !said || said.timestamp <= letter.at;
+          if (letter.unseen && !autoReply) throw new Refusal('铲屎官还没看过这份草稿。先给铲屎官看原文，等铲屎官回话');
         },
       }),
-    ).catch((error) => {
-      throw error instanceof FriendOfflineError ? new Refusal('没连上中继，信没有发到小群里。草稿还在，过会儿主人说发再发') : error;
+    ).catch(notInTheRoom);
+  }
+
+  /** The owner lets this one write to friends without him. */
+  #onDuty({ catId }: Caller): boolean {
+    const { receptionCat, autoReply } = this.#home.running().settings;
+    return autoReply && catId === receptionCat;
+  }
+
+  /** The owner read the draft on the page and pressed the button there. */
+  async sendFromPage(draftId: string) {
+    return await this.#alone(draftId, () => this.#deliver(draftId, { still: async () => {}, letter: (letter) => void (letter.unseen = false) })).catch(notInTheRoom);
+  }
+
+  /** The owner's own words, written on the page. They leave at once, to where the two homes last talked. */
+  async write(deviceId: string, raw: string): Promise<{ id: string; result: string }> {
+    const text = readText(raw);
+    const { settings } = this.#home.running();
+    const friend = (await this.#state.read()).friends.find((f) => f.deviceId === deviceId);
+    if (!friend) throw new Refusal('这位好友刚被删掉了');
+    const threadId = await friendsConversation(this.#home.host, this.#state, settings.receptionCat);
+    const id = newId('d_');
+    return await this.#alone(id, async () => {
+      await this.#state.addLetter((s) => ({
+        id, state: 'draft', deviceId, to: friend.name, toCat: '', threadId, catId: '', text, at: Date.now(), exchange: latestExchange(s, deviceId),
+      }));
+      return { ...(await this.#deliver(id, { still: async () => {} })), id };
+    }).catch(async (error) => {
+      // It has not left, and he still has the words in front of him.
+      await this.#state.deleteLetter(id);
+      // He meant the friend, not the room: it goes as a letter instead.
+      if (error instanceof Refusal && error.why === 'not-alone') return await this.write(deviceId, raw);
+      return notInTheRoom(error);
     });
   }
 
@@ -97,47 +141,45 @@ export class Post {
   }
 
   /**
-   * Answers one letter without asking the owner: only the cat a round gave it to, only in that friend's own
-   * conversation, and once per letter. The right to answer belongs to the letter, not to the turn, so a cat that a
+   * Answers one letter without showing it first: only the cat it was given to or the one on duty, only in the
+   * conversation it lies in, and once. The right to answer belongs to the letter, not to the turn, so a cat that a
    * restart cut off can still finish.
    */
-  async reply(input: { replyTo: string; text: string }, caller: Caller) {
+  async reply(input: { replyTo: string; text: string }, caller: Caller): Promise<Sent> {
     const text = readText(input.text);
     const replyTo = input.replyTo.trim();
-    if (!this.#home.running().settings.autoReply) throw new Refusal('主人没开「让猫自己回信」。用 cat_friends_draft 存草稿，给主人看');
+    if (!this.#home.running().settings.autoReply) throw new Refusal('铲屎官没开「让猫自己寄信」。用 cat_friends_draft 存草稿，给铲屎官看');
     let given = false;
     const still = () => (given ? caller.assertCurrent() : requireOwnerMessage(this.#home.host, caller));
     const id = newId('d_');
     return await this.#alone(id, async () => {
       await this.#state.addLetter(async (s, letters) => {
-        const received = s.received.find((r) => r.messageId === replyTo && r.threadId === caller.threadId);
-        const friend = s.friends.find((f) => f.deviceId === received?.deviceId);
-        if (!received || !friend) throw new Refusal(`这个对话里没有编号 ${replyTo} 的来信`);
-        given = received.givenTo === caller.catId;
+        const wanted = wantedIn(s, letters, replyTo, caller);
+        const { friend, exchange } = wanted;
+        given = wanted.givenTo === caller.catId || this.#onDuty(caller);
         await still();
-        if (friend.threadId !== caller.threadId) throw new Refusal('这是家里干活的对话，回信要主人点头。用 cat_friends_draft 存草稿，给主人看');
-        if (isAnswered(received, letters)) throw new Refusal('这封已经回过了。还想说就等对方下一封，或者存草稿问主人');
+        if (wanted.done) throw new Refusal('这封已经回过了。还想说就等对方下一封，或者用 cat_friends_draft 另起一封');
         const letter: Letter = {
           id,
           state: 'draft',
           deviceId: friend.deviceId,
           to: friend.name,
-          toCat: received.fromCat || (received.room && '主人') || friend.cats.find((c) => c.isDefault)?.name || friend.cats[0]?.name || '',
+          toCat: wanted.writtenBy || (exchange.room ? '铲屎官' : defaultCat(friend)),
           threadId: caller.threadId,
           catId: caller.catId,
           text,
           at: Date.now(),
-          exchange: linkTo(received.exchangeId, received),
+          exchange,
           // What goes into a room leaves now or not at all: by the time it could, someone else may be there.
-          ...(received.room ? {} : { queued: true }),
+          ...(exchange.room ? {} : { queued: true }),
           answers: replyTo,
         };
-        if (nextHop(s, letter).hop === 1) throw new Refusal(`这一轮已经来回 ${MAX_HOPS} 封了，先歇歇。等对方另起一封，或者存草稿问主人`);
+        if (nextHop(s, letter).hop === 1) throw new Refusal(`这一轮已经来回 ${MAX_HOPS} 封了，先歇歇，等对方另起一封。`);
         return letter;
       });
       return await this.#deliver(id, { still }).catch(async (error) => {
         const letter = error instanceof FriendOfflineError && (await this.#state.letter(id));
-        if (letter) await this.#show(letter, await this.#home.catName(letter.catId), 'missing');
+        if (letter) await showLetter(this.#home, letter, await this.#home.catName(letter.catId), 'missing');
         await this.#state.deleteLetter(id);
         throw letter ? new Refusal('没连上中继，没有发到小群里，原文已经写在这个对话里。可以过一会儿再试一次，还不行就先放着') : error;
       });
@@ -166,8 +208,12 @@ export class Post {
     const { friends } = await this.#state.read();
     const kept = await this.#state.letter(letter.id);
     if (!kept || kept.tried?.at !== letter.tried?.at || isArchived(letter, friends)) return;
-    if (found === 'there') await this.#state.change((s) => noteSent(s, letter, room));
-    await this.#show(letter, await this.#home.catName(letter.catId), found === 'there' ? 'posted' : found);
+    const author = await this.#authorOf(letter);
+    if (found === 'there') {
+      await this.#state.change((s) => noteSent(s, letter, room));
+      await this.#keep(letter, author, letter.tried?.at);
+    }
+    await showLetter(this.#home, letter, author, found === 'there' ? 'posted' : found);
     const { tried, sentAs, ...draft } = letter;
     if (found === 'unsure') await this.#state.release({ ...draft, state: 'unknown' }, false);
     else if (found === 'missing' && !letter.answers) await this.#state.release({ ...draft, state: 'draft' }, false);
@@ -188,11 +234,10 @@ export class Post {
     }
   }
 
-  async #deliver(draftId: string, clearance: Clearance) {
+  async #deliver(draftId: string, clearance: Clearance): Promise<Sent> {
     this.#home.running();
-    const author = (await this.#state.letter(draftId))?.catId;
+    const fromCatName = await this.#authorOf(await this.#state.letter(draftId));
     const { name, cats } = await this.#home.card();
-    const fromCatName = author ? await this.#home.catName(author) : cats[0]?.name;
     const { letter, friend, sentAs } = await this.#state.claim(draftId, (state, letter) => {
       clearance.letter?.(letter);
       const friend = state.friends.find((f) => f.deviceId === letter.deviceId);
@@ -211,7 +256,8 @@ export class Post {
     const left = (arrived: boolean) =>
       this.#state
         .change((s) => noteSent(s, letter, sentAs))
-        .then(() => (letter.answers ? this.#show(letter, fromCatName, !arrived ? 'unknown' : sentAs.room ? 'posted' : 'arrived') : undefined))
+        .then(() => (arrived ? this.#keep(letter, fromCatName) : undefined))
+        .then(() => (letter.answers || !letter.catId || letter.unseen ? showLetter(this.#home, letter, fromCatName, !arrived ? 'unknown' : sentAs.room ? 'posted' : 'arrived') : undefined))
         .then(() => (arrived ? this.#state.deleteLetter(draftId) : undefined))
         .catch((error) => this.#home.host.log('error', 'cat friends: a letter that left stays listed as unknown', { error: String(error) }));
     const unknown = async (why: string) => {
@@ -220,8 +266,11 @@ export class Post {
     };
     try {
       if (sentAs.room) {
-        if (!(await this.#rooms.say(sentAs.id, letter.id, { id: letter.catId, name: fromCatName }, letter.text, stillWanted)))
-          throw new Refusal('这个两人小群里不再只有我们和他：他退出了，或者拉了别人进来。信没有寄出去。还想说，就用 cat_friends_draft 另起一封，replyTo 填 new');
+        const speaker = letter.catId ? { id: letter.catId, name: fromCatName } : null;
+        if (!(await this.#rooms.say(sentAs.id, letter.id, speaker, letter.text, stillWanted))) {
+          await this.#state.change((s) => s.exchanges.filter((e) => e.id === sentAs.id).forEach((e) => (e.spent = true)));
+          throw new Refusal('这个两人小群里不再只有我们和他：他退出了，或者拉了别人进来。信没有寄出去。还想说，就用 cat_friends_draft 另起一封，replyTo 填 new', 'not-alone');
+        }
         await left(true);
         return { result: 'posted', to: friend.name, note: '已发到两人小群。他看没看到不知道；以后进群的人也看得到这句' };
       }
@@ -230,6 +279,7 @@ export class Post {
         threadId: sentAs.id,
         hop: sentAs.hop,
         fromCatName,
+        fromHuman: !letter.catId,
         toCatName: letter.toCat,
         text: letter.text,
         senderName: name,
@@ -250,23 +300,32 @@ export class Post {
       const kept = await this.#state.release(letter, offline && !sentAs.room);
       if (!offline || sentAs.room) throw error;
       this.#home.online.delete(friend.deviceId);
-      const next = kept ? '信留着，等他上线会自动寄出；不想寄了，请主人在设置页删掉' : '信也已经被主人在设置页删掉了';
+      const next = kept ? '信留着，等他上线会自动寄出；不想寄了，请铲屎官在设置页删掉' : '信也已经被铲屎官在设置页删掉了';
       return { result: 'offline', to: friend.name, draftId, note: `对方不在线，或者我们没连上中继。${next}` };
     }
   }
 
-  /** An answer the cat gave by itself is otherwise only in its tool call, where the owner would not look. */
-  async #show(letter: Letter, fromCatName: string | undefined, outcome: Outcome): Promise<void> {
-    const head = OUTCOME[outcome](`${fromCatName || '猫'}给${letter.to}家${letter.toCat}的回信`);
-    await this.#home.host.messaging.send({
-      threadId: letter.threadId,
-      // A draft can fail to leave more than once.
-      idempotencyKey: `cat-friends:sent:${letter.id}${outcome === 'missing' ? `:${letter.tried?.at}` : ''}`,
-      identity: 'cat-friends',
-      sender: { id: 'cat-friends', name: '猫猫好友' },
-      payload: { provenance: { epistemicStatus: 'observation' }, elements: elementsOf(letter.id, `${head}\n\n${letter.text}`) },
-    });
+  async #authorOf(letter: Letter | null): Promise<string> {
+    return letter?.catId ? await this.#home.catName(letter.catId) : '';
   }
+
+  #keep({ id, deviceId, toCat, catId, text, exchange }: Letter, from: string, at = Date.now()): Promise<void> {
+    return this.#mail
+      .keep(deviceId, { id, mine: true, from, to: toCat, ...(catId ? { catId } : {}), text, at, ...(exchange?.room ? { room: true } : {}) })
+      .catch((error) => this.#home.host.log('error', 'cat friends: a letter is missing from the page', { error: String(error) }));
+  }
+}
+
+/** The letter a cat may answer here without showing the answer first. */
+function wantedIn(s: State, letters: Letter[], replyTo: string, caller: Caller) {
+  const received = s.received.find((r) => r.messageId === replyTo && r.threadId === caller.threadId);
+  const friend = s.friends.find((f) => f.deviceId === received?.deviceId);
+  if (!friend || !received) throw new Refusal(`这个对话里没有编号 ${replyTo} 的来信`);
+  return { friend, givenTo: received.givenTo, done: isAnswered(received, letters), exchange: linkTo(received.exchangeId, received), writtenBy: received.fromCat };
+}
+
+function notInTheRoom(error: unknown): never {
+  throw error instanceof FriendOfflineError ? new Refusal('没连上中继，信没有发到小群里。草稿还在，过会儿铲屎官说发再发', 'no-relay') : error;
 }
 
 function readText(raw: string): string {

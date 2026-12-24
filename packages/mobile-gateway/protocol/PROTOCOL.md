@@ -235,6 +235,7 @@ unless switched on in the plugin settings (`relayEnabled`; `relayAddress` as `ho
 - `phoneFocused`: boolean, true when a paired iPhone currently has this conversation open in the
   foreground; the watch skips its reply notification tap when true (defaults to `false` when omitted).
 - `inThreadCatIds`: array of cat IDs that have spoken in or participate in this conversation (most recent speaker first), used by the `@` mention picker to put in-thread cats at the top (defaults to `[]` when omitted).
+- `preferredCats`: the host thread's `preferredCats` as it is (the cats the desktop composer has chosen for this conversation), `[]` when none. The `@` picker stars them, as the desktop's does (`isLead || routePreferred`), and ranks them first among equal search matches.
 - `defaultRecipients` (optional array of `CatRef`): whom the host's routing preview (`POST /api/routing/preview` with empty text) would send the next plain message to; omitted when unavailable.
 - Card blocks representing F128 thread proposals carry an optional `resolution` (`{"status": "approved" | "rejected" | "withdrawn" | "expired" | "superseded" | "unknown", "threadId"?, "threadTitle"?, "reason"?, "decidedAt"?}`) hydrated from `GET /api/proposals/:proposalId` and live `proposal_updated` events; only a confirmed `pending` proposal retains `actions`. Unverifiable or in-flight (`approving`) states emit `unknown` without actions until the next successful read.
 
@@ -589,6 +590,8 @@ All routes below are explicitly allowlisted (never a generic reverse proxy), req
 - `POST /v1/todo/history/mentions/restore` → `POST /api/concierge/work/mentions/restore` (put a handled `@` back on To-do).
 - `GET /v1/config/thread-attention` → `GET /api/config/thread-attention` (attention groups for F128 group picker).
 - `GET /v1/cats/metadata` → `GET /api/cats` (full cat metadata for F128 effort & provider options).
+- `GET /v1/config/cat-order` → `GET /api/config/cat-order` (`{"catOrder": ["<cat id>"]}`): the order the desktop sorts `/api/cats` by (listed ids first, then the rest as the host lists them), which the phone's `@` picker applies the same way.
+- `GET /v1/plugins/mention-targets` → `GET /api/plugin-manager/addressed-targets` (`{"targets", "knownTargets"}`): the plugins the desktop's `@` picker offers under 快捷 (`targets`). The phone's picker builds from these and `/v1/cats/metadata`, the same two sources the desktop's `buildMentionPickerView` reads.
 - `GET /v1/conversations/:id/draft` → `GET /api/threads/:id/composer-draft` (full draft text for the To-do Drafts group).
 - `GET /v1/conversations/:id/efforts` → `GET /api/threads/:id/members/effort`: `{"threadId", "members": [{"catId", "override", …}]}`, for how hard a scheduled run there will think. The host refuses the shared default conversation with `400`: its cats run at their own.
 - `GET /v1/schedule/templates` → `GET /api/schedule/templates`: `{"templates": [{"templateId", "label", "paramSchema", …}]}`, for a scheduled task's template by name and whether it takes a cat.
