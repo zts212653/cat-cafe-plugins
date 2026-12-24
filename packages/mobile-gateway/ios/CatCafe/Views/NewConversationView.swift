@@ -187,7 +187,7 @@ struct NewConversationView: View {
             ForEach(app.newConversationSavedDrafts) { item in
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(item.reason ?? String(ui: "未发出的新对话"))
+                        Text(LocalizedStringKey(item.reason ?? "未发出的新对话"))
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(Palette.warningText)
                         Text(savedDraftPreview(item))

@@ -90,6 +90,31 @@ final class PhoneV6PR2Tests: XCTestCase {
         GatewayClient(endpoint: endpoint, deviceKey: "mgk_pr2_test", protocolClasses: [PR2StubProtocol.self])
     }
 
+    /// The gateway sends its phrases in Chinese with a key; a cat's own words have none and are left as they are.
+    func testAStatusSaysTheSameInBothLanguages() {
+        let reading = ConversationStatus(kind: .working, text: "在读文件", key: "tool.readFile")
+        XCTAssertEqual(reading.words(in: .zh), "在读文件")
+        XCTAssertEqual(reading.words(in: .en), "Reading files")
+        let handoff = ConversationStatus(kind: .working, text: "在交给示例猫", key: "handoff", arg: "示例猫")
+        XCTAssertEqual(handoff.words(in: .zh), "在交给示例猫")
+        XCTAssertEqual(handoff.words(in: .en), "Handing over to 示例猫")
+        XCTAssertEqual(ConversationStatus(kind: .working, text: "示例：对一遍数字").words(in: .en), "示例：对一遍数字")
+        XCTAssertEqual(ConversationStatus(kind: .working, text: "在做新事", key: "tool.newer").words(in: .en), "在做新事")
+    }
+
+    func testEveryRequestSaysWhichLanguageTheAppIsInNow() async throws {
+        PR2StubProtocol.reset()
+        let language = OSAllocatedUnfairLock(initialState: "zh-Hans")
+        let client = GatewayClient(endpoint: endpoint, deviceKey: "mgk_pr2_test", acceptLanguage: { language.withLock { $0 } },
+                                   protocolClasses: [PR2StubProtocol.self])
+        for next in ["zh-Hans", "en"] {
+            language.withLock { $0 = next }
+            PR2StubProtocol.enqueue(status: 200, json: #"{"tasks":[]}"#)
+            _ = try await client.conversationTasks("thread_demo_main")
+        }
+        XCTAssertEqual(PR2StubProtocol.recorded.map { $0.headers["Accept-Language"] }, ["zh-Hans", "en"])
+    }
+
     func testMessageBlockWorkRoundTripsAndRejectsInvalidRevision() throws {
         let htmlBlock = MessageBlock.work(.init(
             contentRef: htmlRef,

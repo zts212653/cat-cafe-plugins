@@ -3398,6 +3398,66 @@
           }
         }
       }
+    },
+    "之前选的图片已准备好": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The picture you picked earlier is ready"
+          }
+        }
+      }
+    },
+    "暂存的草稿": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved draft"
+          }
+        }
+      }
+    },
+    "上次建线未完成": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The conversation wasn't started last time"
+          }
+        }
+      }
+    },
+    "上次未完成新建": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The conversation wasn't started last time"
+          }
+        }
+      }
+    },
+    "手机上原有的新对话草稿": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A new conversation draft that was already on the phone"
+          }
+        }
+      }
+    },
+    "审批": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approval"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
