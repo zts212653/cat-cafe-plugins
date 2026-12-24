@@ -91,13 +91,17 @@ final class PhoneVideoLandscapeUITests: XCTestCase {
 
         // The page swaps in a new video while the old one plays full screen: WebKit closes full screen and tells only the
         // old element, which has already left the page. The app has to stand up all the same.
+        // Pressed upright and turned afterwards, like 「全屏看」 above: the full screen has to be sideways before the swap,
+        // or there is nothing for the app to stand back up from. The page swaps 7 s after full screen begins.
+        turn(.portrait)
         let swap = app.webViews.buttons["全屏后换片"]
         must(swap, 8, tag: "pageVideoSwap")
         swap.tap()
-        sleep(2)
+        sleep(1)
+        turn(.landscapeLeft)
         expect(upright: false, "page video full screen before the swap, phone on its side")
         shot("landscape-07b-page-video-before-swap")
-        sleep(4)
+        sleep(6)
         must(element("workViewer"), 8)
         expect(upright: true, "page swapped its video in full screen, phone still on its side")
         shot("landscape-07c-page-after-swap-upright")

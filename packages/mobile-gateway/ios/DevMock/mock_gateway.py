@@ -557,7 +557,8 @@ h1{font-size:21px;margin:0 0 8px}h2{font-size:16px;margin:20px 0 8px;color:#8F47
         # 「全屏看」 plays it, which on an iPhone opens it full screen. A moment later the page pauses it, so the player's
         # buttons stay on screen for a test to press (a playing one hides them). 「全屏后换片」 plays it the same way, then
         # swaps in a fresh video element while it is full screen, as a page does when it moves to an end card or the next
-        # clip: WebKit closes full screen and tells only the old element, which has left the page by then.
+        # clip: WebKit closes full screen and tells only the old element, which has left the page by then. The swap waits
+        # 7 s, long enough for a test to turn the phone and see the full screen sideways first.
         page_with_video = """<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>body{font-family:-apple-system,sans-serif;background:#FCF7F0;color:#141413;margin:0;padding:22px 18px;line-height:1.7}
 h1{font-size:21px;margin:0 0 8px}video{display:block;width:100%;aspect-ratio:16/9;background:#000;border-radius:10px;margin-top:12px}
@@ -579,7 +580,7 @@ v.addEventListener('webkitbeginfullscreen', function () {
     var next = v.cloneNode(false);
     next.id = 'v2';
     v.parentNode.replaceChild(next, v);
-  }, 2500);
+  }, 7000);
 });
 </script></body></html>"""
 
