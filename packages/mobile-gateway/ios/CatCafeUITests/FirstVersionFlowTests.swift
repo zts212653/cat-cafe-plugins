@@ -346,7 +346,7 @@ final class FirstVersionFlowTests: XCTestCase {
         shot("21-lead-bubbles-process-brief")
 
         // 22–23. 细节 on one card switches every card in the conversation; each fetches its steps
-        // once (a spinner, then the steps and 「还有 N 次」; a failed fetch offers 重试).
+        // once (a spinner, then the steps and 「已收起 N 条」; a failed fetch offers 重试).
         _ = mock.call("POST", "dev/process-fail", body: ["messageId": toolsOnlyReply])
         app.buttons["processDetail-\(toolsOnlyReply)"].tap()
         let retry = app.buttons["processRetry-\(toolsOnlyReply)"]
@@ -357,7 +357,7 @@ final class FirstVersionFlowTests: XCTestCase {
         must(element("processStep-\(toolsOnlyReply)-3"), 5)
         must(element("processStep-\(bubblesReply)-5"), 5)
         XCTAssertFalse(element("processStep-\(bubblesReply)-6").exists, "the mock sends 5 of the 7")
-        XCTAssertEqual(element("processMore-\(bubblesReply)").label, "还有 2 次")
+        XCTAssertEqual(element("processMore-\(bubblesReply)").label, "已收起 2 条")
         XCTAssertTrue(app.buttons["processDetail-\(bubblesReply)"].isSelected, "one switch for the conversation")
         reveal(element("processStep-\(bubblesReply)-1"))
         sleep(1)
