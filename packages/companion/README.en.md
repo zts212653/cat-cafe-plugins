@@ -40,6 +40,10 @@ The to-do panel is the Host's own mailbox, the same one as on the web, so a card
 edited and decided there. Happening now is the Host's own home: who is at work in every
 project, background and scheduled work, and recent works. The Host draws both; the package
 reads only the counts.
+He also shows it himself: when something waits for your decision he comes to sit beside your
+pointer and calls with his paw, and when a finished piece of work comes in he puts a sheet
+down before you. He goes once you have opened his card and comes once for each thing; with
+autonomous activity off he does neither. The Host tells him counts and times, no titles.
 When the Host supplies a valid per-message identity snapshot, each history row
 keeps its real author while separately showing the partner, Live carrier and
 deep cat saved with that message. Legacy rows omit this context instead of
