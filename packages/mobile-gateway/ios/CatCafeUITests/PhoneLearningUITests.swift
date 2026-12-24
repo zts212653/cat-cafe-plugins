@@ -276,6 +276,7 @@ final class PhoneLearningUITests: XCTestCase {
         wait(run)
         XCTAssertTrue(app.buttons["copyMessage-\(id)"].exists)
         try shot("selection-run")
+        waitForQuiet()
         // The second item's middle word, selected in the joined text, quotes that word at its place in the body.
         run.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.84)).doubleTap()
         let menu = app.menuItems["引用回复"]
@@ -358,6 +359,7 @@ final class PhoneLearningUITests: XCTestCase {
         let copies = app.textViews.matching(NSPredicate(format: "value == %@", "snowfall"))
         let second = copies.element(boundBy: 1)
         wait(second)
+        waitForQuiet()
         second.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1)
         let menu = app.menuItems["引用回复"]
         wait(menu)
@@ -371,6 +373,14 @@ final class PhoneLearningUITests: XCTestCase {
         let place = ("snowfall\n-----\n" as NSString).length
         XCTAssertEqual(selected["selectionStart"] as? Int, place, "the pressed copy's place, not the first copy's")
         XCTAssertEqual(selected["selectionEnd"] as? Int, place + ("snowfall" as NSString).length)
+    }
+
+    /// A reply still arriving lays the conversation out again, and that closes the edit menu a press has just opened
+    /// (the words stay selected, the menu is gone). Wait until no cat is answering here before pressing.
+    private func waitForQuiet(file: StaticString = #filePath, line: UInt = #line) {
+        let answering = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element("stopButton"))
+        XCTAssertEqual(XCTWaiter.wait(for: [answering], timeout: 30), .completed, "a cat was still answering", file: file, line: line)
+        sleep(1)
     }
 
     private func insertMessage(_ text: String) throws -> String {
