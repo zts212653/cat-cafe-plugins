@@ -109,7 +109,7 @@ export class Sync {
     });
     this.#helpers = new KeyedDebounce(HELPERS_READ_MS, async (key) => {
       const [threadId, messageId] = JSON.parse(key) as [string, string];
-      this.#messages.read(threadId, [messageId]);
+      if (this.#o.focused().has(threadId)) this.#messages.read(threadId, [messageId]);
     }, log);
     this.#threadMeta = new KeyedDebounce(500, (id) => this.#refreshThread(id), log);
     this.#executions = new KeyedDebounce(800, () => this.#executionsRead.run(), log);

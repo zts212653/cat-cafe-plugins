@@ -508,6 +508,8 @@ export interface SubagentReport {
   readonly phase: 'commentary' | 'final_answer' | 'unknown';
   /** Markdown. */
   readonly content: string;
+  /** Not the one to read first. A helper sent out again has only these until it reports anew. */
+  readonly earlier?: true;
 }
 
 export type ProcessView = 'brief' | 'detail';

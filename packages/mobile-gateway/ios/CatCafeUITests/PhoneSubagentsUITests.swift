@@ -150,8 +150,30 @@ final class PhoneSubagentsUITests: XCTestCase {
         try launch()
         openPlain()
         let stopped = try XCTUnwrap(try play("stopped")["stopped"])
-        waitForLabel(element("subagents-\(stopped)"), containing: "子代理 1 · 1 个已中断")
+        let line = element("subagents-\(stopped)")
+        waitForLabel(line, containing: "子代理 2 · 2 个已中断")
         try shot("subagents-stopped")
+
+        // Sent out again and stopped before it was back: its first report is kept, but not as this round's answer.
+        line.tap()
+        wait(element("subagent-refresh"))
+        element("subagent-refresh").tap()
+        wait(app.staticTexts["尚无子代理消息"])
+        XCTAssertFalse(app.staticTexts["最终回报"].exists)
+        app.buttons["之前的 1 条进展"].tap()
+        wait(app.staticTexts["最终回报"])
+        sleep(1)
+        try shot("subagents-report-earlier")
+    }
+
+    func testAReplyReadHalfwayDoesNotSayRunningForeverWhenItsEndNeverArrives() throws {
+        try launch()
+        try play("unannounced", "start")
+        openPlain()
+        let line = element("subagents-msg_demo_helpers_unannounced")
+        waitForLabel(line, containing: "子代理 1 · 1 个运行中")
+        try play("unannounced", "end")
+        waitForLabel(line, containing: "子代理 1 · 1 个已中断")
     }
 
     func testInTheLeadPresentationAndInEnglish() throws {

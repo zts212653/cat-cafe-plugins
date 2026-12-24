@@ -1291,18 +1291,21 @@ final class ConversationStore: TodoMentionReplySender {
 
     // MARK: Events
 
+    /// Something here still says a reply is being written: its words, its helpers, or the reply as it was read halfway.
+    private var showsUnfinished: Bool { !streams.isEmpty || !liveSubagents.isEmpty || Timeline.helpersAtWork(messages) }
+
     func apply(status: ConversationStatus) {
         conversation?.status = status
         if status.kind.isActive, let runningCat = status.cat, !messages.contains(where: { $0.author.kind == .cat }) {
             optimisticHeaderCat = runningCat
         }
         version += 1
-        guard !status.kind.isActive, !(streams.isEmpty && liveSubagents.isEmpty) else { return }
+        guard !status.kind.isActive, showsUnfinished else { return }
         // The run ended. The final `message` normally replaces the stream; if it never
         // comes (stream dropped, run errored), do not leave half a reply on screen.
         Task {
             try? await Task.sleep(for: .seconds(3))
-            guard !(streams.isEmpty && liveSubagents.isEmpty), conversation?.status.kind.isActive == false else { return }
+            guard showsUnfinished, conversation?.status.kind.isActive == false else { return }
             streams.removeAll()
             liveSubagents = [:]
             version += 1

@@ -94,6 +94,10 @@ public struct SubagentsEvent: Codable, Hashable, Sendable {
 public struct SubagentReports: Codable, Hashable, Sendable {
     public var reports: [Report]
 
+    /// The one to read first; nil while a helper that was sent out again has not reported anew.
+    public var current: Report? { reports.first { $0.earlier != true } }
+    public var earlier: [Report] { reports.filter { $0.earlier == true } }
+
     public struct Report: Codable, Hashable, Sendable, Identifiable {
         public enum Phase: String, Codable, Hashable, Sendable {
             case commentary, unknown
@@ -105,6 +109,7 @@ public struct SubagentReports: Codable, Hashable, Sendable {
         public var phase: Phase
         /// Markdown.
         public var content: String
+        public var earlier: Bool?
     }
 }
 
@@ -114,6 +119,11 @@ extension Message {
 }
 
 extension Timeline {
+    /// A reply that says a helper is still at work: it was read while the reply was being written.
+    public static func helpersAtWork(_ messages: [Message]) -> Bool {
+        messages.contains { ($0.subagents?.running ?? 0) > 0 }
+    }
+
     /// The cats answering in one turn (from one thing the owner says to the next).
     /// Without a name plate the leading cat's words read as if they belonged to whoever spoke before, so when
     /// several cats answer in a turn it is named too. Returns the replies of such turns; `live` are the cats

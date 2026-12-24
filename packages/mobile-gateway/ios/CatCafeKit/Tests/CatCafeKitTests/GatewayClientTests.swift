@@ -219,12 +219,12 @@ final class GatewayClientTests: XCTestCase {
         StubProtocol.answer(status: 200, body: """
         {"messageId":"msg_demo_0203","key":"k","reports":[
           {"id":"2","at":1795959881000,"phase":"final_answer","content":"A 队 **18.8 ms**"},
-          {"id":"1","at":1795959860000,"phase":"commentary","content":"在看"}]}
+          {"id":"1","at":1795959860000,"phase":"commentary","content":"在看","earlier":true}]}
         """)
         let key = #"["[\"exec/demo\",\"turn\"]","a?b"]"#
         let reports = try await client().subagentReports(conversationId: "thread_demo_main", messageId: "msg_demo_0203", key: key)
-        XCTAssertEqual(reports.map(\.phase), [.final, .commentary])
-        XCTAssertEqual(reports.first?.content, "A 队 **18.8 ms**")
+        XCTAssertEqual(reports.current?.content, "A 队 **18.8 ms**")
+        XCTAssertEqual(reports.earlier.map(\.phase), [.commentary])
         XCTAssertEqual(StubProtocol.recorded.map(\.path), ["/v1/conversations/thread_demo_main/messages/msg_demo_0203/subagents/\(key)"])
     }
 

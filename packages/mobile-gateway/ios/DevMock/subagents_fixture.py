@@ -7,14 +7,15 @@ REPORT = ("登录过期是两件事叠在一起：\n\n1. **手机的钟快了 40
 REPORTS = {}
 
 
-def helper(key, status, now, title=None, name=None, ago=60_000, took=None, reports=(), depth=0, **more):
+def helper(key, status, now, title=None, name=None, ago=60_000, took=None, reports=(), depth=0, sent_again=False, **more):
+    """`reports`: the one to read first at the front; all of them are from before when it was sent out again."""
     row = {"key": '["demo","%s"]' % key, "taskId": key, "status": status, "depth": depth, "startedAt": now - ago,
            "durationMs": None if status == "running" else (took or ago), "reports": len(reports), **more}
     if title:
         row["title"] = title
     if name:
         row["name"] = name
-    return row, [{"id": f"{key}-{i}", "at": now - i * 1000, "phase": phase, "content": content}
+    return row, [{"id": f"{key}-{i}", "at": now - i * 1000, "phase": phase, "content": content, **({"earlier": True} if i or sent_again else {})}
                  for i, (phase, content) in enumerate(reports)]
 
 
@@ -107,7 +108,26 @@ def play(state, message, author, owner, cats, cid, scene, step, now):
 
     if scene == "stopped":
         mid = f"msg_demo_helpers_stopped_{now}"
+        # Sent out again after its first report, and stopped before the second.
+        again = helper("refresh", "interrupted", now, "翻换钥匙那段代码", "general-purpose", 19_000, 9_000, [("final_answer", REPORT)], sent_again=True)
         say(f"msg_demo_helpers_sq_{now}", owner, "算了，先别查了", now - 5_000)
-        say(mid, cats["lead"], "", now, view(mid, [(None, [helper("clock", "interrupted", now, "查手机和电脑的钟差多少", "Explore", 20_000, 14_000)], [])]))
+        say(mid, cats["lead"], "", now, view(mid, [(None, [helper("clock", "interrupted", now, "查手机和电脑的钟差多少", "Explore", 20_000, 14_000),
+                                                          again], [])]))
         return {"stopped": mid}
+
+    if scene == "unannounced":
+        # Read while it was being written; then the run ends and its last `message` never reaches the phone.
+        mid = "msg_demo_helpers_unannounced"
+        def reply(status, **more):
+            said = message(cid, mid, author(cats["lead"]), "", now)
+            said["subagents"] = view(mid, [(None, [helper("clock", status, now, "查手机和电脑的钟差多少", "Explore", 20_000, **more)], [])])
+            state.messages[cid] = [m for m in state.messages[cid] if m["id"] != mid] + [said]
+        if step == "start":
+            state.set_status(cid, {"kind": "working", "text": "在等子代理", "at": now, "cat": cats["lead"],
+                                   "executionId": "exec_helpers_un", "invocationId": "inv_helpers_un"})
+            reply("running")
+        else:
+            reply("interrupted", took=14_000)
+            state.set_status(cid, {"kind": "replied", "text": "刚回", "at": now})
+        return {"unannounced": mid}
     return {}

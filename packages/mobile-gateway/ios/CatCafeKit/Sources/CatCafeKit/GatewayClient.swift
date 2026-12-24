@@ -393,9 +393,9 @@ public final class GatewayClient: @unchecked Sendable {
     }
 
     /// What one helper of a reply reported, fetched when it is opened.
-    public func subagentReports(conversationId: String, messageId: String, key: String) async throws -> [SubagentReports.Report] {
+    public func subagentReports(conversationId: String, messageId: String, key: String) async throws -> SubagentReports {
         let (data, _) = try await perform("GET", path: ["v1", "conversations", conversationId, "messages", messageId, "subagents", key])
-        return try decode(SubagentReports.self, data).reports
+        return try decode(SubagentReports.self, data)
     }
 
     /// Remembers the process card view for a conversation on the host.

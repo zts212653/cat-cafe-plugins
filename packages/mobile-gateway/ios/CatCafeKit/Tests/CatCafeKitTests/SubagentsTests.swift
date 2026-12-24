@@ -37,6 +37,26 @@ final class SubagentsTests: XCTestCase {
         XCTAssertNil(helper.elapsed(at: 6000))
     }
 
+    func testAHelperSentOutAgainHasOnlyEarlierReportsUntilItReportsAnew() throws {
+        let one = #"{"id":"1","at":1,"phase":"final_answer","content":"one","earlier":true}"#
+        let two = #"{"id":"2","at":2,"phase":"final_answer","content":"two"}"#
+        let again = try JSONDecoder().decode(SubagentReports.self, from: Data(#"{"reports":[\#(one)]}"#.utf8))
+        XCTAssertNil(again.current, "the report of the round before is not this round's")
+        XCTAssertEqual(again.earlier.map(\.content), ["one"])
+        let back = try JSONDecoder().decode(SubagentReports.self, from: Data(#"{"reports":[\#(two),\#(one)]}"#.utf8))
+        XCTAssertEqual([back.current?.content], ["two"])
+        XCTAssertEqual(back.earlier.map(\.content), ["one"])
+    }
+
+    func testAReplyReadWhileItWasBeingWrittenSaysAHelperIsAtWork() throws {
+        var reply = said("a", "lead")
+        XCTAssertFalse(Timeline.helpersAtWork([reply]))
+        reply.subagents = try helpers(#""total":2,"completed":1,"running":1,"failed":0,"interrupted":0"#)
+        XCTAssertTrue(Timeline.helpersAtWork([said("q", nil), reply]))
+        reply.subagents = try helpers(#""total":2,"completed":1,"running":0,"failed":0,"interrupted":1"#)
+        XCTAssertFalse(Timeline.helpersAtWork([reply]))
+    }
+
     func testAReplyIsNotLostOverHelpersThisBuildCannotRead() throws {
         let later = #"{"id":"m","conversationId":"c","author":{"kind":"cat","catId":"x"},"text":"好了","at":1,"subagents":{"total":"three"}}"#
         let message = try JSONDecoder().decode(Message.self, from: Data(later.utf8))

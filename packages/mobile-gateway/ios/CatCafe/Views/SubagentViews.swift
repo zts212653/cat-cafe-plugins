@@ -151,7 +151,7 @@ struct SubagentsSheet: View {
                     .accessibilityIdentifier("subagentsTitle")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("完成") { dismiss() }.accessibilityIdentifier("subagentsDone")
+                    Button(app.todo.t("newConversationCopy.done")) { dismiss() }.accessibilityIdentifier("subagentsDone")
                 }
             }
             .navigationDestination(for: String.self) { key in
@@ -325,7 +325,7 @@ private struct SubagentReportView: View {
     let target: SubagentsTarget
     let key: String
     let store: ConversationStore
-    @State private var reports: [SubagentReports.Report] = []
+    @State private var reports: SubagentReports?
     @State private var failure: String?
     @State private var showEarlier = false
 
@@ -346,17 +346,22 @@ private struct SubagentReportView: View {
                     }
                     if let failure {
                         RetryNote(text: failure) { Task { await read() } }
-                    } else if helper.reports > 0, reports.isEmpty {
+                    } else if helper.reports > 0, reports == nil {
                         ProgressView().frame(maxWidth: .infinity).padding(.top, 24)
                     }
                 }
-                if let first = reports.first { report(first, first: true) }
-                if reports.count > 1 {
+                if let current = reports?.current {
+                    report(current, first: true)
+                } else if reports != nil {
+                    // Sent out again and not back yet: what it said the last time is not its answer now.
+                    Text(app.todo.t("subexecutionCopy.noMessage")).font(.footnote).foregroundStyle(Palette.muted)
+                }
+                if let earlier = reports?.earlier, !earlier.isEmpty {
                     Button {
                         withAnimation(.easeOut(duration: 0.18)) { showEarlier.toggle() }
                     } label: {
                         HStack(spacing: 5) {
-                            Text(app.todo.t("subexecutionCopy.earlier", args: [.int(reports.count - 1)]))
+                            Text(app.todo.t("subexecutionCopy.earlier", args: [.int(earlier.count)]))
                             Image(systemName: showEarlier ? "chevron.up" : "chevron.down")
                                 .font(.footnote.weight(.semibold)).imageScale(.small)
                         }
@@ -366,7 +371,7 @@ private struct SubagentReportView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    if showEarlier { ForEach(reports.dropFirst()) { report($0, first: false) } }
+                    if showEarlier { ForEach(earlier) { report($0, first: false) } }
                 }
             }
             .padding(.horizontal, 18)
@@ -406,7 +411,7 @@ private struct SubagentReportView: View {
         } catch {
             guard !Task.isCancelled else { return }
             app.handle(error)
-            if reports.isEmpty { failure = AppModel.describe(error) }
+            if reports == nil { failure = AppModel.describe(error) }
         }
     }
 }
