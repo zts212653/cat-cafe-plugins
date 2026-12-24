@@ -41,10 +41,22 @@ enum SelectableRunText {
         let run: QuoteRun
     }
 
-    private static var cache: [String: Built] = [:]
+    /// One block as shown, its quote piece, and the line break that follows it.
+    private struct Part {
+        let shown: NSAttributedString
+        let key: String
+        let piece: QuoteRun.Piece
+        /// The break after the block: its last paragraph's style and its font. Set from the block's style rather
+        /// than read from the shown text, which can be empty (a heading or a link with no words of its own).
+        let breakAttributes: [NSAttributedString.Key: Any]
+    }
+
+    /// Only the look is kept: two runs can look the same yet sit in different places of the body (the same words
+    /// on both sides of a rule), so where a block sits always comes from the blocks being shown.
+    private static var cache: [String: NSAttributedString] = [:]
 
     static func build(_ blocks: [MarkdownBlock.Located], fontSize: CGFloat) -> Built {
-        var parts: [(NSAttributedString, String, QuoteRun.Piece)] = []
+        var parts: [Part] = []
         for (index, located) in blocks.enumerated() {
             let last = index == blocks.count - 1
             switch located.block {
@@ -62,21 +74,18 @@ enum SelectableRunText {
                 continue
             }
         }
-        let key = "run|\(fontSize)|" + parts.map(\.1).joined(separator: "\u{1}")
-        if let hit = cache[key] { return hit }
+        let key = "run|\(fontSize)|" + parts.map(\.key).joined(separator: "\u{1}")
+        let run = QuoteRun(parts.map(\.piece))
+        if let hit = cache[key] { return Built(attributed: hit, key: key, run: run) }
         let joined = NSMutableAttributedString()
         for (index, part) in parts.enumerated() {
-            if index > 0 {
-                // The break belongs to the paragraph before it, and carries its style.
-                let previous = parts[index - 1].0
-                joined.append(NSAttributedString(string: "\n", attributes: previous.attributes(at: max(0, previous.length - 1), effectiveRange: nil)))
-            }
-            joined.append(part.0)
+            // The break belongs to the block before it, so it carries that block's last paragraph style.
+            if index > 0 { joined.append(NSAttributedString(string: "\n", attributes: parts[index - 1].breakAttributes)) }
+            joined.append(part.shown)
         }
-        let built = Built(attributed: joined, key: key, run: QuoteRun(parts.map(\.2)))
         if cache.count > 400 { cache.removeAll(keepingCapacity: true) }
-        cache[key] = built
-        return built
+        cache[key] = joined
+        return Built(attributed: joined, key: key, run: run)
     }
 
     private static func piece(
@@ -88,13 +97,11 @@ enum SelectableRunText {
         before: CGFloat,
         last: Bool,
         list: (number: Int?, depth: Int)? = nil
-    ) -> (NSAttributedString, String, QuoteRun.Piece) {
+    ) -> Part {
         let (words, wordsKey) = SelectableAttributed.inlineMarkdown(text, fontSize: size, lineSpacing: lineSpacing, weight: weight)
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.lineSpacing = lineSpacing
-        paragraph.lineBreakMode = .byWordWrapping
-        paragraph.paragraphSpacing = last ? 0 : 9
-        paragraph.paragraphSpacingBefore = before
+        let base = NSMutableParagraphStyle()
+        base.lineSpacing = lineSpacing
+        base.lineBreakMode = .byWordWrapping
         let out = NSMutableAttributedString()
         var marker = ""
         if let list {
@@ -112,17 +119,39 @@ enum SelectableRunText {
                 ])
             }
             let words = indent + ceil(shown.size().width) + 8
-            paragraph.firstLineHeadIndent = indent
-            paragraph.headIndent = words
-            paragraph.tabStops = [NSTextTab(textAlignment: .left, location: words, options: [:])]
+            base.firstLineHeadIndent = indent
+            base.headIndent = words
+            base.tabStops = [NSTextTab(textAlignment: .left, location: words, options: [:])]
             out.append(shown)
             out.append(NSAttributedString(string: "\t", attributes: [.font: UIFont.systemFont(ofSize: size)]))
             marker = shown.string + "\t"
         }
         out.append(words)
-        out.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: out.length))
+        // A line break inside the block starts a new paragraph for the text system, and paragraph styles act on each
+        // one: the space before goes on the block's first paragraph only, the 9 pt after on its last only, and a
+        // list item's later paragraphs start where its words do, not at its marker.
+        func style(first: Bool, closing: Bool) -> NSParagraphStyle {
+            let style = base.mutableCopy() as! NSMutableParagraphStyle
+            if !first { style.firstLineHeadIndent = base.headIndent }
+            style.paragraphSpacingBefore = first ? before : 0
+            style.paragraphSpacing = closing && !last ? 9 : 0
+            return style
+        }
+        let whole = out.string as NSString
+        var paragraphs: [NSRange] = []
+        whole.enumerateSubstrings(in: NSRange(location: 0, length: whole.length), options: [.byParagraphs, .substringNotRequired]) {
+            _, _, enclosing, _ in paragraphs.append(enclosing)
+        }
+        for (index, range) in paragraphs.enumerated() {
+            out.addAttribute(.paragraphStyle, value: style(first: index == 0, closing: index == paragraphs.count - 1), range: range)
+        }
+        let breakAttributes: [NSAttributedString.Key: Any] = [
+            .paragraphStyle: style(first: paragraphs.count <= 1, closing: true),
+            .font: UIFont.systemFont(ofSize: size, weight: weight),
+        ]
         let key = "\(wordsKey)|\(list.map { "\($0.number ?? -1).\($0.depth)" } ?? "")|\(before)|\(last)"
-        return (out, key, QuoteRun.Piece(marker: marker, rendered: words.string, markdown: text, origin: origin))
+        return Part(shown: out, key: key, piece: QuoteRun.Piece(marker: marker, rendered: words.string, markdown: text, origin: origin),
+                    breakAttributes: breakAttributes)
     }
 
     /// A code block's text: monospaced, each line whole (it scrolls sideways).
