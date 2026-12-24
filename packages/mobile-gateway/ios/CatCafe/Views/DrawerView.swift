@@ -257,6 +257,8 @@ struct DrawerOverlay: View {
             }
         }
         .accessibilityIdentifier("\(prefix)-\(conversation.id)")
+        // A row that moves to the other section is a new one; kept, it stays as it was drawn there.
+        .id("\(prefix)-\(conversation.id)")
     }
 
     private var bottomBar: some View {
