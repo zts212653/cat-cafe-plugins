@@ -110,7 +110,7 @@ test('when he moves on he goes somewhere else, also from where a play left him',
 test('his idles come by their weight, not the same one twice while there is another; one without any never does', () => {
   const [V1, V2, V3] = ['FS_IDLE_V1', 'FS_IDLE_V2', 'FS_IDLE_V3'];
   const played = (weights = {}) => {
-    const clips = { ...WORLD.clips }, n = { [V1]: 0, [V2]: 0, [V3]: 0 }; let was = null, on = null, twice = 0;
+    const clips = Object.fromEntries(Object.entries(WORLD.clips).map(([id, c]) => [id, c.hub === 'FS' && c.kind === 'idle' ? { ...c, weight: +[V1, V2, V3].includes(id) } : c])), n = { [V1]: 0, [V2]: 0, [V3]: 0 }; let was = null, on = null, twice = 0;
     for (const id in weights) clips[id] = { ...clips[id], weight: weights[id] };
     const w = world({ seed: 1, data: { ...WORLD, clips } });
     w.run(900000, () => {
@@ -125,4 +125,13 @@ test('his idles come by their weight, not the same one twice while there is anot
   const more = played({ [V1]: 4 }); assert.ok(more[V1] > 1.3 * more[V2] && more[V1] > 1.3 * more[V3], JSON.stringify(more));
   const without = played({ [V3]: 0 }); assert.equal(without[V3], 0); assert.ok(without[V2] > 10);
   const one = played({ [V2]: 0, [V3]: 0 }); assert.equal(one[V2] + one[V3], 0); assert.ok(one.twice > 10, JSON.stringify(one));
+});
+
+test('every pose he rests in has an idle, which starts and ends on its drawing and repeats none', () => {
+  const idles = Object.entries(WORLD.clips).filter(([, c]) => c.kind === 'idle');
+  for (const hub of ['FS', 'SS', 'LOAF', 'NAP', 'ST']) assert.ok(idles.some(([, c]) => c.hub === hub), hub);
+  for (const [name, { frames, exits }] of idles) {
+    assert.equal(new Set(frames).size, frames.length, `${name}: no drawing twice`);
+    assert.ok(exits[0] === 0 && exits.at(-1) === frames.length - 1, `${name}: from its pose's drawing back to it`);
+  }
 });

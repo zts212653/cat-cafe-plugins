@@ -843,7 +843,7 @@ function startExitRun() {
 //   play    before reachPeak the sheet stays put; through pullRange its near edge goes with his paw on the floor (clip.pawX:
 //           the rightmost drawn pixel in the 12 rows above the line, measured by build_director.py: the manifest's
 //           rightPawTipXCanonPx follows his body's edge after f20), from where the paw came down; studyHold back and forth
-//           for STUDY_MS, STUDY_SLOW times slower; the rest back to the front sit, the sheet where he left it. Either order
+//           for STUDY_MS (longer and slower he looked stuck: hydrogen 12-24); the rest back to the front sit, the sheet where he left it. Either order
 //           plays: v2 pulls the sheet in and then studies it; v3 (12-06) keeps his paw out on it while he studies (the
 //           sheet in front of him, not under him) and the pull is his paw coming back (build_director.py takes v3's
 //           phases from the paw as measured, its manifest still names v2's)
@@ -855,7 +855,7 @@ function startExitRun() {
 const DRAFT_SPOTS = FLOOR_SPOTS;
 // PAPER_W: the sheet's width, of his front sit's (64 px: 30 x 18 px). Half read as a memo, faint, mostly hidden once
 // pulled in; 0.6 with the firmer shadow read better on both the sidebar and the white page (hydrogen 12-05, stills A/B)
-const DRAFT_EVERY = 3, PAPER_W = 0.6, PAPER_INSET = 8, PAPER_FADE_MS = 500, STUDY_MS = [2500, 4000], STUDY_SLOW = 1.6;
+const DRAFT_EVERY = 3, PAPER_W = 0.6, PAPER_INSET = 8, PAPER_FADE_MS = 500, STUDY_MS = [1200, 2000];
 const FS_W = (() => { const f = WD.frames[C['hub-FS'].frames[0]]; return f[2] / WD.scale; })();   // canvas px
 // the sheet: { key: its spot, seg, rel: near edge in canvas px from the spot's x, side: +1 lies right of its near edge, born };
 // oldPaper: the one fading out where he left it before ({ ..., gone: when it started fading })
@@ -945,8 +945,7 @@ function draftStep() {
 const DRAFT_EXIT_X = 1.5;
 function draftMs() {
   const c = clip(), base = 1000 / c.fps / c.speed;
-  if (cat.exitRun) return base / (cat.wantReact ? 3 : DRAFT_EXIT_X);
-  return cat.draft.phase === 'study' ? base * STUDY_SLOW : base;
+  return cat.exitRun ? base / (cat.wantReact ? 3 : DRAFT_EXIT_X) : base;
 }
 function endDraft() { cat.draft = null; S.idleLoops++; hold('FS', rr(IDLE_GAP[0], IDLE_GAP[1])); }   // as after a whole idle loop
 // a new goal or your hand during the draft

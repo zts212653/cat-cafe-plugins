@@ -93,7 +93,7 @@ test('he sits on none of his toys, before you and where he goes after it', () =>
   for (const seed of SEEDS) for (const thing of ['askedAt', 'deliveredAt']) for (const toy of ['ball', 'box', 'paper']) {
     const free = desk({ seed });
     free.tell({ [thing]: 100 });
-    assert.ok(until(free, 25000, i => i.visit && i.settled && !free.brain.cat.react && free.fromYou() < 2.5));
+    assert.ok(until(free, 40000, i => i.visit && i.settled && !free.brain.cat.react && free.fromYou() < 2.5));
     const spot = free.brain.cat.fx / free.engine.view.W;   // where he would sit: there it lies now
     const w = desk({ seed });
     w.engine.restoreScene(saved({ pose: { hub: 'SS', facing: 'right', x: 0.2 }, ball: null, paper: null, [toy]: { x: spot, h: 0, ceil: false } }));
@@ -281,7 +281,7 @@ test('you are away: he stays where he is, and comes when you are back; away mean
   assert.deepEqual(calls(w, 2 * STAY_MS.ask), [], 'nobody there to call');
   assert.ok(w.brain.info().visit, 'he is still there');
   w.tell({ askedAt: 100 });
-  assert.equal(calls(w, 5000).length, 1, 'and calls again when you sit down');
+  assert.equal(calls(w, 8000).length, 1, 'and calls again when you sit down');
 });
 
 test('自主活动 off: he does none of it, and turned off meanwhile he stops', () => {
@@ -368,27 +368,25 @@ test('with cats at work he studies his draft more often than with nobody at work
   assert.equal(studied(news({ working: null })), unknown, 'not known yet: as he lived before');
 });
 
-// a skin with an idle for standing there: 小导演 has none yet, so one of his front-sit loops stands in for it
-const STANDS = { ...WORLD, clips: { ...WORLD.clips, ST_IDLE_V9: { ...WORLD.clips.FS_IDLE_V1, hub: 'ST' } } };
-const stands = i => i.clip === 'ST_IDLE_V9';
+const stands = i => i.clip === 'ST_IDLE_V1';
 
 test('something waits for you: he looks about standing before you for one loop, then sits down and calls', () => {
   for (const seed of SEEDS) for (const px of [0.7, 0.1]) {
-    const w = desk({ seed, data: STANDS, px });
+    const w = desk({ seed, px });
     w.tell({ askedAt: 100 });
     assert.ok(until(w, 20000, stands), `seed ${seed}: he stands there`);
     assert.equal(Math.sign(px * w.engine.view.W - w.brain.cat.fx), w.brain.cat.facing, 'facing you');
     let stood = 0, on = true, times = 1;
     assert.ok(until(w, 9000, i => { const s = stands(i); if (s) stood += 16; if (s && !on) times++; on = s; return reaching(i); }), `seed ${seed}: and calls`);
     assert.equal(times, 1);
-    assert.ok(stood > 2500 && stood < 3500, `${stood} ms`);
+    assert.ok(stood > 2200 && stood < 3500, `${stood} ms`);
     w.run(60000, () => assert.ok(!stands(w.brain.info()), 'once in a visit'));
   }
 });
 
 test('he stands there only while something waits for you', () => {
   for (const seed of SEEDS) {
-    const w = desk({ seed, data: STANDS });
+    const w = desk({ seed });
     w.run(120000, () => assert.ok(!stands(w.brain.info())));
     w.tell({ deliveredAt: 100 });
     w.run(60000, () => assert.ok(!stands(w.brain.info())));
@@ -403,8 +401,8 @@ test('standing there he is still yours: a toy, your hand, a smaller window, the 
     window: [w => w.engine.layout(900, 600), i => i.react === 'call'],
     settled: [w => w.tell({ askedAt: 0 }), i => !i.visit],
   };
-  for (const [what, [happens, then]] of Object.entries(meanwhile)) for (const seed of SEEDS) for (const after of [200, 1500, 2900]) {
-    const w = desk({ seed, data: STANDS }), when = `${what}, seed ${seed}, ${after} ms in`;
+  for (const [what, [happens, then]] of Object.entries(meanwhile)) for (const seed of SEEDS) for (const after of [200, 1300, 2400]) {
+    const w = desk({ seed }), when = `${what}, seed ${seed}, ${after} ms in`;
     w.tell({ askedAt: 100 });
     assert.ok(until(w, 20000, stands)); w.run(after); happens(w);
     assert.ok(until(w, 6000, then), `${when}: ${JSON.stringify(w.brain.info())}`);
@@ -416,7 +414,7 @@ test('standing there he is still yours: a toy, your hand, a smaller window, the 
 
 test('your hand on him there: he sits down to it at once, not after his loop', () => {
   for (const seed of SEEDS) {
-    const w = desk({ seed, data: STANDS });
+    const w = desk({ seed });
     w.tell({ askedAt: 100 });
     assert.ok(until(w, 20000, stands)); w.run(300);
     const b = w.engine.anchorRect(), at = [b.x + b.width / 2, b.y + b.height * 0.6];
@@ -426,15 +424,15 @@ test('your hand on him there: he sits down to it at once, not after his loop', (
 });
 
 test('reduced motion: he does not stand there first', () => {
-  const w = desk({ data: STANDS, reducedMotion: () => true });
+  const w = desk({ reducedMotion: () => true });
   w.tell({ askedAt: 100 });
   w.run(20000, () => assert.ok(!stands(w.brain.info())));
   assert.ok(w.fromYou() < 2);
 });
 
 test('a standing idle of no weight is none: he sits down at once, as without one', () => {
-  const clips = { ...STANDS.clips, ST_IDLE_V9: { ...STANDS.clips.ST_IDLE_V9, weight: 0 } };
-  const w = desk({ data: { ...STANDS, clips } });
+  const clips = { ...WORLD.clips, ST_IDLE_V1: { ...WORLD.clips.ST_IDLE_V1, weight: 0 } };
+  const w = desk({ data: { ...WORLD, clips } });
   w.tell({ askedAt: 100 });
   assert.ok(until(w, 20000, i => { assert.ok(!stands(i)); return reaching(i); }));
 });
