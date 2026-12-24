@@ -10,7 +10,7 @@
 export const STAY_MS = Object.freeze({ ask: 180000, paper: 120000 });
 export const AGAIN_MS = 600000;
 /** ms to each call: the first as soon as he sits before you, the others from the end of the one before */
-export const CALLS = Object.freeze([0, 6000, 25000, 60000]);
+export const CALLS = Object.freeze([0, 15000, 35000, 60000]);
 
 export function createVisits() {
   let news = null;    // the latest { here, working, askedAt, deliveredAt }
@@ -52,7 +52,8 @@ export function createVisits() {
       visit.callAt ??= t + CALLS[visit.calls];
       return news.here && t >= visit.callAt;
     },
-    called() { visit.calls++; visit.callAt = null; },
+    /** He calls now; true when he has before. */
+    called() { visit.callAt = null; return visit.calls++ > 0; },
     /** He has something to put down before you. */
     get toLay() { return !!visit && visit.paper && !visit.laid; },
     laid() { visit.laid = true; },

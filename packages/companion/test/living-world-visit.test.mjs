@@ -21,6 +21,8 @@ function desk({ x = 0.2, px = 0.7, seed = 7, ...rest } = {}) {
 }
 const front = i => i.settled && i.hub === 'FS';
 const reaching = i => i.react === 'call' && i.clip === 'fs-retain', watching = i => i.react === 'call' && i.clip === 'fs-sniff';
+/** how often his paw goes out in ms */
+function reaches(w, ms) { let n = 0, on = false; w.run(ms, () => { const q = reaching(w.brain.info()); if (q && !on) n++; on = q; }); return n; }
 /** the calls he makes in ms (his paw goes out; twice in one call), each counted once, with their times from now */
 function calls(w, ms) {
   const at = [], t0 = w.now(); let last = -Infinity;
@@ -54,10 +56,20 @@ test('he does not nag: a few calls further and further apart, then he goes, and 
     assert.ok(until(w, 20000, i => i.visit));
     const at = calls(w, STAY_MS.ask + 5000), gaps = at.slice(1).map((t, i) => t - at[i]);
     assert.equal(at.length, CALLS.length);
-    assert.ok(gaps[0] < 30000, `the second follows while you still remember the first (${gaps[0]} ms)`);
+    assert.ok(gaps[0] > 20000 && gaps[0] < 45000, `the second is not at once, and not when you have forgotten the first (${gaps[0]} ms)`);
     gaps.slice(1).forEach((gap, i) => assert.ok(gap > gaps[i], `each wait longer than the last (${gaps})`));
     assert.equal(w.brain.info().visit, null, 'then he leaves you alone');
     assert.deepEqual(calls(w, AGAIN_MS + 60000), [], 'the same thing is told once');
+  }
+});
+
+test('the first time he calls twice over, later once', () => {
+  for (const seed of SEEDS) {
+    const w = desk({ seed });
+    w.tell({ askedAt: 100 });
+    assert.ok(until(w, 20000, i => i.react === 'call'));
+    assert.equal(reaches(w, 15000), 2, `seed ${seed}`);
+    assert.equal(reaches(w, STAY_MS.ask - 25000), CALLS.length - 1, `seed ${seed}: one each`);
   }
 });
 

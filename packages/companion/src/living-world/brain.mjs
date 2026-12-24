@@ -2502,7 +2502,7 @@ function layGiftDraft() {
 // where you look and not on what you point at; further off when a toy, the box or the edge is there; far enough for a walk,
 // so you see him come. There he puts down what he brought (LAY_MS with his head down over it; till his own art of carrying a
 // sheet is in, it is his draft sheet), or sits down facing your pointer and calls (CALL): he reaches towards it with his
-// paw and looks at it, twice. Till you answer he keeps an eye on it (WATCH_MS at a time), and turns round to it once it has
+// paw and looks at it, twice, and once when he calls again (twice each time: 「略带烦人」, hydrogen 12-24). Till you answer he keeps an eye on it (WATCH_MS at a time), and turns round to it once it has
 // stayed on his other side for ASIDE_MS (not each time it crosses him)
 const visits = createVisits();
 let brought = false;   // the sheet he brought lies there
@@ -2585,7 +2585,7 @@ function visitAct(hub, justArrived) {
   const I = S.idle;
   I.asideAt = aside ? I.asideAt ?? S.simT : null;
   if (aside && S.simT - I.asideAt >= ASIDE_MS) play('fs-to-ws');
-  else if (visits.callDue(S.simT)) { if (aside) play('fs-to-ws'); else { visits.called(); I.watched = true; startCall(CALL); } }
+  else if (visits.callDue(S.simT)) { if (aside) play('fs-to-ws'); else { const again = visits.called(); I.watched = true; startCall(again ? CALL.slice(2) : CALL); } }
   else if (!I.watched && !aside && S.ptr.x >= 0) { I.watched = true; startCall([['fs-sniff', rr(WATCH_MS[0], WATCH_MS[1])]]); }
   else { I.watched = false; playIdle('FS'); }
   return true;
