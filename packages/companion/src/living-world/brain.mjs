@@ -32,7 +32,7 @@ const WALK_LENS = (() => {
   return L;
 })();
 const walkLen = n => WALK_LENS[n];
-const IDLES = {}; for (const [n, c] of Object.entries(C)) if (c.kind === 'idle') (IDLES[c.hub] = IDLES[c.hub] || []).push(n);
+const IDLES = {}; for (const [n, c] of Object.entries(C)) if (c.kind === 'idle' && c.weight !== 0) (IDLES[c.hub] = IDLES[c.hub] || []).push(n);   // one of no weight is out of the rotation
 // standing up / down: four cats share this file and only an outfit whose pack has the M171 set uses it (守望猫 12-02);
 // build_director.py packs all four of those clips or none
 const WSET = !!C['ws-turn'], UP = WSET ? 'ss-to-ws' : 'ss-to-st', DOWN = WSET ? 'ws-to-ss' : 'st-to-ss';
@@ -732,7 +732,7 @@ function decide(hub, from) {
   if (tgt && (tripPending() || !atTarget(tgt))) {
     if (!cat.path) {
       cat.path = plan(cat.seg, cat.fx, tgt); const P = overSheet(cat.path);
-      if (P) { if (P === paper) putAway(); return hold(hub, PAPER_FADE_MS - (S.simT - oldPaper.gone) + 1); }
+      if (P) { cat.path = null; if (P === paper) putAway(); return hold(hub, PAPER_FADE_MS - (S.simT - oldPaper.gone) + 1); }
     }
     if (cat.path && cat.path.length) return move(hub);
   }
@@ -774,7 +774,7 @@ function act(hub, from) {
 // one of his idles there, by weight (the skin's; 1 without one), not the one just played when there is another
 const weight = n => C[n].weight ?? 1;
 function playIdle(hub) {
-  const last = S.idle && S.idle.lastIdle, others = IDLES[hub].filter(n => n !== last && weight(n) > 0), opts = others.length ? others : IDLES[hub];
+  const last = S.idle && S.idle.lastIdle, others = IDLES[hub].filter(n => n !== last), opts = others.length ? others : IDLES[hub];
   let u = rnd() * opts.reduce((all, n) => all + weight(n), 0), at = 0;
   while (at < opts.length - 1 && u >= weight(opts[at])) u -= weight(opts[at++]);
   if (S.idle) S.idle.lastIdle = opts[at];
@@ -881,9 +881,9 @@ function paperReach(P) {
 /** The sheet by him that his way leads over, if one does: he takes it along, and gets up once it is gone (it lay there 2.5 s
  * more, and he trod on it: opus55 12-24). Not one he was called away from: that waits for him. */
 function overSheet(path) {
-  const st = path && path[0], K = putOff(), P = paper || (oldPaper && S.simT - oldPaper.gone < PAPER_FADE_MS ? oldPaper : null);
-  if (!P || !Number.isFinite(P.nx) || cat.seg !== 'floorL' || !st || st.type !== 'walk' || (K && K.kind === 'draft')) return null;
-  const r = paperRect(P.nx, P.side, 0), mid = r.x + r.w / 2; return (mid - cat.fx) * (st.x - mid) > 0 ? P : null;
+  const st = path && path[0], K = putOff(); if (cat.seg !== 'floorL' || !st || st.type !== 'walk' || (K && K.kind === 'draft')) return null;
+  const onto = P => { const r = paperRect(P.nx, P.side, 0), to = Math.sign(r.x + r.w / 2 - cat.fx); return (st.x - cat.fx) * to > 0 && (st.x - (to > 0 ? r.x : r.x + r.w)) * to > 0; };   // towards it, and past its near edge
+  return [oldPaper, paper].find(P => P && Number.isFinite(P.nx) && !(P.gone != null && S.simT - P.gone >= PAPER_FADE_MS) && onto(P)) || null;
 }
 /** Where a sheet would lie on this side of him: its near edge; null when it has no room there. */
 function sheetRoom(side) {

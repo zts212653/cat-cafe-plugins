@@ -50,6 +50,32 @@ test('his way leads over the sheet by him: it is gone before he is on it', () =>
   assert.ok(went > 4, `${went} ways led over it`);
 });
 
+test('while he waits for the sheet to go your hand and a toy reach him at once', () => {
+  let waited = 0;
+  for (const seed of SEEDS) for (const toy of [false, true]) {
+    const w = alone(seed); w.brain.walkTo(0.3 * w.engine.view.W);
+    assert.ok(until(w, 20000, i => i.settled)); w.engine.give('draft');
+    assert.ok(until(w, 20000, i => i.draft) && until(w, 30000, i => !i.draft && i.settled && i.sheet && i.hub === 'FS'));
+    const [x0, x1] = w.brain.info().sheet, { fx } = w.brain.cat, side = Math.sign((x0 + x1) / 2 - fx);
+    w.brain.walkTo(fx + side * 500);
+    if (!until(w, 3000, i => i.kind === 'hub' && i.hub === 'FS' && w.brain.cat.holdMs > 300)) continue;
+    waited++;
+    if (toy) { w.engine.give('ball'); assert.ok(until(w, 200, i => i.play), `seed ${seed}: the toy`); continue; }
+    const b = w.engine.anchorRect(), at = [b.x + b.width / 2, b.y + b.height * 0.6];
+    w.engine.pointerMove(...at); w.engine.pointerDown(...at);
+    assert.ok(until(w, 200, i => i.react), `seed ${seed}: your hand`);
+  }
+  assert.ok(waited > 4, `${waited}`);
+});
+
+test('his way ends on a sheet lying further off: it goes too, from whichever side he comes', () => {
+  for (const seed of SEEDS) for (const from of [0.25, 0.75]) {
+    const w = alone(seed, { pose: { hub: 'SS', facing: from < 0.5 ? 'right' : 'left', x: from }, paper: { x: 0.5 } }); w.run(100);
+    const [x0, x1] = w.brain.info().sheet; w.brain.walkTo(from < 0.5 ? x0 + 0.3 * (x1 - x0) : x1 - 0.3 * (x1 - x0));
+    assert.ok(until(w, 20000, i => { assert.ok(!i.sheet || i.fx < x0 - 40 || i.fx > x1 + 40, `seed ${seed}: he treads on it (${i.fx}, ${i.sheet})`); return i.settled && i.fx > x0 && i.fx < x1; }));
+  }
+});
+
 test('you have seen what he brought: the sheet goes as he gets up, and he is never on it', () => {
   for (const seed of SEEDS) for (const px of [0.3, 0.5, 0.7]) {
     const w = alone(seed, { pose: { hub: 'SS', facing: 'right', x: 0.15 } }), tell = at => w.engine.setHousehold({ here: true, working: 0, askedAt: 0, deliveredAt: at });

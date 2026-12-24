@@ -431,3 +431,10 @@ test('reduced motion: he does not stand there first', () => {
   w.run(20000, () => assert.ok(!stands(w.brain.info())));
   assert.ok(w.fromYou() < 2);
 });
+
+test('a standing idle of no weight is none: he sits down at once, as without one', () => {
+  const clips = { ...STANDS.clips, ST_IDLE_V9: { ...STANDS.clips.ST_IDLE_V9, weight: 0 } };
+  const w = desk({ data: { ...STANDS, clips } });
+  w.tell({ askedAt: 100 });
+  assert.ok(until(w, 20000, i => { assert.ok(!stands(i)); return reaching(i); }));
+});
