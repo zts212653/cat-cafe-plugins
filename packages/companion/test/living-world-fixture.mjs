@@ -6,10 +6,11 @@ import { createDirectorEngine } from '../src/living-world/engine.mjs';
 export const WORLD = JSON.parse(readFileSync(new URL('../assets/skins/xianxian-director/world.json', import.meta.url), 'utf8'));
 export const AREA = [1440, 860];
 
-/** stand: the Host's standHeight (default 150). store: the scene fields the Host stores (box among them by default). */
-export function world({ at = 1000, seed = 7, stand, store = ['box'], kept = true, reducedMotion } = {}) {
+/** stand: the Host's standHeight (default 150). store: the scene fields the Host stores (box among them by default). data: another
+ * skin's world. */
+export function world({ at = 1000, seed = 7, stand, store = ['box'], kept = true, reducedMotion, data = WORLD } = {}) {
   let t = at;
-  const engine = createDirectorEngine({ data: WORLD, now: () => t, seed, reducedMotion });
+  const engine = createDirectorEngine({ data, now: () => t, seed, reducedMotion });
   engine.atlases.forEach((_, index) => { engine.atlases[index] = { index }; });
   engine.setSceneFields(store);
   engine.sceneKept = () => kept;

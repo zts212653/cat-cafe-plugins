@@ -32,7 +32,7 @@ const WALK_LENS = (() => {
   return L;
 })();
 const walkLen = n => WALK_LENS[n];
-const IDLES = {}; for (const [n, c] of Object.entries(C)) if (c.kind === 'idle') (IDLES[c.hub] = IDLES[c.hub] || []).push(n);
+const IDLES = {}; for (const [n, c] of Object.entries(C)) if (c.kind === 'idle' && c.weight !== 0) (IDLES[c.hub] = IDLES[c.hub] || []).push(n);   // one of no weight is out of the rotation
 // standing up / down: four cats share this file and only an outfit whose pack has the M171 set uses it (守望猫 12-02);
 // build_director.py packs all four of those clips or none
 const WSET = !!C['ws-turn'], UP = WSET ? 'ss-to-ws' : 'ss-to-st', DOWN = WSET ? 'ws-to-ss' : 'st-to-ss';
@@ -98,6 +98,7 @@ const S = {
   // what a kept scene left unfinished (restoreScene): the beret askew till he starts putting it right (hatKept), a draft or a
   // groom till he takes it up again (resume: { kind, frame } as kept); lastSolo, the last of his own things he did
   hatKept: false, resume: null, lastSolo: null,
+  rested: {},   // by pose, the last idles he had there, newest first (playIdle)
 };
 const reduced = () => reducedMotion();
 const V = { W: 0, H: 0, dpr: 1, k: kOf(S.size) };
@@ -332,6 +333,8 @@ function play(name, at = 0) {
   if (C[name].kind === 'hub') cat.holdMs = cat.holdNext || 0, cat.holdNext = 0;
   show();
 }
+// between two of his loops he is on the hub's one drawing: a frame or two (0.45-1.3 s, every 3 s, read as 「完全定住」: opus55 12-24)
+const IDLE_GAP = [60, 130];
 function hold(hub, ms) { if (ask) return; cat.holdNext = ms; play('hub-' + hub); }   // the hub frame between loops / while standing
 function show() {
   if (cat.react && cat.clip === cat.react.name) return reactStep();
@@ -369,7 +372,7 @@ const stopsHere = () => !cat.walk || cat.walk.c <= 0 || cat.goalVer !== S.goalVe
 function ended() {
   const c = clip(), name = cat.clip;
   if (c.kind === 'idle' && cat.play) return decide(c.hub, name);   // the crouch's wiggle during a play: straight on
-  if (c.kind === 'idle') { S.idleLoops++; return hold(c.hub, rr(450, 1300)); }   // a whole loop played: back on the hub a moment
+  if (c.kind === 'idle') { S.idleLoops++; return hold(c.hub, rr(IDLE_GAP[0], IDLE_GAP[1])); }   // a whole loop played
   if (c.kind === 'hub') return decide(c.hub, name);
   if (c.kind === 'walk' && c.to === 'ST') { cat.walk = null; return decide('ST', name); }
   if (name === BRIDGE && cat.bridge) {   // off the bridge into the next jump's take-off crouch
@@ -695,12 +698,12 @@ function startIdle(opts = {}) {
   const d = sp => { const p = spotXY(sp), s = p && seg(p.seg); return s ? Math.hypot(p.x - here.x, s.y - here.y) : 1e9; };
   cands.sort((a, b) => d(a) - d(b));
   const spot = cands[0] || { key: 'M', seg: 'floorL' };
-  S.idle = { spot, arrived: false, relocateAt: Infinity, since: S.simT, napped: false, lastIdle: null };
+  S.idle = { spot, arrived: false, relocateAt: Infinity, since: S.simT, napped: false };
   setGoal({ kind: 'idle' });
 }
 function relocate() {
   if (CLIMB && rnd() < 1 / TRIP_EVERY) { const tr = makeTrip(); if (tr) return startTrip(tr); }
-  const I = S.idle, opts = idleSpots().filter(sp => sp.key !== I.spot.key);
+  const I = S.idle, opts = idleSpots().filter(sp => sp.key !== I.spot.key && !atTarget(spotXY(sp)));   // not the one he already sits at (a play had left him there: he stayed on)
   const pick = opts[Math.floor(rnd() * opts.length)] || I.spot;
   S.idle = { ...I, spot: pick, arrived: false, relocateAt: Infinity, napped: false, trip: null };
   setGoal({ kind: 'idle' });
@@ -728,7 +731,10 @@ function decide(hub, from) {
   if (toyWaits()) { cat.path = null; return hold(hub, 48); }
   const tgt = targetOf();
   if (tgt && (tripPending() || !atTarget(tgt))) {
-    if (!cat.path) cat.path = plan(cat.seg, cat.fx, tgt);
+    if (!cat.path) {
+      cat.path = plan(cat.seg, cat.fx, tgt); const P = overSheet(cat.path);
+      if (P) { cat.path = null; if (P === paper) putAway(); return hold(hub, PAPER_FADE_MS - (S.simT - oldPaper.gone) + 1); }
+    }
     if (cat.path && cat.path.length) return move(hub);
   }
   cat.path = null;
@@ -766,12 +772,15 @@ function act(hub, from) {
   if (hub === 'SS') return play('ss-to-fs');
   cat.act = 'idle'; return playIdle('FS');
 }
+// one of his idles there, by weight (the skin's; 1 without one), not the one just played when there is another; of four or
+// more neither of the last two (12-24, 小导演: the same look up came 5 times in 75 s, once 3 s after itself), wherever he sat
+const weight = n => C[n].weight ?? 1;
 function playIdle(hub) {
-  const opts = IDLES[hub], I = S.idle || {};
-  let pick = opts[Math.floor(rnd() * opts.length)];
-  if (opts.length > 1 && pick === I.lastIdle) pick = opts[(opts.indexOf(pick) + 1) % opts.length];
-  if (S.idle) S.idle.lastIdle = pick;
-  return play(pick);
+  const all = IDLES[hub], last = (S.rested[hub] || []).slice(0, Math.min(all.length - 1, all.length > 3 ? 2 : 1)), opts = all.filter(n => !last.includes(n));
+  let u = rnd() * opts.reduce((sum, n) => sum + weight(n), 0), at = 0;
+  while (at < opts.length - 1 && u >= weight(opts[at])) u -= weight(opts[at++]);
+  S.rested[hub] = [opts[at], ...last].slice(0, 2);
+  return play(opts[at]);
 }
 // idle: whole loops of his own idles where he is, a hub frame between them; now and then down a pose (side sit, loaf,
 // nap) and back up; after a while to the other resting place
@@ -836,7 +845,7 @@ function startExitRun() {
 //   play    before reachPeak the sheet stays put; through pullRange its near edge goes with his paw on the floor (clip.pawX:
 //           the rightmost drawn pixel in the 12 rows above the line, measured by build_director.py: the manifest's
 //           rightPawTipXCanonPx follows his body's edge after f20), from where the paw came down; studyHold back and forth
-//           for STUDY_MS, STUDY_SLOW times slower; the rest back to the front sit, the sheet where he left it. Either order
+//           for STUDY_MS (longer and slower he looked stuck: hydrogen 12-24); the rest back to the front sit, the sheet where he left it. Either order
 //           plays: v2 pulls the sheet in and then studies it; v3 (12-06) keeps his paw out on it while he studies (the
 //           sheet in front of him, not under him) and the pull is his paw coming back (build_director.py takes v3's
 //           phases from the paw as measured, its manifest still names v2's)
@@ -848,7 +857,7 @@ function startExitRun() {
 const DRAFT_SPOTS = FLOOR_SPOTS;
 // PAPER_W: the sheet's width, of his front sit's (64 px: 30 x 18 px). Half read as a memo, faint, mostly hidden once
 // pulled in; 0.6 with the firmer shadow read better on both the sidebar and the white page (hydrogen 12-05, stills A/B)
-const DRAFT_EVERY = 3, PAPER_W = 0.6, PAPER_INSET = 8, PAPER_FADE_MS = 500, STUDY_MS = [2500, 4000], STUDY_SLOW = 1.6;
+const DRAFT_EVERY = 3, PAPER_W = 0.6, PAPER_INSET = 8, PAPER_FADE_MS = 500, STUDY_MS = [1200, 2000];
 const FS_W = (() => { const f = WD.frames[C['hub-FS'].frames[0]]; return f[2] / WD.scale; })();   // canvas px
 // the sheet: { key: its spot, seg, rel: near edge in canvas px from the spot's x, side: +1 lies right of its near edge, born };
 // oldPaper: the one fading out where he left it before ({ ..., gone: when it started fading })
@@ -870,6 +879,13 @@ const nearRel = P => (paperNear(P) - cat.fx) * cat.facing / V.k;   // canvas px 
 function paperReach(P) {
   const D = C['fs-draft'], n = nearRel(P), peak = D.pawX[D.reachPeak] - REFX;
   return P.side === cat.facing && n <= peak - 2 && n >= D.pawX[0] - REFX ? n : null;
+}
+/** The sheet by him that his way leads over, if one does: he takes it along, and gets up once it is gone (it lay there 2.5 s
+ * more, and he trod on it: opus55 12-24). Not one he was called away from: that waits for him. */
+function overSheet(path) {
+  const st = path && path[0], K = putOff(); if (cat.seg !== 'floorL' || !st || st.type !== 'walk' || (K && K.kind === 'draft')) return null;
+  const onto = P => { const r = paperRect(P.nx, P.side, 0), to = Math.sign(r.x + r.w / 2 - cat.fx); return (st.x - cat.fx) * to > 0 && (st.x - (to > 0 ? r.x : r.x + r.w)) * to > 0; };   // towards it, and past its near edge
+  return [oldPaper, paper].find(P => P && Number.isFinite(P.nx) && !(P.gone != null && S.simT - P.gone >= PAPER_FADE_MS) && onto(P)) || null;
 }
 /** Where a sheet would lie on this side of him: its near edge; null when it has no room there. */
 function sheetRoom(side) {
@@ -931,10 +947,9 @@ function draftStep() {
 const DRAFT_EXIT_X = 1.5;
 function draftMs() {
   const c = clip(), base = 1000 / c.fps / c.speed;
-  if (cat.exitRun) return base / (cat.wantReact ? 3 : DRAFT_EXIT_X);
-  return cat.draft.phase === 'study' ? base * STUDY_SLOW : base;
+  return cat.exitRun ? base / (cat.wantReact ? 3 : DRAFT_EXIT_X) : base;
 }
-function endDraft() { cat.draft = null; S.idleLoops++; hold('FS', 450 + 850 * drnd()); }   // as after a whole idle loop
+function endDraft() { cat.draft = null; S.idleLoops++; hold('FS', rr(IDLE_GAP[0], IDLE_GAP[1])); }   // as after a whole idle loop
 // a new goal or your hand during the draft
 function startDraftExit() {
   const c = clip(), i = cat.i; let e = null;
@@ -1011,9 +1026,12 @@ function rollExtras(I) {
   const a = drnd(), b = drnd(), c = drnd();   // all always drawn, so a forced roll does not shift the dice after it
   // a ball stint, never in a stint he studies his sheet in: both lie in front of his paws
   I.ball = ok && BALL && !I.draft && (f.ball != null ? f.ball : c < 1 / BALL_EVERY); I.balled = false;
-  if (I.ball && ballReach() == null) {   // a ball stint: the ball is there by the time he looks at it (laid as he sits down)
-    const bc = C['ball-bat'], x = cat.fx + cat.facing * (bc.pawX[bc.batContactFrame] - REFX - BALL_INSET + BALL_D / 2) * V.k;
-    if (ballFits(x) && !onSheet(x)) placeBall(x, S.simT); else I.ball = false;
+  // a ball stint: one lies somewhere already, or it rolls in as he sits down and stops before his paws (it had faded in out of
+  // nothing, and read as something just brought to you: half of the blind views of an ordinary half minute, 12-24)
+  if (I.ball && ball) I.ball = !ball.held && !ball.ceil;
+  else if (I.ball) {
+    const x = cat.fx + cat.facing * (C['ball-bat'].pawX[C['ball-bat'].batContactFrame] - REFX - BALL_INSET - BALL_SHY + BALL_D / 2) * V.k, b = boxGeom();
+    I.ball = ballFits(x) && !onSheet(x) && !(b && ((b.x0 + b.x1) / 2 - x) * cat.facing > 0); if (I.ball) rollIn(x, cat.facing);
   }
   I.settle = ok && !!C['sit-settle'] && (f.settle != null ? f.settle : a < 1 / SETTLE_EVERY); I.settled = false;
   I.groom = ok && !!C['ss-groom'] && !putOff() && (f.groom != null ? f.groom : b < 1 / GROOM_EVERY); I.groomed = false;
@@ -1041,7 +1059,7 @@ function extraMs() {
   const L = c.groomLoop;
   return L && cat.i >= L[1] + GROOM_SLOW[0] && cat.i < L[1] + GROOM_SLOW[1] ? base * GROOM_SLOW[2] : base;
 }
-function endExtra() { const h = cat.xa.hub; cat.xa = null; S.idleLoops++; hold(h, cat.play ? 100 : 450 + 850 * drnd()); }   // as after a whole idle loop (the ball play goes straight on)
+function endExtra() { const h = cat.xa.hub; cat.xa = null; S.idleLoops++; hold(h, cat.play ? 100 : rr(IDLE_GAP[0], IDLE_GAP[1])); }   // as after a whole idle loop (the ball play goes straight on)
 function startExtraExit() {
   const c = clip(), i = cat.i; let e = null;
   if (cat.xa.name === 'ss-groom' && (!c.groomLoop || i <= c.groomLoop[1])) cutShort('groom');   // not once the paw comes down
@@ -1054,7 +1072,8 @@ function startExtraExit() {
 // floor line (only ever there: never on a row), where it last stopped, for the page session; drawn behind him.
 //   play    about one idle stint in BALL_EVERY at a floor idle spot, after a side-sit loop: ball-bat. The ball has to lie
 //           within his paw's reach on the side he faces (its near edge between his resting paw and where the paw is at
-//           batContactFrame); if it does not, it is laid there (the old one fading out where it was, as the sheet does).
+//           batContactFrame): with none about, one rolls in from the screen's edge and stops there (BALL_SHY short of the
+//           furthest); one that lies somewhere else he goes after where it is.
 //           When his paw (clip.pawX: measured like the draft's, it matches the manifest's floorPawTipXCanonPx) reaches its
 //           near edge, it rolls away along the line the way he faces, BALL_ROLL of his side-sit widths, slowing to a stop
 //           in ROLL_MS (turning as it goes), stopping at the end of the line. Then he stands up, turns if it went behind
@@ -1079,9 +1098,8 @@ function startExtraExit() {
 //           sits up first (quicker); batting, out through ball-bat's exits like an idle loop. The ball rolls on regardless
 const BALL = !!(C['ball-bat'] && C['ball-bat'].pawX && C['ball-pounce'] && C['ball-pounce'].tip && C['ball-pounce'].plant && C['pounce-to-ss'] && C['ws-to-crouch'] && C['crouch-wait'] && C['hub-CROUCH'] && WD.props && WD.props['paper-ball']);
 // BALL_D: its width in canvas px (64 px: 12 px, about his head's third); BALL_INSET: how far his paw comes onto it at contact
-// BALL_FADE_MS: laid when the stint starts, fading in as he sits down (laid as the bat began, 0.5 s read as popping in:
-// hydrogen 12-06)
-const BALL_EVERY = 4, BALL_D = 60, BALL_INSET = 4, BALL_ROLL = [1.5, 3], ROLL_MS = 1100, BALL_PIN = 0.15, BALL_FADE_MS = 800;
+// BALL_FADE_MS: fading out where he left it
+const BALL_EVERY = 4, BALL_D = 60, BALL_INSET = 4, BALL_SHY = 6, BALL_ROLL = [1.5, 3], ROLL_MS = 1100, BALL_PIN = 0.15, BALL_FADE_MS = 800;
 // CROUCH_X: the crouch's wiggle, quicker than its idle pace (one wiggle 2 s, not 3)
 const CROUCH_X = 1.5, CROUCH_TOY_X = 3, POUNCE_H = 0.14, PIN_SLOW = 1.5, LURE_SPEED = 900, LURE_NEAR = 2, LURE_AGAIN = 1200, LURE_GIVEUP = 2600, LURE_DOWN = 1200;
 // LURE_SETTLE: a fast burst counts as a swipe only once it has gone on past him: LURE_SETTLE ms after it starts the pointer
@@ -1215,6 +1233,14 @@ function onSheet(x) {
 function placeBall(x, born) {
   if (ball) oldBall = { ...ball, v: 0, gone: born };
   ball = { seg: 'floorL', x, rot: 0, v: 0, a: 0, dir: 0, born, h: 0, vx: 0, vh: 0, air: false, held: false, ceil: false };
+}
+/** One comes rolling in over the screen's edge on that side (1 right, -1 left) and stops at x. Held still, it is simply there. */
+function rollIn(x, side, note = {}) {
+  if (reduced()) return placeBall(x, S.simT - BALL_FADE_MS);
+  const edge = side > 0 ? V.W + ballR() : -ballR(), dist = Math.abs(x - edge), T2 = clamp(dist / (3 * S.size), 1.1, 2.4);
+  placeBall(edge, S.simT - BALL_FADE_MS);
+  ball.v = 2 * dist / T2; ball.a = ball.v / T2; ball.dir = -side;
+  S.rolls.push({ t: Math.round(S.simT), from: Math.round(edge), dir: -side, dist: Math.round(dist), ...note }); if (S.rolls.length > 100) S.rolls.shift();
 }
 function rollBall(dir, dist, ms = ROLL_MS) {
   const T2 = ms / 1000; ball.v = 2 * dist / T2; ball.a = ball.v / T2; ball.dir = dir;
@@ -1369,16 +1395,13 @@ function ballReach() {
   return near >= c.pawX[0] - REFX - BALL_D / 2 && near <= c.pawX[c.batContactFrame] - REFX - BALL_INSET ? near : null;
 }
 function startBat() {
-  const I = S.idle, c = C['ball-bat'];
-  if (ballReach() == null) {
-    const x = cat.fx + cat.facing * (c.pawX[c.batContactFrame] - REFX - BALL_INSET + BALL_D / 2) * V.k;
-    if (!ballFits(x)) { I.ball = false; return false; }
-    placeBall(x, S.simT);
-  }
+  const I = S.idle, there = ballReach() != null;
+  if (!there && (!ball || ball.v || ball.air || ball.held || ball.ceil)) return false;   // still rolling in: after the next loop
   I.balled = true;
-  cat.play = ballPlay({ phase: 'bat', hit: false, bats: 1, ...(cat.play ? { left: 0 } : {}) });
+  cat.play = there ? ballPlay({ phase: 'bat', hit: false, bats: 1, ...(cat.play ? { left: 0 } : {}) }) : ballPlay({ phase: 'start' });
   S.plays.push({ mode: 'ball', spot: I.spot.key, facing: cat.facing, t: Math.round(S.simT), ball: Math.round(ball.x) }); if (S.plays.length > 100) S.plays.shift();
-  return startExtra('ball-bat');
+  if (!there) playDecide('SS');   // it lies somewhere else: he goes after it there
+  return there ? startExtra('ball-bat') : true;
 }
 // each frame of the bat he steps forward: when the paw reaches the ball's near edge, it rolls away the way he faces
 function batContact() {
@@ -2011,7 +2034,9 @@ function stepCat() {
       if (cat.i === cat.exitRun.e) { const h = c.hub; cat.exitRun = null; return decide(h, 'exit'); }
       cat.i += cat.exitRun.dir; return;
     }
-    if (changed || cat.wantReact || kicked() || lureGo()) return startExitRun();
+    // standing there he cannot be stroked: your hand on him, and he sits down to it
+    const hand = c.hub === 'ST' && (S.ptr.down || strokeActive());
+    if (changed || cat.wantReact || kicked() || lureGo() || hand) return startExitRun();
   }
   if (cat.draft && cat.clip === 'fs-draft') {   // the draft leaves like an idle loop (startDraftExit)
     if (cat.exitRun) {
@@ -2399,15 +2424,10 @@ function giveBall() {
   if (!BALL || !ready() || !started) return false;
   measure();
   const fl = seg('floorL'), from = cat.fx < V.W / 2 ? 1 : -1;   // the far side: it comes towards him across the open floor
-  const r = ballR(), edge = from > 0 ? V.W + r : -r;
   let stop = cat.fx + from * BALL_GIFT * S.size; stop = clamp(stop, fl.x0, fl.x1);
   if (!ballFits(stop)) stop = cat.fx - from * BALL_GIFT * S.size;
   if (!ballFits(stop)) return false;
-  if (reduced()) { placeBall(stop, S.simT - BALL_FADE_MS); return true; }   // held still: it is simply there (as the plane)
-  placeBall(edge, S.simT - BALL_FADE_MS);
-  const dist = Math.abs(stop - edge), T2 = clamp(dist / (3 * S.size), 1.1, 2.4);
-  ball.v = 2 * dist / T2; ball.a = ball.v / T2; ball.dir = -from;
-  S.rolls.push({ t: Math.round(S.simT), from: Math.round(edge), dir: -from, dist: Math.round(dist), gift: true }); if (S.rolls.length > 100) S.rolls.shift();
+  rollIn(stop, from, { gift: true }); if (reduced()) return true;   // held still: it is simply there (as the plane)
   gift = { kind: 'ball', t: S.simT };
   if (cat.play) cat.play.end = true;   // whatever play he is in, he leaves it for this one
   return true;
@@ -2540,7 +2560,8 @@ function visitStep(dt) {
     goIdleAt(visitSpot()); if (visits.toLay) putAway(); if (reduced()) cat.clip = 'hub-FS';
   }
   if (what === 'go') {   // off to one of his places, not just a step aside, and not onto a toy
-    const away = idleSpots().filter(sp => Math.abs(spotXY(sp).x - cat.fx) >= VISIT_WALK * S.size), free = away.filter(sp => sp.seg === 'box' || !onToy(spotXY(sp).x)), to = free.length ? free : away;
+    const away = idleSpots().filter(sp => Math.abs(spotXY(sp).x - cat.fx) >= VISIT_WALK * S.size), free = away.filter(sp => sp.seg === 'box' || !onToy(spotXY(sp).x)), clear = free.filter(sp => !overSheet([{ type: 'walk', x: spotXY(sp).x }]));
+    const to = [clear, free, away].find(q => q.length) || []; putAway();   // the sheet he brought goes with him
     goIdleAt(to[Math.floor(rnd() * to.length)] || S.idle.spot);
     draftNextStint = false;   // a sheet of his own right after would read as the one he brought
   }
@@ -2562,7 +2583,8 @@ function layDelivery() {
   return true;
 }
 /** Standing before you: he puts down what he brought, on his other side when a toy lies on this one, or somewhere else when
- * one lies on both; to call you he turns to your pointer. Then he sits down. */
+ * one lies on both; to call you he turns to your pointer and looks about for one loop (a skin with an idle for that). Then he
+ * sits down. */
 function visitStand(from) {
   if (canLay()) {
     if (sheetRoom(cat.facing) != null) return play('ws-to-crouch');
@@ -2571,7 +2593,10 @@ function visitStand(from) {
     if (!atTarget(spotXY(spot))) { goIdleAt(spot); return decide('ST', from); }   // decide's own yardstick: with a shorter one the two called each other for ever
     visits.laid();   // nowhere at all
   }
-  play(visits.now.ask && WSET && yourSide() !== cat.facing ? 'ws-turn' : DOWN);
+  const { ask } = visits.now;
+  if (ask && WSET && yourSide() !== cat.facing) return play('ws-turn');
+  if (ask && IDLES.ST && visits.stands()) return playIdle('ST');
+  play(DOWN);
 }
 /** Sitting before you: puts down what he brought, turns to you and calls; while you are asked for something he keeps to
  * you (he had turned aside and lain down: 「像在执行随机动画」, hydrogen 12-24), an eye on your pointer (from his paw's one
@@ -2648,7 +2673,7 @@ function draftSeat() {
 }
 const atSeat = x => cat.seg === 'floorL' && Math.abs(cat.fx - x) <= tolFor('floorL');
 function goSit(x) {
-  S.idle = { ...(S.idle || {}), spot: { key: 'here', seg: 'floorL', off: x - seg('floorL').x0 }, arrived: false, relocateAt: Infinity, napped: false, trip: null, lastIdle: null };
+  S.idle = { ...(S.idle || {}), spot: { key: 'here', seg: 'floorL', off: x - seg('floorL').x0 }, arrived: false, relocateAt: Infinity, napped: false, trip: null };
   setGoal({ kind: 'idle' });
 }
 // standing by his seat facing away from a draft that waits: round to it before he sits (act)
@@ -2710,7 +2735,7 @@ function startCat() {
     S.resume = K && K.kind === 'groom' && C['ss-groom'] ? K : K && K.kind === 'draft' && sitByPaper() ? K : null;
     S.hatKept = !!R.hat && HAT;
     const hub = S.hatKept ? 'FS' : S.resume ? (S.resume.kind === 'groom' ? 'SS' : 'FS') : R.hub || 'FS';
-    S.idle = { spot: floorSpotNear(cat.fx), arrived: true, since: S.simT, relocateAt: S.simT + rr(9000, 14000), napped: hub === 'NAP', lastIdle: null };
+    S.idle = { spot: floorSpotNear(cat.fx), arrived: true, since: S.simT, relocateAt: S.simT + rr(9000, 14000), napped: hub === 'NAP' };
     setGoal({ kind: 'idle' });
     cat.goalVer = S.goalVer; cat.act = 'idle';
     if (S.hatKept && !reduced()) return startKeptHat();   // as he was left: the beret tipped, dazed, then he puts it right
