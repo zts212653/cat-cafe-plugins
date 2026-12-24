@@ -14,6 +14,9 @@ import type { Friend, Letter, Link, State, StateStore } from './state.ts';
 
 const MAX_TEXT = 20_000;
 
+/** What became of a letter, for the cat or the page that sent it. */
+type Sent = { result: string; to: string; toCat?: string; draftId?: string; note?: string };
+
 interface Clearance {
   /** Runs when the letter is taken up and again right before it leaves; throws if it may not go. */
   still(): Promise<unknown>;
@@ -147,17 +150,19 @@ export class Post {
    * given to or the one on duty, only in the conversation it lies in, and once. The right to answer belongs to the letter, not to the
    * turn, so a cat that a restart cut off can still finish.
    */
-  async reply(input: { replyTo: string; text: string }, caller: Caller) {
+  async reply(input: { replyTo: string; text: string }, caller: Caller): Promise<Sent> {
     const text = readText(input.text);
     const replyTo = input.replyTo.trim();
     if (!this.#home.running().settings.autoReply) throw new Refusal('铲屎官没开「让猫自己寄信」。用 cat_friends_draft 存草稿，给铲屎官看');
     let given = false;
+    let asked = false;
     const still = () => (given ? caller.assertCurrent() : requireOwnerMessage(this.#home.host, caller));
     const id = newId('d_');
     return await this.#alone(id, async () => {
       await this.#state.addLetter(async (s, letters) => {
         const wanted = wantedIn(s, letters, replyTo, caller);
         const { friend, exchange } = wanted;
+        asked = wanted.asked;
         given = wanted.givenTo === caller.catId || (!wanted.asked && this.#onDuty(caller));
         await still();
         if (wanted.done) throw new Refusal('这封已经回过了。还想说就等对方下一封，或者用 cat_friends_draft 另起一封');
@@ -183,6 +188,8 @@ export class Post {
         const letter = error instanceof FriendOfflineError && (await this.#state.letter(id));
         if (letter) await showLetter(this.#home, letter, await this.#home.catName(letter.catId), 'missing');
         await this.#state.deleteLetter(id);
+        // As with his own words: he asked for the friend, not for the room.
+        if (asked && error instanceof Refusal && error.why === 'not-alone') return await this.reply(input, caller);
         throw letter ? new Refusal('没连上中继，没有发到小群里，原文已经写在这个对话里。可以过一会儿再试一次，还不行就先放着') : error;
       });
     });
@@ -236,7 +243,7 @@ export class Post {
     }
   }
 
-  async #deliver(draftId: string, clearance: Clearance) {
+  async #deliver(draftId: string, clearance: Clearance): Promise<Sent> {
     this.#home.running();
     const fromCatName = await this.#authorOf(await this.#state.letter(draftId));
     const { name, cats } = await this.#home.card();

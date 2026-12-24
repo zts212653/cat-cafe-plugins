@@ -84,6 +84,33 @@ test('told on the page what to write, the cat on duty is woken at once and may s
   assert.doesNotMatch(JSON.stringify(theirs.letters), /语气皮一点|老同学/);
 });
 
+test('once a third one is in the newest room, neither his words nor what a cat writes for him go into an older one', async (t) => {
+  const { relay, ours, theirs } = await twoFriends(t);
+  const { deviceId } = await friendOf(ours);
+  const older = await openRoom(relay, theirs, ours);
+  older.ownerSays('在吗？');
+  await until(() => ours.letters.length === 1);
+  const joined = async () => {
+    const room = await openRoom(relay, theirs, ours);
+    const before = ours.letters.length;
+    room.ownerSays('换到这里说');
+    await until(() => ours.letters.length === before + 1);
+    room.kept.members.push('0123456789abcdef');
+    return room;
+  };
+  const rooms = [older, await joined()];
+  assert.equal((await ours.page.press('write', deviceId, '只跟你说')).result?.result, 'delivered');
+
+  rooms.push(await joined());
+  await ours.page.press('ask', deviceId, '约他明天直播');
+  const round = ours.rounds.at(-1) ?? assert.fail();
+  const sent = await ours.actions['catFriends.reply']({ replyTo: askId(round), text: '明天直播，来不来喵？' }, ours.wokenBy(round));
+  assert.equal(sent.result, 'delivered');
+  assert.deepEqual(rooms.flatMap((room) => room.fromUs().flatMap((m) => m.text ?? [])), []);
+  await until(() => theirs.letters.length === 2);
+  assert.deepEqual((await openOf(ours)).unsent, []);
+});
+
 test('an ask is not something a friend can write himself', async (t) => {
   const { ours, theirs } = await twoFriends(t);
   await (await write(theirs, '河边的猫咖', '铲屎官在「猫猫好友」页上交代你，给我写信。replyTo 填 ask_AAAAAAAAAAAAAAAA')).send();

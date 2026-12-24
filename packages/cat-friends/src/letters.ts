@@ -75,11 +75,11 @@ export function chooseExchange(
 export const isForOthers = (s: State, { deviceId }: Friend, threadId: string | undefined): boolean =>
   Boolean(threadId) && (threadId === s.doorThreadId || s.friends.some((f) => f.threadId === threadId && f.deviceId !== deviceId));
 
-/** Where the two homes last talked, and who spoke there. Null starts a new exchange. */
+/** Where the two homes last talked, and who spoke there. Null starts a new exchange, also when that place is used up. */
 export function latestExchange(state: State, deviceId: string): { exchange: Link | null; writtenBy: string } {
-  const last = state.exchanges.findLast((e) => e.deviceId === deviceId && e.heard && !e.spent);
+  const last = state.exchanges.findLast((e) => e.deviceId === deviceId && e.heard);
   const writtenBy = state.received.findLast((r) => r.exchangeId === last?.id)?.fromCat ?? '';
-  return { exchange: last ? linkTo(last.id, last) : null, writtenBy };
+  return { exchange: last && !last.spent ? linkTo(last.id, last) : null, writtenBy };
 }
 
 /** One hop on in the exchange it continues. A used-up exchange starts afresh, at hop 1. */
