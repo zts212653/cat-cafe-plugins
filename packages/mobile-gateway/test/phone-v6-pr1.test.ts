@@ -110,7 +110,10 @@ test('「总」 label: resolves null until set, PUT /v1/conversations/:id/genera
 
 test('GET /v1/cats follows desktop catOrder, drops unavailable/unroutable cats, and GET /v1/conversations/:id includes inThreadCatIds', async () => {
   const g = await startTestGateway({
-    threads: [{ id: 'thread_demo_chat', title: 'Chat', lastActiveAt: NOW, participants: ['opus55', 'gemini-neon'] }],
+    threads: [
+      { id: 'thread_demo_chat', title: 'Chat', lastActiveAt: NOW, participants: ['opus55', 'gemini-neon'] },
+      { id: 'thread_demo_starred', title: 'Starred', lastActiveAt: NOW - 1, preferredCats: ['codex61-sol', 'opus55'] },
+    ],
     messages: new Map([
       [
         'thread_demo_chat',
@@ -147,6 +150,16 @@ test('GET /v1/cats follows desktop catOrder, drops unavailable/unroutable cats, 
     const conv = await call(g.port, 'GET', '/v1/conversations/thread_demo_chat', { key: g.key });
     assert.equal(conv.status, 200);
     assert.deepEqual(conv.body.inThreadCatIds, ['gemini-neon', 'opus55']);
+    assert.deepEqual(conv.body.preferredCats, []);
+    // The host's preferredCats as it is: the stars the desktop's @ picker shows for this conversation.
+    const starred = await call(g.port, 'GET', '/v1/conversations/thread_demo_starred', { key: g.key });
+    assert.equal(starred.status, 200);
+    assert.deepEqual(starred.body.preferredCats, ['codex61-sol', 'opus55']);
+    // Clearing the last preferred cat removes the field from the next host response.
+    delete g.upstream.state.threads.find((row) => row.id === 'thread_demo_starred').preferredCats;
+    const cleared = await call(g.port, 'GET', '/v1/conversations/thread_demo_starred', { key: g.key });
+    assert.equal(cleared.status, 200);
+    assert.deepEqual(cleared.body.preferredCats, []);
   } finally {
     await g.close();
   }

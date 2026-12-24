@@ -201,6 +201,7 @@
   },
   "phoneFocused": false,
   "inThreadCatIds": ["opus55"],
+  "preferredCats": ["opus55"],
   "defaultRecipients": [
     {
       "id": "opus55",

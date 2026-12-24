@@ -24,12 +24,16 @@ struct ComposerBar: View {
     var pictures: [ComposerPicture] = []
     /// Generic files picked for this message; shown above the field as removable chips.
     var files: [ComposerFile] = []
-    /// Routable cats in desktop catalog order (`GET /v1/cats`), for `@` completion.
-    var mentionCats: [MentionCat] = []
-    /// Cats that have spoken in this conversation (most recent first).
+    /// The 「本对话」 cats of the `@` panel (who wrote in this conversation, newest first).
     var inThreadCatIds: [String] = []
+    /// The cats this conversation is set to; the `@` panel stars them.
+    var preferredCatIds: [String] = []
     /// Whether `@thread` should appear in the `@` picker (false on New Conversation).
     var includeThreadGroup: Bool = true
+    /// The most height this bar may take with its `@` panel open: what the screen has above the keyboard, less what
+    /// has to stay in sight above the bar. The panel gets what the composer leaves, up to its own 320; without this a
+    /// tall panel pushed the composer under the keyboard.
+    var room: CGFloat = .infinity
     /// Callbacks for attachments and quote.
     var onPick: ((ComposerPicture) -> Void)? = nil
     var onRemovePicture: ((ComposerPicture.ID) -> Void)? = nil
@@ -42,6 +46,7 @@ struct ComposerBar: View {
     var onSend: () -> Void
 
     @State private var picked: [PhotosPickerItem] = []
+    @State private var boxHeight: CGFloat = 0
     @State private var photoPickerOpen = false
     @State private var cameraOpen = false
     @State private var fileImporterOpen = false
@@ -114,24 +119,40 @@ struct ComposerBar: View {
         return nil
     }
 
-    private var activeMention: (trigger: MentionTrigger, options: [MentionOption])? {
-        guard !mentionCats.isEmpty,
+    /// The desktop's `@` picker over the same host data; like the desktop, it stays open with no match and says so.
+    private var activeMention: (trigger: MentionTrigger, content: MentionPanelContent)? {
+        guard !app.mentionPanelCats.isEmpty,
               let trigger = MentionPicker.detectTrigger(in: text, cursorUTF16: cursorUTF16)
         else { return nil }
-        let options = MentionPicker.options(
-            cats: mentionCats,
-            inThreadCatIds: inThreadCatIds,
-            query: trigger.query,
-            includeThreadGroup: includeThreadGroup
-        )
-        return options.isEmpty ? nil : (trigger, options)
+        let content = MentionPanel.build(MentionPanelInput(
+            cats: app.mentionPanelCats, plugins: app.mentionPlugins, query: trigger.query,
+            inThreadCatIds: inThreadCatIds, preferredCatIds: preferredCatIds))
+        return (trigger, includeThreadGroup ? content : content.withoutThreadGroup())
+    }
+
+    /// Below one tap target the panel has nothing to tap, and would still cost the composer its height and the gap.
+    private static let panelMinHeight: CGFloat = 44
+
+    /// What the `@` panel may take: the room above the keyboard less the composer box and 18 (the spacing below the
+    /// panel and the bar's own top and bottom padding). No floor: a floor taller than what is left pushes the composer
+    /// under the keyboard, the bug this sizing exists to stop.
+    private var panelRoom: CGFloat {
+        let left = max(0, room - boxHeight - 18)
+        #if DEBUG
+        // UI tests squeeze the panel on a simulator that has room to spare.
+        if let cap = ProcessInfo.processInfo.environment["CATCAFE_TEST_PANEL_ROOM"].flatMap(Double.init) {
+            return min(left, CGFloat(cap))
+        }
+        #endif
+        return left
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if let mention = activeMention {
-                MentionPopup(options: mention.options) { option in
-                    let applied = MentionPicker.apply(option, to: text, trigger: mention.trigger)
+            if panelRoom >= Self.panelMinHeight, let mention = activeMention {
+                MentionPanelCard(content: mention.content, maxHeight: panelRoom,
+                                 onOpen: { Task { await app.refreshMentionPlugins() } }) { item in
+                    let applied = MentionPicker.apply(insert: item.insert, to: text, trigger: mention.trigger)
                     text = applied.text
                     selectionText = applied.text
                     if let idx = applied.text.utf16.index(applied.text.utf16.startIndex, offsetBy: applied.cursorUTF16, limitedBy: applied.text.utf16.endIndex) {
@@ -144,6 +165,7 @@ struct ComposerBar: View {
             }
 
             composerBox
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { boxHeight = $0 }
                 .padding(.horizontal, 12)
         }
         .padding(.top, 6)
@@ -164,7 +186,7 @@ struct ComposerBar: View {
             // This update already shows the field enabled; focus it once that is on screen.
             DispatchQueue.main.async { focused.wrappedValue = true }
         }
-        .animation(.easeOut(duration: 0.16), value: activeMention?.options.map(\.id))
+        .animation(.easeOut(duration: 0.16), value: activeMention?.content.flatItems.map(\.id))
         .animation(.easeOut(duration: 0.16), value: quote)
         .onChange(of: preparing > 0) { _, isPreparing in
             onPreparingChanged?(isPreparing)
@@ -652,87 +674,6 @@ struct QuoteComposerBar: View {
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Palette.hairline))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("composerQuoteBar")
-    }
-}
-
-/// Floating `@` cat mention picker matching v6 `.mpop` style above the composer.
-struct MentionPopup: View {
-    let options: [MentionOption]
-    var onSelect: (MentionOption) -> Void
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 2) {
-                ForEach(Array(options.prefix(12).enumerated()), id: \.element.id) { index, option in
-                    Button {
-                        onSelect(option)
-                    } label: {
-                        row(option, highlight: index == 0)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("mentionOption-\(option.handle)")
-                }
-            }
-            .padding(6)
-        }
-        .frame(maxHeight: 220)
-        .fixedSize(horizontal: false, vertical: true)
-        .background(Palette.canvas, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Palette.hairlineStrong))
-        .shadow(color: Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255, opacity: 0.14), radius: 14, y: 4)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("mentionPopup")
-    }
-
-    @ViewBuilder private func row(_ option: MentionOption, highlight: Bool) -> some View {
-        HStack(spacing: 10) {
-            switch option {
-            case .cat(let cat, let inThread):
-                AvatarView(cat: CatRef(id: cat.id, name: cat.name, model: cat.model, avatarUrl: cat.avatarUrl), size: 26, ring: false)
-                Text(cat.name)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(Palette.ink)
-                    .lineLimit(1)
-                if inThread {
-                    Text("本帖")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Palette.primaryActive)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Palette.primarySoft, in: Capsule())
-                }
-                Spacer(minLength: 6)
-                Text(cat.handle)
-                    .font(.system(size: 13))
-                    .foregroundStyle(Palette.faint)
-                    .lineLimit(1)
-            case .group(let group):
-                Image(systemName: "person.2")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Palette.primary)
-                    .frame(width: 26, height: 26)
-                    .background(Palette.primarySoft, in: Circle())
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(group.label)
-                        .font(.system(size: 14.5, weight: .medium))
-                        .foregroundStyle(Palette.ink)
-                        .lineLimit(1)
-                    Text(group.subtitle)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(Palette.faint)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 6)
-                Text(group.handle)
-                    .font(.system(size: 13))
-                    .foregroundStyle(Palette.faint)
-                    .lineLimit(1)
-            }
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(highlight ? Palette.surface2 : Color.clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .contentShape(Rectangle())
     }
 }
 

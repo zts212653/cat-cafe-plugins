@@ -247,6 +247,13 @@ test('to-do passthrough: forwards owner-attention, approval-hub, shell-copy ETag
     const catsMeta = await call(g.port, 'GET', '/v1/cats/metadata', { key });
     assert.equal(catsMeta.status, 200);
     assert.ok(Array.isArray(catsMeta.body.cats));
+    const mentionTargets = await call(g.port, 'GET', '/v1/plugins/mention-targets', { key });
+    assert.equal(mentionTargets.status, 200);
+    assert.equal(mentionTargets.body.targets[0].alias, 'dot');
+    assert.equal(mentionTargets.body.targets[0].icon, 'blocks');
+    const catOrder = await call(g.port, 'GET', '/v1/config/cat-order', { key });
+    assert.equal(catOrder.status, 200);
+    assert.ok(Array.isArray(catOrder.body.catOrder));
     const draft = await call(g.port, 'GET', `/v1/conversations/${MAIN}/draft`, { key });
     assert.equal(draft.status, 200);
     assert.equal(draft.body.draft.revision, 3);
