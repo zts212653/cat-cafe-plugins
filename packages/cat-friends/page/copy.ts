@@ -22,8 +22,7 @@ const zh = {
   archived: '写完以后这位好友被删除过，只能看，不能寄出。',
   discardAsk: '删除这封信？删除后无法恢复。',
   whole: '展开全文', less: '收起',
-  duty: (cat: string) => `${cat}值班`, myself: '我', told: (cat: string) => `你交代${cat}`,
-  words: (h: string, cat: string) => `写给${h}，或者写下想说什么，让${cat}来写…`, letCat: (cat: string) => `让${cat}写`,
+  duty: (cat: string) => `${cat}值班`, myself: '我', words: (h: string) => `写给${h}…`,
   earlier: '更早的信', elsewhere: '以前的信在对话里，没有收到这一页。', noFriends: '还没有好友', noLetters: '还没有信', noNewLetters: '还没有新的信',
   remove: '删除好友', removeAsk: (h: string) => `删除${h}？对方的信将被拒收，再次添加需要对方同意。`,
   theirCafeId: '猫咖号', setUp: '先到「设置 → 插件」填好猫咖的名字和值班猫。',
@@ -34,7 +33,6 @@ const zh = {
     'no-answer': '没等到对方回应，申请可能已经送到。先问问他有没有收到。', used: '邀请码已过期、已使用或已被更换，请对方重新发送。',
     'no-relay': '没连上中继，请稍后再试。', 'other-relay': '对方用的是另一个中继，加不上。', gone: '这份申请已经撤回了。',
     'not-alone': '那个小群里不再只有你们两家，信没有寄出。想再说，就另写一封。',
-    'cat-away': '现在叫不醒值班猫，请稍后再试。', 'too-long': '交代的话最多 4000 字。',
   } satisfies Record<Why, string>,
 };
 
@@ -58,8 +56,7 @@ const en: typeof zh = {
   archived: 'This friend was removed after it was written. You can read it, not send it.',
   discardAsk: 'Delete this letter? It can’t be recovered.',
   whole: 'Show all', less: 'Show less',
-  duty: (cat) => `${cat} on duty`, myself: 'Me', told: (cat) => `You told ${cat}`,
-  words: (h, cat) => `Write to ${h}, or say what you want and let ${cat} write…`, letCat: (cat) => `Let ${cat} write`,
+  duty: (cat) => `${cat} on duty`, myself: 'Me', words: (h) => `Write to ${h}…`,
   earlier: 'Earlier letters', elsewhere: 'Older letters are in their conversations, not on this page.', noFriends: 'No friends yet', noLetters: 'No letters yet', noNewLetters: 'No new letters yet',
   remove: 'Remove friend', removeAsk: (h) => `Remove ${h}? Their letters will be refused, and they’ll need to accept you again.`,
   theirCafeId: 'Café ID', setUp: 'First fill in your café’s name and the cat on duty in Settings → Plugins.',
@@ -70,7 +67,6 @@ const en: typeof zh = {
     'no-answer': 'They didn’t answer. The request may have arrived, so ask them first.', used: 'This code has expired, was used, or was replaced. Ask for a new one.',
     'no-relay': 'Can’t reach the relay. Try again later.', 'other-relay': 'They use a different relay, so you can’t connect.', gone: 'This request was withdrawn.',
     'not-alone': 'That room is no longer just the two of you, so the letter wasn’t sent. Write a new one.',
-    'cat-away': 'The cat on duty can’t be reached now. Try again later.', 'too-long': 'Keep it under 4000 characters.',
   },
 };
 

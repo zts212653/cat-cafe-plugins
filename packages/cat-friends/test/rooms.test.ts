@@ -10,7 +10,7 @@ test('what a friend says in a conversation he opened with us arrives like a lett
   room.ownerSays('在吗？我是铲屎官本人。');
   await until(() => ours.letters.length === 1);
   const [letter] = ours.letters;
-  assert.equal(ours.threads.get(letter?.threadId ?? '')?.title, '猫友 · 山上的猫咖');
+  assert.equal(ours.threads.get(letter?.threadId ?? '')?.title, '猫猫好友');
   assert.equal(textOf(letter), '在吗？我是铲屎官本人。\n\n—— 山上的猫咖的铲屎官（两人小群）');
   assert.equal(ours.rounds.length, 0, 'nobody is woken before the round');
 

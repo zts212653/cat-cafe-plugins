@@ -65,7 +65,7 @@ test('with every letter to be read first, one goes out only after the owner answ
   assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
   assert.equal(theirs.letters.length, 1);
   const [letter] = theirs.letters;
-  assert.equal(theirs.threads.get(letter?.threadId ?? '')?.title, '猫友 · 河边的猫咖');
+  assert.equal(theirs.threads.get(letter?.threadId ?? '')?.title, '猫猫好友');
   assert.equal(letter?.sender.name, '河边的猫咖家的opus56大名');
   assert.match(textOf(letter), /^喵，听得见吗？\n/);
   assert.ok(!JSON.stringify(relay.packets).includes('听得见'));
@@ -120,7 +120,7 @@ test('an answer returns to the conversation the question came from', async (t) =
   await (await write(theirs, '河边的猫咖', '22px', friendThread)).send();
   assert.equal(ours.letters[0]?.threadId, 'work');
   await (await write(theirs, '河边的猫咖', '新话题', 'work')).send();
-  assert.equal(ours.threads.get(ours.letters[1]?.threadId ?? '')?.title, '猫友 · 山上的猫咖');
+  assert.equal(ours.threads.get(ours.letters[1]?.threadId ?? '')?.title, '猫猫好友');
 });
 
 test('an approved letter still goes out after the exchange used up its hops', async (t) => {

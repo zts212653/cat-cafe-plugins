@@ -14,8 +14,6 @@ export interface Friend {
   name: string;
   cats: RemoteCat[];
   addedAt: number;
-  /** The conversation that receives this friend's unprompted letters. */
-  threadId?: string;
   /** What the owner wants our cats to keep in mind with this friend. It never leaves this home. */
   note?: string;
   /** The owner has seen, on the page, what arrived until then. */
@@ -70,19 +68,6 @@ export interface Received {
   answered?: boolean;
 }
 
-/** What the owner told a cat, on the page, to write to a friend. It lets that cat send one letter without showing it first. */
-export interface Ask {
-  id: string;
-  deviceId: string;
-  threadId: string;
-  catId: string;
-  /** Shortened: the whole of it lies in the conversation. */
-  text: string;
-  at: number;
-  /** The letter it asked for has left. Until then the letter itself says so: `Letter.answers`. */
-  done?: boolean;
-}
-
 /** Someone who asked to be our friend, or whom we asked. */
 export interface Request {
   deviceId: string;
@@ -109,10 +94,8 @@ export interface Letter {
   deviceId: string;
   to: string;
   toCat: string;
-  /** Where its answer belongs. */
+  /** Where it was written, and its answer belongs. */
   threadId: string;
-  /** Where the cat wrote it, if that is somewhere else. */
-  writtenIn?: string;
   /** The cat that wrote it. Empty when the owner did. */
   catId: string;
   text: string;
@@ -123,7 +106,7 @@ export interface Letter {
   queued?: boolean;
   /** The owner has not read it. Once it leaves, the conversation shows it to him. */
   unseen?: boolean;
-  /** What it answers without the owner's go-ahead, by message ID, or the owner's `Ask`. While it is kept, nobody answers that one again. */
+  /** The letter it answers without the owner's go-ahead, by message ID. While it is kept, nobody answers that one again. */
   answers?: string;
   /** Where an `unknown` letter went. An answer can arrive before we hear that the letter did. */
   sentAs?: Link;
@@ -135,20 +118,19 @@ export interface State {
   friends: Friend[];
   exchanges: Exchange[];
   received: Received[];
-  asks: Ask[];
   invite: { ticket: string; expiresAt: number } | null;
   requests: Request[];
   rooms: Room[];
   lastRoundAt: number;
-  /** The conversation where new requests are announced. */
-  doorThreadId?: string;
+  /** The conversation where letters nobody here asked for lie, and new requests are announced. */
+  threadId?: string;
 }
 
 const KEY = 'cat-friends.state.v1';
 /** Letters have a key each: a Host value holds at most 1 MiB, and saving one must never rewrite another. */
 const LETTER = 'cat-friends.letter.v1.';
-const LIMITS = { exchanges: 200, received: 500, asks: 100, letters: 200, requests: 50, rooms: 200 };
-const EMPTY: State = { friends: [], exchanges: [], received: [], asks: [], invite: null, requests: [], rooms: [], lastRoundAt: 0 };
+const LIMITS = { exchanges: 200, received: 500, letters: 200, requests: 50, rooms: 200 };
+const EMPTY: State = { friends: [], exchanges: [], received: [], invite: null, requests: [], rooms: [], lastRoundAt: 0 };
 
 /** Serializes every read-change-write; the plugin has one running instance. */
 export class StateStore {
@@ -231,7 +213,6 @@ export class StateStore {
   async #write(state: State): Promise<void> {
     state.exchanges = state.exchanges.slice(-LIMITS.exchanges);
     state.received = state.received.slice(-LIMITS.received);
-    state.asks = state.asks.slice(-LIMITS.asks);
     state.requests = state.requests.slice(-LIMITS.requests);
     state.rooms = state.rooms.slice(-LIMITS.rooms);
     await this.#storage.set(KEY, state);

@@ -10,8 +10,9 @@ export interface CatFriendsHost {
   };
   readonly members?: { get(catId: string): Promise<{ readonly nickname?: string; readonly displayName?: string; readonly avatar?: string } | null> };
   readonly threads: {
-    get(threadId: string): Promise<{ readonly id: string; readonly createdBy?: string } | null>;
+    get(threadId: string): Promise<{ readonly id: string; readonly title?: string | null; readonly createdBy?: string; readonly lastActiveAt?: number } | null>;
     create(input: { title: string; participants?: readonly string[] }): Promise<{ readonly id: string }>;
+    update(threadId: string, patch: { title: string }): Promise<unknown>;
   };
   readonly messaging: {
     get(messageId: string): Promise<{

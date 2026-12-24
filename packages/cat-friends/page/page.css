@@ -90,15 +90,11 @@ p,h2,h3,h4{margin:0}
 .text th{background:var(--bg-nav);font-weight:600}
 .long .btn{margin:8px 0 0 -12px;color:var(--accent-fg)}
 .shut .text{max-height:360px;overflow:hidden;mask-image:linear-gradient(#000 70%,transparent)}
-.asked{align-self:flex-end;max-width:70%;padding:2px 0 2px 12px;border-left:2px solid var(--accent);font-size:13px;overflow-wrap:anywhere}
-.asked b{color:var(--fg-muted);font-size:12px;font-weight:500}
-.asked p{color:var(--fg-strong);white-space:pre-wrap}
-.asked .quiet{font-size:12px}
-#write:not(:empty){display:grid;gap:8px;padding:12px 16px 14px;border-top:1px solid var(--line)}
-#write .bad{font-size:13px}
+#write:not(:empty){display:grid;grid-template-columns:1fr auto;align-items:end;gap:8px;padding:12px 16px 14px;border-top:1px solid var(--line)}
+#write .bad{grid-column:1/-1;font-size:13px}
+#write .btn{margin-bottom:5px}
 #words{width:100%;max-height:200px;padding:9px 12px;border:1px solid var(--line-strong);border-radius:12px;background:var(--bg-page);color:var(--fg-strong);font:inherit;line-height:1.6;resize:none}
 #words:focus-visible{border-color:transparent;outline-offset:-2px}
-.tools{display:flex;justify-content:flex-end;gap:8px}
 .duty{display:flex;flex:none;align-items:center;gap:6px;white-space:nowrap}
 .duty .stamp{width:22px}
 footer{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px}
@@ -141,7 +137,6 @@ body[data-side=detail] #list,body[data-side=list] #detail{display:none}
 .title{padding-left:16px}
 .keep,.bar{padding-right:16px;padding-left:16px}
 .letters{padding:16px 12px 24px}
-.asked{max-width:86%}
 .letter{margin-right:8px;padding:16px 16px 14px}
 .letter.mine{margin-left:8px}
 .id{font-size:18px}

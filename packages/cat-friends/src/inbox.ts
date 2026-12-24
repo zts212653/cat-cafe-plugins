@@ -1,6 +1,6 @@
-import { existing, friendConversation } from './conversation.ts';
+import { existing, friendsConversation } from './conversation.ts';
 import type { CatFriendsHost } from './host.ts';
-import { isForOthers, keepExchange, MAX_HOPS } from './letters.ts';
+import { keepExchange, MAX_HOPS } from './letters.ts';
 import type { Mailbox } from './mail.ts';
 import { clean } from './names.ts';
 import { NOT_A_FRIEND, PacketError } from './protocol/packet.ts';
@@ -72,10 +72,10 @@ export class Inbox {
     const known =
       state.exchanges.find((e) => e.id === exchange.id && e.deviceId === deviceId) ??
       (await this.#state.letters()).find((l) => l.sentAs?.id === exchange.id && l.deviceId === deviceId);
-    const threadId = (isForOthers(state, friend, known?.threadId) ? undefined : await existing(this.#host, known?.threadId)) ?? (await friendConversation(this.#host, this.#state, friend, receptionCat));
+    const threadId = (await existing(this.#host, known?.threadId)) ?? (await friendsConversation(this.#host, this.#state, receptionCat));
     const writer = fromHuman ? `${friend.name}的铲屎官` : `${friend.name}家的${fromCat || '一只猫'}`;
     // An answer to a letter written elsewhere goes to the cat that wrote it, not to the one on duty.
-    const catId = known?.threadId === threadId && threadId !== friend.threadId ? known.catId : undefined;
+    const catId = known?.threadId === threadId && threadId !== state.threadId ? known.catId : undefined;
     await this.#state.change((s) => keepExchange(s, { ...exchange, deviceId, threadId, at: Date.now(), heard: true, ...(catId ? { catId } : {}) }));
     const { messageId } = await this.#host.messaging.send({
       threadId,
