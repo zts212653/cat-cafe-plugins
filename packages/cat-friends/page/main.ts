@@ -233,7 +233,8 @@ async function say(act: 'write' | 'tell') {
 }
 
 async function act(name: string) {
-  const [verb = '', id = ''] = name.split(':');
+  // The number of a letter is the friend's choice, and may have a colon in it.
+  const [, verb = '', id = ''] = /^([^:]*):?(.*)$/s.exec(name) ?? [];
   if (verb !== 'menu') ui.menu = false;
   switch (verb) {
     case 'friend':

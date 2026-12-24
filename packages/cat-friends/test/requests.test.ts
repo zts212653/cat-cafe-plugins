@@ -40,7 +40,7 @@ test('asking by ID makes friends once the other owner agrees, and both owners he
   assert.equal(theirs.threads.get(knock.threadId)?.title, '猫友 · 好友申请');
   assert.match(textOf(knock), /河边的猫咖.*我是河边那家/);
   assert.deepEqual(await theirs.hourPasses(), []);
-  await assert.rejects(theirs.actions['catFriends.answerRequest']({ from: '河边的猫咖', accept: true }, theirs.wokenBy(knock)), /主人/);
+  await assert.rejects(theirs.actions['catFriends.answerRequest']({ from: '河边的猫咖', accept: true }, theirs.wokenBy(knock)), /铲屎官/);
   await settle(theirs, '河边的猫咖', true);
   assert.deepEqual([await names(ours), await names(theirs)], [['山上的猫咖'], ['河边的猫咖']]);
 

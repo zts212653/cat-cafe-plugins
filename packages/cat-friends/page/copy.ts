@@ -13,7 +13,7 @@ const zh = {
   online: '在线', offline: '离线', newLetters: (n: number) => `${n} 封新信`,
   draftWaiting: '草稿待寄出', me: '我家', says: (who: string, what: string) => `${who}：${what}`,
   note: '给自家猫的提醒', noteHint: '例如：只聊公开的事', saved: '已保存',
-  from: '寄信人', to: '收信人', himself: (h: string) => `${h}的主人`, someone: '猫',
+  from: '寄信人', to: '收信人', himself: (h: string) => `${h}的铲屎官`, someone: '猫',
   delivered: (t: string) => `${t} 送达`, received: (t: string) => `${t} 收到`,
   posted: (t: string) => `${t} 发到两人小群，以后进群的人也能看到`, heard: (t: string) => `${t} 收到 · 两人小群`,
   draft: '草稿', send: '寄出', sending: '正在寄出…',

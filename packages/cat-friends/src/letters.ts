@@ -49,11 +49,12 @@ export function describe(letter: Letter, friends: Friend[], max = Number.POSITIV
 export function chooseExchange(
   state: State,
   friend: Friend,
+  threadId: string,
   caller: Caller,
   replyTo?: string,
 ): { exchange: Letter['exchange']; writtenBy?: string | undefined } {
   if (replyTo === 'new') return { exchange: null };
-  const here = (x: { deviceId: string; threadId: string }) => x.deviceId === friend.deviceId && x.threadId === caller.threadId;
+  const here = (x: { deviceId: string; threadId: string }) => x.deviceId === friend.deviceId && x.threadId === threadId;
   const received = state.received.filter(here);
   const wanted = replyTo ?? caller.originTriggerMessageId;
   const answered = received.find((r) => r.messageId === wanted);
@@ -70,11 +71,15 @@ export function chooseExchange(
   throw new Refusal(`这个对话里和${friend.name}家有 ${heard.length} 段往来。用 replyTo 写明回哪封来信，另起一封就填 new。来信：${choices.join('；') || '还没有'}`);
 }
 
-/** Where the two homes last talked, and who spoke there. Null starts a new exchange. */
+/** Another friend's own conversation, or the one where requests are announced: no place for letters with this friend. */
+export const isForOthers = (s: State, { deviceId }: Friend, threadId: string | undefined): boolean =>
+  Boolean(threadId) && (threadId === s.doorThreadId || s.friends.some((f) => f.threadId === threadId && f.deviceId !== deviceId));
+
+/** Where the two homes last talked, and who spoke there. Null starts a new exchange, also when that place is used up. */
 export function latestExchange(state: State, deviceId: string): { exchange: Link | null; writtenBy: string } {
-  const last = state.exchanges.findLast((e) => e.deviceId === deviceId && e.heard && !e.spent);
+  const last = state.exchanges.findLast((e) => e.deviceId === deviceId && e.heard);
   const writtenBy = state.received.findLast((r) => r.exchangeId === last?.id)?.fromCat ?? '';
-  return { exchange: last ? linkTo(last.id, last) : null, writtenBy };
+  return { exchange: last && !last.spent ? linkTo(last.id, last) : null, writtenBy };
 }
 
 /** One hop on in the exchange it continues. A used-up exchange starts afresh, at hop 1. */

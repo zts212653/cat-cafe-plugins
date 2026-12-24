@@ -53,7 +53,7 @@ test('what was said in a room is never called received, even if he left at the l
   assert.doesNotMatch(textOf(ours.shown[0]), /已寄到/);
 });
 
-const NOT_SENT = 'opus56大名给山上的猫咖家主人的回信没有发出去，想让他收到就跟猫说一声：\n\n';
+const NOT_SENT = 'opus56大名给山上的猫咖家铲屎官的回信没有发出去，想让他收到就跟猫说一声：\n\n';
 
 test('with the relay away nothing goes out later by itself: the text lies in the conversation, and the owner can have it answered', async (t) => {
   const { relay, ours, answer, later, said } = await asked(t);
@@ -145,7 +145,7 @@ test('what was refused once is not sent later, whoever is in the room by then an
   const { relay, ours, answer, later, said, someoneJoins, theTwoOfUs } = await asked(t);
   relay.roomFaults.status = 503;
   await assert.rejects(answer());
-  const { draftId } = await ours.actions['catFriends.draft']({ friend: '山上的猫咖', text: '主人看过的' }, ours.says(ours.letters[0]?.threadId ?? '', 0));
+  const { draftId } = await ours.actions['catFriends.draft']({ friend: '山上的猫咖', text: '铲屎官看过的' }, ours.says(ours.letters[0]?.threadId ?? '', 0));
   const send = () => ours.actions['catFriends.send']({ draftId }, ours.says(ours.letters[0]?.threadId ?? ''));
   await assert.rejects(send(), /没连上中继.*草稿还在/);
   relay.roomFaults.status = undefined;
@@ -163,7 +163,7 @@ test('what was refused once is not sent later, whoever is in the room by then an
   assert.deepEqual(said(), []);
   assert.deepEqual((await kept(ours)).map((d) => [d.draftId, d.state]), [[draftId, 'draft']]);
   assert.equal((await send()).result, 'posted');
-  assert.deepEqual(said(), ['主人看过的']);
+  assert.deepEqual(said(), ['铲屎官看过的']);
 });
 
 test('a letter that may have reached a room is not sent again by hand, not even after the friend was removed and added anew', async (t) => {
@@ -199,7 +199,7 @@ for (const [what, forget] of [
     await ours.refresh();
     await later();
     await later();
-    assert.deepEqual(ours.shown.map((l) => textOf(l)), ['不知道opus56大名给山上的猫咖家主人的回信发出去没有，那个两人小群里已经查不到了：\n\n在。']);
+    assert.deepEqual(ours.shown.map((l) => textOf(l)), ['不知道opus56大名给山上的猫咖家铲屎官的回信发出去没有，那个两人小群里已经查不到了：\n\n在。']);
     assert.deepEqual((await kept(ours)).map((d) => d.state), ['unknown']);
     if (what !== 'the room is gone') assert.deepEqual(said(), []);
   });

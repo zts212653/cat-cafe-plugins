@@ -109,7 +109,10 @@ export interface Letter {
   deviceId: string;
   to: string;
   toCat: string;
+  /** Where its answer belongs. */
   threadId: string;
+  /** Where the cat wrote it, if that is somewhere else. */
+  writtenIn?: string;
   /** The cat that wrote it. Empty when the owner did. */
   catId: string;
   text: string;
@@ -118,6 +121,8 @@ export interface Letter {
   exchange: Link | null;
   /** Cleared to leave, but it has not: the friend was offline, or this home stopped. It goes out by itself. */
   queued?: boolean;
+  /** The owner has not read it. Once it leaves, the conversation shows it to him. */
+  unseen?: boolean;
   /** What it answers without the owner's go-ahead, by message ID, or the owner's `Ask`. While it is kept, nobody answers that one again. */
   answers?: string;
   /** Where an `unknown` letter went. An answer can arrive before we hear that the letter did. */
@@ -186,7 +191,7 @@ export class StateStore {
       const letters = await this.letters();
       const letter = await write(await this.read(), letters);
       if (letters.length >= LIMITS.letters)
-        throw new Refusal(`没发出的信已经满了 ${LIMITS.letters} 封，这封没有存。请主人到「猫猫好友」设置页删掉不要的`);
+        throw new Refusal(`没发出的信已经满了 ${LIMITS.letters} 封，这封没有存。请铲屎官到「猫猫好友」设置页删掉不要的`);
       await this.#storage.set(LETTER + letter.id, letter);
       return letter;
     });
