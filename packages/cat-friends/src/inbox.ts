@@ -1,12 +1,11 @@
-import { existing, friendsConversation } from './conversation.ts';
-import type { CatFriendsHost } from './host.ts';
+import { conversationWith } from './conversation.ts';
+import { elementsOf, type Envelope, IN_A_ROOM } from './envelope.ts';
+import type { Home } from './home.ts';
 import { keepExchange, MAX_HOPS } from './letters.ts';
-import type { Mailbox } from './mail.ts';
 import { clean } from './names.ts';
+import { type Enclosed, hangUp, readEnclosed } from './pictures.ts';
 import { NOT_A_FRIEND, PacketError } from './protocol/packet.ts';
-import type { Link, StateStore } from './state.ts';
-
-const MAX_ELEMENT_BYTES = 64 * 1024;
+import type { Link } from './state.ts';
 
 /** A letter as it reached us, whichever way it came. */
 export interface Incoming {
@@ -16,87 +15,65 @@ export interface Incoming {
   /** Empty when the friend himself wrote. */
   fromCat: string;
   fromHuman: boolean;
-  /** Our cat it is meant for, if it says so. */
-  toCat: string;
+  enclosed: Enclosed;
 }
 
-export function readLetter(body: Record<string, unknown>): Incoming {
+export function readLetter(deviceId: string, body: Record<string, unknown>): Incoming {
+  const enclosed = readEnclosed(body.files, { deviceId });
   const text = String(body.text ?? '').trim();
   const id = String(body.reqId ?? '');
   const exchange = { id: String(body.threadId ?? ''), hop: Number(body.hop) };
-  if (!text || !id || !/^[A-Za-z0-9_-]{1,64}$/.test(exchange.id) || !(exchange.hop >= 1 && exchange.hop <= MAX_HOPS)) throw new PacketError('invalid letter');
-  return { id, text, exchange, fromCat: clean(body.fromCatName, 48), fromHuman: body.fromHuman === true, toCat: clean(body.toCatName, 48) };
+  if (!isWritten(text, enclosed) || !id || !/^[A-Za-z0-9_-]{1,64}$/.test(exchange.id) || !(exchange.hop >= 1 && exchange.hop <= MAX_HOPS)) throw new PacketError('invalid letter');
+  return { id, text, exchange, fromCat: clean(body.fromCatName, 48), fromHuman: body.fromHuman === true, enclosed };
 }
 
-/** The Host takes 64 KiB per element and shows one under the other, so a long text is best parted where a line ends. */
-export function elementsOf(id: string, text: string) {
-  const elements = [];
-  for (let rest = text; rest; ) {
-    let end = rest.length;
-    while (Buffer.byteLength(JSON.stringify({ text: rest.slice(0, end) })) > MAX_ELEMENT_BYTES) end = Math.floor(end * 0.9);
-    const line = end < rest.length ? rest.lastIndexOf('\n', end) : -1;
-    if (line > 0) end = line;
-    else if (end < rest.length && (rest.codePointAt(end - 1) ?? 0) > 0xffff) end--;
-    elements.push({ elementId: elements.length ? `${id}.${elements.length}` : id, kind: 'text' as const, payload: { text: rest.slice(0, end) } });
-    rest = rest.slice(line > 0 ? end + 1 : end);
-  }
-  return elements;
-}
+export const isWritten = (text: string, { pictures, others }: Enclosed): boolean => Boolean(text || pictures.length || others.length);
 
 /** Puts letters from friends into the conversation they belong to. No cat is woken: the next round tells them. */
 export class Inbox {
-  readonly #host: CatFriendsHost;
-  readonly #state: StateStore;
-  readonly #mail: Mailbox;
+  readonly #home: Home;
   #tail: Promise<unknown> = Promise.resolve();
 
-  constructor(host: CatFriendsHost, state: StateStore, mail: Mailbox) {
-    this.#host = host;
-    this.#state = state;
-    this.#mail = mail;
+  constructor(home: Home) {
+    this.#home = home;
   }
 
   /** Letters are placed one at a time, so a retry never races its first copy. */
-  place(deviceId: string, letter: Incoming, receptionCat: string): Promise<void> {
-    const placed = this.#tail.then(() => this.#place(deviceId, letter, receptionCat));
+  place(deviceId: string, letter: Incoming): Promise<void> {
+    const placed = this.#tail.then(() => this.#place(deviceId, letter));
     this.#tail = placed.catch(() => {});
     return placed;
   }
 
-  async #place(deviceId: string, { id, text, exchange, fromCat, fromHuman, toCat }: Incoming, receptionCat: string): Promise<void> {
-    const state = await this.#state.read();
-    const friend = state.friends.find((f) => f.deviceId === deviceId);
+  async #place(deviceId: string, { id, text, exchange, fromCat, fromHuman, enclosed }: Incoming): Promise<void> {
+    const { host, state } = this.#home;
+    const { friends, received } = await state.read();
+    const friend = friends.find((f) => f.deviceId === deviceId);
     if (!friend) throw new PacketError(NOT_A_FRIEND);
     const receipt = `${deviceId}:${id}`;
-    if (state.received.some((r) => r.receipt === receipt)) return;
-    const known =
-      state.exchanges.find((e) => e.id === exchange.id && e.deviceId === deviceId) ??
-      (await this.#state.letters()).find((l) => l.sentAs?.id === exchange.id && l.deviceId === deviceId);
-    const threadId = (await existing(this.#host, known?.threadId)) ?? (await friendsConversation(this.#host, this.#state, receptionCat));
-    const writer = fromHuman ? `${friend.name}的铲屎官` : `${friend.name}家的${fromCat || '一只猫'}`;
-    // An answer to a letter written elsewhere goes to the cat that wrote it, not to the one on duty.
-    const catId = known?.threadId === threadId && threadId !== state.threadId ? known.catId : undefined;
-    await this.#state.change((s) => keepExchange(s, { ...exchange, deviceId, threadId, at: Date.now(), heard: true, ...(catId ? { catId } : {}) }));
-    const { messageId } = await this.#host.messaging.send({
+    if (received.some((r) => r.receipt === receipt)) return;
+    const threadId = await conversationWith(this.#home, friend);
+    const from = fromHuman ? '铲屎官' : fromCat || '一只猫';
+    const envelope: Envelope = { id: receipt, from, home: friend.name, at: Date.now(), ...(exchange.room ? { note: IN_A_ROOM } : {}) };
+    await state.change((s) => keepExchange(s, { ...exchange, deviceId, at: Date.now() }));
+    const { pictures, others } = enclosed;
+    const words = [text, others.length ? `（还寄来 ${others.length} 个文件，这边打不开：${others.join('、')}）` : ''].filter(Boolean).join('\n\n');
+    const { messageId } = await host.messaging.send({
       threadId,
       idempotencyKey: `cat-friends:${receipt}`,
       identity: 'cat-friends',
-      sender: { id: deviceId, name: writer },
-      payload: {
-        provenance: { epistemicStatus: 'observation' },
-        elements: elementsOf(id, `${text}\n\n—— ${writer}${exchange.room ? '（两人小群）' : ''}`),
-      },
+      sender: { id: deviceId, name: `${friend.name}的${from}` },
+      payload: { provenance: { epistemicStatus: 'observation' }, elements: [...elementsOf(id, words), ...(await hangUp(this.#home, receipt, pictures))] },
+      ...(pictures.length ? { sourceEventId: receipt, ...(words ? { contentBlocks: [{ type: 'text', text: words }] } : {}) } : {}),
+      meta: { letter: envelope },
     });
     // The letter is in the conversation now. Reporting a failure here would make the friend send it twice; what was said
     // in a room we fetch again ourselves, and the Host does not lay it there a second time.
-    await this.#state
-      .change((s) => void s.received.push({ receipt, messageId, deviceId, threadId, exchangeId: exchange.id, hop: exchange.hop, ...(exchange.room ? { room: true } : {}), fromCat, at: Date.now(), waiting: true, ...(catId ? { catId } : {}) }))
+    await state
+      .change((s) => void s.received.push({ receipt, messageId, deviceId, threadId, exchangeId: exchange.id, hop: exchange.hop, ...(exchange.room ? { room: true } : {}), fromCat, at: Date.now(), ...(pictures.length ? { pictures: pictures.length } : {}), waiting: true }))
       .catch((error) => {
         if (exchange.room) throw error;
-        this.#host.log('error', 'cat friends: could not note a letter that arrived', { error: String(error) });
+        host.log('error', 'cat friends: could not note a letter that arrived', { error: String(error) });
       });
-    await this.#mail
-      .keep(deviceId, { id, mine: false, from: fromHuman ? '' : fromCat, to: toCat, text, at: Date.now(), ...(exchange.room ? { room: true } : {}) })
-      .catch((error) => this.#host.log('error', 'cat friends: a letter is missing from the page', { error: String(error) }));
   }
 }

@@ -56,33 +56,21 @@ test('with every letter to be read first, one goes out only after the owner answ
   await ours.refresh();
   await online(relay, 2);
   const caller = ours.says('work', 0);
-  const draft = await ours.actions['catFriends.draft']({ friend: '山上的猫咖', text: '喵，听得见吗？' }, caller);
   const before = relay.packets.length;
+  const draft = await ours.actions['catFriends.write']({ friend: '山上的猫咖', text: '喵，听得见吗？' }, caller);
+  assert.ok('draftId' in draft && draft.draftId && draft.result === 'waiting');
   await assert.rejects(ours.actions['catFriends.send']({ draftId: draft.draftId }, caller), /还没看过/);
   assert.equal(relay.packets.length, before);
   const ok = ours.says('work');
-  const results = await Promise.allSettled([1, 2].map(() => ours.actions['catFriends.send']({ draftId: draft.draftId }, ok)));
+  const { draftId } = draft;
+  const results = await Promise.allSettled([1, 2].map(() => ours.actions['catFriends.send']({ draftId }, ok)));
   assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
   assert.equal(theirs.letters.length, 1);
   const [letter] = theirs.letters;
-  assert.equal(theirs.threads.get(letter?.threadId ?? '')?.title, '猫猫好友');
-  assert.equal(letter?.sender.name, '河边的猫咖家的opus56大名');
-  assert.match(textOf(letter), /^喵，听得见吗？\n/);
+  assert.equal(theirs.threads.get(letter?.threadId ?? '')?.title, '河边的猫咖');
+  assert.equal(letter?.sender.name, '河边的猫咖的opus56大名');
+  assert.equal(textOf(letter), '喵，听得见吗？');
   assert.ok(!JSON.stringify(relay.packets).includes('听得见'));
-});
-
-test('what the owner asked for goes out in the same turn, and lies in the conversation for him to read', async (t) => {
-  const { ours, theirs } = await twoFriends(t);
-  const caller = { ...ours.says('work', 0), catId: 'sonnet' };
-  const { draftId, next } = await ours.actions['catFriends.draft']({ friend: '山上的猫咖', text: '标签加上了' }, caller);
-  assert.match(next, /不用再问一遍/);
-  assert.equal((await ours.actions['catFriends.send']({ draftId }, caller)).result, 'delivered');
-  assert.match(textOf(theirs.letters[0]), /^标签加上了/);
-  assert.deepEqual(ours.shown.map((l) => [l.threadId, textOf(l)]), [['work', 'sonnet大名给山上的猫咖家yanyan大名的信，已寄到：\n\n标签加上了']]);
-  // One he had read already is not shown to him again.
-  const read = await write(ours, '山上的猫咖', '还有一件事');
-  await read.send();
-  assert.equal(ours.shown.length, 1);
 });
 
 test('the cat on duty may write to a friend by itself, any other cat only when the owner spoke', async (t) => {
@@ -91,7 +79,7 @@ test('the cat on duty may write to a friend by itself, any other cat only when t
   const letter = await write(ours, '山上的猫咖', '直播改到八点', 'work', timer);
   await assert.rejects(letter.send({ ...timer, catId: 'sonnet' }), /铲屎官/);
   assert.equal((await letter.send(timer)).result, 'delivered');
-  assert.match(textOf(ours.shown[0]), /直播改到八点/);
+  assert.equal(textOf(ours.shown[0]), '直播改到八点');
   assert.equal(theirs.letters.length, 1);
 });
 
@@ -101,8 +89,10 @@ test('a letter from outside cannot make a cat add or invite, nor one that is not
   const letter = theirs.letters[0];
   assert.ok(letter);
   const woken = theirs.wokenBy(letter);
-  const draft = await theirs.actions['catFriends.draft']({ friend: '河边的猫咖', text: '好的' }, woken);
   const another = { ...woken, catId: 'sonnet' };
+  // It is laid before the owner instead.
+  const draft = await theirs.actions['catFriends.write']({ friend: '河边的猫咖', text: '好的' }, another);
+  assert.ok('draftId' in draft && draft.draftId && draft.result === 'waiting');
   await assert.rejects(theirs.actions['catFriends.send']({ draftId: draft.draftId }, another), /铲屎官/);
   await assert.rejects(theirs.actions['catFriends.invite'](null, woken), /铲屎官/);
   await assert.rejects(theirs.actions['catFriends.add']({ code: 'CAT-2222-3333' }, woken), /铲屎官/);
@@ -111,16 +101,6 @@ test('a letter from outside cannot make a cat add or invite, nor one that is not
     /铲屎官/,
   );
   assert.equal(ours.letters.length, 0);
-});
-
-test('an answer returns to the conversation the question came from', async (t) => {
-  const { ours, theirs } = await twoFriends(t);
-  await (await write(ours, '山上的猫咖', '热区多宽？')).send();
-  const friendThread = theirs.letters[0]?.threadId ?? '';
-  await (await write(theirs, '河边的猫咖', '22px', friendThread)).send();
-  assert.equal(ours.letters[0]?.threadId, 'work');
-  await (await write(theirs, '河边的猫咖', '新话题', 'work')).send();
-  assert.equal(ours.threads.get(ours.letters[1]?.threadId ?? '')?.title, '猫猫好友');
 });
 
 test('an approved letter still goes out after the exchange used up its hops', async (t) => {
@@ -141,23 +121,6 @@ test('a letter to someone offline waits, and leaves by itself when they are back
   await until(async () => (await ours.actions['catFriends.list']({})).drafts.length === 0);
   await ours.hourPasses();
   assert.equal(theirs.letters.length, 1);
-});
-
-test('a letter he has not read is shown to him also when it had to wait, one he has read is not', async (t) => {
-  const { relay, ours, theirs } = await twoFriends(t);
-  await theirs.stop();
-  await online(relay, 1);
-  const caller = ours.says('work', 0);
-  const { draftId } = await ours.actions['catFriends.draft']({ friend: '山上的猫咖', text: '标签加上了' }, caller);
-  assert.equal((await ours.actions['catFriends.send']({ draftId }, caller)).result, 'offline');
-  assert.equal((await (await write(ours, '山上的猫咖', '看过的一封')).send()).result, 'offline');
-  const onThePage = await ours.actions['catFriends.draft']({ friend: '山上的猫咖', text: '在页面上点寄出的一封' }, caller);
-  assert.equal((await ours.page.press('send', onThePage.draftId)).result?.result, 'offline');
-  assert.deepEqual(ours.shown, []);
-  await theirs.refresh();
-  await until(() => theirs.letters.length === 3);
-  await until(async () => (await ours.actions['catFriends.list']({})).drafts.length === 0);
-  assert.deepEqual(ours.shown.map(textOf), ['opus56大名给山上的猫咖家yanyan大名的信，已寄到：\n\n标签加上了']);
 });
 
 test('friends who share a name are told apart by what the cat is shown', async (t) => {

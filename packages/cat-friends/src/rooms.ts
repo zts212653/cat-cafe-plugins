@@ -1,6 +1,7 @@
 import type { Home } from './home.ts';
-import type { Inbox } from './inbox.ts';
+import { type Inbox, isWritten } from './inbox.ts';
 import { clean } from './names.ts';
+import { readEnclosed } from './pictures.ts';
 import { fromB64u } from './protocol/keys.ts';
 import { FriendOfflineError } from './protocol/relay.ts';
 import { type ListedRoom, listRooms, openInvitation, openWords, readRoom, sayInRoom, type SealedWords } from './protocol/rooms.ts';
@@ -105,7 +106,6 @@ export class Rooms {
   }
 
   async #hear(room: Room, friend: Friend, sealed: SealedWords): Promise<void> {
-    const { settings } = this.#home.running();
     let words: Record<string, unknown>;
     try {
       words = openWords(room, sealed);
@@ -114,11 +114,12 @@ export class Rooms {
       this.#home.host.log('warn', 'cat friends: could not read what was said', { from: friend.deviceId, error: String(error) });
       return;
     }
-    const text = textOf(words);
-    if (words.kind !== 'chat' || !text) return;
+    const text = String(words.text ?? '').trim();
+    const enclosed = readEnclosed(words.files, { roomId: room.id });
+    if (words.kind !== 'chat' || !isWritten(text, enclosed)) return;
     const fromHuman = words.senderKind !== 'cat';
-    const letter = { id: sealed.msgId, text, exchange: { id: room.id, hop: 0, room: true as const }, fromCat: fromHuman ? '' : clean(words.catName, 48), fromHuman, toCat: '' };
-    await this.#inbox.place(friend.deviceId, letter, settings.receptionCat);
+    const letter = { id: sealed.msgId, text, exchange: { id: room.id, hop: 0, room: true as const }, fromCat: fromHuman ? '' : clean(words.catName, 48), fromHuman, enclosed };
+    await this.#inbox.place(friend.deviceId, letter);
   }
 
   /**
@@ -162,11 +163,4 @@ export class Rooms {
     if (!listed) throw new FriendOfflineError('the relay has no rooms now');
     return listed;
   }
-}
-
-function textOf(words: Record<string, unknown>): string {
-  const text = String(words.text ?? '').trim();
-  const files = Array.isArray(words.files) ? words.files.map((f) => clean(f?.name, 80) || '没有名字') : [];
-  const note = files.length ? `（还发来 ${files.length} 个文件，这边看不到：${files.join('、')}）` : '';
-  return [text, note].filter(Boolean).join('\n\n');
 }

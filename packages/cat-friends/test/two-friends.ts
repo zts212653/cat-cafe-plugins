@@ -1,9 +1,19 @@
+import type { State } from '../src/state.ts';
 import { type Home, openHome } from './fake-home.ts';
 import { startRelay } from './fake-relay.ts';
 
+export const STATE = 'cat-friends.state.v1';
+
 export async function twoFriends(t: { after(fn: () => unknown): void }, theirOptions = {}) {
   const homes = await twoStrangers(t, {}, theirOptions);
-  return { ...homes, ...(await befriend(homes.ours, homes.theirs)) };
+  const met = await befriend(homes.ours, homes.theirs);
+  return { ...homes, ...met };
+}
+
+/** The first letters between them are written, so that rounds are about what the test sends. */
+async function greeted(home: Home) {
+  const state = (await home.host.storage.get(STATE))?.value as State;
+  await home.host.storage.set(STATE, { ...state, friends: state.friends.map((f) => ({ ...f, isNew: false })) });
 }
 
 export async function befriend(ours: Home, theirs: Home) {
@@ -11,6 +21,7 @@ export async function befriend(ours: Home, theirs: Home) {
   const pasted = `喏，我家门牌号抄给你：${code}，明天这时候之前敲门都算数。`;
   const added = await ours.actions['catFriends.add']({ code: pasted }, ours.says('work'));
   if (!('added' in added)) throw new Error('an invite code makes friends at once');
+  await Promise.all([greeted(ours), greeted(theirs)]);
   return { code, added };
 }
 
@@ -35,9 +46,15 @@ export async function online(relay: { online(): number }, count: number) {
   if (relay.online() !== count) throw new Error(`expected ${count} homes online`);
 }
 
+/** The conversation a home has with a friend. */
+export const placeOf = async (home: Home, name: string) =>
+  (await home.page.conversations()).find((c) => home.threads.get(c.threadId)?.title === name)?.threadId ?? '';
+
+/** A letter that is put before the owner, and sent when he says so. */
 export async function write(home: Home, friend: string, text: string, threadId = 'work', caller = home.says(threadId, 0)) {
-  const draft = await home.actions['catFriends.draft']({ friend, text }, caller);
-  return { draft, send: (by = home.says(threadId)) => home.actions['catFriends.send']({ draftId: draft.draftId }, by) };
+  const draft = await home.actions['catFriends.write']({ friend, text, ask: true }, caller);
+  const { draftId = '' } = draft;
+  return { draft: { ...draft, draftId }, send: (by = home.says(threadId)) => home.actions['catFriends.send']({ draftId }, by) };
 }
 
 export async function until(ready: () => boolean | Promise<boolean>) {

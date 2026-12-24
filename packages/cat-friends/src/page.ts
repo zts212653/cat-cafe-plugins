@@ -1,134 +1,78 @@
 import { readFile } from 'node:fs/promises';
+import { existingConversation } from './conversation.ts';
 import type { CatFriends } from './friends.ts';
+import { defaultCat } from './faces.ts';
 import type { Home } from './home.ts';
 import type { PageRequest } from './host.ts';
-import { shorten, statusOf } from './letters.ts';
-import type { Mail, Mailbox } from './mail.ts';
 import { cut } from './names.ts';
+import { friendIdOf, readFriendId } from './protocol/card.ts';
 import { Refusal } from './refusal.ts';
-import type { Friend, Letter } from './state.ts';
+import { conversations } from './view.ts';
+import { langOf } from './words.ts';
 
-const PREVIEW = 60;
-const LETTERS_AT_A_TIME = 40;
 const MAX_NOTE = 200;
 
 const answer = (contentType: string, body: unknown) => ({ status: 200, headers: { 'content-type': contentType }, body });
 const json = (body: unknown) => answer('application/json; charset=utf-8', body);
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 
-export type PageView = Awaited<ReturnType<Page['read']>>;
+/** What a window knows when it opens. */
+export type Shown =
+  | { page: 'add'; problem: string | null; home: string; friendId: string | null }
+  | { page: 'friend'; id: string; name: string; cat: string; online: boolean; friendId: string; note: string }
+  | { page: 'gone' };
 
-/** What the owner sees and does himself. No cat is involved, and nothing here asks for his word: he is the one pressing. */
+/**
+ * The two small windows of this plugin, adding a friend and a friend's card, and what the owner can press in them and
+ * under a letter. No cat is involved, and nothing here asks for his word: he is the one pressing.
+ */
 export class Page {
   readonly #friends: CatFriends;
   readonly #home: Home;
-  readonly #mail: Mailbox;
 
-  constructor(friends: CatFriends, home: Home, mail: Mailbox) {
+  constructor(friends: CatFriends, home: Home) {
     this.#friends = friends;
     this.#home = home;
-    this.#mail = mail;
   }
 
-  /** `start` is where the page begins: at the letters, or at adding a friend. */
-  async html({ headers }: PageRequest, start: 'letters' | 'add') {
+  async #html({ headers }: PageRequest, shown: Shown) {
     const page = await readFile(new URL('../dist/page.html', import.meta.url), 'utf8');
-    const lang = text(headers?.['accept-language']).toLowerCase().startsWith('en') ? 'en' : 'zh';
-    return answer('text/html; charset=utf-8', page.replace('<html lang="zh">', `<html lang="${lang}" data-start="${start}">`));
+    const data = JSON.stringify(shown).replaceAll('<', '\\u003c');
+    return answer('text/html; charset=utf-8', page.replace('<html lang="zh">', `<html lang="${langOf(headers?.['accept-language'])}">`).replace('null/*shown*/', () => data));
   }
 
-  async view({ query }: PageRequest) {
-    return json(await this.read(text(query?.friend), Number(query?.show) || LETTERS_AT_A_TIME));
+  async add(request: PageRequest) {
+    const { problem, ourFriendId } = await this.#friends.list();
+    return await this.#html(request, { page: 'add', problem, home: this.#home.settings?.homeName ?? '', friendId: ourFriendId });
   }
 
-  /** Friends with something new, and people waiting for an answer. */
-  async badge() {
-    const { friends, requests } = await this.read();
-    return json({ count: friends.filter((f) => f.unread).length + requests.filter((r) => r.from === 'them').length });
+  async friend(request: PageRequest) {
+    const friend = (await this.#home.state.read()).friends.find((f) => f.deviceId === text(request.query?.id));
+    if (!friend) return await this.#html(request, { page: 'gone' });
+    const { deviceId: id, name, note = '' } = friend;
+    return await this.#html(request, { page: 'friend', id, name, cat: defaultCat(friend.cats), online: this.#home.online.has(id), friendId: friendIdOf(id), note });
   }
 
-  async portrait({ query }: PageRequest) {
-    const cat = text(query?.cat);
-    const member = cat ? await this.#home.host.members?.get(cat) : null;
-    return json({ image: member?.avatar?.startsWith('data:image/') ? member.avatar : null });
-  }
-
-  async read(open = '', show = LETTERS_AT_A_TIME) {
-    const { problem, ourFriendId, friends: listed, requests } = await this.#friends.list();
-    const { friends } = await this.#home.state.read();
-    const { settings } = this.#home;
-    const unsent = await this.#home.state.letters();
-    const rows = await Promise.all(
-      listed.map(async ({ deviceId, name, friendId, online, cats }) => {
-        const friend = friends.find((f) => f.deviceId === deviceId);
-        const mail = await this.#mail.read(deviceId);
-        const last = mail.at(-1);
-        return {
-          deviceId,
-          name,
-          friendId,
-          online,
-          cats,
-          note: friend?.note ?? '',
-          unread: mail.filter((m) => !m.mine && m.at > (friend?.seenAt ?? 0)).length,
-          /** Letters our cats wrote that wait for the owner. */
-          drafts: unsent.filter((l) => l.deviceId === deviceId && statusOf(l, friends) === 'draft').length,
-          last: last ? { from: last.from, mine: last.mine, at: last.at, text: shorten(last.text.split('\n', 1)[0] ?? '', PREVIEW) } : null,
-        };
-      }),
-    );
-    return {
-      problem,
-      home: { name: settings?.homeName ?? '', friendId: ourFriendId, duty: settings?.receptionCat ? { id: settings.receptionCat, name: await this.#home.catName(settings.receptionCat) } : null },
-      friends: rows.sort((a, b) => (b.last?.at ?? 0) - (a.last?.at ?? 0)),
-      requests,
-      open: rows.some((r) => r.deviceId === open) ? await this.#letters(open, show, unsent) : null,
-    };
-  }
-
-  async #letters(deviceId: string, show: number, unsent: Letter[]) {
-    const { friends, received, exchanges } = await this.#home.state.read();
-    const mail = await this.#mail.read(deviceId);
-    const kept = new Set(mail.filter((m) => !m.mine).map((m) => `${deviceId}:${m.id}`));
-    return {
-      deviceId,
-      earlier: mail.length > show,
-      /** Some letters lie only in their conversations: until 0.1.0-alpha.4 none were kept for this page. */
-      elsewhere:
-        received.some((r) => r.deviceId === deviceId && !kept.has(r.receipt)) ||
-        (!mail.length && exchanges.some((e) => e.deviceId === deviceId)),
-      letters: mail.slice(-show) satisfies Mail[],
-      unsent: await Promise.all(
-        unsent.filter((l) => l.deviceId === deviceId).map(async (l) => ({
-          id: l.id,
-          state: statusOf(l, friends),
-          from: l.catId ? await this.#home.catName(l.catId) : '',
-          to: l.toCat,
-          catId: l.catId,
-          text: l.text,
-          at: l.at,
-          room: l.exchange?.room === true,
-        })),
-      ),
-    };
+  async conversations({ headers }: PageRequest) {
+    return json({ threads: await conversations(this.#home, headers?.['accept-language']) });
   }
 
   async act({ body }: PageRequest) {
-    const { act, id = '', value = '' } = (body ?? {}) as Record<string, string | undefined>;
+    const { act, id = '', value = '', text = '' } = (body ?? {}) as Record<string, string | undefined>;
     const { befriend, post } = this.#friends;
     const free = async () => {};
     const does: Record<string, () => Promise<unknown>> = {
-      add: () => befriend.add(value, undefined),
+      add: () => this.#add(value),
+      again: () => this.#add(friendIdOf(id)),
       accept: () => befriend.settle(id, true, free),
       reject: () => befriend.settle(id, false, free),
       withdraw: () => befriend.withdraw(id),
       remove: () => this.#friends.remove(id),
-      write: () => post.write(id, value),
-      send: () => post.sendFromPage(id),
-      discard: () => this.#friends.discard(id),
-      note: () => this.#edit(id, (f) => void (f.note = cut(value.replace(/\s+/g, ' ').trim(), MAX_NOTE))),
-      // Two windows may be open, and the one that is behind takes nothing back.
-      seen: () => this.#edit(id, (f) => void (f.seenAt = Math.max(f.seenAt ?? 0, Number(value) || 0))),
+      note: () => this.#note(id, cut(value.replace(/\s+/g, ' ').trim(), MAX_NOTE)),
+      send: () => post.sendNow(id),
+      keep: () => post.drop(id),
+      write: () => this.#write(id, text),
+      visit: () => this.#friends.visit(id),
     };
     const work = act && Object.hasOwn(does, act) ? does[act] : undefined;
     if (!work) return { ...json({ ok: false, reason: 'unknown act' }), status: 400 };
@@ -141,9 +85,20 @@ export class Page {
     }
   }
 
-  #edit(deviceId: string, edit: (friend: Friend) => void): Promise<void> {
+  /** Whether they said yes at once or have yet to, there is a conversation with them now. */
+  async #add(code: string): Promise<{ threadId: string | undefined }> {
+    const done = await this.#friends.befriend.add(code, undefined);
+    const deviceId = 'friendId' in done && readFriendId(done.friendId);
+    return { threadId: deviceId ? await existingConversation(this.#home, deviceId) : undefined };
+  }
+
+  async #write(deviceId: string, words: string): Promise<unknown> {
+    return await this.#friends.post.writeOwn(deviceId, words, (await existingConversation(this.#home, deviceId)) ?? '');
+  }
+
+  #note(deviceId: string, note: string): Promise<void> {
     return this.#home.state.change((s) => {
-      for (const f of s.friends) if (f.deviceId === deviceId) edit(f);
+      for (const f of s.friends) if (f.deviceId === deviceId) f.note = note;
     });
   }
 }

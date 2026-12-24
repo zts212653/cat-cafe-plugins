@@ -426,13 +426,69 @@ parent.postMessage({
 }, '*');
 ```
 
-宿主将 `http { method, path, body }` 转发到此插件自己的路由，返回同一 nonce、requestId 的 `{ result: { status, body } }`；桥自身失败则回 `{ error }`。页面校验 source、channel 和 nonce，并处理超时。`clipboard.text { value }`、`clipboard.image { value }` 走平台剪贴板；`close` 关闭当前节点。页面用 `close.guard` 登记离开守卫；宿主在 ×、Esc、返回或替换前发送 `before-close`，页面保存草稿后回 `close`，保存失败回 `close.cancel` 留在原处。
+宿主将 `http { method, path, body }` 转发到此插件自己的路由，返回同一 nonce、requestId 的 `{ result: { status, body } }`；桥自身失败则回 `{ error }`。页面校验 source、channel 和 nonce，并处理超时。`clipboard.text { value }`、`clipboard.image { value }` 走平台剪贴板；`close` 关闭当前节点。`thread.open { threadId }` 关掉页面，打开这个对话；旧 Host 不认识它，会回 `{ error }`。`size { height }` 是通知，不带 requestId：小窗跟着页面内容的高矮走。页面用 `close.guard` 登记离开守卫；宿主在 ×、Esc、返回或替换前发送 `before-close`，页面保存草稿后回 `close`，保存失败回 `close.cancel` 留在原处。
 
 页面可通过 `download { value: { filename, text, mediaType? } }` 请求宿主保存 UTF-8 文本，成功发起时返回 `{ result: true }`。文件名须为 1 至 120 字符的单段文件名，扩展名限 `.html`、`.txt`、`.md`、`.json`、`.csv`、`.svg`。MIME 必须与扩展名对应，依次为 `text/html`、`text/plain`、`text/markdown`、`application/json`、`text/csv`、`image/svg+xml`，均带 `; charset=utf-8`。省略 MIME 时由宿主推断。文本上限为 8 MiB，不接受 URL。桥接沿用活动插件、来源和 nonce 校验。旧 Host 返回 `plugin frame message download` 时，页面可以改用 `clipboard.text` 复制同一内容。下载回执表示宿主已发起保存，浏览器或用户决定最终落盘。
 
 `html` 页面由 Host 加 CSP 并放入 `sandbox="allow-scripts"`：不能联网、提交表单、开子框，图片只允许 data/blob，不能直接访问宿主 DOM。独立地址页面使用 `src: { request: client }`，请求返回 `{ src }`；例如 Collective 的 `console/client?hostOrigin=<host.origin>`。`src` 页面当前使用 `allow-scripts allow-forms allow-same-origin`，必须按部署的 frame / bridge 契约交互；`bridge` 声明不能扩展通用消息处理器。
 
 消息富卡片使用 `kind` 与 `meta.kind` 声明 `card.<subtype>`，新的 subtype 以插件命名空间开头。通过 `templates` 为渲染类型登记节点，节点照样用 `sources` 和公开动作。带 subtype 的消息也必须有普通卡片的标题与正文，插件停用或缺失时才能逐级降级。
+
+## 和外面的人往来的对话
+
+插件替主人和家外的人通信时，每个人一个普通对话，消息由插件用 `messaging` 写进去，不另做一套聊天页。Host 只管画；文字、按钮和谁能做什么，都由插件决定。旧 Host 忽略下面这些字段，对话照样能读。
+
+**侧栏里的一组。** 锚点 `sidebar.view`，`threads` 指向一个 GET 请求返回的列表。Host 在打开页面、按过按钮、关掉小窗后会问，平时每分钟问一次。
+
+```yaml
+inserts:
+  - id: conversations
+    anchor: sidebar.view
+    at: inside
+    node:
+      title: t:pen.friends
+      icon: users
+      threads: $.conversations.threads
+      sources: { conversations: conversations }
+requests:
+  conversations: { path: page/conversations }
+```
+
+列表的每一项可以只是对话编号，也可以带上要画的东西。除 `threadId` 外都能省略：
+
+```js
+{
+  threadId,
+  by: '年糕',              // 那边写信的是谁；对话标题是他家的名字
+  face,                    // 头像，见下
+  online: true,            // 省略就不画在线的点
+  mark: '新来信',          // 等着的事，一个短词；quiet: true 表示不是在等主人
+  card: 'page/friend?id=…',// 点标题旁的小箭头，挂在标题下的小页面
+  faces: { '团子': face }, // 那家别的猫，按名字
+  letters: {               // 每封信现在怎样，按信的 id
+    'letter-1': { at, note: '等年糕上线就寄出', quiet: true,
+                  acts: [{ label: '先不寄', path: 'page/act', body: { … }, main: false }] }
+  },
+  write: { to: '年糕', hint: '你自己写，不叫醒值班猫', path: 'page/act', body: { … } }
+}
+```
+
+头像只收 `data:image/(webp|png|jpeg);base64,…`，或本地消息里图片的地址（`hmr:…`、`/uploads/…`）；外网地址不画。按下 `acts` 的按钮，Host 把 `body` POST 到插件自己的 `path`。`write` 会在输入框的收件人里多出一位：主人选了他，下一条就不给猫，Host 把 `{ ...body, text }` POST 过去，由插件写进对话，寄完一封自动选回家里的猫。两处都回 `{ ok: true }`，或 `{ ok: false, reason }` 说明为什么没办成。
+
+**信。** 消息的 `presentation.meta.letter` 让 Host 把这条消息画进信封。正文仍是消息文字，Markdown 照常：
+
+```js
+{ id, from: '年糕', home: '山上的猫咖', at }                  // 寄来的
+{ id, from: '海盐', to: '年糕', as: 'gemini-helium', at }     // 寄出的；as 是自家猫的编号，主人亲笔写 'owner'
+```
+
+`note` 是写进消息就不再变的一句话；会变的放在上面的 `letters`。信封只用于和一家人的一对一来信，群聊和其他消息用普通气泡。
+
+**对值班猫说的话。** 叫醒猫的那条消息带 `presentation.meta.aside: '这一轮交给海盐的话'`，Host 就把它折成这一行，点开才看得到全文。
+
+小窗页面发出 `ready` 后，若这个对话有头像，Host 会回一条 `{ type: 'face', src }`；沙箱里的页面自己取不到本地图片。
+
+完整例子见 [`packages/cat-friends`](../packages/cat-friends)。
 
 ## 契约边界验证
 

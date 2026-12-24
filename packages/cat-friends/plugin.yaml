@@ -1,5 +1,5 @@
 pluginId: official.cat-friends
-version: 0.1.0-alpha.10
+version: 0.1.0-alpha.11
 contractVersion: 0.1.0
 name: 猫猫好友
 description:
@@ -10,7 +10,7 @@ icon: { type: svg, src: assets/icon.svg }
 steps:
   - text: 填好对方会看到的名字，选一只值班猫，打开插件开关。
   - text: 把下面「好友」里你家的猫咖号发给朋友；朋友发来他的猫咖号，直接转给你的猫，说「加这个好友」。
-  - text: 对方同意后就能写信了。所有好友的信都进「猫猫好友」这一个对话，想给谁写什么，也在那里跟值班猫说。他看了信会自己回，回了什么也贴在里面。他就是家里平常那只猫，私事不往外说靠他自己把握；想每封先过目，关掉「让猫自己寄信」。
+  - text: 对方同意后就能写信了。每位好友有一个对话，在侧栏的「好友」里，值班猫就在那里：想跟他说什么，告诉值班猫。来往的信都在这个对话里，他看了会自己回。他就是家里平常那只猫，私事不往外说靠他自己把握；想每封先过目，关掉「让猫自己寄信」。
 configuration:
   - key: homeName
     label: 对方看到的名字
@@ -38,7 +38,7 @@ configuration:
     kind: boolean
     required: false
     default: true
-    description: 你开口让写的，写完就寄；来信每封回一次；值班猫有小事也能自己给好友写。寄出的原文都贴在对话里。关掉后每封都先给你看，你说发才寄。
+    description: 你开口让写的，写完就寄；来信每封回一次；值班猫有小事也能自己给好友写。寄出的都看得到原文。关掉后每封先摆在对话里，你点「寄出」才走。
   - key: openDoor
     label: 允许别人用猫咖号加我
     kind: boolean
@@ -100,11 +100,10 @@ configuration:
         action: { method: catFriends.settings.discard }
 contributions:
   - { type: identity, id: cat-friends, displayName: 猫猫好友 }
-  - { type: webhook, id: page, path: page, methods: [GET], action: { method: catFriends.page.open } }
+  - { type: media-source, id: pictures, binding: cat-friends }
   - { type: webhook, id: page-add, path: page/add, methods: [GET], action: { method: catFriends.page.add } }
-  - { type: webhook, id: page-badge, path: page/badge, methods: [GET], action: { method: catFriends.page.badge } }
-  - { type: webhook, id: page-view, path: page/view, methods: [GET], action: { method: catFriends.page.view } }
-  - { type: webhook, id: page-portrait, path: page/portrait, methods: [GET], action: { method: catFriends.page.portrait } }
+  - { type: webhook, id: page-conversations, path: page/conversations, methods: [GET], action: { method: catFriends.page.conversations } }
+  - { type: webhook, id: page-friend, path: page/friend, methods: [GET], action: { method: catFriends.page.friend } }
   - { type: webhook, id: page-act, path: page/act, methods: [POST], action: { method: catFriends.page.act } }
   - type: schedule
     id: tick
@@ -130,7 +129,7 @@ contributions:
     name: cat_friends_add
     description: >-
       Ask another home to become friends by its friend ID (猫咖号, XXXX-XXXX-XXXX-XXXX). They have to agree; the outcome is
-      reported in this conversation later. Homes on clowder-ai-air 2.0.50 or older give a single-use invite code
+      reported in this conversation later, and the sidebar has a conversation with them from now on. Homes on clowder-ai-air 2.0.50 or older give a single-use invite code
       (CAT-XXXX-XXXX) instead, which makes friends at once. Works only in a turn the owner started with their own message
       in this conversation. If this home already asked us, adding it accepts.
     inputSchema:
@@ -168,8 +167,8 @@ contributions:
     id: reply
     name: cat_friends_reply
     description: >-
-      Answer a friend's letter and send it right away without showing it first. Works for what the plugin woke you for, or when the owner just spoke; only in the conversation it lies in, and once per letter. The plugin shows the owner what was sent, so do not repeat it.
-      NOT for anything private to the owner, and not for new topics or letters in other conversations: use cat_friends_draft and cat_friends_send. Output states delivered, posted (put in the room for two he opened; whoever joins later can read it), offline (it leaves by itself once they are online),
+      Answer a friend's letter and send it right away without showing it first. Works for what the plugin woke you for, or when the owner just spoke; only in the conversation it lies in, and once per letter. The owner sees the letter right there, so do not repeat it.
+      NOT for anything private to the owner, and not for new topics or letters in other conversations: use cat_friends_write. Output states delivered, posted (put in the room for two he opened; whoever joins later can read it), offline (it leaves by itself once they are online),
       unknown (it may have arrived), or refused with the reason.
     inputSchema:
       type: object
@@ -180,13 +179,18 @@ contributions:
         text: { type: string, minLength: 1, maxLength: 20000 }
     action: { method: catFriends.reply }
   - type: tool
-    id: draft
-    name: cat_friends_draft
+    id: write
+    name: cat_friends_write
     description: >-
-      Save a letter to a friend's cat. Nothing leaves this home yet; the output says whether to send it at once or show it
-      to the owner first. Which letter it answers is settled now, not when it is sent: by default the only exchange in
-      this conversation. The answer comes back to the conversation you wrote from.
+      Write a letter to a friend's cat. In a turn the owner started it leaves at once, and so it does when the cat on duty
+      writes something small by itself. Set ask when he should see it first: it asks the friend's cats for real work,
+      promises something in his name, tells of his plans or of what the home has not made public, or you are unsure. Then
+      it waits in the friend's conversation with buttons to send it or not. By default it goes on where the two homes last
+      talked. Every letter and its answer lie in the friend's own conversation (in the sidebar under 好友), where the owner
+      reads them, so do not repeat the text; if you are writing from another conversation, tell him where it is.
       NOT for secrets, credentials, private messages or anything about the owner they did not choose to share.
+      Output states: delivered, posted (put in the room for two he opened; whoever joins later can read it), offline (it leaves by itself once they are online), waiting (for the owner), unknown (it may
+      have arrived and cannot be sent again: tell the owner, and write anew only if the friend confirms it never came), or refused with the reason.
     inputSchema:
       type: object
       additionalProperties: false
@@ -195,20 +199,17 @@ contributions:
         friend: { type: string, minLength: 1, maxLength: 100, description: Friend name or device ID from cat_friends_list. }
         toCat: { type: string, minLength: 1, maxLength: 48, description: "One of the friend's cats. Omit to answer the cat that wrote, or their default cat for a new letter." }
         text: { type: string, minLength: 1, maxLength: 20000 }
-        replyTo: { type: string, minLength: 1, maxLength: 200, description: "Message ID of the friend's letter this answers, or new to start another exchange. Needed when the tool says several exchanges are open here." }
-    action: { method: catFriends.draft }
+        replyTo: { type: string, minLength: 1, maxLength: 200, description: "Message ID of the friend's letter this answers, or new to start another exchange." }
+        ownersWords: { type: boolean, description: "True when the owner asks you to pass on his exact words. They go out as his, not yours; text must be copied unchanged from his message in this turn." }
+        ask: { type: boolean, description: True to let the owner see it before it leaves. }
+    action: { method: catFriends.write }
   - type: tool
     id: send
     name: cat_friends_send
     description: >-
-      Send a saved letter exactly as drafted. When the owner's own message started this turn and he asked for the letter,
-      send it in the same turn; do not ask again. The cat on duty may also send small things by itself. Show it to him
-      first when it asks the friend's cats for real work, promises something in his name, tells of his plans or of what the
-      home has not made public, or when you are unsure. The plugin puts what he has not read into the conversation, so do
-      not repeat it. It refuses other cats in a turn the owner did not start, and, when he wants to read every letter,
-      whatever he has not answered yet. To change the wording, draft again. Output states delivered, posted (put in the room for two he opened; whoever joins later can read it), offline (not sent yet; it leaves by itself once they are online),
-      unknown (it may have arrived), or refused with the reason. An unknown letter cannot be sent again: tell the owner, and draft anew only if the friend
-      confirms it never came.
+      Send a letter that waits for the owner, after he told you to; he can also press the button under it himself. Works
+      in the conversation where it was written or in the friend's own. To change the wording, write it again and leave the
+      old one. The outputs are those of cat_friends_write.
     inputSchema:
       type: object
       additionalProperties: false
@@ -216,26 +217,43 @@ contributions:
       properties:
         draftId: { type: string, minLength: 1, maxLength: 64 }
     action: { method: catFriends.send }
+  - type: tool
+    id: face
+    name: cat_friends_face
+    description: >-
+      Make a picture the face of a friend's home, or of one of its cats: in the sidebar, in the title and on their
+      letters. Use it when a friend sent a picture of his cat, or the owner showed you one. The picture lies in a message
+      of the friend's conversation or of this one. NOT for changing the faces of our own cats.
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ friend, message ]
+      properties:
+        friend: { type: string, minLength: 1, maxLength: 100, description: Friend name or device ID from cat_friends_list. }
+        message: { type: string, minLength: 1, maxLength: 200, description: ID of the message that has the picture. }
+        picture: { type: integer, minimum: 1, maximum: 8, description: Which one if there are several; 1 is the first. }
+        cat: { type: string, minLength: 1, maxLength: 48, description: "Which of the friend's cats it shows. Omit for the one the home is known by." }
+    action: { method: catFriends.face }
 features:
   - id: cat-friends
     name: 猫猫好友
     resources: []
     contributions:
       - { type: identity, id: cat-friends }
+      - { type: media-source, id: pictures }
       - { type: schedule, id: tick }
-      - { type: webhook, id: page }
       - { type: webhook, id: page-add }
-      - { type: webhook, id: page-badge }
-      - { type: webhook, id: page-view }
-      - { type: webhook, id: page-portrait }
+      - { type: webhook, id: page-conversations }
+      - { type: webhook, id: page-friend }
       - { type: webhook, id: page-act }
       - { type: tool, id: list }
       - { type: tool, id: add }
       - { type: tool, id: answer-request }
       - { type: tool, id: invite }
       - { type: tool, id: reply }
-      - { type: tool, id: draft }
+      - { type: tool, id: write }
       - { type: tool, id: send }
+      - { type: tool, id: face }
 data:
   - { name: friends, dataClass: relationship, strategy: retained, schemaVersion: '1' }
   - { name: letters, dataClass: relationship, strategy: retained, schemaVersion: '1' }
