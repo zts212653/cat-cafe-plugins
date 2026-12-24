@@ -618,10 +618,12 @@ public final class GatewayClient: @unchecked Sendable {
             let probe = StageProbe()
             do {
                 let (data, response) = try await session.data(for: request, delegate: probe)
-                // The line's own server answered for a Mac it could not reach: the request went no further, so the
-                // next line is tried as for an address that did not answer (on 自动, the relay after Cloudflare's 530).
+                // The line's own server answered for a Mac it could not reach: the next line is tried as for an address
+                // that did not answer (on 自动, the relay after Cloudflare's 530). A 502 may come after the gateway had the
+                // request, so the retry is marked as one, as after any address that did not answer.
                 if let line = lineAnswer(response) {
                     breaks.append(line)
+                    mayHaveReached = true
                     lastError = GatewayError.unreachable("the line answered for the Mac", at: line)
                     continue
                 }
