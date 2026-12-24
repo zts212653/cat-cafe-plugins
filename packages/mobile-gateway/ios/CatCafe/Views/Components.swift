@@ -123,9 +123,9 @@ struct CountBadge: View {
 
     private var label: String {
         switch style {
-        case .running: "\(count) 在跑"
-        case .needsYou: "等你 \(count) 件"
-        case .unread: "\(count) 未读"
+        case .running: String(ui: "\(count) 在跑")
+        case .needsYou: String(ui: "等你 \(count) 件")
+        case .unread: String(ui: "\(count) 未读")
         }
     }
 

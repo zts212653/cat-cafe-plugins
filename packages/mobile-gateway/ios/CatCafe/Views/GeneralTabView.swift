@@ -62,13 +62,13 @@ struct GeneralPickerView: View {
 
                     let pinned = pinnedCandidates
                     if !pinned.isEmpty {
-                        sectionHeader("置顶")
+                        sectionHeader(String(ui: "置顶"))
                         candidateGroup(pinned)
                     }
 
                     let recent = recentCandidates(excluding: Set(pinned.map(\.id)))
                     if !recent.isEmpty {
-                        sectionHeader("最近")
+                        sectionHeader(String(ui: "最近"))
                         candidateGroup(recent)
                     } else if loading {
                         ProgressView()
@@ -95,7 +95,7 @@ struct GeneralPickerView: View {
 
     private var topBar: some View {
         HStack(spacing: 12) {
-            HeaderCircleButton(systemName: "line.3.horizontal", accessibilityLabel: "打开抽屉", identifier: "drawerButton") {
+            HeaderCircleButton(systemName: "line.3.horizontal", accessibilityLabel: String(ui: "打开抽屉"), identifier: "drawerButton") {
                 withAnimation(.easeOut(duration: 0.22)) { app.drawerOpen = true }
             }
             Spacer()
@@ -104,7 +104,7 @@ struct GeneralPickerView: View {
                 .foregroundStyle(Palette.ink)
             Spacer()
             InboxButton()
-            HeaderCircleButton(systemName: "square.and.pencil", accessibilityLabel: "新对话", identifier: "newConversationButton") {
+            HeaderCircleButton(systemName: "square.and.pencil", accessibilityLabel: String(ui: "新对话"), identifier: "newConversationButton") {
                 app.openNewConversation()
             }
         }

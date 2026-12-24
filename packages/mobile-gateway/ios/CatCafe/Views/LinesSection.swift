@@ -13,9 +13,9 @@ struct LinesSection: View {
                 .foregroundStyle(Palette.muted)
                 .padding(.horizontal, 4)
             VStack(spacing: 0) {
-                row(.auto, title: "自动", detail: autoDetail)
+                row(.auto, title: String(ui: "自动"), detail: autoDetail)
                 Divider().padding(.leading, 14)
-                row(.relay, title: app.relayName, detail: app.hasRelay ? reading(.relay) : "Mac 上没开")
+                row(.relay, title: app.relayName, detail: app.hasRelay ? reading(.relay) : String(ui: "Mac 上没开"))
                     .disabled(!app.hasRelay && app.lineChoice != .relay)
                 Divider().padding(.leading, 14)
                 row(.tunnel, title: "Cloudflare", detail: reading(.tunnel))
@@ -28,23 +28,24 @@ struct LinesSection: View {
 
     private var autoDetail: String {
         switch app.lineFaster {
-        case .relay: "现在走\(app.relayName)"
-        case .tunnel: "现在走 Cloudflare"
-        default: "哪条快走哪条"
+        case .relay: String(ui: "现在走\(app.relayName)")
+        case .tunnel: String(ui: "现在走 Cloudflare")
+        default: String(ui: "哪条快走哪条")
         }
     }
 
     private func reading(_ line: Line) -> String {
         switch app.lineReadings[line] {
-        case .measuring: "在测…"
+        case .measuring: String(ui: "在测…")
         case .ms(let ms): "\(ms) ms"
-        case .down: "不通"
+        case .down: String(ui: "不通")
         case nil: ""
         }
     }
 
     private func row(_ line: Line, title: String, detail: String) -> some View {
-        Button {
+        let down = app.lineReadings[line] == .down
+        return Button {
             app.chooseLine(line)
         } label: {
             HStack(spacing: 10) {
@@ -55,7 +56,7 @@ struct LinesSection: View {
                 Spacer()
                 Text(detail)
                     .font(.footnote.monospacedDigit())
-                    .foregroundStyle(detail == "不通" ? Palette.warningText : Palette.faint)
+                    .foregroundStyle(down ? Palette.warningText : Palette.faint)
                     .lines(1)
                 Image(systemName: "checkmark")
                     .font(.footnote.weight(.semibold))

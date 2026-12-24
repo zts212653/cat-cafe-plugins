@@ -70,12 +70,12 @@ struct DrawerOverlay: View {
                     }
                     let pinned = filteredPinned
                     if !pinned.isEmpty {
-                        sectionHeader("置顶")
+                        sectionHeader(String(ui: "置顶"))
                         ForEach(pinned) { conversation in
                             drawerRow(conversation, prefix: "drawerPinned")
                         }
                     }
-                    sectionHeader(trimmedQuery.isEmpty ? "全部" : "搜索结果")
+                    sectionHeader(trimmedQuery.isEmpty ? String(ui: "全部") : String(ui: "搜索结果"))
                     if !trimmedQuery.isEmpty {
                         searchListSection
                     } else if everything.isEmpty, let listError {
@@ -279,7 +279,7 @@ struct DrawerOverlay: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("drawerNewConversation")
 
-            HeaderCircleButton(systemName: "gearshape", accessibilityLabel: "设置", identifier: "drawerSettings") {
+            HeaderCircleButton(systemName: "gearshape", accessibilityLabel: String(ui: "设置"), identifier: "drawerSettings") {
                 closeDrawer()
                 app.showSettings = true
             }
@@ -433,8 +433,8 @@ struct MoreSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                        comingSoonTile(icon: "brain.head.profile", title: "记忆", note: "手机查看即将上线")
-                        comingSoonTile(icon: "clock", title: "定时任务", note: "手机管理即将上线")
+                        comingSoonTile(icon: "brain.head.profile", title: String(ui: "记忆"), note: String(ui: "手机查看即将上线"))
+                        comingSoonTile(icon: "clock", title: String(ui: "定时任务"), note: String(ui: "手机管理即将上线"))
                     }
 
                     if !groups.isEmpty {

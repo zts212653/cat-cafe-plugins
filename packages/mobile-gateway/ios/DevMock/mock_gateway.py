@@ -725,7 +725,6 @@ h1{font-size:21px;margin:0 0 8px}h2{font-size:16px;margin:20px 0 8px;color:#8F47
                 "title": "手机端作品格与任务页（PR2）",
                 "plan": "补齐底栏作品格、全屏查看与划字批注、视频按需播放，以及对话里的任务页和重命名。",
                 "status": "doing",
-                "statusLabel": "进行中",
                 "needsMe": True,
                 "updatedAt": t - 90_000,
                 "threadId": "thread_demo_main",
@@ -750,7 +749,6 @@ h1{font-size:21px;margin:0 0 8px}h2{font-size:16px;margin:20px 0 8px;color:#8F47
                 "title": "网关唤醒后增量同步优化",
                 "plan": "合盖唤醒后只补拉有变动的线程，避免全量重扫。",
                 "status": "doing",
-                "statusLabel": "进行中",
                 "needsMe": False,
                 "updatedAt": t - 360_000,
                 "threadId": "thread_demo_main",
@@ -3472,7 +3470,7 @@ class Handler(BaseHTTPRequestHandler):
             items = []
             for t in STATE.tasks.values():
                 if t["threadId"] == cid or t["targetThreadId"] == cid:
-                    items.append({k: t[k] for k in ("id", "title", "plan", "status", "statusLabel", "needsMe", "updatedAt",
+                    items.append({k: t[k] for k in ("id", "title", "plan", "status", "needsMe", "updatedAt",
                                                     "threadId", "targetThreadId", "targetThreadTitle", "ownerCat", "isEntrusted")})
             order = ("blocked", "doing", "todo", "done", "cancelled")
             items.sort(key=lambda x: (not x["needsMe"], order.index(x["status"]), -x["updatedAt"]))
@@ -3513,7 +3511,6 @@ class Handler(BaseHTTPRequestHandler):
             if not task.get("canAccept"):
                 return self.error(409, "task_running", "还在运行中，暂时不能收下")
             task["status"] = "done"
-            task["statusLabel"] = "已完成"
             task["needsMe"] = False
             task["canAccept"] = False
             task["canStop"] = False
@@ -3540,7 +3537,6 @@ class Handler(BaseHTTPRequestHandler):
             if not task.get("canStop"):
                 return self.error(409, "task_not_stoppable", "没有正在等待的操作，无法停下")
             task["status"] = "cancelled"
-            task["statusLabel"] = "已停下"
             task["needsMe"] = False
             task["canAccept"] = False
             task["canStop"] = False

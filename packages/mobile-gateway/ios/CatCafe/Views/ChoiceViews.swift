@@ -88,7 +88,7 @@ struct ChoiceAnswering {
                 if attempt < 2 { try? await Task.sleep(for: .milliseconds(200 * (attempt + 1))) }
             }
         }
-        store.toast = String(localized: "选择状态保存失败：操作已提交，但选择状态未能保存。请勿重复提交。")
+        store.toast = String(ui: "选择状态保存失败：操作已提交，但选择状态未能保存。请勿重复提交。")
     }
 }
 
@@ -137,7 +137,7 @@ struct ChoiceGroupView: View {
             }
             if !done {
                 Button { submit() } label: {
-                    Label(String(localized: "全部提交"), systemImage: "checkmark")
+                    Label(String(ui: "全部提交"), systemImage: "checkmark")
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 10)
@@ -196,7 +196,7 @@ struct ChoiceBlockView: View {
             case .select, .multiSelect: optionList(shown: shown, locked: locked)
             }
             if !locked, let option = customOption {
-                TextField(option.customInputPlaceholder ?? String(localized: "输入你的想法..."), text: $customText)
+                TextField(option.customInputPlaceholder ?? String(ui: "输入你的想法..."), text: $customText)
                     .font(.subheadline)
                     .padding(.horizontal, 12).padding(.vertical, 9)
                     .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.warning, lineWidth: 1.5))
@@ -209,7 +209,7 @@ struct ChoiceBlockView: View {
                 sendButton
             }
             if choice.runtimeDecision == true {
-                Text(String(localized: "这个选择要在电脑上回答")).font(.footnote).foregroundStyle(Palette.muted)
+                Text(String(ui: "这个选择要在电脑上回答")).font(.footnote).foregroundStyle(Palette.muted)
             }
         }
         .padding(14)
@@ -228,7 +228,7 @@ struct ChoiceBlockView: View {
     }
 
     private var sendButton: some View {
-        let label = choice.interactiveType == .multiSelect ? String(localized: "确认选择 (\(pending.count))") : String(localized: "确认选择")
+        let label = choice.interactiveType == .multiSelect ? String(ui: "确认选择 (\(pending.count))") : String(ui: "确认选择")
         return Button { sendAlone() } label: {
             Label(label, systemImage: "checkmark")
                 .font(.subheadline.weight(.semibold))
@@ -340,7 +340,7 @@ struct ChoiceBlockView: View {
             }
             if !locked, choice.allowRandom == true {
                 Button { shuffle() } label: {
-                    Label(String(localized: "随机抽"), systemImage: "shuffle").font(.subheadline.weight(.medium))
+                    Label(String(ui: "随机抽"), systemImage: "shuffle").font(.subheadline.weight(.medium))
                 }
                 .buttonStyle(.bordered)
                 .disabled(shuffling != nil)
@@ -367,8 +367,8 @@ struct ChoiceBlockView: View {
     // MARK: Confirm
 
     private func confirmRow(shown: [String], locked: Bool) -> some View {
-        let confirm = choice.options.first { $0.id == "__confirm__" } ?? choice.options.first ?? Option(id: "__confirm__", label: "确认")
-        let cancel = choice.options.first { $0.id == "__cancel__" } ?? choice.options.first { $0.id != confirm.id } ?? Option(id: "__cancel__", label: "取消")
+        let confirm = choice.options.first { $0.id == "__confirm__" } ?? choice.options.first ?? Option(id: "__confirm__", label: String(ui: "确认"))
+        let cancel = choice.options.first { $0.id == "__cancel__" } ?? choice.options.first { $0.id != confirm.id } ?? Option(id: "__cancel__", label: String(ui: "取消"))
         return HStack(spacing: 10) {
             confirmButton(cancel, primary: false, on: shown.contains(cancel.id), locked: locked)
             confirmButton(confirm, primary: true, on: shown.contains(confirm.id), locked: locked)

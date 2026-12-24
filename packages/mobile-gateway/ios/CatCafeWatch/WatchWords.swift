@@ -2,30 +2,8 @@ import CatCafeKit
 import SwiftUI
 
 extension ConversationStatus {
-    /// The status line on the watch: the gateway's own phrases by their key, the cat's own words as written.
-    var watchText: String {
-        switch key {
-        case "idle": String(localized: "Quiet")
-        case "thinking": String(localized: "Thinking…")
-        case "working": String(localized: "Working")
-        case "replying": String(localized: "Replying")
-        case "replied": String(localized: "Just replied")
-        case "error": String(localized: "Error")
-        case "tool.memory": String(localized: "Searching memory")
-        case "tool.readFile": String(localized: "Reading files")
-        case "tool.searchCode": String(localized: "Searching code")
-        case "tool.editCode": String(localized: "Editing code")
-        case "tool.runCommand": String(localized: "Running a command")
-        case "tool.web": String(localized: "Browsing")
-        case "tool.delegate": String(localized: "Handing off")
-        case "tool.message": String(localized: "Sending a message")
-        case "tool.plan": String(localized: "Planning")
-        case "tool.waitExternal": String(localized: "Waiting on something")
-        case "tool.image": String(localized: "Drawing")
-        case "handoff": arg.map { String(localized: "Handing off to \($0)") } ?? text
-        default: text
-        }
-    }
+    /// The status line on the watch, which is in English throughout.
+    var watchText: String { words(in: .en) }
 
     /// A cat is on it now (blue on the watch, as on the phone and the desktop).
     var isActive: Bool {

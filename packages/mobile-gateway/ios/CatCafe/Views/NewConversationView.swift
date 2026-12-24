@@ -76,10 +76,10 @@ struct NewConversationView: View {
                             persistCurrentDraft()
                         }
                     ),
-                    placeholder: String(localized: "描述要做的事，或 @ 伙伴…"),
+                    placeholder: String(ui: "描述要做的事，或 @ 伙伴…"),
                     offline: app.connection.isOffline,
                     busy: isCreating,
-                    busyText: "正在新建对话…",
+                    busyText: String(ui: "正在新建对话…"),
                     focused: $composerFocused,
                     routing: routing,
                     pictures: pictures,
@@ -101,15 +101,15 @@ struct NewConversationView: View {
                     onPickFile: { file in
                         guard isOnScreen else { return }
                         guard file.data.count <= ComposerFile.maxBytes else {
-                            errorToast = "单个文件不能超过 10 MB"
+                            errorToast = String(ui: "单个文件不能超过 10 MB")
                             return
                         }
                         guard files.count < ComposerFile.maxCount else {
-                            errorToast = "一条最多附 \(ComposerFile.maxCount) 个文件"
+                            errorToast = String(ui: "一条最多附 \(ComposerFile.maxCount) 个文件")
                             return
                         }
                         guard pictures.count + files.count < ComposerFile.maxTotalAttachments else {
-                            errorToast = "一条最多附 \(ComposerFile.maxTotalAttachments) 个图片或文件"
+                            errorToast = String(ui: "一条最多附 \(ComposerFile.maxTotalAttachments) 个图片或文件")
                             return
                         }
                         let nextFiles = files.map(\.file) + [file]
@@ -118,7 +118,7 @@ struct NewConversationView: View {
                             images: pictures.map(\.image),
                             files: nextFiles
                         ) else {
-                            errorToast = "这条附件总大小超过单次发送上限（60 MB），先去掉部分附件再添加"
+                            errorToast = String(ui: "这条附件总大小超过单次发送上限（60 MB），先去掉部分附件再添加")
                             return
                         }
                         files.append(ComposerFile(file: file))
@@ -187,7 +187,7 @@ struct NewConversationView: View {
             ForEach(app.newConversationSavedDrafts) { item in
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(item.reason ?? "未发出的新对话")
+                        Text(item.reason ?? String(ui: "未发出的新对话"))
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(Palette.warningText)
                         Text(savedDraftPreview(item))
@@ -208,7 +208,7 @@ struct NewConversationView: View {
                                 syncFromStore()
                                 refreshRouting(after: .zero)
                             } else if app.newConversationSavedDrafts.contains(where: { $0.id == item.id }) {
-                                errorToast = "手机存储写不进去，这次没能载入暂存草稿。空出一些空间后再试"
+                                errorToast = String(ui: "手机存储写不进去，这次没能载入暂存草稿。空出一些空间后再试")
                             }
                         }
                         .font(.footnote.weight(.medium))
@@ -220,7 +220,7 @@ struct NewConversationView: View {
                     Button {
                         guard let folder = originFolder else { return }
                         if !app.discardNewConversationSavedDraft(id: item.id, originFolder: folder) {
-                            errorToast = "手机存储写不进去，暂时没能删除这条暂存草稿。空出一些空间后再试"
+                            errorToast = String(ui: "手机存储写不进去，暂时没能删除这条暂存草稿。空出一些空间后再试")
                         }
                     } label: {
                         Image(systemName: "xmark")
@@ -248,8 +248,8 @@ struct NewConversationView: View {
         var parts: [String] = []
         let trimmed = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty { parts.append(trimmed) }
-        if !item.pictures.isEmpty { parts.append("\(item.pictures.count) 张图") }
-        if !item.files.isEmpty { parts.append(item.files.map(\.name).joined(separator: "、")) }
+        if !item.pictures.isEmpty { parts.append(String(ui: "\(item.pictures.count) 张图")) }
+        if !item.files.isEmpty { parts.append(item.files.map(\.name).listed) }
         return parts.joined(separator: " · ")
     }
 
@@ -290,7 +290,7 @@ struct NewConversationView: View {
             files: files.map(\.file)
         )
         if !saved {
-            errorToast = "手机存储写不进去：没发出去的内容暂时只在屏幕上，先别关 App"
+            errorToast = String(ui: "手机存储写不进去：没发出去的内容暂时只在屏幕上，先别关 App")
         }
     }
 
@@ -370,7 +370,7 @@ struct NewConversationView: View {
             files: outgoingFiles,
             expectTo: expectTo
         ) else {
-            errorToast = "这条附件总大小超过单次发送上限（60 MB），先去掉部分附件再发"
+            errorToast = String(ui: "这条附件总大小超过单次发送上限（60 MB），先去掉部分附件再发")
             return
         }
 
@@ -383,7 +383,7 @@ struct NewConversationView: View {
             preferredCats: submission.preferredCats,
             expectTo: expectTo
         ) else {
-            errorToast = "手机存储写不进去，这条没发出去。空出一些空间后再发"
+            errorToast = String(ui: "手机存储写不进去，这条没发出去。空出一些空间后再发")
             return
         }
         text = ""
@@ -414,7 +414,7 @@ struct NewConversationView: View {
                 clientId: pending.firstMessageClientId
             )
             guard sent else {
-                let msg = store.toast ?? "手机存储写不进去，这条没发出去"
+                let msg = store.toast ?? String(ui: "手机存储写不进去，这条没发出去")
                 store.toast = nil
                 _ = app.restoreFailedNewConversationCreation(requestId: pending.requestId, reason: msg)
                 if isOnScreen {
@@ -446,7 +446,7 @@ struct NewConversationView: View {
                 _ = app.markNewConversationFollowUpAdopted(requestId: pending.requestId)
                 _ = app.finishNewConversationCreation(requestId: pending.requestId)
             } else {
-                store.toast = "手机存储写不进去：追写的内容已暂留在新对话草稿里，空出空间后会自动补存"
+                store.toast = String(ui: "手机存储写不进去：追写的内容已暂留在新对话草稿里，空出空间后会自动补存")
             }
 
             // Only update local editor and navigate if THIS originating view is still on screen.
@@ -463,7 +463,7 @@ struct NewConversationView: View {
             app.handle(error)
             guard app.isCurrent(startedClient) else { return }
             if isOnScreen { persistCurrentDraft() }
-            let message = "没能建起新对话：\(AppModel.describe(error))"
+            let message = String(ui: "没能建起新对话：\(AppModel.describe(error))")
             _ = app.restoreFailedNewConversationCreation(requestId: pending.requestId, reason: message)
             if isOnScreen {
                 syncFromStore()

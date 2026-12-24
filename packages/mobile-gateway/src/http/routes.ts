@@ -890,7 +890,7 @@ export function createRoutes(s: RouteServices) {
     if (taskMatch) {
       const taskId = decodeURIComponent(taskMatch[1]!);
       const sub = taskMatch[3];
-      if (method === 'GET' && !sub) return tasks.taskDetail(taskId, res);
+      if (method === 'GET' && !sub) return tasks.taskDetail(taskId, req, res);
       if (method === 'PATCH' && !sub) return tasks.renameTask(taskId, device, req, res);
       if (method === 'POST' && sub === 'accept') return tasks.acceptTask(taskId, device, req, res);
       if (method === 'POST' && sub === 'stop') return tasks.stopTask(taskId, device, req, res);
@@ -930,7 +930,7 @@ export function createRoutes(s: RouteServices) {
     const sub = conv[3];
     if (method === 'GET' && !sub) return conversation(threadId, res);
     if (method === 'PATCH' && !sub) return renameConversation(threadId, device, req, res);
-    if (method === 'GET' && sub === 'tasks') return tasks.listConversationTasks(threadId, res);
+    if (method === 'GET' && sub === 'tasks') return tasks.listConversationTasks(threadId, req, res);
     if (method === 'GET' && sub === 'messages') {
       await requireConversation(threadId);
       const limit = Math.min(MESSAGES_PAGE_MAX, Math.max(1, Number(url.searchParams.get('limit')) || MESSAGES_PAGE_DEFAULT));

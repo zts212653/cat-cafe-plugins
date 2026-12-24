@@ -134,9 +134,9 @@ struct PairingView: View {
             case .unknown:
                 ProgressView()
             case .denied:
-                cameraNote("相机权限没开。到「设置 › Cat Café」打开相机，或者在下面粘贴链接。", icon: "camera")
+                cameraNote(String(ui: "相机权限没开。到「设置 › Cat Café」打开相机，或者在下面粘贴链接。"), icon: "camera")
             case .unavailable:
-                cameraNote("这台设备没有可用的相机，在下面粘贴配对链接就行。", icon: "camera.metering.unknown")
+                cameraNote(String(ui: "这台设备没有可用的相机，在下面粘贴配对链接就行。"), icon: "camera.metering.unknown")
             }
         }
         .frame(maxWidth: .infinity)
@@ -176,7 +176,7 @@ struct PairingView: View {
         do {
             link = try PairingLink(parsing: raw)
         } catch {
-            self.error = "这不是 Cat Café 的配对链接。它应该以 catcafe://pair 开头。"
+            self.error = String(ui: "这不是 Cat Café 的配对链接。它应该以 catcafe://pair 开头。")
             return
         }
         busy = true
@@ -187,24 +187,24 @@ struct PairingView: View {
             lastScanned = nil
             switch gateway {
             case .http(_, let code, let message):
-                error = message ?? "配对没成功（\(code ?? "unknown")）。配对码 5 分钟内有效、只能用一次，在 Mac 上换一个新的再试。"
+                error = message ?? String(ui: "配对没成功（\(code ?? "unknown")）。配对码 5 分钟内有效、只能用一次，在 Mac 上换一个新的再试。")
             case .certificateMismatch:
-                error = "连到的不是配对码里那台 Mac（证书对不上），没有继续。"
+                error = String(ui: "连到的不是配对码里那台 Mac（证书对不上），没有继续。")
             case .unreachable:
                 if let tunnel = link.endpoint.tunnelHost {
-                    error = "连不上家里的 Mac（经 \(tunnel)）。确认手机能上网、Mac 上的 Cat Café 开着。"
+                    error = String(ui: "连不上家里的 Mac（经 \(tunnel)）。确认手机能上网、Mac 上的 Cat Café 开着。")
                 } else {
-                    error = "连不上家里的 Mac。确认手机和 Mac 在同一个 Wi‑Fi、Mac 上的 Cat Café 开着。"
+                    error = String(ui: "连不上家里的 Mac。确认手机和 Mac 在同一个 Wi‑Fi、Mac 上的 Cat Café 开着。")
                 }
             default:
                 error = AppModel.describe(gateway)
             }
         } catch is PairingFolders.CannotWrite {
             lastScanned = nil
-            error = "手机存储写不进去，这次没有配对，Mac 那边也没动。空出一些空间后再扫一次。"
+            error = String(ui: "手机存储写不进去，这次没有配对，Mac 那边也没动。空出一些空间后再扫一次。")
         } catch {
             lastScanned = nil
-            self.error = "没存进钥匙串：\(error.localizedDescription)"
+            self.error = String(ui: "没存进钥匙串：\(error.localizedDescription)")
         }
     }
 }

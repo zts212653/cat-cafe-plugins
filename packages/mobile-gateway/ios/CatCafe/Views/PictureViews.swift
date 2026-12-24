@@ -72,7 +72,7 @@ struct RemotePicture: View {
             case .loaded(let image)?:
                 Button(action: onOpen) { PictureFace(image: image, single: single) }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(item.alt ?? item.caption ?? String(localized: "图片"))
+                    .accessibilityLabel(item.alt ?? item.caption ?? String(ui: "图片"))
                     .accessibilityHint("点开看大图")
             case .failed?:
                 Button {
@@ -217,7 +217,7 @@ struct PictureViewer: View {
                 ZoomablePicture(image: shown, onClose: { dismiss() }, onDrag: { dragged = $0 }, onDragCancel: {
                     withAnimation(.easeOut(duration: 0.2)) { dragged = 0 }
                 })
-                .accessibilityLabel(item.alt ?? item.caption ?? String(localized: "图片"))
+                .accessibilityLabel(item.alt ?? item.caption ?? String(ui: "图片"))
             } else {
                 ProgressView().tint(.white)
             }
@@ -244,7 +244,7 @@ struct PictureViewer: View {
                 Spacer()
                 if let current, let image = large[current.src] {
                     ShareLink(item: Image(uiImage: image),
-                              preview: SharePreview(current.alt ?? title ?? String(localized: "图片"), image: Image(uiImage: image))) {
+                              preview: SharePreview(current.alt ?? title ?? String(ui: "图片"), image: Image(uiImage: image))) {
                         circle("square.and.arrow.up")
                     }
                     .accessibilityLabel("分享或存到相册")
