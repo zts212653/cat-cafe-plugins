@@ -581,8 +581,9 @@ final class PhoneTodoBilingualUITests: XCTestCase {
             let quoteTitle = zh ? "引用回复" : "Reply"
             let button = app.menuItems[quoteTitle]
             must(button, 6)
-            // The system's word selection, not a whole-message menu: its own copy sits beside 「引用回复」.
-            XCTAssertTrue(app.menuItems[zh ? "拷贝" : "Copy"].exists, "the edit menu of a selection")
+            // The system's word selection, not a whole-message menu: its own copy sits beside 「引用回复」. The system menu
+            // speaks the simulator's language, not the app's (this test switches only the app's), so either word counts.
+            XCTAssertTrue(app.menuItems["拷贝"].exists || app.menuItems["Copy"].exists, "the edit menu of a selection")
             shot("conversation-\(language)-quote")
             let seq = mock.lastSeq()
             button.tap()
