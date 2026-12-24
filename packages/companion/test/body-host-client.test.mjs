@@ -53,11 +53,13 @@ function fixture({ reads = [{ kind: 'scene', status: 'not_found' }], reply = () 
   const scenes = [];
   const areas = [];
   const preferences = [];
+  const household = [];
   const world = {
     snapshot: () => structuredClone(current),
     onScene: scene => scenes.push(scene),
     onArea: (width, height, standHeight) => areas.push(standHeight === undefined ? [width, height] : [width, height, standHeight]),
     onPreferences: value => preferences.push(value),
+    onHousehold: value => household.push(value),
     onSceneLost: () => scenes.push({ status: 'lost' }),
   };
   const client = createBodyHostClient({ bridge, timers, visibility });
@@ -65,7 +67,7 @@ function fixture({ reads = [{ kind: 'scene', status: 'not_found' }], reply = () 
   const kinds = () => sent.map(command => command.kind);
   const of = kind => sent.filter(command => command.kind === kind);
   const set = next => { current = { ...current, ...next }; };
-  return { client, world, sent, kinds, of, emit, advance, flush, setHidden, set, scenes, areas, preferences, now: () => now };
+  return { client, world, sent, kinds, of, emit, advance, flush, setHidden, set, scenes, areas, preferences, household, now: () => now };
 }
 
 test('only not_found starts a new scene, and the body reports it at once with every field', async () => {
@@ -253,6 +255,18 @@ test('body-preferences hands the world the owner\'s 自主活动 setting, and no
   f.emit({ kind: 'body-preferences', behaviorEnabled: false });
   assert.equal(f.preferences.length, 2, 'a stopped body hears nothing more');
   for (const command of f.sent) assert.match(command.kind, /^(?:body|scene)\./u, 'the body never reads the setting itself');
+});
+
+test('body-household hands the world counts and times of what goes on at home, and nothing for anything else', async () => {
+  const f = fixture();
+  await f.client.start(f.world);
+  const heard = { here: true, working: 3, askedAt: 100, deliveredAt: 0 };
+  f.emit({ kind: 'body-household', ...heard, title: 'not for him' });
+  f.emit({ kind: 'body-household', ...heard, working: null });
+  assert.deepEqual(f.household, [heard, { ...heard, working: null }]);
+  for (const wrong of [{ here: 'yes' }, { working: -1 }, { working: undefined }, { askedAt: null }, { askedAt: 1.5 }, { deliveredAt: '7' }])
+    f.emit({ kind: 'body-household', ...heard, ...wrong });
+  assert.equal(f.household.length, 2);
 });
 
 test('body-area sceneFields (bridge 1.9): box is written only while the latest announcement names it; the world hears each change once', async () => {

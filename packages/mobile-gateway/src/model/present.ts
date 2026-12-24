@@ -2,9 +2,24 @@ import { ALL_PAGE } from '../constants.js';
 import type { GatewayStore } from '../state/store.js';
 import { catHandle } from './cat-handle.js';
 import { foldedOf, listedStars, type HomeStar, type HomeWaitingItem } from './home-data.js';
-import type { CatRef, Conversation, ConversationStatus, GroupSlot, Home, MentionCat, Star, TalkingSlot, WaitingItem, WorkingItem } from './protocol.js';
+import type {
+  CatRef,
+  ChildrenSummary,
+  Conversation,
+  ConversationRun,
+  ConversationStatus,
+  GroupSlot,
+  Home,
+  MentionCat,
+  Star,
+  SubConversation,
+  TalkingSlot,
+  WaitingItem,
+  WorkingItem,
+} from './protocol.js';
 import { buildQuietView, descendantsOf, indexThreads, leadingCat, type QuietView, type QuietViewInput, type ThreadIndex } from './quiet-view.js';
 import { composeStatus, conversationStatusWithCat } from './status.js';
+import { RUN_KINDS, type RunKind } from './thread-run.js';
 
 const UNTITLED = '未命名对话';
 
@@ -52,8 +67,9 @@ function catRefOf(store: GatewayStore, catId: string | null): CatRef | null {
 }
 
 /**
- * What a conversation is doing: a live cat first; else a run the executions list knows about (a run
- * that started before the gateway was watching shows as "在想…" with its ids); else the last
+ * What a conversation is doing: a live cat first; else a cat's run the executions list knows about (one
+ * that started before the gateway was watching shows as "在想…" with its ids; a command running on its own
+ * is no cat thinking, see `run` on a sub-thread); else the last
  * finished state; else the last message (a cat spoke last → "刚回", otherwise "安静").
  *
  * Also carries `cat` for the exact cat whose run/activity produced this status, so the phone header
@@ -62,7 +78,7 @@ function catRefOf(store: GatewayStore, catId: string | null): CatRef | null {
 export function statusFor(store: GatewayStore, threadId: string, leadCatId: string | null): ConversationStatus {
   const activities = store.activity.get(threadId);
   const runs = [...store.executions.values()]
-    .filter((r) => r.threadId === threadId)
+    .filter((r) => r.threadId === threadId && !r.background)
     .sort((a, b) => a.startedAt - b.startedAt || a.executionId.localeCompare(b.executionId));
   const runForCat = (catId: string | null) => (catId ? runs.find((r) => r.catId === catId) : undefined);
   const pickRun = (preferredCatId: string | null) => runForCat(preferredCatId) ?? runs[0];
@@ -144,6 +160,20 @@ export class Presenter {
 
   runningUnder(threadId: string): number {
     return descendantsOf(this.index, threadId).filter((id) => this.#running.has(id)).length;
+  }
+
+  /** What the host says runs in it; undefined when nothing does, or the host does not say. */
+  run(threadId: string): ConversationRun | undefined {
+    const run = this.store.threadRuns?.get(threadId);
+    if (!run) return undefined;
+    const { catIds, ...rest } = run;
+    return { ...rest, cats: catIds.map((id) => this.cat(id)).filter((cat): cat is CatRef => cat !== null) };
+  }
+
+  /** A conversation with what runs in it, where a list tells that. */
+  #withRun<T extends object>(threadId: string, item: T): T & { readonly run?: ConversationRun } {
+    const run = this.run(threadId);
+    return run ? { ...item, run } : item;
   }
 
   status(threadId: string): ConversationStatus {
@@ -301,13 +331,15 @@ export class Presenter {
   home(): Home {
     const view = this.view;
     const data = this.store.homeData;
-    const working: WorkingItem[] = view.working.map((w) => ({
-      id: w.threadId,
-      title: this.#title(w.threadId),
-      parentId: w.parentId,
-      cat: this.cat(w.leadCatId),
-      startedAt: w.startedAt,
-    }));
+    const working: WorkingItem[] = view.working.map((w) =>
+      this.#withRun(w.threadId, {
+        id: w.threadId,
+        title: this.#title(w.threadId),
+        parentId: w.parentId,
+        cat: this.cat(w.leadCatId),
+        startedAt: w.startedAt,
+      }),
+    );
     const stars = listedStars(data, this.store.threads);
     // The star the owner spoke in last; among equals the host's order decides.
     const target = stars.reduce<HomeStar | null>((best, s) => (s.ownerLastAt !== null && s.ownerLastAt > (best?.ownerLastAt ?? -Infinity) ? s : best), null);
@@ -340,18 +372,37 @@ export class Presenter {
     return { group: { id: `group:${groupId}`, name: this.groupName(groupId), conversationCount: members.length }, conversations };
   }
 
-  /** Everything opened from this conversation, all the way down: running first, then newest. */
-  children(threadId: string): { conversationId: string; total: number; running: number; conversations: Conversation[] } {
+  /** How many conversations opened from this one, all the way down, run what. `runs` only from a host that says. */
+  childrenSummary(threadId: string, ids: readonly string[] = descendantsOf(this.index, threadId)): ChildrenSummary {
+    const { threadRuns } = this.store;
+    const count = (kind: RunKind) => ids.filter((id) => threadRuns?.get(id)?.kind === kind).length;
+    return {
+      total: ids.length,
+      running: ids.filter((id) => this.#running.has(id)).length,
+      ...(threadRuns ? { runs: { needsLook: count('needsLook'), working: count('working'), jobs: count('jobs') } } : {}),
+    };
+  }
+
+  /** What to look at first, then cats at work, then commands on their own, then the rest; a host that does not say: running first. */
+  #runRank(threadId: string): number {
+    const { threadRuns } = this.store;
+    if (!threadRuns) return this.#running.has(threadId) ? 0 : 1;
+    const kind = threadRuns.get(threadId)?.kind;
+    return kind ? RUN_KINDS.indexOf(kind) : RUN_KINDS.length;
+  }
+
+  /** Everything opened from this conversation, all the way down: by what runs in it (`#runRank`), then newest. */
+  children(threadId: string): ChildrenSummary & { conversationId: string; conversations: SubConversation[] } {
     const ids = descendantsOf(this.index, threadId);
     const conversations = ids
-      .map((id) => this.conversation(id))
+      .map((id) => this.#withRun(id, this.conversation(id)))
       .sort(
         (a, b) =>
-          Number(this.#running.has(b.id)) - Number(this.#running.has(a.id)) ||
+          this.#runRank(a.id) - this.#runRank(b.id) ||
           (this.index.byId.get(b.id)?.lastActiveAt ?? 0) - (this.index.byId.get(a.id)?.lastActiveAt ?? 0) ||
           a.id.localeCompare(b.id),
       );
-    return { conversationId: threadId, total: ids.length, running: ids.filter((id) => this.#running.has(id)).length, conversations };
+    return { conversationId: threadId, ...this.childrenSummary(threadId, ids), conversations };
   }
 
   /** Second layer "全部": every conversation, most recently active first, optionally filtered by `q` and paged by offset cursor. */

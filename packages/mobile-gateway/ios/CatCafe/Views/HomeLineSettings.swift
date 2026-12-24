@@ -167,7 +167,7 @@ struct HomeFaceSheet: View {
                 Spacer()
                 if automatic {
                     Text(app.todo.t("homeConstellationCopy.pickCatDefaultTag"))
-                        .font(.caption)
+                        .font(.footnote)
                         .foregroundStyle(Palette.muted)
                 }
                 if active { Image(systemName: "checkmark").accessibilityHidden(true) }

@@ -902,7 +902,18 @@
         "model": "Opus 5.5",
         "avatarUrl": "/v1/avatars/opus55"
       },
-      "startedAt": 1795958500000
+      "startedAt": 1795958500000,
+      "run": {
+        "kind": "working",
+        "cats": [
+          {
+            "id": "opus55",
+            "name": "宪宪",
+            "model": "Opus 5.5",
+            "avatarUrl": "/v1/avatars/opus55"
+          }
+        ]
+      }
     },
     {
       "id": "thread_demo_team_a",

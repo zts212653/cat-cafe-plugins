@@ -6,6 +6,7 @@ import UIKit
 /// columns with their color bars and stars, 「快捷」 below them; typing after `@` turns it into the desktop's ranked
 /// list. A tap inserts; a long press shows the cat's introduction, which the desktop shows in its bottom bar.
 struct MentionPanelCard: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let content: MentionPanelContent
     /// The most height the card may take; the composer works it out from what the screen has left. Never above 320.
     var maxHeight: CGFloat = 320
@@ -86,7 +87,8 @@ struct MentionPanelCard: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("mentionFamily-\(group.familyKey)")
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+            // Half the screen holds no name once the text is large.
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 6) {
                 ForEach(group.members) { item in option(item) { card(item) } }
             }
         }

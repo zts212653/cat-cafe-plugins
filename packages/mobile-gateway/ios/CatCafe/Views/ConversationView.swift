@@ -153,7 +153,7 @@ struct ConversationScreen: View {
                     if let status = store.conversation?.status, status.stoppableRun != nil {
                         stopButton
                     }
-                    InboxButton()
+                    InboxButton(inToolbar: true)
                     moreMenuButton
                 }
             }
@@ -269,8 +269,7 @@ struct ConversationScreen: View {
                     }
                 }
                 if let children = store.children, children.total > 0 {
-                    let subLabel = "\(app.todo.t("headerCountsCopy.subThreads")) \(app.todo.t("headerCountsCopy.subThreadsSummary", args: [.int(children.total), .int(children.running)]))"
-                    Button(subLabel, systemImage: "arrow.turn.down.right") {
+                    Button(app.todo.childrenLabel(children), systemImage: "arrow.turn.down.right") {
                         showChildren = true
                     }
                 }
@@ -293,7 +292,7 @@ struct ConversationScreen: View {
                         AvatarView(cat: cat, size: 26, ring: false, spinning: store.conversation?.status.kind.isActive ?? false)
                     }
                     Text(generalHeaderTitle)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.body.weight(.semibold))
                         .foregroundStyle(Palette.ink)
                         .lineLimit(1)
                 }
@@ -355,8 +354,7 @@ struct ConversationScreen: View {
                 }
             }
             if let children = store.children, children.total > 0 {
-                let subLabel = "\(app.todo.t("headerCountsCopy.subThreads")) \(app.todo.t("headerCountsCopy.subThreadsSummary", args: [.int(children.total), .int(children.running)]))"
-                Button(subLabel, systemImage: "arrow.turn.down.right") {
+                Button(app.todo.childrenLabel(children), systemImage: "arrow.turn.down.right") {
                     showChildren = true
                 }
             }
@@ -367,7 +365,7 @@ struct ConversationScreen: View {
             }
         } label: {
             Image(systemName: "ellipsis")
-                .font(.system(size: 16, weight: .semibold))
+                .font(.body.weight(.semibold))
                 .foregroundStyle(Palette.ink)
         }
         .accessibilityLabel(app.todo.t("threadActionsCopy.menu"))
@@ -385,14 +383,14 @@ struct ConversationScreen: View {
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(headerTitle)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1)
                 if let status = conversation?.status, !status.text.isEmpty {
                     HStack(spacing: 5) {
                         StatusDot(kind: status.kind)
                         Text(status.displayText)
-                            .font(.system(size: 12.5, weight: status.kind.isActive ? .medium : .regular))
+                            .font(.footnote.weight(status.kind.isActive ? .medium : .regular))
                             .foregroundStyle(Palette.statusColor(status.kind))
                             .lineLimit(1)
                     }
@@ -417,7 +415,7 @@ struct ConversationScreen: View {
                 if store.stopping {
                     ProgressView().controlSize(.mini)
                 } else {
-                    Image(systemName: "stop.fill").font(.system(size: 15))
+                    Image(systemName: "stop.fill").font(.subheadline)
                 }
             }
             .frame(width: 28, height: 34)
@@ -436,7 +434,7 @@ struct ConversationScreen: View {
         if let title = store.conversation?.title, !title.isEmpty {
             HStack(spacing: 10) {
                 Text(title)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.footnote.weight(.medium))
                     .foregroundStyle(Palette.body)
                     .lineLimit(1)
                 Spacer(minLength: 4)
@@ -444,6 +442,7 @@ struct ConversationScreen: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, isLead ? 5 : 7)
+            .barTextSize()
             .background(Palette.surface2)
             .overlay(alignment: .bottom) { Rectangle().fill(Palette.hairline).frame(height: 1) }
         }
@@ -458,10 +457,10 @@ struct ConversationScreen: View {
                 Image(systemName: showOriginal ? "list.bullet.rectangle" : "bubble.left.and.bubble.right")
                 Text(nextLayoutTitle)
             }
-            .font(.system(size: 12.5, weight: .medium))
+            .font(.footnote.weight(.medium))
             .foregroundStyle(showOriginal ? Palette.primaryActive : Palette.body)
             .padding(.horizontal, 10)
-            .frame(height: 26)
+            .frame(minHeight: 26)
             .background(showOriginal ? Palette.primarySoft : Palette.canvas, in: Capsule())
             .overlay(Capsule().strokeBorder(showOriginal ? Palette.primary.opacity(0.35) : Palette.hairlineStrong))
             .fixedSize()
@@ -477,21 +476,18 @@ struct ConversationScreen: View {
             Button { showChildren = true } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "arrow.turn.down.right")
-                        .font(.system(size: 12, weight: .medium))
-                    Text("\(app.todo.t("headerCountsCopy.subThreads")) \(children.total)")
-                    if children.running > 0 {
-                        Text("· \(app.todo.t("headerCountsCopy.subThreadsRunning", args: [.int(children.running)]))")
-                            .foregroundStyle(Palette.infoText)
-                            .fontWeight(.medium)
-                    }
+                        .font(.footnote.weight(.medium))
+                    ThreadRunSummary(children: children)
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.footnote.weight(.semibold))
                 }
-                .font(.system(size: 13.5))
+                .font(.subheadline)
+                .lineLimit(1)
                 .foregroundStyle(Palette.muted)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 9)
+                .barTextSize()
                 .background(Palette.surface2)
                 .overlay(alignment: .bottom) { Rectangle().fill(Palette.hairline).frame(height: 1) }
                 .contentShape(Rectangle())
@@ -613,12 +609,12 @@ struct ConversationScreen: View {
                 ProgressView().controlSize(.small)
             } else if !ScrollEdges.observable {
                 Button("更早的消息") { Task { await loadOlder(proxy) } }
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.footnote.weight(.medium))
                     .foregroundStyle(Palette.primaryActive)
             }
             Spacer()
         }
-        .frame(height: 22)
+        .frame(minHeight: 22)
     }
 
     /// Scrolling up near the oldest loaded message fetches the page before it.
@@ -640,13 +636,13 @@ struct ConversationScreen: View {
             ProgressView()
         case .failed(let reason):
             VStack(spacing: 10) {
-                Text(reason).font(.system(size: 14)).foregroundStyle(Palette.muted)
+                Text(reason).font(.subheadline).foregroundStyle(Palette.muted)
                 Button(app.todo.t("messageReadingCopy.retry")) { Task { await store.refresh() } }
                     .buttonStyle(.bordered)
                     .tint(Palette.primary)
             }
         case .loaded:
-            Text(app.todo.t("conversationViewCopy.emptyMessages")).font(.system(size: 14)).foregroundStyle(Palette.muted)
+            Text(app.todo.t("conversationViewCopy.emptyMessages")).font(.subheadline).foregroundStyle(Palette.muted)
         }
     }
 
@@ -699,7 +695,7 @@ struct ConversationScreen: View {
         } else if fold == nil, let card = MemoryReceipts.card(of: message) {
             VStack(alignment: .leading, spacing: 6) {
                 if let name = Self.catRef(message.author)?.name {
-                    Text(name).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Palette.muted)
+                    Text(name).font(.footnote.weight(.medium)).foregroundStyle(Palette.muted)
                 }
                 MemoryGroupCardView(card: card, reads: store.memoryReads)
             }

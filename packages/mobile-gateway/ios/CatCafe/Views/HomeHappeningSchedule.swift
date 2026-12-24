@@ -95,11 +95,11 @@ struct HomeScheduledLine: View {
                 }
             }
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.subheadline).lineLimit(2)
-                Text(detail).font(.caption).foregroundStyle(Palette.muted)
+                Text(title).font(.subheadline).lines(2)
+                Text(detail).font(.footnote).foregroundStyle(Palette.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(HomeWords.clock(entry.fireAt)).font(.caption).monospacedDigit().foregroundStyle(Palette.muted)
+            Text(HomeWords.clock(entry.fireAt)).font(.footnote).monospacedDigit().foregroundStyle(Palette.muted)
         }
         .padding(.vertical, 4)
         .contentShape(Rectangle())
@@ -146,9 +146,9 @@ struct HomeRestartWaitRow: View {
                     HStack(alignment: .top, spacing: 7) {
                         if let name { AvatarView(cat: name, size: 24, ring: false) }
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(item.taskTitle).font(.subheadline).lineLimit(2)
+                            Text(item.taskTitle).font(.subheadline).lines(2)
                             Text((name?.name ?? app.todo.t("homeCopy.wait.ownerUnknown")) + " · " + status)
-                                .font(.caption)
+                                .font(.footnote)
                                 .foregroundStyle(Palette.muted)
                         }
                     }

@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { requestId, settled } from './envelope.ts';
 import type { Caller } from './host.ts';
 import type { Home } from './home.ts';
 import { clean, readCats } from './names.ts';
@@ -9,7 +10,7 @@ import { b64u, deviceIdOf, fromB64u, newId, sha256 } from './protocol/keys.ts';
 import { NOT_A_FRIEND, type OpenedPacket, PacketError } from './protocol/packet.ts';
 import { DeliveryUnknownError, FriendOfflineError, getInvite, InviteUnavailableError, putInvite, RefusedError } from './protocol/relay.ts';
 import { Refusal } from './refusal.ts';
-import type { Friend, Request } from './state.ts';
+import type { Fate, Friend, Request } from './state.ts';
 
 const INVITE_TTL_SECONDS = 24 * 60 * 60;
 
@@ -38,7 +39,7 @@ export class Befriend {
 
   async #request(deviceId: string, note: string, caller: Caller | undefined, owner: Gate) {
     const { relay, identity, settings } = this.#home.running();
-    const theirs = (await this.#home.state.read()).requests.find((r) => r.deviceId === deviceId && r.by === 'them');
+    const theirs = (await this.#home.state.read()).requests.find((r) => r.deviceId === deviceId && r.by === 'them' && !r.outcome);
     if (theirs) return await this.settle(deviceId, true, owner);
     const away = '对方现在不在线，或者这个猫咖号不存在。等他开着猫咖时再加';
     const nonce = b64u(randomBytes(16));
@@ -72,7 +73,7 @@ export class Befriend {
       ...(caller ? { askedIn: { threadId: caller.threadId, catId: caller.catId } } : {}),
     };
     await this.#keep(request);
-    return { requested: name, friendId: friendIdOf(deviceId), next: '申请送到了，等对方同意。他一点头，这个对话里会有消息' };
+    return { requested: name, friendId: friendIdOf(deviceId), next: `申请送到了，等对方同意。侧栏「好友」里已经有「${name}」的对话` };
   }
 
   /** The owner says yes or no to someone who asked. */
@@ -80,20 +81,22 @@ export class Befriend {
     await owner();
     const { requests } = await this.#home.state.read();
     const wanted = readFriendId(who) ?? who.trim();
-    const matches = requests.filter((r) => r.by === 'them' && (r.deviceId === wanted || r.name === wanted));
+    const matches = requests.filter((r) => r.by === 'them' && !r.outcome && (r.deviceId === wanted || r.name === wanted));
     const [request] = matches;
     if (!request) throw new Refusal(`没有「${who}」的好友申请，可能对方已经撤回了`, 'gone');
     if (matches.length > 1) throw new Refusal(`有 ${matches.length} 份申请都叫「${who}」，改填猫咖号：${matches.map((r) => friendIdOf(r.deviceId)).join('；')}`);
     const publicKey = fromB64u(request.publicKey);
     if (!accept) {
-      await this.#forget(request);
+      await this.#home.state.change((s) => {
+        for (const r of s.requests) if (r.deviceId === request.deviceId && r.at === request.at) r.outcome = 'declined';
+      });
       await this.#home.ask(publicKey, 'friend_reject', { reqId: newId('fj_') }).catch(() => {});
       return { rejected: request.name };
     }
     // Offline is fine: they ask us again when they are back, and find that we are friends.
     await this.#home.ask(publicKey, 'friend_accept', { reqId: newId('fa_'), ...(await this.#home.card()) }, owner).catch(async (error: Error) => {
       if (error instanceof RefusedError && error.message === NOT_A_FRIEND) {
-        await this.#forget(request);
+        await this.#forget(request, 'gone');
         throw new Refusal(`${request.name}已经撤回了申请`, 'gone');
       }
       if (error instanceof RefusedError) throw new Refusal(`${request.name}家没认出我们的答复，还没加上。过会儿再试`, 'no-answer');
@@ -106,7 +109,7 @@ export class Befriend {
   async withdraw(deviceId: string): Promise<void> {
     const request = (await this.#home.state.read()).requests.find((r) => r.deviceId === deviceId && r.by === 'us' && !r.outcome);
     if (!request) return;
-    await this.#forget(request);
+    await this.#forget(request, 'withdrawn');
     await this.#home.ask(fromB64u(request.publicKey), 'friend_cancel', { reqId: newId('fc_') }).catch(() => {});
   }
 
@@ -153,16 +156,19 @@ export class Befriend {
         return { accepted: true };
       case 'friend_cancel':
         if (request?.by !== 'them') throw new PacketError(NOT_A_FRIEND);
-        await this.#forget(request);
+        await this.#forget(request, 'gone');
         return { accepted: true };
       default:
         return null;
     }
   }
 
-  /** They said yes: now, or while we were away and only show it by talking to us. */
+  /**
+   * They said yes: now, or while we were away and only show it by talking to us. A cat the owner told to ask has yet to
+   * hear of it.
+   */
   async #agreed(publicKey: Buffer, body: Record<string, unknown>, asked: Request | undefined): Promise<Friend> {
-    if (asked)
+    if (asked?.askedIn)
       await this.#home.state.change((s) => {
         for (const r of s.requests) if (r.deviceId === asked.deviceId && r.by === 'us') r.outcome = 'accepted';
       });
@@ -237,11 +243,13 @@ export class Befriend {
       s.requests = [...s.requests.filter((r) => r.deviceId !== request.deviceId), request];
     });
     await this.#home.watch();
+    await this.#home.openMissing();
   }
 
-  async #forget(request: Request): Promise<void> {
+  async #forget(request: Request, end: Fate['end']): Promise<void> {
     await this.#home.state.change((s) => {
       s.requests = s.requests.filter((r) => r.deviceId !== request.deviceId || r.by !== request.by);
+      s.fates.push(settled(request.deviceId, requestId(request), { end }));
     });
     await this.#home.watch();
   }

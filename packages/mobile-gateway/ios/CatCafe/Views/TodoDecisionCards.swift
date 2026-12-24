@@ -10,9 +10,7 @@ struct TodoDecisionCardView: View {
     /// Drawn inside this conversation: no link back to it.
     var conversationInView: String? = nil
 
-    @State private var showEditFields = false
     @State private var rejectingHandoff: HandoffRejectionDraft?
-    @State private var f139DetailsExpanded: Bool? = nil
     @State private var f221OriginalExpanded: Bool? = nil
 
     private var todo: TodoStore { app.todo }
@@ -56,7 +54,7 @@ struct TodoDecisionCardView: View {
                         Text(verbatim: title).fontWeight(.medium)
                     }
                     if original, let body = originalText["original.bodyMarkdown"]?.stringValue {
-                        Text(verbatim: body).font(.system(size: 13.5)).textSelection(.enabled)
+                        Text(verbatim: body).font(.body).textSelection(.enabled)
                     }
                     if original, let fields = originalText["original.fields"]?.arrayValue {
                         ForEach(Array(fields.enumerated()), id: \.offset) { _, field in
@@ -74,7 +72,7 @@ struct TodoDecisionCardView: View {
 
             if let openNotice = todo.noticesByItemId[item.id], !openNotice.isEmpty {
                 Text(openNotice)
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.footnote.weight(.medium))
                     .foregroundStyle(Palette.warningText)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 10)
@@ -90,10 +88,10 @@ struct TodoDecisionCardView: View {
             // Mobile-only fallback notice: zero write buttons on unknown/mismatched contracts.
             HStack(spacing: 6) {
                 Image(systemName: "desktopcomputer")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.footnote.weight(.medium))
                     .foregroundStyle(Palette.muted)
                 Text(todo.mobileText("mobile.todo.unsupportedCardNotice"))
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.footnote.weight(.medium))
                     .foregroundStyle(Palette.muted)
             }
             .padding(.horizontal, 10)
@@ -129,9 +127,9 @@ struct TodoDecisionCardView: View {
 
             switch derivation.producerId {
             case "F128":
-                f128Body(approval: approval, derivation: derivation)
+                OpenThreadCardBody(item: item, approval: approval, derivation: derivation)
             case "F139":
-                f139Body(approval: approval, derivation: derivation)
+                ScheduleCardBody(approval: approval, derivation: derivation)
             case "F221":
                 f221Body(approval: approval, derivation: derivation)
             case "F225", "F231":
@@ -144,7 +142,7 @@ struct TodoDecisionCardView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(notices, id: \.self) { noticeKey in
                         Text(todo.t(noticeKey))
-                            .font(.system(size: 12.5, weight: .medium))
+                            .font(.footnote.weight(.medium))
                             .foregroundStyle(Palette.warningText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -157,7 +155,7 @@ struct TodoDecisionCardView: View {
 
             if let openNotice = todo.noticesByItemId[item.id], !openNotice.isEmpty {
                 Text(openNotice)
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.footnote.weight(.medium))
                     .foregroundStyle(Palette.warningText)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 10)
@@ -173,7 +171,7 @@ struct TodoDecisionCardView: View {
                 receiptPill(text, isError: false, isUnconfirmed: false)
             } else if derivation.mode == "read-only" && derivation.actions.allSatisfy({ !$0.enabled }) {
                 Text(todo.t("mailboxV2Copy.unconfirmedRead"))
-                    .font(.system(size: 12))
+                    .font(.footnote)
                     .foregroundStyle(Palette.warningText)
             }
 
@@ -194,576 +192,6 @@ struct TodoDecisionCardView: View {
         )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("todoNativeCard-\(approval.sourceFeatureId)-\(approval.proposalId)")
-    }
-
-    // MARK: - F128 Body
-
-    private func f128Body(approval: ApprovalHubItem, derivation: ApprovalCardDerivation) -> some View {
-        let proposalId = approval.proposalId
-        let reason = derivation.context?["reason"]?.stringValue ?? ""
-        let displayMessage = derivation.context?["displayMessage"]?.stringValue ?? ""
-        let efforts = derivation.context?["memberEfforts"]?.objectValue ?? [:]
-
-        return VStack(alignment: .leading, spacing: 8) {
-            if !reason.isEmpty {
-                Text(reason)
-                    .font(.system(size: 13.5))
-                    .foregroundStyle(Palette.body)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            // Structured metadata fields matching desktop ProposalCardV2 order.
-            VStack(alignment: .leading, spacing: 5) {
-                ForEach(Array(derivation.fields.enumerated()), id: \.offset) { _, field in
-                    if field.copyKey == "proposalCardCopy.firstMessage" {
-                        EmptyView()
-                    } else {
-                        f128FieldRow(field, efforts: efforts)
-                    }
-                }
-            }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-            if !displayMessage.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(todo.t("proposalCardCopy.firstMessage"))
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(Palette.faint)
-                    MarkdownView(text: displayMessage, fontSize: 13.5, fill: true)
-                }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Palette.surface1, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(Palette.hairline, lineWidth: 1)
-                )
-            }
-
-            // F128 local edits (project / memberEfforts / group / pin) when still pending & native.
-            if derivation.mode == "native" && derivation.receiptKeys.isEmpty {
-                Button {
-                    withAnimation(.easeOut(duration: 0.16)) {
-                        showEditFields.toggle()
-                        let hasInstruction = !(todo.f128Instructions[proposalId] ?? "")
-                            .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                        todo.setEditing(item.id, editing: showEditFields || hasInstruction)
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: showEditFields ? "chevron.down" : "slider.horizontal.3")
-                            .font(.system(size: 11, weight: .medium))
-                        Text("\(todo.t("proposalCardCopy.edit")) · \(todo.t("proposalCardCopy.project")) / \(todo.t("proposalCardCopy.group")) / \(todo.t("proposalCardCopy.pinned"))")
-                            .font(.system(size: 12, weight: .medium))
-                    }
-                    .foregroundStyle(Palette.muted)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("todoF128EditToggle-\(proposalId)")
-
-                if showEditFields {
-                    f128InlineEditor(proposalId: proposalId, approval: approval, derivation: derivation)
-                }
-
-                // Single-card revision instruction box matching desktop ProposalCardV2.
-                if !todo.revisionSentProposalIds.contains(proposalId) {
-                    let catName = todo.catDisplayName(approval.requesterCatId, fallbackCats: app.mentionCats)
-                    let askPlaceholder = todo.t("proposalCardCopy.askPrefix") + catName + todo.t("proposalCardCopy.askSuffix")
-                    let revisionDisabled = todo.writingItemIds.contains(item.id)
-                        || todo.revisionSendingProposalIds.contains(proposalId)
-                    let binding = Binding<String>(
-                        get: { todo.f128Instructions[proposalId] ?? "" },
-                        set: { next in
-                            guard !todo.writingItemIds.contains(item.id),
-                                  !todo.revisionSendingProposalIds.contains(proposalId)
-                            else { return }
-                            todo.f128Instructions[proposalId] = next
-                            let hasInstruction = !next.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                            todo.setEditing(item.id, editing: showEditFields || hasInstruction)
-                        }
-                    )
-                    TextField(askPlaceholder, text: binding, axis: .vertical)
-                        .font(.system(size: 13.5))
-                        .lineLimit(1...4)
-                        .disabled(revisionDisabled)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
-                        .background(Palette.surface1, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .strokeBorder(Palette.hairline, lineWidth: 1)
-                        )
-                        .accessibilityIdentifier("todoF128RevisionInput-\(proposalId)")
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func f128FieldRow(_ field: ApprovalContractField, efforts: [String: JSONValue]) -> some View {
-        let label = todo.t(field.copyKey)
-        let renderedValue: String = {
-            if let valueCopyKey = field.valueCopyKey {
-                return todo.t(valueCopyKey)
-            }
-            switch field.value {
-            case .array(let arr):
-                let ids = arr.compactMap(\.stringValue)
-                if ids.isEmpty, let empty = field.emptyCopyKey { return todo.t(empty) }
-                return ids.map { id in
-                    let name = todo.catDisplayName(id, fallbackCats: app.mentionCats)
-                    if let effort = efforts[id]?.stringValue, !effort.isEmpty {
-                        return "\(name) (\(effort))"
-                    }
-                    return name
-                }.joined(separator: todo.language == .en ? ", " : "、")
-            case .bool(let b):
-                return b ? todo.t("proposalCardCopy.pinned") : "—"
-            case .string(let s):
-                if field.copyKey == "proposalCardCopy.group" {
-                    if s.isEmpty, let empty = field.emptyCopyKey { return todo.t(empty) }
-                    if let grp = todo.attentionGroups.first(where: { $0.id == s }), let name = grp.name, !name.isEmpty {
-                        return name
-                    }
-                    return s
-                }
-                if (s.isEmpty || s == "default"), let empty = field.emptyCopyKey {
-                    return todo.t(empty)
-                }
-                return s
-            default:
-                if let empty = field.emptyCopyKey { return todo.t(empty) }
-                return ShellCopyEvaluator.jsString(field.value)
-            }
-        }()
-
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(label)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Palette.faint)
-                .frame(minWidth: 52, alignment: .leading)
-            Text(renderedValue)
-                .font(.system(size: 13))
-                .foregroundStyle(Palette.ink)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-        }
-    }
-
-    private func f128InlineEditor(proposalId: String, approval: ApprovalHubItem, derivation: ApprovalCardDerivation) -> some View {
-        let currentDraft = todo.f128Drafts[proposalId] ?? ThreadApproveDraft()
-        let baseProject = approval.detail["projectPath"]?.stringValue ?? ""
-        let currentProject = currentDraft.projectPath ?? baseProject
-        let currentPinned = currentDraft.pinned ?? (approval.detail["suggestedPinned"]?.boolValue ?? false)
-        let currentGroup = currentDraft.attentionGroupId ?? (approval.detail["suggestedGroupId"]?.stringValue ?? "")
-
-        let knownProjects: [String] = {
-            var seen = Set<String>()
-            var out: [String] = []
-            func add(_ raw: String?) {
-                guard let s = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty, s != "default", !seen.contains(s) else { return }
-                seen.insert(s)
-                out.append(s)
-            }
-            add(baseProject)
-            add(currentProject)
-            for item in todo.snapshot?.items ?? [] {
-                add(item.decision?.approval?.detail["projectPath"]?.stringValue)
-            }
-            return out
-        }()
-
-        let assignedIds: [String] = {
-            if let field = derivation.fields.first(where: { $0.copyKey == "proposalCardCopy.assigned" }),
-               case .array(let arr) = field.value {
-                return arr.compactMap(\.stringValue).filter { !$0.isEmpty }
-            }
-            return (approval.detail["preferredCats"]?.arrayValue ?? []).compactMap(\.stringValue).filter { !$0.isEmpty }
-        }()
-        let baseEfforts: [String: String] = {
-            var out: [String: String] = [:]
-            if let obj = derivation.context?["memberEfforts"]?.objectValue {
-                for (k, v) in obj {
-                    if let s = v.stringValue, !s.isEmpty { out[k] = s }
-                }
-            }
-            return out
-        }()
-        let activeEfforts = currentDraft.memberEfforts ?? baseEfforts
-        let hasPersistent = activeEfforts.values.contains("persistent")
-
-        return VStack(alignment: .leading, spacing: 10) {
-            // Project path selector + manual override (matches desktop ProposalCardV2 project editor).
-            VStack(alignment: .leading, spacing: 5) {
-                HStack {
-                    Text(todo.t("proposalCardCopy.project"))
-                        .font(.system(size: 13))
-                        .foregroundStyle(Palette.muted)
-                    Spacer()
-                    Picker(todo.t("proposalCardCopy.project"), selection: Binding<String>(
-                        get: { currentProject.isEmpty || currentProject == "default" ? "default" : currentProject },
-                        set: { next in
-                            var d = todo.f128Drafts[proposalId] ?? ThreadApproveDraft()
-                            d.projectPath = (next == "default") ? "" : next
-                            todo.f128Drafts[proposalId] = d
-                        }
-                    )) {
-                        Text(todo.t("proposalCardCopy.unclassified")).tag("default")
-                        ForEach(knownProjects, id: \.self) { path in
-                            let label = path.split(separator: "/").last.map(String.init) ?? path
-                            Text(label).tag(path)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .accessibilityIdentifier("todoF128ProjectPicker-\(proposalId)")
-                }
-
-                TextField(
-                    todo.t("proposalCardCopy.projectEdit"),
-                    text: Binding<String>(
-                        get: { currentProject == "default" ? "" : currentProject },
-                        set: { next in
-                            var d = todo.f128Drafts[proposalId] ?? ThreadApproveDraft()
-                            d.projectPath = next
-                            todo.f128Drafts[proposalId] = d
-                        }
-                    )
-                )
-                .font(.system(size: 12.5))
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled(true)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 6)
-                .background(Palette.canvas, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(Palette.hairline, lineWidth: 1)
-                )
-                .accessibilityIdentifier("todoF128ProjectField-\(proposalId)")
-            }
-
-            // Per-member reasoning effort selector (matches desktop MemberEffortSelect).
-            let effortRows = assignedIds.filter { catId in
-                todo.catsMetadata.first(where: { $0.id == catId })?.effortOptions != nil
-                    || !(activeEfforts[catId] ?? "").isEmpty
-            }
-            if !effortRows.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(todo.t("effortCopy.title"))
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(Palette.muted)
-                    ForEach(effortRows, id: \.self) { catId in
-                        let catMeta = todo.catsMetadata.first(where: { $0.id == catId })
-                        let catName = todo.catDisplayName(catId, fallbackCats: app.mentionCats)
-                        let effortInfo = catMeta?.effortOptions
-                        let options = effortInfo?.options ?? []
-                        let inherited = effortInfo?.inherited ?? ""
-                        let current = activeEfforts[catId] ?? ""
-                        HStack(spacing: 8) {
-                            Text(catName)
-                                .font(.system(size: 13))
-                                .foregroundStyle(Palette.ink)
-                                .lineLimit(1)
-                            Spacer()
-                            Picker(todo.t("effortCopy.label", args: [.string(catName)]), selection: Binding<String>(
-                                get: { current },
-                                set: { next in
-                                    var d = todo.f128Drafts[proposalId] ?? ThreadApproveDraft()
-                                    var updated = d.memberEfforts ?? baseEfforts
-                                    if options.contains(next) {
-                                        updated[catId] = next
-                                    } else {
-                                        updated.removeValue(forKey: catId)
-                                    }
-                                    d.memberEfforts = updated
-                                    todo.f128Drafts[proposalId] = d
-                                }
-                            )) {
-                                Text(todo.t("effortCopy.shortDefault", args: [.string(inherited)])).tag("")
-                                if !current.isEmpty && !options.contains(current) {
-                                    Text(todo.t("effortCopy.unsupported", args: [.string(current)])).tag(current)
-                                }
-                                ForEach(options, id: \.self) { opt in
-                                    Text(opt == "persistent" ? todo.t("effortCopy.persistent") : opt).tag(opt)
-                                }
-                            }
-                            .pickerStyle(.menu)
-                            .accessibilityIdentifier("todoF128Effort-\(proposalId)-\(catId)")
-                        }
-                    }
-                    if hasPersistent {
-                        Text(todo.t("effortCopy.persistentHelp"))
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(Palette.faint)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            }
-
-            if !todo.attentionGroups.isEmpty {
-                HStack {
-                    Text(todo.t("proposalCardCopy.group"))
-                        .font(.system(size: 13))
-                        .foregroundStyle(Palette.muted)
-                    Spacer()
-                    Picker(todo.t("proposalCardCopy.group"), selection: Binding(
-                        get: { currentGroup },
-                        set: { next in
-                            var d = todo.f128Drafts[proposalId] ?? ThreadApproveDraft()
-                            d.attentionGroupId = next
-                            todo.f128Drafts[proposalId] = d
-                        }
-                    )) {
-                        Text(todo.t("proposalCardCopy.noGroup")).tag("")
-                        ForEach(todo.attentionGroups) { grp in
-                            Text(grp.name ?? grp.id).tag(grp.id)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .accessibilityIdentifier("todoF128GroupPicker-\(proposalId)")
-                }
-            }
-
-            Toggle(isOn: Binding(
-                get: { currentPinned },
-                set: { next in
-                    var d = todo.f128Drafts[proposalId] ?? ThreadApproveDraft()
-                    d.pinned = next
-                    todo.f128Drafts[proposalId] = d
-                }
-            )) {
-                Text(todo.t("proposalCardCopy.pinned"))
-                    .font(.system(size: 13))
-                    .foregroundStyle(Palette.ink)
-            }
-            .tint(Palette.primary)
-            .accessibilityIdentifier("todoF128PinToggle-\(proposalId)")
-        }
-        .padding(10)
-        .background(Palette.surface1, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-    }
-
-    // MARK: - F139 Schedule Mutation Body
-
-    private func f139Body(approval: ApprovalHubItem, derivation: ApprovalCardDerivation) -> some View {
-        let mutationKind = approval.detail["mutationKind"]?.stringValue
-            ?? (derivation.fields.first?.copyKey.split(separator: ".").last.map(String.init))
-            ?? "create"
-        let reasonKey = "scheduleApprovalCopy.\(mutationKind)Reason"
-        let timeField = derivation.fields.first(where: { $0.copyKey == "scheduleApprovalCopy.time" })
-        let isCustomCron = timeField?.value["kind"]?.stringValue == "custom-cron"
-        let detailField = derivation.fields.first(where: { $0.copyKey == "scheduleApprovalCopy.details" })
-        let desc = detailField?.value["description"]?.stringValue ?? ""
-        let trigger = detailField?.value["trigger"]
-        let paramsObj = detailField?.value["params"]?.objectValue ?? [:]
-        let hasDetails = !desc.isEmpty || (trigger != nil && trigger?.isNull != true) || !paramsObj.isEmpty
-        let detailsOpen = f139DetailsExpanded ?? isCustomCron
-
-        return VStack(alignment: .leading, spacing: 8) {
-            if derivation.receiptKeys.isEmpty && todo.copyStore.hasKey(reasonKey) {
-                Text(todo.t(reasonKey))
-                    .font(.system(size: 13))
-                    .foregroundStyle(Palette.body)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            VStack(alignment: .leading, spacing: 5) {
-                ForEach(Array(derivation.fields.enumerated()), id: \.offset) { _, field in
-                    if field.copyKey == "scheduleApprovalCopy.details" {
-                        EmptyView()
-                    } else {
-                        f139FieldRow(field)
-                    }
-                }
-            }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-            // Before -> After diff table for update mutations.
-            if let changes = derivation.changes, !changes.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(Array(changes.enumerated()), id: \.offset) { _, change in
-                        let name = change["name"]?.stringValue ?? ""
-                        let before = formatScheduleParamValue(name: name, value: change["before"])
-                        let after = formatScheduleParamValue(name: name, value: change["after"])
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(name)
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(Palette.muted)
-                            if !before.isEmpty {
-                                Text("\(todo.t("scheduleApprovalCopy.before"))：\(before)")
-                                    .font(.system(size: 12.5))
-                                    .foregroundStyle(Palette.criticalText)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            Text("\(todo.t("scheduleApprovalCopy.after"))：\(after)")
-                                .font(.system(size: 12.5))
-                                .foregroundStyle(Palette.successText)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Palette.surface1, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(Palette.hairline, lineWidth: 1)
-                )
-            }
-
-            // Full schedule details matching desktop ScheduleApprovalBody (<details>):
-            // description + cron expression & timezone + every task param.
-            if hasDetails {
-                VStack(alignment: .leading, spacing: 6) {
-                    Button {
-                        withAnimation(.easeOut(duration: 0.16)) {
-                            f139DetailsExpanded = !detailsOpen
-                        }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: detailsOpen ? "chevron.down" : "chevron.right")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(Palette.faint)
-                            Text(todo.t("scheduleApprovalCopy.details"))
-                                .font(.system(size: 12.5, weight: .semibold))
-                                .foregroundStyle(Palette.ink)
-                            Spacer()
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("todoF139DetailsToggle-\(approval.proposalId)")
-
-                    if detailsOpen {
-                        VStack(alignment: .leading, spacing: 6) {
-                            if !desc.isEmpty {
-                                Text(desc)
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(Palette.body)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            if let trigger, trigger["type"]?.stringValue == "cron" {
-                                let expr = trigger["expression"]?.stringValue ?? ""
-                                let tz = trigger["timezone"]?.stringValue ?? todo.t("scheduleApprovalCopy.localTimezone")
-                                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                    Text("\(todo.t("scheduleApprovalCopy.cron"))：")
-                                        .font(.system(size: 12, weight: .medium))
-                                        .foregroundStyle(Palette.faint)
-                                    Text("\(expr) · \(tz)")
-                                        .font(.system(size: 12.5, design: .monospaced))
-                                        .foregroundStyle(Palette.ink)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                                .accessibilityElement(children: .combine)
-                                .accessibilityIdentifier("todoF139CronLine-\(approval.proposalId)")
-                            }
-                            if !paramsObj.isEmpty {
-                                ForEach(paramsObj.keys.sorted(), id: \.self) { paramName in
-                                    let formatted = formatScheduleParamValue(name: paramName, value: paramsObj[paramName])
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(paramName)
-                                            .font(.system(size: 11.5, weight: .medium))
-                                            .foregroundStyle(Palette.faint)
-                                        Text(formatted.isEmpty ? "—" : formatted)
-                                            .font(.system(size: 13))
-                                            .foregroundStyle(Palette.ink)
-                                            .fixedSize(horizontal: false, vertical: true)
-                                    }
-                                }
-                            }
-                        }
-                        .padding(.top, 2)
-                    }
-                }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Palette.surface1, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(Palette.hairline, lineWidth: 1)
-                )
-            }
-        }
-    }
-
-    private func formatScheduleParamValue(name: String, value: JSONValue?) -> String {
-        guard let value, !value.isNull else { return "" }
-        if case .string(let s) = value {
-            let lower = name.lowercased()
-            if lower.contains("thread"), let title = app.knownConversation(s)?.title, !title.isEmpty {
-                return title
-            }
-            if lower == "catid" || lower.hasSuffix("catid") {
-                return todo.catDisplayName(s, fallbackCats: app.mentionCats)
-            }
-            return s
-        }
-        return formatCompactJSON(value)
-    }
-
-    private func f139FieldRow(_ field: ApprovalContractField) -> some View {
-        let label = todo.t(field.copyKey)
-        let valueText: String = {
-            if field.copyKey == "scheduleApprovalCopy.time" {
-                return formatScheduleTime(field.value)
-            }
-            if field.copyKey == "scheduleApprovalCopy.destination" {
-                if let tid = field.value.stringValue, !tid.isEmpty {
-                    return app.knownConversation(tid)?.title ?? tid
-                }
-                return todo.t("scheduleApprovalCopy.noDestination")
-            }
-            if field.copyKey == "scheduleApprovalCopy.state", let enabled = field.value.boolValue {
-                return enabled ? todo.t("scheduleApprovalCopy.enabled") : todo.t("scheduleApprovalCopy.paused")
-            }
-            return formatCompactJSON(field.value)
-        }()
-
-        return HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(label)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Palette.faint)
-                .frame(minWidth: 58, alignment: .leading)
-            Text(valueText.isEmpty ? "—" : valueText)
-                .font(.system(size: 13))
-                .foregroundStyle(Palette.ink)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-        }
-    }
-
-    private func formatScheduleTime(_ model: JSONValue) -> String {
-        let kind = model["kind"]?.stringValue ?? ""
-        switch kind {
-        case "relative":
-            let count = ShellCopyEvaluator.jsString(model["duration"]?["count"])
-            let unitKey = model["duration"]?["unitKey"]?.stringValue ?? "minutes"
-            let unit = todo.t("scheduleApprovalCopy.\(unitKey)")
-            return "\(todo.t("scheduleApprovalCopy.afterApproval")) \(count) \(unit) \(todo.t("scheduleApprovalCopy.later"))"
-        case "interval":
-            let count = ShellCopyEvaluator.jsString(model["duration"]?["count"])
-            let unitKey = model["duration"]?["unitKey"]?.stringValue ?? "minutes"
-            let unit = todo.t("scheduleApprovalCopy.\(unitKey)")
-            return "\(todo.t("scheduleApprovalCopy.every")) \(count) \(unit)"
-        case "once":
-            if let fireAt = model["fireAt"]?.int64Value {
-                return "\(todo.t("scheduleApprovalCopy.at")) \(TimeText.short(fireAt))"
-            }
-            return todo.t("scheduleApprovalCopy.at")
-        case "cron":
-            let day = model["day"]?.stringValue ?? "*"
-            let clock = model["clock"]?.stringValue ?? ""
-            let tz = model["timezone"]?.stringValue ?? todo.t("scheduleApprovalCopy.localTimezone")
-            let dayLabel = day == "*"
-                ? todo.t("scheduleApprovalCopy.daily")
-                : "\(todo.t("scheduleApprovalCopy.weekday")) \(todo.t("scheduleApprovalCopy.weekdays.\(day)"))"
-            return "\(dayLabel) \(clock) · \(tz)"
-        default:
-            return todo.t("scheduleApprovalCopy.customCron")
-        }
     }
 
     // MARK: - F221 Taste Body
@@ -792,7 +220,7 @@ struct TodoDecisionCardView: View {
                     let dimKey = "domainApprovalCopy.dimensions.\(dim)"
                     formatted = todo.copyStore.hasKey(dimKey) ? todo.t(dimKey) : dim
                 } else {
-                    formatted = rawVal.stringValue ?? formatCompactJSON(rawVal)
+                    formatted = rawVal.stringValue ?? rawVal.compactText
                 }
                 guard !formatted.isEmpty else { continue }
                 let labelKey = "domainApprovalCopy.\(key)"
@@ -806,7 +234,7 @@ struct TodoDecisionCardView: View {
         return VStack(alignment: .leading, spacing: 8) {
             if !takeaway.isEmpty {
                 Text(takeaway)
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.body.weight(.medium))
                     .foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -821,16 +249,15 @@ struct TodoDecisionCardView: View {
                         return field.value.stringValue ?? ""
                     }()
                     if !val.isEmpty {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        RowOrColumn(alignment: .firstTextBaseline, spacing: 8) {
                             Text(label)
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.footnote.weight(.medium))
                                 .foregroundStyle(Palette.faint)
                                 .frame(minWidth: 52, alignment: .leading)
                             Text(val)
-                                .font(.system(size: 13))
+                                .font(.subheadline)
                                 .foregroundStyle(Palette.ink)
                                 .fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 0)
                         }
                     }
                 }
@@ -849,10 +276,10 @@ struct TodoDecisionCardView: View {
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: isOriginalExpanded ? "chevron.down" : "chevron.right")
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.footnote.weight(.semibold)).imageScale(.small)
                                 .foregroundStyle(Palette.faint)
                             Text(todo.t("domainApprovalCopy.original"))
-                                .font(.system(size: 12.5, weight: .semibold))
+                                .font(.footnote.weight(.semibold))
                                 .foregroundStyle(Palette.ink)
                             Spacer()
                         }
@@ -866,7 +293,7 @@ struct TodoDecisionCardView: View {
                                 VStack(alignment: .leading, spacing: 4) {
                                     ForEach(Array(quotes.enumerated()), id: \.offset) { _, q in
                                         Text("“\(q)”")
-                                            .font(.system(size: 13))
+                                            .font(.subheadline)
                                             .foregroundStyle(Palette.body)
                                             .fixedSize(horizontal: false, vertical: true)
                                             .padding(.leading, 8)
@@ -879,7 +306,7 @@ struct TodoDecisionCardView: View {
 
                             if let reasonText = localizedCorrectionReason, !reasonText.isEmpty {
                                 Text(reasonText)
-                                    .font(.system(size: 12.5, weight: .medium))
+                                    .font(.footnote.weight(.medium))
                                     .foregroundStyle(Palette.warningText)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
@@ -890,11 +317,11 @@ struct TodoDecisionCardView: View {
                                         VStack(alignment: .leading, spacing: 2) {
                                             if let label = row.label {
                                                 Text(label)
-                                                    .font(.system(size: 11.5, weight: .medium))
+                                                    .font(.footnote.weight(.medium))
                                                     .foregroundStyle(Palette.faint)
                                             }
                                             Text(row.value)
-                                                .font(.system(size: 13))
+                                                .font(.subheadline)
                                                 .foregroundStyle(Palette.ink)
                                                 .fixedSize(horizontal: false, vertical: true)
                                         }
@@ -961,13 +388,13 @@ struct TodoDecisionCardView: View {
                         detailLine(label: todo.t("mailboxEntryCopy.accountabilityRequester"), value: accountabilityRequester)
                     }
                     Text(todo.t("mailboxEntryCopy.accountabilityHint"))
-                        .font(.system(size: 12))
+                        .font(.footnote)
                         .foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
             if let runtimePrompt, !runtimePrompt.isEmpty, runtimePrompt != fullSummary {
-                MarkdownView(text: runtimePrompt, fontSize: 13.5, fill: true)
+                MarkdownView(text: runtimePrompt)
                     .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -976,7 +403,7 @@ struct TodoDecisionCardView: View {
                 VStack(alignment: .leading, spacing: 5) {
                     if let title = work.workTitle, title != fullSummary {
                         Text(title)
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.footnote.weight(.semibold))
                             .foregroundStyle(Palette.ink)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -997,10 +424,10 @@ struct TodoDecisionCardView: View {
 
             HStack(spacing: 6) {
                 Image(systemName: "desktopcomputer")
-                    .font(.system(size: 12))
+                    .font(.footnote)
                     .foregroundStyle(Palette.muted)
                 Text(todo.mobileText("mobile.todo.unsupportedCardNotice"))
-                    .font(.system(size: 12.5))
+                    .font(.footnote)
                     .foregroundStyle(Palette.muted)
             }
             .padding(.horizontal, 10)
@@ -1017,15 +444,14 @@ struct TodoDecisionCardView: View {
     }
 
     private func detailLine(label: String, value: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
+        RowOrColumn(alignment: .firstTextBaseline, spacing: 6) {
             Text("\(label)：")
-                .font(.system(size: 12, weight: .medium))
+                .font(.footnote.weight(.medium))
                 .foregroundStyle(Palette.faint)
             Text(value)
-                .font(.system(size: 13))
+                .font(.subheadline)
                 .foregroundStyle(Palette.body)
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
         }
     }
 
@@ -1035,15 +461,16 @@ struct TodoDecisionCardView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Text(badge)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(Palette.primary)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
                     .background(Palette.primarySoft, in: Capsule())
 
                 if let catId, !catId.isEmpty {
+                    CatAvatarOrBlank(cat: app.approvalCat(catId), size: 20)
                     Text(todo.catDisplayName(catId, fallbackCats: app.mentionCats))
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.footnote.weight(.medium))
                         .foregroundStyle(Palette.catNameColor(catId))
                 }
 
@@ -1054,7 +481,7 @@ struct TodoDecisionCardView: View {
                         onOpenThread(threadId, messageId)
                     } label: {
                         Text(todo.t("mailboxV2Copy.openShort"))
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.footnote.weight(.medium))
                             .foregroundStyle(Palette.muted)
                     }
                     .buttonStyle(.plain)
@@ -1062,7 +489,7 @@ struct TodoDecisionCardView: View {
             }
 
             Text(title)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.body.weight(.semibold))
                 .foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -1082,7 +509,7 @@ struct TodoDecisionCardView: View {
                     }
                 } label: {
                     Text(todo.t(action.copyKey))
-                        .font(.system(size: 13.5, weight: .semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(isPrimary ? Color.white : Palette.ink)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
@@ -1103,10 +530,10 @@ struct TodoDecisionCardView: View {
     private func receiptPill(_ text: String, isError: Bool, isUnconfirmed: Bool) -> some View {
         HStack(spacing: 6) {
             Image(systemName: isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                .font(.system(size: 12))
+                .font(.footnote)
                 .foregroundStyle(isError ? Palette.critical : Palette.success)
             Text(text)
-                .font(.system(size: 12.5, weight: .medium))
+                .font(.footnote.weight(.medium))
                 .foregroundStyle(isError ? Palette.criticalText : Palette.successText)
                 .fixedSize(horizontal: false, vertical: true)
             if isUnconfirmed {
@@ -1115,7 +542,7 @@ struct TodoDecisionCardView: View {
                     Task { await todo.rereadItem(item.id, client: app.client) }
                 } label: {
                     Text(todo.t("mailboxV2Copy.reread"))
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(Palette.primary)
                         .opacity(todo.rereadingItemIds.contains(item.id) ? 0.45 : 1)
                 }
@@ -1151,28 +578,16 @@ struct TodoDecisionCardView: View {
         }
     }
 
-    private func formatCompactJSON(_ value: JSONValue?) -> String {
-        guard let value, !value.isNull else { return "" }
-        switch value {
-        case .string(let s): return s
-        case .bool(let b): return b ? "true" : "false"
-        case .number: return ShellCopyEvaluator.jsString(value)
-        case .array(let arr): return arr.map { formatCompactJSON($0) }.joined(separator: ", ")
-        case .object: return value.canonicalJSONString()
-        case .null: return ""
-        }
-    }
-
     @ViewBuilder private func fallbackField(_ label: String, _ value: JSONValue) -> some View {
         let text = formatFallbackValue(value)
         if !text.isEmpty {
             VStack(alignment: .leading, spacing: 2) {
                 if !label.isEmpty {
                     Text(verbatim: label)
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(Palette.faint)
                 }
-                MarkdownView(text: text, fontSize: 13.5, fill: true)
+                MarkdownView(text: text, size: .beside)
             }
         }
     }
@@ -1197,6 +612,7 @@ struct TodoDecisionCardView: View {
 /// revision diff badges, `Approve all` / `Approve the other N`, and `Tell X what to change on these N…`.
 struct TodoRoundCardView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
     let roundKey: String
     let items: [OwnerAttentionItem]
     let onOpenThread: (String, String?) -> Void
@@ -1205,6 +621,25 @@ struct TodoRoundCardView: View {
     @State private var expandedCardIds: Set<String> = []
 
     private var todo: TodoStore { app.todo }
+
+    @ViewBuilder private func marks(isNew: Bool, isWaiting: Bool) -> some View {
+        if isNew {
+            Text(todo.t("mailboxV2RoundCopy.newVersion"))
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Palette.infoText)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Palette.infoSoft, in: Capsule())
+        }
+        if isWaiting {
+            Text(todo.t("mailboxV2RoundCopy.waitingNew"))
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(Palette.warningText)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Palette.warningSoft, in: Capsule())
+        }
+    }
 
     var body: some View {
         let plan = todo.deriveRound(for: items, roundKey: roundKey, nowMs: app.nowMs)
@@ -1221,16 +656,16 @@ struct TodoRoundCardView: View {
         let roundTitle = todo.t(titleKey, args: [.string(catName), .int(items.count)])
 
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
+            RowOrColumn {
                 Text(roundTitle)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(Palette.ink)
-                Spacer(minLength: 4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 if let threadTitle = items.first?.threadTitle, !threadTitle.isEmpty {
                     Text(threadTitle)
-                        .font(.system(size: 12))
+                        .font(.footnote)
                         .foregroundStyle(Palette.faint)
-                        .lineLimit(1)
+                        .lines(1)
                 }
             }
 
@@ -1250,41 +685,41 @@ struct TodoRoundCardView: View {
                                 else { expandedCardIds.insert(item.id) }
                             }
                         } label: {
-                            HStack(alignment: .center, spacing: 8) {
+                            let large = typeSize.isAccessibilitySize
+                            HStack(alignment: large ? .firstTextBaseline : .center, spacing: 8) {
                                 Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                                    .font(.system(size: 11, weight: .semibold))
+                                    .font(.footnote.weight(.semibold)).imageScale(.small)
                                     .foregroundStyle(Palette.faint)
-                                Text(approval?.summary ?? item.ask ?? item.id)
-                                    .font(.system(size: 14, weight: .medium))
-                                    .foregroundStyle(Palette.ink)
-                                    .lineLimit(2)
-                                    .multilineTextAlignment(.leading)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(approval?.summary ?? item.ask ?? item.id)
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(Palette.ink)
+                                        .lines(2)
+                                        .multilineTextAlignment(.leading)
+                                    if large { marks(isNew: isNew, isWaiting: isWaiting) } // beside it they split its words
+                                }
                                 Spacer(minLength: 4)
-                                if isNew {
-                                    Text(todo.t("mailboxV2RoundCopy.newVersion"))
-                                        .font(.system(size: 11, weight: .semibold))
-                                        .foregroundStyle(Palette.infoText)
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(Palette.infoSoft, in: Capsule())
-                                }
-                                if isWaiting {
-                                    Text(todo.t("mailboxV2RoundCopy.waitingNew"))
-                                        .font(.system(size: 11, weight: .medium))
-                                        .foregroundStyle(Palette.warningText)
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(Palette.warningSoft, in: Capsule())
-                                }
+                                if !large { marks(isNew: isNew, isWaiting: isWaiting) }
                             }
                         }
                         .buttonStyle(.plain)
+
+                        // Folded, a card still says who does it and how hard; open, the card itself does.
+                        if !isExpanded {
+                            let who = todo.approvalWho(item)
+                            if !who.isEmpty {
+                                ApprovalWhoLine(who: who)
+                                    .padding(.leading, 19)
+                                    .accessibilityElement(children: .combine)
+                                    .accessibilityIdentifier("todoRoundWho-\(item.id)")
+                            }
+                        }
 
                         if !changes.isEmpty {
                             let summary = formatRoundChanges(changes)
                             if !summary.isEmpty {
                                 Text("\(todo.t("mailboxV2RoundCopy.changed"))\(summary)")
-                                    .font(.system(size: 12))
+                                    .font(.footnote)
                                     .foregroundStyle(Palette.infoText)
                                     .padding(.leading, 19)
                             }
@@ -1308,7 +743,7 @@ struct TodoRoundCardView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     if plan.askPhase == "sent-unlisted" {
                         Text(todo.t("mailboxV2RoundCopy.waitingNew"))
-                            .font(.system(size: 12.5, weight: .medium))
+                            .font(.footnote.weight(.medium))
                             .foregroundStyle(Palette.warningText)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
@@ -1327,7 +762,7 @@ struct TodoRoundCardView: View {
                         )
                         VStack(alignment: .leading, spacing: 8) {
                             TextField(placeholder, text: binding, axis: .vertical)
-                                .font(.system(size: 13.5))
+                                .font(.body)
                                 .lineLimit(1...3)
                                 .disabled(revision.inputDisabled)
                                 .padding(.horizontal, 10)
@@ -1346,7 +781,7 @@ struct TodoRoundCardView: View {
                                             todo.roundInstructions[roundKey] = ""
                                         } label: {
                                             Text(todo.t(clear.copyKey))
-                                                .font(.system(size: 13, weight: .medium))
+                                                .font(.footnote.weight(.medium))
                                                 .foregroundStyle(Palette.body)
                                                 .padding(.horizontal, 12)
                                                 .padding(.vertical, 7)
@@ -1363,7 +798,7 @@ struct TodoRoundCardView: View {
                                             Task { await todo.executeRoundRevision(roundKey: roundKey, items: items, client: app.client) }
                                         } label: {
                                             Text(todo.t(send.copyKey, args: [.string(catName)]))
-                                                .font(.system(size: 13, weight: .semibold))
+                                                .font(.footnote.weight(.semibold))
                                                 .foregroundStyle(Color.white)
                                                 .padding(.horizontal, 14)
                                                 .padding(.vertical, 7)
@@ -1385,7 +820,7 @@ struct TodoRoundCardView: View {
                             Task { await todo.executeRoundApprove(roundKey: roundKey, items: items, client: app.client) }
                         } label: {
                             Text(label)
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(Color.white)
                                 .padding(.vertical, 10)
                                 .frame(maxWidth: .infinity)
@@ -1400,10 +835,10 @@ struct TodoRoundCardView: View {
             } else {
                 HStack(spacing: 6) {
                     Image(systemName: "desktopcomputer")
-                        .font(.system(size: 12))
+                        .font(.footnote)
                         .foregroundStyle(Palette.muted)
                     Text(todo.mobileText("mobile.todo.unsupportedCardNotice"))
-                        .font(.system(size: 12.5))
+                        .font(.footnote)
                         .foregroundStyle(Palette.muted)
                 }
                 .padding(.horizontal, 10)

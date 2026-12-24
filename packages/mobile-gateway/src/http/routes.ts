@@ -545,7 +545,6 @@ export function createRoutes(s: RouteServices) {
       defaultRecipientIdsOf(threadId),
     ]);
     const presenter = s.sync.presenter();
-    const children = presenter.children(threadId);
     const phoneFocused = [...(s.phoneFocus?.values() ?? [])].includes(threadId);
     const defaultRecipients = defaultIds
       ?.map((catId) => presenter.cat(catId))
@@ -567,7 +566,7 @@ export function createRoutes(s: RouteServices) {
     }
     sendJson(res, 200, {
       conversation: presenter.conversation(threadId),
-      children: { total: children.total, running: children.running },
+      children: presenter.childrenSummary(threadId),
       hasMore: page.hasMore,
       messages: page.messages,
       processView: processViewOf(s.store.threads.get(threadId)?.bubbleCli),
@@ -802,6 +801,7 @@ export function createRoutes(s: RouteServices) {
     if (method === 'GET' && path === '/v1/plugins/mention-targets') return todo.mentionTargets(res);
     if (method === 'GET' && path === '/v1/config/cat-order') return todo.catOrder(res);
     if (method === 'GET' && path === '/v1/config/thread-attention') return todo.threadAttentionConfig(res);
+    if (method === 'GET' && path === '/v1/schedule/templates') return todo.scheduleTemplates(res);
 
     // Explicit allowlisted To-do / Approval Hub / Batch 1 Producer passthrough routes.
     if (path === '/v1/todo') {
@@ -924,7 +924,7 @@ export function createRoutes(s: RouteServices) {
       if (method !== 'GET') throw new HttpError(405, 'method_not_allowed', 'Method not allowed');
       return processDetail(decodeURIComponent(processMatch[1]!), decodeURIComponent(processMatch[2]!), res);
     }
-    const conv = path.match(/^\/v1\/conversations\/([^/]+)(\/(messages|stop|children|home|home-face|general|process-view|draft|routing-preview|read|tasks))?$/);
+    const conv = path.match(/^\/v1\/conversations\/([^/]+)(\/(messages|stop|children|home|home-face|general|process-view|draft|efforts|routing-preview|read|tasks))?$/);
     if (!conv) throw new HttpError(404, 'not_found', 'No such endpoint');
     const threadId = decodeURIComponent(conv[1]!);
     const sub = conv[3];
@@ -957,6 +957,7 @@ export function createRoutes(s: RouteServices) {
     if (method === 'PUT' && sub === 'general') return home.setGeneral(threadId, device, req, res);
     if (method === 'PUT' && sub === 'process-view') return setProcessView(threadId, device, req, res);
     if (method === 'GET' && sub === 'draft') return todo.conversationDraft(threadId, res);
+    if (method === 'GET' && sub === 'efforts') return todo.conversationEfforts(threadId, res);
     if (method === 'PUT' && sub === 'draft') return putDraft(threadId, device, req, res);
     if (method === 'POST' && sub === 'routing-preview') return routingPreview.forThread(threadId, req, res);
     if (method === 'GET' && sub === 'children') {

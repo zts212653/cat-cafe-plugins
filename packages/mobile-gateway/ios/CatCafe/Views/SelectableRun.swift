@@ -9,11 +9,12 @@ struct SelectableRun: View {
     @Environment(\.openURL) private var openURL
     let blocks: [MarkdownBlock.Located]
     let fontSize: CGFloat
+    let heading: (Int) -> (size: CGFloat, weight: UIFont.Weight, color: Color)
     let fill: Bool
     let onQuote: (QuoteSelection) -> Void
 
     var body: some View {
-        let built = SelectableRunText.build(blocks, fontSize: fontSize)
+        let built = SelectableRunText.build(blocks, fontSize: fontSize, heading: heading)
         SelectableTextView(
             attributedText: built.attributed,
             cacheKey: built.key,
@@ -55,7 +56,8 @@ enum SelectableRunText {
     /// on both sides of a rule), so where a block sits always comes from the blocks being shown.
     private static var cache: [String: NSAttributedString] = [:]
 
-    static func build(_ blocks: [MarkdownBlock.Located], fontSize: CGFloat) -> Built {
+    static func build(_ blocks: [MarkdownBlock.Located], fontSize: CGFloat,
+                      heading: (Int) -> (size: CGFloat, weight: UIFont.Weight, color: Color)) -> Built {
         var parts: [Part] = []
         for (index, located) in blocks.enumerated() {
             let last = index == blocks.count - 1
@@ -64,9 +66,9 @@ enum SelectableRunText {
                 parts.append(piece(text, origin: located.spans, size: fontSize, lineSpacing: fontSize * 0.38,
                                    weight: .regular, before: 0, last: last))
             case .heading(let level, let text):
-                let size: CGFloat = level <= 1 ? fontSize + 4 : level == 2 ? fontSize + 2 : fontSize + 0.5
-                parts.append(piece(text, origin: located.spans, size: size, lineSpacing: size * 0.25,
-                                   weight: .semibold, before: index == 0 ? 0 : 2, last: last))
+                let style = heading(level)
+                parts.append(piece(text, origin: located.spans, size: style.size, lineSpacing: style.size * 0.25,
+                                   weight: style.weight, color: UIColor(style.color), before: index == 0 ? 0 : 2, last: last))
             case .listItem(let number, let depth, let text):
                 parts.append(piece(text, origin: located.spans, size: fontSize, lineSpacing: fontSize * 0.32,
                                    weight: .regular, before: 0, last: last, list: (number, depth)))
@@ -94,11 +96,12 @@ enum SelectableRunText {
         size: CGFloat,
         lineSpacing: CGFloat,
         weight: UIFont.Weight,
+        color: UIColor = UIColor(Palette.ink),
         before: CGFloat,
         last: Bool,
         list: (number: Int?, depth: Int)? = nil
     ) -> Part {
-        let (words, wordsKey) = SelectableAttributed.inlineMarkdown(text, fontSize: size, lineSpacing: lineSpacing, weight: weight)
+        let (words, wordsKey) = SelectableAttributed.inlineMarkdown(text, fontSize: size, lineSpacing: lineSpacing, weight: weight, color: color)
         let base = NSMutableParagraphStyle()
         base.lineSpacing = lineSpacing
         base.lineBreakMode = .byWordWrapping
@@ -155,12 +158,12 @@ enum SelectableRunText {
     }
 
     /// A code block's text: monospaced, each line whole (it scrolls sideways).
-    static func code(_ text: String) -> (NSAttributedString, String) {
-        let key = "code|\(text)"
+    static func code(_ text: String, fontSize: CGFloat) -> (NSAttributedString, String) {
+        let key = "code|\(fontSize)|\(text)"
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byClipping
         let attributed = NSAttributedString(string: text, attributes: [
-            .font: UIFont.monospacedSystemFont(ofSize: 13.5, weight: .regular),
+            .font: UIFont.monospacedSystemFont(ofSize: fontSize, weight: .regular),
             .foregroundColor: UIColor(Palette.ink),
             .paragraphStyle: paragraph,
         ])

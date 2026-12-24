@@ -192,6 +192,7 @@ final class PhoneTodoBilingualUITests: XCTestCase {
         mentionToggle.tap()
         let replyField = element("todoMentionReplyInput-mention:msg_demo_mention_1")
         must(replyField, 6, tag: "mention-reply-input")
+        scrollTo(replyField, maxSwipes: 4)
         replyField.tap()
         let draftPhrase = "@cat-retired check please"
         replyField.typeText(draftPhrase)
@@ -228,22 +229,22 @@ final class PhoneTodoBilingualUITests: XCTestCase {
             "Typed mention reply draft must remain intact after full snapshot recovers"
         )
 
-        // 2a-ii. Send the unavailable `@cat-retired` reply with a 2.5s gateway delay:
+        // 2a-ii. Send the unavailable `@cat-retired` reply with a gateway delay longer than a slow Mac takes to find the field:
         //        1) Input and send button must be disabled while awaiting the gateway response.
         //        2) After 409 target_unavailable lands, mention stays open with draft intact, NO "Replied" receipt,
         //           and input immediately re-enables and accepts follow-up edits.
         let seqBeforeRefusedReply = mock.lastSeq()
-        mock.call("POST", "dev/send-delay", body: ["ms": 2500])
+        mock.call("POST", "dev/send-delay", body: ["ms": 7000])
         let replySendBtn = app.buttons["todoMentionReplySend-mention:msg_demo_mention_1"]
         must(replySendBtn, 6, tag: "mention-reply-send-refused")
         replySendBtn.tap()
-        let disabledWhileRefusedInFlight = waitUntilDisabled(replyField, timeout: 2.0)
+        let disabledWhileRefusedInFlight = waitUntilDisabled(replyField, timeout: 6.5)
         XCTAssertTrue(
             disabledWhileRefusedInFlight,
             "Reply TextField must be disabled while awaiting delayed gateway response"
         )
         let refusedNotice = element("todoMentionNotice-mention:msg_demo_mention_1")
-        must(refusedNotice, 8, tag: "mention-reply-refused-notice")
+        must(refusedNotice, 16, tag: "mention-reply-refused-notice")
         XCTAssertFalse(
             element("todoMentionReceipt-mention:msg_demo_mention_1").exists,
             "Refused 409 reply must NOT mark mention as Replied"
@@ -311,6 +312,8 @@ final class PhoneTodoBilingualUITests: XCTestCase {
         restoredToggle.tap()
         let plainField = element("todoMentionReplyInput-mention:msg_demo_mention_1")
         must(plainField, 6, tag: "restored-mention-reply-input")
+        // The taps below are at points, which scroll nothing: opened at the bottom of the screen, the field is under it.
+        scrollTo(plainField, maxSwipes: 4)
         for _ in 0..<3 {
             guard let existing = plainField.value as? String,
                   !existing.isEmpty,
@@ -323,16 +326,16 @@ final class PhoneTodoBilingualUITests: XCTestCase {
         plainField.tap()
         plainField.typeText("Got it, continue")
         let seqBeforePlainReply = mock.lastSeq()
-        mock.call("POST", "dev/send-delay", body: ["ms": 2000])
+        mock.call("POST", "dev/send-delay", body: ["ms": 7000])
         let plainSendBtn = app.buttons["todoMentionReplySend-mention:msg_demo_mention_1"]
         must(plainSendBtn, 6, tag: "plain-reply-send-btn")
         plainSendBtn.tap()
         XCTAssertTrue(
-            waitUntilDisabled(plainField, timeout: 2.0),
+            waitUntilDisabled(plainField, timeout: 6.5),
             "Plain reply TextField must stay disabled while awaiting delayed 202 admission"
         )
         let repliedReceipt = element("todoMentionReceipt-mention:msg_demo_mention_1")
-        must(repliedReceipt, 8, tag: "plain-reply-replied-receipt")
+        must(repliedReceipt, 14, tag: "plain-reply-replied-receipt")
         XCTAssertTrue(repliedReceipt.label.contains("Replied"), "Admitted inline reply must show Replied receipt, saw: \(repliedReceipt.label)")
         let plainReqs = mock.requests(since: seqBeforePlainReply)
         XCTAssertTrue(

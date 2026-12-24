@@ -53,13 +53,14 @@ public struct GlanceResponse: Codable, Sendable {
 }
 
 /// The slip under an approved open-thread card (F124 b+d②), judged as the desktop's `DispatchSlipLive` judges it.
-/// Its state is only what home already says: running from `working`, waiting from `waiting` (not `stale`).
+/// Its state is only what home already says: what runs from `working`, waiting from `waiting` (not `stale`).
 public enum DispatchSlip {
     /// The most conversations one glance read answers (the host's `THREAD_GLANCE_MAX_IDS`).
     public static let maxIdsPerRead = 24
 
+    /// `look`: a turn silent for long or a command past its limit; `job`: a command on its own, no cat in a turn.
     public enum Tone: String, Sendable, Equatable {
-        case running, waiting, quiet
+        case running, look, job, waiting, quiet
     }
 
     public struct Facts: Equatable, Sendable {
@@ -68,6 +69,8 @@ public enum DispatchSlip {
         public var cat: CatRef?
         /// When a cat last spoke there, among its last few messages.
         public var lineAt: EpochMs?
+        /// What runs there, when the gateway says.
+        public var run: ThreadRun?
     }
 
     /// Waiting outranks running, as on home: a running conversation that also asks him is first one waiting for him.
@@ -75,8 +78,17 @@ public enum DispatchSlip {
                              glance: ConversationGlance?) -> Facts {
         let run = working.first { $0.id == conversationId }
         let asks = waiting.contains { $0.conversationId == conversationId }
-        let tone: Tone = asks ? .waiting : (run != nil ? .running : .quiet)
-        return Facts(tone: tone, cat: run?.cat ?? glance?.line?.cat, lineAt: glance?.line?.at)
+        let tone: Tone = if asks { .waiting } else if let run { Self.tone(run.run?.kind) } else { .quiet }
+        return Facts(tone: tone, cat: run?.run?.cats.first ?? run?.cat ?? glance?.line?.cat, lineAt: glance?.line?.at, run: run?.run)
+    }
+
+    /// A gateway that does not say what runs: a cat at work, as before.
+    private static func tone(_ kind: ThreadRun.Kind?) -> Tone {
+        switch kind {
+        case .needsLook: .look
+        case .jobs: .job
+        case .working, nil: .running
+        }
     }
 
     /// When home last saw anyone speak in the conversation: its own star's time, else its time as a moon of a star.
@@ -95,7 +107,7 @@ public enum DispatchSlip {
                                lastActiveAt: EpochMs?) -> String {
         let run = working.first { $0.id == conversationId }
         let asks = waiting.contains { $0.conversationId == conversationId }
-        return [run == nil ? "0" : "1", run?.cat?.id ?? "", asks ? "1" : "0", lastActiveAt.map(String.init) ?? ""]
+        return [run == nil ? "0" : run?.run?.kind.rawValue ?? "1", run?.cat?.id ?? "", asks ? "1" : "0", lastActiveAt.map(String.init) ?? ""]
             .joined(separator: "|")
     }
 }

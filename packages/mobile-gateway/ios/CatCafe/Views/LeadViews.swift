@@ -69,7 +69,7 @@ struct NamePlate: View {
             HStack(spacing: 7) {
                 AvatarView(cat: cat, size: 26)
                 Text(cat.name)
-                    .font(.system(size: 13.5, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Palette.catNameColor(cat.id))
             }
             .padding(.trailing, 10)
@@ -141,9 +141,9 @@ struct ProcessCard: View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 8) {
                 Text(headline)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.footnote.weight(.medium))
                     .foregroundStyle(Palette.ink)
-                    .lineLimit(1)
+                    .lines(1)
                     .minimumScaleFactor(0.85)
                 Spacer(minLength: 6)
                 ProcessViewSwitch(selection: view, messageId: messageId) { store.setProcessView($0) }
@@ -181,7 +181,7 @@ struct ProcessCard: View {
                         Text("·").foregroundStyle(Palette.muted).frame(width: 12, alignment: .trailing)
                         Text(line).foregroundStyle(Palette.body).fixedSize(horizontal: false, vertical: true)
                     }
-                    .font(.system(size: 13.5))
+                    .font(.subheadline)
                     .lineSpacing(2)
                 }
             }
@@ -193,7 +193,7 @@ struct ProcessCard: View {
         case .loaded(let detail)?:
             VStack(alignment: .leading, spacing: 5) {
                 if detail.steps.isEmpty {
-                    Text(app.todo.t("replyLayersCopy.record.toolCalls", args: [.int(0)])).font(.system(size: 13.5)).foregroundStyle(Palette.muted)
+                    Text(app.todo.t("replyLayersCopy.record.toolCalls", args: [.int(0)])).font(.subheadline).foregroundStyle(Palette.muted)
                 }
                 ForEach(Array(detail.steps.enumerated()), id: \.offset) { index, step in
                     ProcessStepRow(number: index + 1, step: step)
@@ -201,7 +201,7 @@ struct ProcessCard: View {
                 }
                 if detail.more > 0 {
                     Text(app.todo.t("trajectoryCopy.hidden", args: [.int(detail.more)]))
-                        .font(.system(size: 13))
+                        .font(.footnote)
                         .foregroundStyle(Palette.muted)
                         .padding(.leading, 18)
                         .accessibilityIdentifier("processMore-\(messageId)")
@@ -210,19 +210,19 @@ struct ProcessCard: View {
         case .failed(let reason)?:
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(app.todo.t("replyLayersCopy.status.failedBecause", args: [.string(reason)]))
-                    .font(.system(size: 13))
+                    .font(.footnote)
                     .foregroundStyle(Palette.criticalText)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
                 Button(app.todo.t("processTalkCopy.retry")) { store.loadProcessDetail(messageId) }
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.footnote.weight(.medium))
                     .foregroundStyle(Palette.primaryActive)
                     .accessibilityIdentifier("processRetry-\(messageId)")
             }
         case .loading?, nil:
             HStack(spacing: 7) {
                 ProgressView().controlSize(.small)
-                Text(app.todo.t("processTalkCopy.loading")).font(.system(size: 13)).foregroundStyle(Palette.muted)
+                Text(app.todo.t("processTalkCopy.loading")).font(.footnote).foregroundStyle(Palette.muted)
             }
             .accessibilityIdentifier("processLoading-\(messageId)")
         }
@@ -238,20 +238,20 @@ struct ProcessStepRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text("\(number)")
-                .font(.system(size: 12.5))
+                .font(.footnote)
                 .monospacedDigit()
                 .foregroundStyle(Palette.muted)
                 .frame(minWidth: 12, alignment: .trailing)
             (Text(step.toolCopyKey.flatMap { app.todo.copyStore.hasKey($0) ? app.todo.t($0) : nil } ?? step.tool).fontWeight(.medium).foregroundColor(Palette.ink)
                 + Text(step.summary.isEmpty ? "" : "  \(step.summary)").foregroundColor(Palette.body))
-                .font(.system(size: 13.5))
+                .font(.subheadline)
                 .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             switch step.status {
             case .error:
                 Image(systemName: "exclamationmark.circle.fill")
-                    .font(.system(size: 12))
+                    .font(.footnote)
                     .foregroundStyle(Palette.critical)
                     .accessibilityLabel(app.todo.t("trajectoryCopy.error"))
             case .running:
@@ -286,10 +286,10 @@ struct ProcessViewSwitch: View {
         let on = selection == view
         return Button { onSelect(view) } label: {
             Text(label)
-                .font(.system(size: 13, weight: .medium))
+                .font(.footnote.weight(.medium))
                 .foregroundStyle(on ? Palette.ink : Palette.muted)
                 .padding(.horizontal, 9)
-                .frame(height: 24)
+                .frame(minHeight: 24)
                 .background(on ? Palette.canvas : .clear, in: RoundedRectangle(cornerRadius: 5))
                 .contentShape(Rectangle())
         }
@@ -311,7 +311,7 @@ struct ChoiceButton: View {
     var body: some View {
         Button(action: action) {
             Text(label)
-                .font(.system(size: 14.5, weight: .medium))
+                .font(.subheadline.weight(.medium))
                 .foregroundStyle(Palette.ink)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
@@ -337,7 +337,7 @@ struct SourceRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 2) {
             Text("依据：")
-                .font(.system(size: 13))
+                .font(.footnote)
                 .foregroundStyle(Palette.muted)
             FlowLayout(spacing: 10) {
                 ForEach(Array(links.enumerated()), id: \.offset) { _, link in
@@ -346,7 +346,7 @@ struct SourceRow: View {
                         if let target { onLink(target) }
                     } label: {
                         Text("\(link.label) ↗")
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.footnote.weight(.medium))
                             .foregroundStyle(target == nil ? Palette.muted : Palette.primaryActive)
                             .padding(.vertical, 3)
                     }
@@ -373,9 +373,9 @@ struct UndoDraftChip: View {
                 .foregroundStyle(Palette.primaryActive)
                 .accessibilityIdentifier("undoReplacedDraft")
         }
-        .font(.system(size: 13.5))
+        .font(.subheadline)
         .padding(.horizontal, 14)
-        .frame(height: 32)
+        .frame(minHeight: 32)
         .background(Palette.canvas, in: Capsule())
         .overlay(Capsule().strokeBorder(Palette.hairlineStrong))
         .shadow(color: Palette.ink.opacity(0.08), radius: 8, y: 3)

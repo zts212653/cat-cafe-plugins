@@ -47,10 +47,10 @@ struct GeneralPickerView: View {
                             .background(Palette.canvas, in: Circle())
                             .overlay(Circle().strokeBorder(Palette.hairline))
                         Text("哪条是你的「总」？")
-                            .font(.system(size: 19, weight: .semibold))
+                            .font(.title3.weight(.semibold))
                             .foregroundStyle(Palette.ink)
                         Text("选一次就行。以后点底下的「总」直接进这条线，随时可在对话右上角「⋯」里改换。")
-                            .font(.system(size: 13.5))
+                            .font(.subheadline)
                             .foregroundStyle(Palette.muted)
                             .multilineTextAlignment(.center)
                             .lineSpacing(3)
@@ -76,7 +76,7 @@ struct GeneralPickerView: View {
                             .padding(.vertical, 24)
                     } else if pinned.isEmpty {
                         Text("还没有可选的对话。点右上角开一条新对话吧。")
-                            .font(.system(size: 14))
+                            .font(.subheadline)
                             .foregroundStyle(Palette.muted)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 24)
@@ -100,7 +100,7 @@ struct GeneralPickerView: View {
             }
             Spacer()
             Text("总")
-                .font(.system(size: 16, weight: .semibold))
+                .font(.body.weight(.semibold))
                 .foregroundStyle(Palette.ink)
             Spacer()
             InboxButton()
@@ -140,14 +140,14 @@ struct GeneralPickerView: View {
                         CatAvatarOrBlank(cat: conv.cat, size: 34)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(displayName(for: conv))
-                                .font(.system(size: 15, weight: .medium))
+                                .font(.subheadline.weight(.medium))
                                 .foregroundStyle(Palette.ink)
-                                .lineLimit(1)
+                                .lines(1)
                             if let cat = conv.cat {
                                 Text(cat.nameWithModel)
-                                    .font(.system(size: 12.5))
+                                    .font(.footnote)
                                     .foregroundStyle(Palette.muted)
-                                    .lineLimit(1)
+                                    .lines(1)
                             }
                         }
                         Spacer(minLength: 6)
@@ -155,7 +155,7 @@ struct GeneralPickerView: View {
                             ProgressView().controlSize(.small)
                         } else {
                             Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.footnote.weight(.semibold))
                                 .foregroundStyle(Palette.faint)
                         }
                     }

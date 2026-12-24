@@ -29,6 +29,7 @@ struct MessageActionRow: View {
                     }
                 }
             }
+            .barTextSize()
             .padding(.leading, -8)
             .task(id: copied) {
                 guard copied else { return }

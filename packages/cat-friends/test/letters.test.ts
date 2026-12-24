@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { State } from '../src/state.ts';
 import type { Home } from './fake-home.ts';
-import { textOf } from './fake-home.ts';
+import { envelopeOf } from './fake-home.ts';
 import { befriend, twoFriends, until, write } from './two-friends.ts';
 
 const saved = async (home: Home) => (await home.actions['catFriends.list']({})).drafts;
@@ -82,20 +83,23 @@ test('a letter that landed is acknowledged even when noting it down fails', asyn
 
 test('an answer goes to the question it was written for, whatever arrives in between', async (t) => {
   const { ours, theirs } = await twoFriends(t);
-  await (await write(ours, '山上的猫咖', '第一问', 'work')).send();
+  const asks = async (text: string) => {
+    const caller = ours.says('work', 0);
+    await ours.actions['catFriends.write']({ friend: '山上的猫咖', text, replyTo: 'new' }, caller);
+  };
+  await asks('第一问');
   const [first] = theirs.letters;
   assert.ok(first);
   const answer = await write(theirs, '河边的猫咖', '答第一问', first.threadId, theirs.wokenBy(first));
-  await (await write(ours, '山上的猫咖', '第二问', 'second')).send();
+  await asks('第二问');
   await answer.send();
-  assert.deepEqual([ours.letters[0]?.threadId, textOf(ours.letters[0]).split('\n')[0]], ['work', '答第一问']);
-
-  // Rewritten at the owner's request: two questions are open here, so the cat has to say which one.
-  await assert.rejects(write(theirs, '河边的猫咖', '改一下', first.threadId), new RegExp(`replyTo[^]*${first.messageId}`));
-  const caller = theirs.says(first.threadId, 0);
-  const redone = await theirs.actions['catFriends.draft']({ friend: '河边的猫咖', text: '改好了', replyTo: first.messageId }, caller);
-  await theirs.actions['catFriends.send']({ draftId: redone.draftId }, theirs.says(first.threadId));
-  assert.equal(ours.letters[1]?.threadId, 'work');
+  await theirs.actions['catFriends.write']({ friend: '河边的猫咖', text: '再答第一问', replyTo: first.messageId }, theirs.says(first.threadId));
+  // Without a word about which, it goes on where the two last talked: that is the first one again by now.
+  await (await write(theirs, '河边的猫咖', '接着说', first.threadId)).send();
+  await until(() => ours.letters.length === 3);
+  const { received } = (await ours.host.storage.get('cat-friends.state.v1'))?.value as State;
+  assert.equal(new Set(received.map((r) => r.exchangeId)).size, 1);
+  await assert.rejects(theirs.actions['catFriends.write']({ friend: '河边的猫咖', text: '没这封', replyTo: 'm999' }, theirs.says(first.threadId, 0)), /没有河边的猫咖家编号 m999/);
 });
 
 test('an answer is addressed to the cat that wrote, not to the default one', async (t) => {
@@ -104,10 +108,10 @@ test('an answer is addressed to the cat that wrote, not to the default one', asy
   await (await write(ours, '山上的猫咖', '我是另一只猫', 'work', writer)).send();
   const [letter] = theirs.letters;
   assert.ok(letter);
-  assert.equal(letter.sender.name, '河边的猫咖家的sonnet大名');
-  const answer = await write(theirs, '河边的猫咖', '你好', letter.threadId, theirs.wokenBy(letter));
-  assert.equal(answer.draft.toCat, 'sonnet大名');
-  assert.equal((await write(theirs, '河边的猫咖', '新话题')).draft.toCat, 'opus56大名');
+  assert.deepEqual([letter.sender.name, envelopeOf(letter)?.from], ['河边的猫咖的sonnet大名', 'sonnet大名']);
+  await write(theirs, '河边的猫咖', '你好', letter.threadId, theirs.wokenBy(letter));
+  await theirs.actions['catFriends.write']({ friend: '河边的猫咖', text: '新话题', replyTo: 'new' }, theirs.says('work', 0));
+  assert.deepEqual(theirs.shown.map((l) => envelopeOf(l)?.to), ['sonnet大名', 'opus56大名']);
 });
 
 test("for a cat that is not on duty only the owner's own delivered message, in his own conversation, lets a letter out", async (t) => {

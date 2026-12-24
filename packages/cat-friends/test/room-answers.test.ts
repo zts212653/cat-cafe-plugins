@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type Home, textOf } from './fake-home.ts';
+import { envelopeOf, footOf, type Home, textOf } from './fake-home.ts';
 import { openRoom } from './friend-room.ts';
 import type { FakeRoom } from './fake-relay.ts';
 import { befriend, twoFriends, until } from './two-friends.ts';
@@ -49,20 +49,17 @@ test('what was said in a room is never called received, even if he left at the l
   const { result } = await answer('在。', { ...caller, assertCurrent: async () => void (++looks === 3 && heLeaves()) });
   assert.equal(looks, 3, 'he leaves after we looked who is there');
   assert.equal(result, 'posted');
-  assert.match(textOf(ours.shown[0]), /已发到两人小群/);
-  assert.doesNotMatch(textOf(ours.shown[0]), /已寄到/);
+  assert.match(envelopeOf(ours.shown[0])?.note ?? '', /两人小群/);
 });
-
-const NOT_SENT = 'opus56大名给山上的猫咖家铲屎官的回信没有发出去，想让他收到就跟猫说一声：\n\n';
 
 test('with the relay away nothing goes out later by itself: the text lies in the conversation, and the owner can have it answered', async (t) => {
   const { relay, ours, answer, later, said } = await asked(t);
   relay.roomFaults.status = 503;
-  await assert.rejects(answer(), /没连上中继.*原文已经写在这个对话里/);
+  await assert.rejects(answer(), /没连上中继.*原文留在这个对话里/);
   relay.roomFaults.status = undefined;
   await later();
   assert.deepEqual([said(), await kept(ours), await ours.hourPasses()], [[], [], []]);
-  assert.deepEqual(ours.shown.map((l) => textOf(l)), [`${NOT_SENT}在。`]);
+  assert.deepEqual([ours.shown.map(textOf), await footOf(ours, ours.shown[0])], [['在。'], ['没有寄到']]);
   assert.equal((await answer('还在。', ours.says(ours.letters[0]?.threadId ?? ''))).result, 'posted');
   assert.deepEqual(said(), ['还在。']);
 });
@@ -73,7 +70,7 @@ test('an answer that got lost on the way is not in the room: the conversation sa
   assert.equal((await answer()).result, 'unknown');
   await later();
   await later();
-  assert.deepEqual(ours.shown.map((l) => textOf(l)), [`${NOT_SENT}在。`]);
+  assert.deepEqual([ours.shown.map(textOf), await footOf(ours, ours.shown[0])], [['在。'], ['没有寄到']]);
   assert.deepEqual([said(), await kept(ours), await ours.hourPasses()], [[], [], []]);
 });
 
@@ -112,8 +109,7 @@ for (const stays of [true, false])
     await later();
     await later();
     assert.deepEqual(said(), ['在。']);
-    assert.match(textOf(ours.shown[0]), /已发到两人小群/);
-    assert.equal(ours.shown.length, 1);
+    assert.deepEqual([ours.shown.map(textOf), await footOf(ours, ours.shown[0])], [['在。'], ['arrived']]);
     assert.equal((await kept(ours)).length, 0);
     await assert.rejects(answer('再说一句'), /已经回过了/);
   });
@@ -136,7 +132,7 @@ test('wherever the home stops while the cat answers, it is said in the room at m
     const sent = survives !== 1;
     assert.deepEqual(said(), sent ? ['在。'] : [], `after ${survives} writes`);
     assert.equal(ours.shown.length, 1, `after ${survives} writes`);
-    assert.match(textOf(ours.shown[0]), sent ? /已发到两人小群/ : /没有发出去/);
+    assert.deepEqual(await footOf(ours, ours.shown[0]), [sent ? 'arrived' : '没有寄到']);
     assert.equal((await kept(ours)).length, 0);
   }
 });
@@ -145,7 +141,7 @@ test('what was refused once is not sent later, whoever is in the room by then an
   const { relay, ours, answer, later, said, someoneJoins, theTwoOfUs } = await asked(t);
   relay.roomFaults.status = 503;
   await assert.rejects(answer());
-  const { draftId } = await ours.actions['catFriends.draft']({ friend: '山上的猫咖', text: '铲屎官看过的' }, ours.says(ours.letters[0]?.threadId ?? '', 0));
+  const { draftId = '' } = await ours.actions['catFriends.write']({ friend: '山上的猫咖', text: '铲屎官看过的', ask: true }, ours.says(ours.letters[0]?.threadId ?? '', 0));
   const send = () => ours.actions['catFriends.send']({ draftId }, ours.says(ours.letters[0]?.threadId ?? ''));
   await assert.rejects(send(), /没连上中继.*草稿还在/);
   relay.roomFaults.status = undefined;
@@ -169,7 +165,7 @@ test('what was refused once is not sent later, whoever is in the room by then an
 test('a letter that may have reached a room is not sent again by hand, not even after the friend was removed and added anew', async (t) => {
   const { relay, ours, theirs, later, said } = await asked(t);
   const threadId = ours.letters[0]?.threadId ?? '';
-  const { draftId } = await ours.actions['catFriends.draft']({ friend: '山上的猫咖', text: '旧草稿' }, ours.says(threadId, 0));
+  const { draftId = '' } = await ours.actions['catFriends.write']({ friend: '山上的猫咖', text: '旧草稿', ask: true }, ours.says(threadId, 0));
   const send = () => ours.actions['catFriends.send']({ draftId }, ours.says(threadId));
   relay.roomFaults.noAnswer = 'lost';
   assert.equal((await send()).result, 'unknown');
@@ -199,7 +195,7 @@ for (const [what, forget] of [
     await ours.refresh();
     await later();
     await later();
-    assert.deepEqual(ours.shown.map((l) => textOf(l)), ['不知道opus56大名给山上的猫咖家铲屎官的回信发出去没有，那个两人小群里已经查不到了：\n\n在。']);
+    assert.deepEqual([ours.shown.map(textOf), await footOf(ours, ours.shown[0])], [['在。'], ['没等到对方确认，可能已经到了']]);
     assert.deepEqual((await kept(ours)).map((d) => d.state), ['unknown']);
     if (what !== 'the room is gone') assert.deepEqual(said(), []);
   });
