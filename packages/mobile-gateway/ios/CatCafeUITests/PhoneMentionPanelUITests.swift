@@ -22,6 +22,7 @@ final class PhoneMentionPanelUITests: XCTestCase {
         // Browse: the families, each with its color bar, and the cats who wrote here on top.
         field.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard is up before the composer is measured")
+        emptyComposer(field)
         sleep(1)
         let composerWithoutPanel = composerBottom()
         field.typeText("@")
@@ -122,12 +123,7 @@ final class PhoneMentionPanelUITests: XCTestCase {
     }
 
     private func checkSqueezedSearch(room: CGFloat) throws {
-        // The conversation's draft lives on the host and outlasts a relaunch: start each round from an empty one (an
-        // earlier case or round may have left `@` in it), and leave it empty, pass or fail.
-        try launchPaired(environment: ["CATCAFE_TEST_PANEL_ROOM": "\(Int(room))"], emptyDraftOf: "thread_demo_main")
-        addTeardownBlock { [self] in
-            mock.call("POST", "dev/draft", body: ["conversationId": "thread_demo_main", "text": ""])
-        }
+        try launchPaired(environment: ["CATCAFE_TEST_PANEL_ROOM": "\(Int(room))"])
         let mainRow = element("star-thread_demo_main")
         must(mainRow, 20)
         mainRow.tap()
@@ -136,6 +132,8 @@ final class PhoneMentionPanelUITests: XCTestCase {
         sleep(2)
         field.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard is up before the composer is measured")
+        // The composer's words stay on the phone and outlast a relaunch: an earlier case or round may have left `@` in it.
+        emptyComposer(field)
         sleep(1)
         let composerWithoutPanel = composerBottom()
         field.typeText("@ng")
@@ -157,16 +155,13 @@ final class PhoneMentionPanelUITests: XCTestCase {
     }
 
     /// Launches the app paired with DevMock (the pairing is kept between launches).
-    private func launchPaired(environment: [String: String] = [:], emptyDraftOf conversation: String? = nil) throws {
+    private func launchPaired(environment: [String: String] = [:]) throws {
         let link = ProcessInfo.processInfo.environment["CATCAFE_PAIR_LINK"] ?? ""
         guard !link.isEmpty else {
             throw XCTSkip("Start DevMock/mock_gateway.py and pass TEST_RUNNER_CATCAFE_PAIR_LINK.")
         }
         continueAfterFailure = false
         mock = try XCTUnwrap(MockGateway(link: link))
-        if let conversation {
-            mock.call("POST", "dev/draft", body: ["conversationId": conversation, "text": ""])
-        }
         app = XCUIApplication()
         app.launchEnvironment.merge(environment) { _, new in new }
         app.launch()
@@ -176,6 +171,18 @@ final class PhoneMentionPanelUITests: XCTestCase {
             field.typeText(link)
             app.buttons["pairConnect"].tap()
         }
+    }
+
+    /// The composer's words are this phone's and outlast a relaunch, so an earlier case may have left some: with the
+    /// field focused, they are deleted from the end until only the placeholder is left.
+    private func emptyComposer(_ field: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        for _ in 0..<3 {
+            let words = field.value as? String ?? ""
+            if words.isEmpty || words == field.placeholderValue { return }
+            field.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.9)).tap()
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: words.count + 1))
+        }
+        XCTFail("the composer still holds \(field.value ?? "")", file: file, line: line)
     }
 
     /// Where the composer's field ends right now.

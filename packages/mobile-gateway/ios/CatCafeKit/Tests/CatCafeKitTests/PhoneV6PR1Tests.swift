@@ -57,38 +57,30 @@ final class PhoneV6PR1Tests: XCTestCase {
         XCTAssertEqual(ledger.shown?.generalConversationId, "thread_demo_lead_inference")
     }
 
-    func testDraftSyncPersistsQuoteWithoutTextAndDecodesLegacyPendingDraft() throws {
+    func testComposerDraftPersistsQuoteWithoutTextAndDecodesLegacyPendingDraft() throws {
         // Legacy PendingDraft JSON (without "quote") decodes cleanly with quote == nil.
         let legacyJSON = #"{"text":"旧草稿","revision":2,"savedText":""}"#.data(using: .utf8)!
         let legacy = try decoder.decode(PendingDraft.self, from: legacyJSON)
         XCTAssertEqual(legacy.text, "旧草稿")
         XCTAssertNil(legacy.quote)
 
-        // Quote alone (empty text) still produces a pendingBuffer so quote survives restart.
-        var sync = DraftSync()
-        sync.hostLoaded(Draft(text: "", revision: 3))
-        XCTAssertNil(sync.pendingBuffer)
-
+        // Quote alone (empty text) still produces a buffer so the quote survives a restart.
+        var draft = ComposerDraft()
+        XCTAssertNil(draft.buffer)
         let quote = DraftQuote(messageId: "msg_1", text: "选中这一段", authorName: "宪宪", senderCatId: "opus55")
-        sync.setQuote(quote)
-        XCTAssertFalse(sync.isPending, "quote alone does not trigger host text draft save")
-        XCTAssertNil(sync.beginSave())
-        XCTAssertEqual(sync.pendingBuffer?.quote, quote)
+        draft.setQuote(quote)
+        XCTAssertEqual(draft.buffer?.quote, quote)
 
-        let encoded = try encoder.encode(sync.pendingBuffer)
-        let decoded = try decoder.decode(PendingDraft.self, from: encoded)
-        var restored = DraftSync()
-        restored.restore(decoded)
+        let encoded = try encoder.encode(draft.buffer)
+        let restored = ComposerDraft(restoring: try decoder.decode(PendingDraft.self, from: encoded))
         XCTAssertEqual(restored.quote, quote)
-
-        // Loading unchanged host draft preserves the local quote.
-        restored.hostLoaded(Draft(text: "", revision: 3))
-        XCTAssertEqual(restored.quote, quote)
+        XCTAssertEqual(restored.text, "")
 
         // Sending clears text and quote.
-        _ = restored.sent()
-        XCTAssertNil(restored.quote)
-        XCTAssertNil(restored.pendingBuffer)
+        var sent = restored
+        sent.sent()
+        XCTAssertNil(sent.quote)
+        XCTAssertNil(sent.buffer)
     }
 
     func testMessageBlockFilesAndSendMessageWireEncoding() throws {
