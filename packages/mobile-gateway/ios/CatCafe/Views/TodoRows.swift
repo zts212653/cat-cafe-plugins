@@ -26,32 +26,32 @@ struct TodoMentionRowView: View {
                     HStack(spacing: 6) {
                         if !catName.isEmpty {
                             Text(catName)
-                                .font(.system(size: 12.5, weight: .semibold))
+                                .font(.footnote.weight(.semibold))
                                 .foregroundStyle(Palette.catNameColor(item.catId))
                         }
                         if let title = item.threadTitle, !title.isEmpty {
                             Text(title)
-                                .font(.system(size: 12.5))
+                                .font(.footnote)
                                 .foregroundStyle(Palette.muted)
-                                .lineLimit(1)
+                                .lines(1)
                         }
                         Spacer(minLength: 4)
                         if let at = item.at {
                             Text(TimeText.short(at))
-                                .font(.system(size: 11.5))
+                                .font(.footnote)
                                 .foregroundStyle(Palette.faint)
                         }
                     }
 
                     Text(item.ask ?? mention?.content ?? "")
-                        .font(.system(size: 14.5, weight: .medium))
+                        .font(.body.weight(.medium))
                         .foregroundStyle(Palette.ink)
                         .lineLimit(isExpanded ? nil : 2)
                         .multilineTextAlignment(.leading)
 
                     if let openCount = mention?.thread?.open, openCount > 1 {
                         Text(todo.t("mailboxV2Copy.moreInThread", args: [.int(openCount - 1)]))
-                            .font(.system(size: 11.5))
+                            .font(.footnote)
                             .foregroundStyle(Palette.faint)
                     }
                 }
@@ -65,14 +65,14 @@ struct TodoMentionRowView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 4) {
                             Text(todo.t("mailboxV2Copy.contextTitle"))
-                                .font(.system(size: 11.5, weight: .semibold))
+                                .font(.footnote.weight(.semibold))
                                 .foregroundStyle(Palette.muted)
                             Text("· \(todo.t("mailboxV2Copy.contextAttribution"))")
-                                .font(.system(size: 11))
+                                .font(.footnote)
                                 .foregroundStyle(Palette.faint)
                         }
                         Text(ctx)
-                            .font(.system(size: 13))
+                            .font(.subheadline)
                             .foregroundStyle(Palette.body)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -83,9 +83,9 @@ struct TodoMentionRowView: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(todo.t("mailboxV2Copy.originalMessageHeader", args: [.string(catName.isEmpty ? "Cat" : catName)]))
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(Palette.faint)
-                    MarkdownView(text: mention.content, fontSize: 13.5, fill: true)
+                    MarkdownView(text: mention.content)
                 }
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -112,7 +112,7 @@ struct TodoMentionRowView: View {
                     )
                     HStack(spacing: 8) {
                         TextField(todo.t("mailboxV2Copy.replyPlaceholder"), text: replyBinding, axis: .vertical)
-                            .font(.system(size: 13.5))
+                            .font(.body)
                             .lineLimit(1...4)
                             .focused($replyFocused)
                             .disabled(busy)
@@ -146,7 +146,7 @@ struct TodoMentionRowView: View {
                                 }
                             } label: {
                                 Text(busy ? todo.t("mailboxV2Copy.sending") : todo.t("mailboxV2Copy.reply"))
-                                    .font(.system(size: 13, weight: .semibold))
+                                    .font(.footnote.weight(.semibold))
                                     .foregroundStyle(Color.white)
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 8)
@@ -162,7 +162,7 @@ struct TodoMentionRowView: View {
 
             if let openNotice = todo.noticesByItemId[item.id], !openNotice.isEmpty {
                 Text(openNotice)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.footnote.weight(.medium))
                     .foregroundStyle(Palette.warningText)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("todoMentionNotice-\(item.id)")
@@ -171,7 +171,7 @@ struct TodoMentionRowView: View {
             if let receipt {
                 HStack(spacing: 8) {
                     Text(receipt.text)
-                        .font(.system(size: 12.5, weight: .medium))
+                        .font(.footnote.weight(.medium))
                         .foregroundStyle(receipt.isError ? Palette.criticalText : Palette.successText)
                         .accessibilityIdentifier("todoMentionReceipt-\(item.id)")
                     if receipt.isUnconfirmed {
@@ -180,7 +180,7 @@ struct TodoMentionRowView: View {
                             Task { await todo.rereadItem(item.id, client: app.client) }
                         } label: {
                             Text(todo.t("mailboxV2Copy.reread"))
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.footnote.weight(.semibold))
                                 .foregroundStyle(Palette.primary)
                                 .opacity(todo.rereadingItemIds.contains(item.id) ? 0.45 : 1)
                         }
@@ -227,7 +227,7 @@ struct TodoMentionRowView: View {
     private func actionChip(_ label: String, emphasized: Bool = false, disabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(label)
-                .font(.system(size: 12, weight: emphasized ? .semibold : .medium))
+                .font(.footnote.weight(emphasized ? .semibold : .medium))
                 .foregroundStyle(emphasized ? Palette.primary : Palette.body)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
@@ -267,19 +267,19 @@ struct TodoDraftRowView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
                         Text(item.threadTitle ?? threadId)
-                            .font(.system(size: 13.5, weight: .semibold))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Palette.ink)
-                            .lineLimit(1)
+                            .lines(1)
                         Spacer(minLength: 4)
                         if let updatedAt = draft?.updatedAt {
                             Text(TimeText.short(updatedAt))
-                                .font(.system(size: 11.5))
+                                .font(.footnote)
                                 .foregroundStyle(Palette.faint)
                         }
                     }
                     if let preview = draft?.preview, !preview.isEmpty {
                         Text(preview)
-                            .font(.system(size: 13.5))
+                            .font(.subheadline)
                             .foregroundStyle(Palette.body)
                             .lineLimit(isExpanded ? nil : 2)
                             .multilineTextAlignment(.leading)
@@ -287,17 +287,17 @@ struct TodoDraftRowView: View {
                     HStack(spacing: 8) {
                         if let length = draft?.length, length > 0 {
                             Text(todo.t("mailboxV2Copy.originalCharCount", args: [.int(length)]))
-                                .font(.system(size: 11.5))
+                                .font(.footnote)
                                 .foregroundStyle(Palette.faint)
                         }
                         if draft?.hasAttachments == true {
                             Text(todo.t("mailboxV2Copy.draftAttachments"))
-                                .font(.system(size: 11.5))
+                                .font(.footnote)
                                 .foregroundStyle(Palette.infoText)
                         }
                         if draft?.isPrivate == true {
                             Text(todo.t("mailboxV2Copy.draftWhisper"))
-                                .font(.system(size: 11.5))
+                                .font(.footnote)
                                 .foregroundStyle(Palette.warningText)
                         }
                     }
@@ -310,25 +310,25 @@ struct TodoDraftRowView: View {
             if isExpanded {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(todo.t("mailboxV2Copy.draftWholeHeader"))
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(Palette.faint)
                     switch fullState {
                     case .idle, .loading:
                         Text(todo.t("mailboxV2Copy.draftReading"))
-                            .font(.system(size: 12.5))
+                            .font(.footnote)
                             .foregroundStyle(Palette.muted)
                     case .loaded(let full):
                         Text(full)
-                            .font(.system(size: 13.5))
+                            .font(.body)
                             .foregroundStyle(Palette.ink)
                             .fixedSize(horizontal: false, vertical: true)
                     case .gone:
                         Text(todo.t("mailboxV2Copy.draftGone"))
-                            .font(.system(size: 12.5))
+                            .font(.footnote)
                             .foregroundStyle(Palette.muted)
                     case .failed:
                         Text(todo.t("mailboxV2Copy.draftUnreadable"))
-                            .font(.system(size: 12.5))
+                            .font(.footnote)
                             .foregroundStyle(Palette.warningText)
                     }
                 }
@@ -340,7 +340,7 @@ struct TodoDraftRowView: View {
             if let receipt {
                 HStack(spacing: 8) {
                     Text(receipt.text)
-                        .font(.system(size: 12.5, weight: .medium))
+                        .font(.footnote.weight(.medium))
                         .foregroundStyle(receipt.isError ? Palette.criticalText : Palette.successText)
                     if receipt.isUnconfirmed {
                         Spacer(minLength: 4)
@@ -348,7 +348,7 @@ struct TodoDraftRowView: View {
                             Task { await todo.rereadItem(item.id, client: app.client) }
                         } label: {
                             Text(todo.t("mailboxV2Copy.reread"))
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.footnote.weight(.semibold))
                                 .foregroundStyle(Palette.primary)
                         }
                         .buttonStyle(.plain)
@@ -362,7 +362,7 @@ struct TodoDraftRowView: View {
                             onOpenThread(threadId, nil)
                         } label: {
                             Text(todo.t("mailboxV2Copy.draftContinue"))
-                                .font(.system(size: 12.5, weight: .semibold))
+                                .font(.footnote.weight(.semibold))
                                 .foregroundStyle(Palette.primary)
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 6)
@@ -374,7 +374,7 @@ struct TodoDraftRowView: View {
                         Task { await todo.performAttentionAction("discard_draft", items: [item], client: app.client) }
                     } label: {
                         Text(todo.t("mailboxV2Copy.draftClear"))
-                            .font(.system(size: 12.5, weight: .medium))
+                            .font(.footnote.weight(.medium))
                             .foregroundStyle(Palette.body)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
@@ -414,7 +414,7 @@ struct TodoReminderRowView: View {
             HStack(spacing: 6) {
                 if !categoryLabel.isEmpty {
                     Text(categoryLabel)
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(Palette.infoText)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
@@ -426,18 +426,18 @@ struct TodoReminderRowView: View {
                         onOpenThread(threadId, nil)
                     } label: {
                         Text(todo.t("mailboxV2Copy.openShort"))
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.footnote.weight(.medium))
                             .foregroundStyle(Palette.muted)
                     }
                     .buttonStyle(.plain)
                 }
             }
             Text(reminder?.title ?? item.ask ?? "")
-                .font(.system(size: 14, weight: .medium))
+                .font(.body.weight(.medium))
                 .foregroundStyle(Palette.ink)
             if let detail = reminder?.detail, !detail.isEmpty {
                 Text(detail)
-                    .font(.system(size: 13))
+                    .font(.subheadline)
                     .foregroundStyle(Palette.body)
             }
         }
@@ -468,26 +468,26 @@ struct TodoQuietRowView: View {
             HStack(spacing: 6) {
                 if !catName.isEmpty {
                     Text(catName)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(Palette.catNameColor(item.catId))
                 }
                 if let title = item.threadTitle, !title.isEmpty {
                     Text(title)
-                        .font(.system(size: 12))
+                        .font(.footnote)
                         .foregroundStyle(Palette.muted)
-                        .lineLimit(1)
+                        .lines(1)
                 }
                 Spacer()
             }
             Text(item.ask ?? item.mention?.content ?? "")
-                .font(.system(size: 13.5))
+                .font(.body)
                 .foregroundStyle(Palette.body)
-                .lineLimit(2)
+                .lines(2)
 
             if let receipt {
                 HStack(spacing: 8) {
                     Text(receipt.text)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.footnote.weight(.medium))
                         .foregroundStyle(receipt.isError ? Palette.criticalText : Palette.successText)
                     if receipt.isUnconfirmed {
                         Spacer(minLength: 4)
@@ -495,7 +495,7 @@ struct TodoQuietRowView: View {
                             Task { await todo.rereadItem(item.id, client: app.client) }
                         } label: {
                             Text(todo.t("mailboxV2Copy.reread"))
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.footnote.weight(.semibold))
                                 .foregroundStyle(Palette.primary)
                         }
                         .buttonStyle(.plain)
@@ -508,7 +508,7 @@ struct TodoQuietRowView: View {
                         Task { await todo.performAttentionAction("set_verdict", items: [item], needsOwner: true, client: app.client) }
                     } label: {
                         Text(todo.t("mailboxV2Copy.forMe"))
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.footnote.weight(.semibold))
                             .foregroundStyle(Palette.primary)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
@@ -521,7 +521,7 @@ struct TodoQuietRowView: View {
                         Task { await todo.performAttentionAction("ignore", items: [item], client: app.client) }
                     } label: {
                         Text(todo.t("mailboxV2Copy.ignore"))
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.footnote.weight(.medium))
                             .foregroundStyle(Palette.muted)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
@@ -535,7 +535,7 @@ struct TodoQuietRowView: View {
                             onOpenThread(threadId, item.mention?.messageId)
                         } label: {
                             Text(todo.t("mailboxV2Copy.openShort"))
-                                .font(.system(size: 12))
+                                .font(.footnote)
                                 .foregroundStyle(Palette.faint)
                         }
                         .buttonStyle(.plain)

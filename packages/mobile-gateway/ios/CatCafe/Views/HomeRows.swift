@@ -6,6 +6,7 @@ import SwiftUI
 /// and 2-line summary (amber 「需要你」 and what he is asked, when something waits for him there).
 struct StarRow: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
     let star: HomeStar
     let nowMs: EpochMs
     /// The first thing waiting for him here.
@@ -25,47 +26,56 @@ struct StarRow: View {
         HStack(alignment: .top, spacing: 12) {
             CatAvatarOrBlank(cat: star.conversation.cat, size: 40)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .center, spacing: 5) {
+                HStack(alignment: typeSize.isAccessibilitySize ? .firstTextBaseline : .center, spacing: 5) {
                     if star.homePinned {
                         Image(systemName: "pin.fill")
-                            .font(.system(size: 11))
+                            .font(.footnote).imageScale(.small)
                             .foregroundStyle(Palette.muted)
                             .accessibilityLabel(app.todo.t("homeConstellationCopy.pinned"))
                     }
                     Text(star.name)
-                        .font(.system(size: 15, weight: (star.waiting != nil || star.conversation.status.kind == .error) ? .bold : .medium))
+                        .font(.body.weight((star.waiting != nil || star.conversation.status.kind == .error) ? .bold : .medium))
                         .foregroundStyle(Palette.ink)
-                        .lineLimit(1)
+                        .lines(1)
+                        .multilineTextAlignment(.leading)
                     Spacer(minLength: 4)
-                    if running {
-                        Text("ᓚᘏᗢ")
-                            .font(.system(size: 13))
-                            .foregroundStyle(Palette.info)
-                            .accessibilityLabel(app.todo.t("threadSignalsCopy.working"))
-                    }
-                    Text(HomeWords.activityTime(activityAt, now: nowMs, copy: app.todo))
-                        .font(.system(size: 13))
-                        .foregroundStyle(Palette.faint)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                    if unread {
-                        Circle()
-                            .fill(Palette.primary)
-                            .frame(width: 8, height: 8)
-                            .accessibilityLabel(app.todo.t("threadSignalsCopy.unreadBadge"))
-                    }
+                    // Large text leaves the name no room beside these: they go under what the row says.
+                    if !typeSize.isAccessibilitySize { signs }
                 }
                 line
-                    .font(.system(size: 13))
+                    .font(.subheadline)
                     .lineSpacing(2)
-                    .lineLimit(2)
+                    .lines(2)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
+                if typeSize.isAccessibilitySize { HStack(spacing: 5) { signs } }
             }
         }
         .padding(.vertical, 10)
         .padding(.horizontal, 16)
         .contentShape(Rectangle())
+    }
+
+    /// That a cat is working there, when it was last spoken in, and that something is new.
+    @ViewBuilder private var signs: some View {
+        if running {
+            Text("ᓚᘏᗢ")
+                .font(.footnote)
+                .foregroundStyle(Palette.info)
+                .lineLimit(1)
+                .accessibilityLabel(app.todo.t("threadSignalsCopy.working"))
+        }
+        Text(HomeWords.activityTime(activityAt, now: nowMs, copy: app.todo))
+            .font(.footnote)
+            .foregroundStyle(Palette.faint)
+            .monospacedDigit()
+            .lineLimit(1)
+        if unread {
+            Circle()
+                .fill(Palette.primary)
+                .frame(width: 8, height: 8)
+                .accessibilityLabel(app.todo.t("threadSignalsCopy.unreadBadge"))
+        }
     }
 
     private var line: Text {
@@ -93,8 +103,8 @@ struct MoreStarsRow: View {
     var body: some View {
         Button(action: toggle) {
             HStack(spacing: 6) {
-                Text(expanded ? LocalizedStringKey("收起") : LocalizedStringKey("更多 \(count) 条")).font(.system(size: 14, weight: .medium))
-                Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.system(size: 12, weight: .semibold))
+                Text(expanded ? LocalizedStringKey("收起") : LocalizedStringKey("更多 \(count) 条")).font(.subheadline.weight(.medium))
+                Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.footnote.weight(.semibold))
                 Spacer()
             }
             .foregroundStyle(Palette.muted)

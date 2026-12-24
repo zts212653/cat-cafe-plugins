@@ -47,7 +47,7 @@ public struct WidgetPage: Hashable, Sendable {
 /// Then each height the box takes makes the page taller again, so the box keeps the height it has and the widget says
 /// so (web `viewport-feedback`).
 public struct WidgetHeight: Equatable, Sendable {
-    /// One measure of the page: its height, and the box it was laid out in (`innerHeight`, `innerWidth`).
+    /// One measure of the page: its height, and the box it was laid out in (the root's `clientHeight`, `clientWidth`).
     public struct Sample: Equatable, Sendable {
         public var content: Double
         public var viewportHeight: Double
@@ -104,6 +104,19 @@ public struct WidgetHeight: Equatable, Sendable {
     }
 
     private static func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) <= tolerance }
+}
+
+/// One widget's heights, one for each size its page is shown at (`pageZoom`). A page sized by its box, measured in the
+/// height it had at another size, would add its margins to that height with every change of size.
+public struct WidgetHeights: Equatable, Sendable {
+    private var bySize: [Double: WidgetHeight] = [:]
+
+    public init() {}
+
+    /// Empty for a size the page has not been measured at.
+    public subscript(zoom: Double) -> WidgetHeight { bySize[zoom] ?? WidgetHeight() }
+
+    public mutating func take(_ sample: WidgetHeight.Sample, zoom: Double) { bySize[zoom, default: WidgetHeight()].take(sample) }
 }
 
 extension GatewayClient {

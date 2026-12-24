@@ -74,11 +74,11 @@ struct DispatchSlipView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text(title)
-                            .font(.system(size: 14.5, weight: .semibold))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Palette.ink)
-                            .lineLimit(1)
+                            .lines(1)
                         Text("›")
-                            .font(.system(size: 14.5))
+                            .font(.subheadline)
                             .foregroundStyle(Palette.muted)
                     }
                 }
@@ -97,7 +97,7 @@ struct DispatchSlipView: View {
                         .foregroundStyle(toneColor(facts.tone))
                         .accessibilityIdentifier("dispatchSlipStatus-\(conversationId)")
                 }
-                .font(.system(size: 12.5))
+                .font(.footnote)
                 .foregroundStyle(Palette.muted)
 
                 if let line = glance?.line {
@@ -105,13 +105,13 @@ struct DispatchSlipView: View {
                         onLink(.conversation(id: conversationId, messageId: line.messageId))
                     } label: {
                         (Text(latestLabel(facts.tone, when: when))
-                            .font(.system(size: 12))
+                            .font(.footnote)
                             .foregroundStyle(Palette.muted)
                          + Text("  ")
                          + Text(line.text)
-                            .font(.system(size: 13.5))
+                            .font(.subheadline)
                             .foregroundStyle(Palette.body))
-                            .lineLimit(2)
+                            .lines(2)
                             .multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -124,9 +124,9 @@ struct DispatchSlipView: View {
                         openWork(work)
                     } label: {
                         Label(work.title, systemImage: "square.on.square")
-                            .font(.system(size: 12.5, weight: .medium))
+                            .font(.footnote.weight(.medium))
                             .foregroundStyle(Palette.body)
-                            .lineLimit(1)
+                            .lines(1)
                             .padding(.horizontal, 9)
                             .padding(.vertical, 5)
                             .background(Palette.canvas, in: RoundedRectangle(cornerRadius: 8))

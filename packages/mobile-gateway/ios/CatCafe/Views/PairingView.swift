@@ -26,10 +26,10 @@ struct PairingView: View {
                         .font(Fonts.brand)
                         .foregroundStyle(Palette.ink)
                     Text("连上家里的 Mac")
-                        .font(.system(size: 20, weight: .semibold))
+                        .font(.title3.weight(.semibold))
                         .foregroundStyle(Palette.ink)
                     Text("在 Mac 上打开 Cat Café 的手机配对码，用这里扫一下。Mac 没填外网地址时，手机要和它连同一个 Wi‑Fi。")
-                        .font(.system(size: 15))
+                        .font(.subheadline)
                         .lineSpacing(4)
                         .foregroundStyle(Palette.body)
                         .fixedSize(horizontal: false, vertical: true)
@@ -38,7 +38,7 @@ struct PairingView: View {
 
                 if let notice {
                     Label(notice, systemImage: "exclamationmark.circle")
-                        .font(.system(size: 14))
+                        .font(.subheadline)
                         .foregroundStyle(Palette.warningText)
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -53,7 +53,7 @@ struct PairingView: View {
                         .foregroundStyle(Palette.muted)
                     HStack(spacing: 8) {
                         TextField("catcafe://pair?…", text: $pasted, axis: .vertical)
-                            .font(.system(size: 15, design: .monospaced))
+                            .font(.system(.subheadline, design: .monospaced))
                             .lineLimit(1...4)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
@@ -69,8 +69,9 @@ struct PairingView: View {
                             if let clip = UIPasteboard.general.string { pasted = clip }
                         } label: {
                             Image(systemName: "doc.on.clipboard")
-                                .font(.system(size: 16))
+                                .font(.body)
                                 .frame(width: 44, height: 44)
+                                .barTextSize()
                                 .foregroundStyle(Palette.body)
                                 .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 12))
                         }
@@ -84,10 +85,10 @@ struct PairingView: View {
                             if busy { ProgressView().tint(Palette.canvas) }
                             Text(busy ? "正在连…" : "连接")
                         }
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.body.weight(.semibold))
                         .foregroundStyle(Palette.canvas)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 50)
+                        .frame(minHeight: 50)
                         .background(pasted.isEmpty || busy ? Palette.primary.opacity(0.45) : Palette.primary,
                                     in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
@@ -98,7 +99,7 @@ struct PairingView: View {
 
                 if let error {
                     Text(error)
-                        .font(.system(size: 14))
+                        .font(.subheadline)
                         .foregroundStyle(Palette.criticalText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -147,9 +148,9 @@ struct PairingView: View {
 
     private func cameraNote(_ text: String, icon: String) -> some View {
         VStack(spacing: 10) {
-            Image(systemName: icon).font(.system(size: 28)).foregroundStyle(Palette.muted)
+            Image(systemName: icon).font(.title).foregroundStyle(Palette.muted)
             Text(text)
-                .font(.system(size: 14))
+                .font(.subheadline)
                 .foregroundStyle(Palette.body)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)

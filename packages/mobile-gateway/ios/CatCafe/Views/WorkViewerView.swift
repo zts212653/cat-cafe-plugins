@@ -149,7 +149,7 @@ struct WorkViewerScreen: View {
                 dismiss()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                     .frame(width: 36, height: 36)
                     .background(Palette.canvas, in: Circle())
@@ -163,9 +163,10 @@ struct WorkViewerScreen: View {
 
             VStack(spacing: 2) {
                 Text(effectiveTitle)
-                    .font(.system(size: 14.5, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.87) // 15 to 13 before a word is cut
 
                 if revisions.count > 1 {
                     Menu {
@@ -186,9 +187,9 @@ struct WorkViewerScreen: View {
                     } label: {
                         HStack(spacing: 3) {
                             Text(revisionTitle(activeRevision))
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.footnote.weight(.medium))
                             Image(systemName: "chevron.down")
-                                .font(.system(size: 9.5, weight: .semibold))
+                                .font(.footnote.weight(.semibold)).imageScale(.small)
                         }
                         .foregroundStyle(Palette.primaryActive)
                         .padding(.horizontal, 8)
@@ -198,7 +199,7 @@ struct WorkViewerScreen: View {
                     .accessibilityIdentifier("workRevisionMenu")
                 } else {
                     Text(verbatim: "\(app.todo.t(effectiveKind.copyKey)) · \(revisionTitle(activeRevision))")
-                        .font(.system(size: 12))
+                        .font(.footnote)
                         .foregroundStyle(Palette.muted)
                         .accessibilityIdentifier("workViewerMetadata")
                 }
@@ -237,7 +238,7 @@ struct WorkViewerScreen: View {
                 }
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                     .frame(width: 36, height: 36)
                     .background(Palette.canvas, in: Circle())
@@ -246,6 +247,7 @@ struct WorkViewerScreen: View {
             .accessibilityLabel("更多操作")
             .accessibilityIdentifier("workViewerMore")
         }
+        .barTextSize()
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .background(Palette.surface1)
@@ -287,11 +289,11 @@ struct WorkViewerScreen: View {
     private func documentBody(_ text: String) -> some View {
         switch TextDocument.presentation(name: effectiveTitle, mime: effectiveMime) {
         case .markdown:
-            MarkdownView(text: TextDocument.maskLeadingFrontmatter(text), fontSize: 16)
+            MarkdownView(text: TextDocument.maskLeadingFrontmatter(text))
         case .plainText:
-            writtenText(text, font: .system(size: 16), lineSpacing: 8)
+            writtenText(text, font: .body, lineSpacing: 8)
         case .source:
-            writtenText(text, font: .system(size: 13.5, design: .monospaced), lineSpacing: 4)
+            writtenText(text, font: .system(.subheadline, design: .monospaced), lineSpacing: 4)
         }
     }
 
@@ -334,9 +336,9 @@ struct WorkViewerScreen: View {
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: "pin.fill")
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.footnote.weight(.semibold)).imageScale(.small)
                             Text("\(annotations.count)")
-                                .font(.system(size: 12, weight: .bold).monospacedDigit())
+                                .font(.footnote.weight(.bold).monospacedDigit())
                         }
                         .foregroundStyle(.white)
                         .padding(.horizontal, 10)
@@ -345,6 +347,7 @@ struct WorkViewerScreen: View {
                         .shadow(color: Color.black.opacity(0.18), radius: 4, y: 2)
                     }
                     .buttonStyle(.plain)
+                    .barTextSize()
                     .padding(.top, 12)
                     .padding(.trailing, 12)
                     .accessibilityLabel("查看 \(annotations.count) 条批注")
@@ -402,10 +405,10 @@ struct WorkViewerScreen: View {
                 } else {
                     VStack(spacing: 10) {
                         Image(systemName: "film")
-                            .font(.system(size: 40, weight: .light))
+                            .font(.largeTitle.weight(.light))
                             .foregroundStyle(.white.opacity(0.45))
                         Text(effectiveTitle)
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.subheadline.weight(.medium))
                             .foregroundStyle(.white.opacity(0.75))
                             .lineLimit(2)
                             .padding(.horizontal, 28)
@@ -422,12 +425,12 @@ struct WorkViewerScreen: View {
                             .overlay(Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 1.5))
                             .overlay {
                                 Image(systemName: "play.fill")
-                                    .font(.system(size: 28, weight: .bold))
+                                    .font(.title.weight(.bold))
                                     .foregroundStyle(.white)
                                     .offset(x: 2.5)
                             }
                         Text("点一下开始播放")
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.footnote.weight(.medium))
                             .foregroundStyle(.white.opacity(0.92))
                             .padding(.horizontal, 12)
                             .padding(.vertical, 5)
@@ -450,7 +453,7 @@ struct WorkViewerScreen: View {
         VStack(spacing: 10) {
             ProgressView()
             Text(label)
-                .font(.system(size: 14))
+                .font(.subheadline)
                 .foregroundStyle(Palette.muted)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -459,17 +462,17 @@ struct WorkViewerScreen: View {
     private func errorView(_ message: String) -> some View {
         VStack(spacing: 12) {
             Image(systemName: "exclamationmark.triangle")
-                .font(.system(size: 26))
+                .font(.title)
                 .foregroundStyle(Palette.warning)
             Text(message)
-                .font(.system(size: 14))
+                .font(.subheadline)
                 .foregroundStyle(Palette.muted)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 24)
             Button("再试一次") {
                 Task { await loadAll(revision: activeRevision) }
             }
-            .font(.system(size: 14, weight: .semibold))
+            .font(.subheadline.weight(.semibold))
             .foregroundStyle(Palette.primary)
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
@@ -492,7 +495,7 @@ struct WorkViewerScreen: View {
                     AvatarView(cat: cat, size: 28, ring: false)
                 } else {
                     Image(systemName: "bubble.left.and.bubble.right.fill")
-                        .font(.system(size: 13))
+                        .font(.footnote)
                         .foregroundStyle(Palette.primary)
                         .frame(width: 28, height: 28)
                         .background(Palette.primarySoft, in: Circle())
@@ -500,12 +503,12 @@ struct WorkViewerScreen: View {
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(canOpenChat ? "聊这件作品 · \(effectiveThreadTitle)" : "暂无来源对话")
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.subheadline.weight(.medium))
                         .foregroundStyle(canOpenChat ? Palette.ink : Palette.faint)
                         .lineLimit(1)
                     if effectiveKind == .html {
                         Text("长按选字可批注或引用到对话")
-                            .font(.system(size: 11.5))
+                            .font(.footnote)
                             .foregroundStyle(Palette.faint)
                             .lineLimit(1)
                     }
@@ -515,7 +518,7 @@ struct WorkViewerScreen: View {
 
                 if !annotations.isEmpty {
                     Text("\(annotations.count) 条批注")
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(Palette.criticalText)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
@@ -524,7 +527,7 @@ struct WorkViewerScreen: View {
 
                 if canOpenChat {
                     Image(systemName: "chevron.up")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(Palette.muted)
                         .frame(width: 28, height: 28)
                         .background(Palette.surface2, in: Circle())
@@ -545,6 +548,7 @@ struct WorkViewerScreen: View {
                 }
             }
         )
+        .barTextSize()
         .accessibilityIdentifier("workBottomChatBar")
     }
 
@@ -734,6 +738,8 @@ struct HTMLWorkWebView: UIViewRepresentable {
         let controller = WKUserContentController()
         let script = WKUserScript(source: Self.bridgeScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
         controller.addUserScript(script)
+        let zoom = context.environment.dynamicTypeSize.pageZoom
+        controller.addUserScript(PageZoom.over(zoom))
         controller.add(WeakScriptMessageHandler(context.coordinator), name: "catcafe")
 
         let config = WKWebViewConfiguration()
@@ -754,6 +760,7 @@ struct HTMLWorkWebView: UIViewRepresentable {
             coordinator.extractSelection(in: webView, action: .quote)
         }
 
+        context.coordinator.zoom = zoom
         context.coordinator.loadedKey = revisionKey
         context.coordinator.loadedHTML = html
         let pages = PlainHTTPBlock.pages(on: controller) { [weak webView] page in
@@ -767,6 +774,11 @@ struct HTMLWorkWebView: UIViewRepresentable {
     func updateUIView(_ webView: AnnotatableWKWebView, context: Context) {
         let c = context.coordinator
         c.parent = self
+        let zoom = context.environment.dynamicTypeSize.pageZoom
+        if c.zoom != zoom {
+            c.zoom = zoom
+            PageZoom.set(zoom, on: webView)
+        }
         if c.loadedKey != revisionKey || c.loadedHTML != html {
             c.loadedKey = revisionKey
             c.loadedHTML = html
@@ -792,6 +804,7 @@ struct HTMLWorkWebView: UIViewRepresentable {
         enum SelectionAction { case annotate, quote }
 
         var parent: HTMLWorkWebView
+        var zoom: CGFloat = 1
         var loadedKey: String = ""
         var loadedHTML: String = ""
         /// Loads behind the plain-http rule (`PlainHTTPBlock`): nothing before it is on.
@@ -803,6 +816,7 @@ struct HTMLWorkWebView: UIViewRepresentable {
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             isReady = true
+            PageZoom.set(zoom, on: webView) // the size may have changed since the view was made
             lastPinsHash = nil
             syncPins(in: webView, annotations: parent.annotations)
         }
@@ -1415,7 +1429,7 @@ private struct AnnotationComposerSheet: View {
                         .fill(Palette.critical)
                         .frame(width: 3)
                     Text(selection.quote)
-                        .font(.system(size: 13.5))
+                        .font(.subheadline)
                         .foregroundStyle(Palette.muted)
                         .lineLimit(4)
                 }
@@ -1424,7 +1438,7 @@ private struct AnnotationComposerSheet: View {
                 .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                 TextEditor(text: lockedTextBinding)
-                    .font(.system(size: 15.5))
+                    .font(.body)
                     .foregroundStyle(Palette.ink)
                     .scrollContentBackground(.hidden)
                     .padding(10)
@@ -1437,7 +1451,7 @@ private struct AnnotationComposerSheet: View {
                     .overlay(alignment: .topLeading) {
                         if draft.text.isEmpty {
                             Text("写下你想改的或想问的…")
-                                .font(.system(size: 15.5))
+                                .font(.body)
                                 .foregroundStyle(Palette.faint)
                                 .padding(.horizontal, 15)
                                 .padding(.vertical, 18)
@@ -1448,7 +1462,7 @@ private struct AnnotationComposerSheet: View {
 
                 if let errorMessage {
                     Text(errorMessage)
-                        .font(.system(size: 13))
+                        .font(.footnote)
                         .foregroundStyle(Palette.criticalText)
                 }
 
@@ -1518,14 +1532,14 @@ private struct AnnotationsListSheet: View {
                 if annotations.isEmpty {
                     VStack(spacing: 8) {
                         Image(systemName: "pin.slash")
-                            .font(.system(size: 26))
+                            .font(.title)
                             .foregroundStyle(Palette.faint)
                         Text("第 \(revision) 版还没有批注")
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.subheadline.weight(.medium))
                             .foregroundStyle(Palette.ink)
                         if canJumpToPin {
                             Text("在网页里长按选中文字，点「批注」就能记下红图钉。")
-                                .font(.system(size: 13.5))
+                                .font(.subheadline)
                                 .foregroundStyle(Palette.muted)
                                 .multilineTextAlignment(.center)
                                 .padding(.horizontal, 28)
@@ -1541,20 +1555,20 @@ private struct AnnotationsListSheet: View {
                                 } label: {
                                     HStack(alignment: .top, spacing: 10) {
                                         Text("\(ann.index)")
-                                            .font(.system(size: 12, weight: .bold).monospacedDigit())
+                                            .font(.footnote.weight(.bold).monospacedDigit())
                                             .foregroundStyle(.white)
-                                            .frame(width: 24, height: 24)
+                                            .frame(minWidth: 24, minHeight: 24)
                                             .background(ann.resolved ? Palette.faint : Palette.critical, in: Circle())
 
                                         VStack(alignment: .leading, spacing: 5) {
                                             if !ann.quote.isEmpty {
                                                 Text("「\(ann.quote)」")
-                                                    .font(.system(size: 13))
+                                                    .font(.subheadline)
                                                     .foregroundStyle(Palette.muted)
                                                     .lineLimit(2)
                                             }
                                             Text(ann.body)
-                                                .font(.system(size: 14.5))
+                                                .font(.body)
                                                 .foregroundStyle(Palette.ink)
                                                 .multilineTextAlignment(.leading)
                                             HStack(spacing: 6) {
@@ -1567,13 +1581,13 @@ private struct AnnotationsListSheet: View {
                                                     Text("· 已处理")
                                                 }
                                             }
-                                            .font(.system(size: 12))
+                                            .font(.footnote)
                                             .foregroundStyle(Palette.faint)
                                         }
                                         Spacer(minLength: 0)
                                         if canJumpToPin {
                                             Image(systemName: "chevron.right")
-                                                .font(.system(size: 11, weight: .semibold))
+                                                .font(.footnote.weight(.semibold)).imageScale(.small)
                                                 .foregroundStyle(Palette.faint)
                                                 .padding(.top, 4)
                                         }
@@ -1614,22 +1628,22 @@ private struct AnnotationDetailSheet: View {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 8) {
                         Text("\(annotation.index)")
-                            .font(.system(size: 12, weight: .bold).monospacedDigit())
+                            .font(.footnote.weight(.bold).monospacedDigit())
                             .foregroundStyle(.white)
-                            .frame(width: 24, height: 24)
+                            .frame(minWidth: 24, minHeight: 24)
                             .background(annotation.resolved ? Palette.faint : Palette.critical, in: Circle())
                         Text(annotation.authorName)
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Palette.ink)
                         if annotation.createdAt > 0 {
                             Text(TimeText.short(annotation.createdAt))
-                                .font(.system(size: 12.5))
+                                .font(.footnote)
                                 .foregroundStyle(Palette.faint)
                         }
                         Spacer()
                         if annotation.resolved {
                             Text("已处理")
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.footnote.weight(.medium))
                                 .foregroundStyle(Palette.successText)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 3)
@@ -1641,7 +1655,7 @@ private struct AnnotationDetailSheet: View {
                         HStack(alignment: .top, spacing: 8) {
                             RoundedRectangle(cornerRadius: 2).fill(Palette.critical).frame(width: 3)
                             Text(annotation.quote)
-                                .font(.system(size: 13.5))
+                                .font(.subheadline)
                                 .foregroundStyle(Palette.muted)
                         }
                         .padding(10)
@@ -1650,7 +1664,7 @@ private struct AnnotationDetailSheet: View {
                     }
 
                     Text(annotation.body)
-                        .font(.system(size: 15.5))
+                        .font(.body)
                         .foregroundStyle(Palette.ink)
                         .lineSpacing(4)
 
@@ -1659,7 +1673,7 @@ private struct AnnotationDetailSheet: View {
                             onQuoteToChat()
                         } label: {
                             Label("引用到对话里接着聊", systemImage: "quote.bubble")
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(Palette.primary)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 10)
@@ -1694,12 +1708,12 @@ private struct WorkConversationSheet: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Text(title)
-                    .font(.system(size: 15.5, weight: .semibold))
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1)
                 Spacer()
                 Button("收起") { onClose() }
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(Palette.primary)
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("workChatCollapse")

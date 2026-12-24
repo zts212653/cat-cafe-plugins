@@ -44,7 +44,7 @@ struct HandoffFeedbackSheet: View {
                             .disabled(action == nil)
                             .accessibilityIdentifier("handoffFeedbackDetail")
                         Text("\(draft.detail.utf16.count) / \(HandoffFeedback.maxDetailLength)")
-                            .font(.caption).foregroundStyle(Palette.muted)
+                            .font(.footnote).foregroundStyle(Palette.muted)
                     }
                 }
                 if let receipt = todo.receiptsByItemId[item.id], receipt.isUnconfirmed {

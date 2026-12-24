@@ -30,14 +30,14 @@ struct OriginalApprovalBody: View {
                 profile
             }
         }
-        .font(.system(size: 13.5))
+        .font(.subheadline)
         .foregroundStyle(Palette.body)
         .tint(Palette.primary)
     }
 
     private func detail(_ key: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(todo.t("originalApprovalCopy." + key)).font(.caption).foregroundStyle(Palette.muted)
+            Text(todo.t("originalApprovalCopy." + key)).font(.footnote).foregroundStyle(Palette.muted)
             Text(verbatim: value).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -47,7 +47,7 @@ struct OriginalApprovalBody: View {
         if let key = card.content?["bodyCopyKey"]?.stringValue {
             Text(todo.t(key))
         } else if !markdown.isEmpty {
-            MarkdownView(text: markdown, fontSize: 13.5)
+            MarkdownView(text: markdown, size: .beside)
         }
         if let history = info?["history"]?["value"]?.stringValue { Text(verbatim: history) }
         if let compression = info?["compression"]?["value"]?.stringValue { Text(verbatim: compression) }
@@ -61,7 +61,7 @@ struct OriginalApprovalBody: View {
                 ForEach(Array(card.fields.enumerated()), id: \.offset) { _, field in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(field.originalLabel ?? todo.t(field.copyKey)).fontWeight(.semibold)
-                        MarkdownView(text: field.value.stringValue ?? "", fontSize: 13.5)
+                        MarkdownView(text: field.value.stringValue ?? "", size: .beside)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -74,7 +74,7 @@ struct OriginalApprovalBody: View {
     @ViewBuilder private var profile: some View {
         let diff = card.content?["diff"]
         if let rationale = diff?["rationale"]?.stringValue, !rationale.isEmpty {
-            MarkdownView(text: rationale, fontSize: 13.5)
+            MarkdownView(text: rationale, size: .beside)
         }
         if let key = card.content?["targetKey"]?.stringValue { detail("target", todo.t(key)) }
         detail("signal", signal)
@@ -87,7 +87,7 @@ struct OriginalApprovalBody: View {
             .accessibilityIdentifier("profileDetails-\(card.proposalId)")
         } else if !markdown.isEmpty {
             DisclosureGroup(todo.t("originalApprovalCopy.profileDetails")) {
-                MarkdownView(text: markdown, fontSize: 13.5)
+                MarkdownView(text: markdown, size: .beside)
             }
         }
         technical(fields)
@@ -166,11 +166,11 @@ private struct ProfileChangesView: View {
     @ViewBuilder private func row(_ number: Int, _ sign: String, _ text: String, _ color: Color) -> some View {
         let newline = text.hasSuffix("\n")
         Text(verbatim: "\(number) \(sign) " + (newline ? String(text.dropLast()) : text))
-            .font(.system(size: 12.5, design: .monospaced))
+            .font(.system(.footnote, design: .monospaced))
             .foregroundStyle(color)
             .fixedSize(horizontal: false, vertical: true)
         if !newline && before.hasSuffix("\n") != after.hasSuffix("\n") {
-            Text(todo.t("originalApprovalCopy.diffNoNewline")).font(.caption)
+            Text(todo.t("originalApprovalCopy.diffNoNewline")).font(.footnote)
         }
     }
 }

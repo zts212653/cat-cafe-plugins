@@ -192,6 +192,7 @@ final class PhoneTodoBilingualUITests: XCTestCase {
         mentionToggle.tap()
         let replyField = element("todoMentionReplyInput-mention:msg_demo_mention_1")
         must(replyField, 6, tag: "mention-reply-input")
+        scrollTo(replyField, maxSwipes: 4)
         replyField.tap()
         let draftPhrase = "@cat-retired check please"
         replyField.typeText(draftPhrase)
@@ -311,6 +312,8 @@ final class PhoneTodoBilingualUITests: XCTestCase {
         restoredToggle.tap()
         let plainField = element("todoMentionReplyInput-mention:msg_demo_mention_1")
         must(plainField, 6, tag: "restored-mention-reply-input")
+        // The taps below are at points, which scroll nothing: opened at the bottom of the screen, the field is under it.
+        scrollTo(plainField, maxSwipes: 4)
         for _ in 0..<3 {
             guard let existing = plainField.value as? String,
                   !existing.isEmpty,

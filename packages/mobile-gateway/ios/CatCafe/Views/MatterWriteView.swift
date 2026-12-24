@@ -22,11 +22,11 @@ struct MatterWriteView: View {
             case .loaded(let saved)?: content(saved)
             case .failed?:
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(t("memoryGroupCopy.recordUnreadable")).font(.system(size: 14)).foregroundStyle(Palette.muted)
+                    Text(t("memoryGroupCopy.recordUnreadable")).font(.subheadline).foregroundStyle(Palette.muted)
                     reread
                 }
             case .loading?, nil:
-                Text(t("memoryGroupCopy.readingRecord")).font(.system(size: 14)).foregroundStyle(Palette.muted)
+                Text(t("memoryGroupCopy.readingRecord")).font(.subheadline).foregroundStyle(Palette.muted)
             }
         }
         .task { await reads.load(app.client, matterId: matterId, ref: writeRef) }
@@ -38,7 +38,7 @@ struct MatterWriteView: View {
 
     private var reread: some View {
         Button(t("memoryGroupCopy.reread")) { Task { await reads.load(app.client, matterId: matterId, ref: writeRef, again: true) } }
-            .font(.system(size: 13))
+            .font(.footnote)
             .foregroundStyle(Palette.primary)
     }
 
@@ -65,9 +65,9 @@ struct MatterWriteView: View {
 
         VStack(alignment: .leading, spacing: 9) {
             Text(headline(saved, watcher: hasInlineAuthor ? nil : watcherName(saved)))
-                .font(.system(size: 12)).foregroundStyle(Palette.muted)
+                .font(.footnote).foregroundStyle(Palette.muted)
             Text(saved.withheld?.title == true ? t("memoryGroupCopy.withheldTitle") : saved.matter.title)
-                .font(.system(size: 15, weight: .medium))
+                .font(.subheadline.weight(.medium))
                 .foregroundStyle(saved.withheld?.title == true ? Palette.muted : Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
             if saved.withheld?.titleChange == true || saved.withheld?.descriptionChange == true { note(t("memoryGroupCopy.withheldChange")) }
@@ -79,7 +79,7 @@ struct MatterWriteView: View {
                     Text(change.before).strikethrough().foregroundStyle(Palette.muted)
                     Text(change.after).foregroundStyle(Palette.ink)
                 }
-                .font(.system(size: 14))
+                .font(.subheadline)
             }
             if showDescription, let description, let diff {
                 VStack(alignment: .leading, spacing: 4) {
@@ -93,7 +93,7 @@ struct MatterWriteView: View {
                         Text(diff.added).foregroundStyle(Palette.ink).lineLimit(lineLimit)
                     }
                 }
-                .font(.system(size: 14))
+                .font(.subheadline)
             }
             ForEach(visible) { group in
                 MatterEntryGroupView(group: group, compact: !expanded, lineLimit: lineLimit, collapsedSources: Self.collapsedSources)
@@ -111,14 +111,14 @@ struct MatterWriteView: View {
                 .tint(Palette.muted)
             }
             if saved.entries.isEmpty, saved.titleChange == nil, !showDescription, saved.operation == "append" {
-                Text(t("memoryGroupCopy.joined")).font(.system(size: 14)).foregroundStyle(Palette.ink)
+                Text(t("memoryGroupCopy.joined")).font(.subheadline).foregroundStyle(Palette.ink)
             }
             HStack(spacing: 18) {
                 if expanded || structuralFold || longText {
                     Button(t(expanded ? "memoryGroupCopy.collapseWriteText" : "memoryGroupCopy.expandWriteText")) {
                         withAnimation(.easeOut(duration: 0.15)) { expanded.toggle() }
                     }
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.footnote.weight(.medium))
                     .foregroundStyle(Palette.primary)
                     .accessibilityIdentifier("matterWriteExpand-\(matterId)")
                 }
@@ -146,7 +146,7 @@ struct MatterWriteView: View {
     }
 
     private func note(_ text: String) -> some View {
-        Text(text).font(.system(size: 12)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(.footnote).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -163,8 +163,8 @@ struct MatterEntryGroupView: View {
         VStack(alignment: .leading, spacing: 6) {
             if let summary {
                 Text(MemoryAuthorText.summary(group.primary.summaryAuthor, role: group.primary.summaryAuthorRole, app: app))
-                    .font(.system(size: 12)).foregroundStyle(Palette.muted)
-                Text(summary).font(.system(size: 14)).foregroundStyle(Palette.ink).lineSpacing(3).lineLimit(lineLimit)
+                    .font(.footnote).foregroundStyle(Palette.muted)
+                Text(summary).font(.subheadline).foregroundStyle(Palette.ink).lineSpacing(3).lineLimit(lineLimit)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if compact, summary != nil {
@@ -192,23 +192,23 @@ struct MatterSourceView: View {
     var body: some View {
         if chip, entry.sourceStatus != "changed" {
             HStack(spacing: 8) {
-                Text(label).font(.system(size: 12)).foregroundStyle(Palette.muted)
+                Text(label).font(.footnote).foregroundStyle(Palette.muted)
                 link
             }
         } else {
             VStack(alignment: .leading, spacing: 4) {
-                Text(label).font(.system(size: 12)).foregroundStyle(Palette.muted)
+                Text(label).font(.footnote).foregroundStyle(Palette.muted)
                 if entry.sourceStatus == "changed" {
-                    Text(app.todo.t("memoryNotesWords.sourceChanged")).font(.system(size: 13.5)).foregroundStyle(Palette.muted)
+                    Text(app.todo.t("memoryNotesWords.sourceChanged")).font(.subheadline).foregroundStyle(Palette.muted)
                 } else if let quote = entry.quote {
-                    Text(quote).font(.system(size: 14)).foregroundStyle(Palette.body).lineLimit(lineLimit)
+                    Text(quote).font(.subheadline).foregroundStyle(Palette.body).lineLimit(lineLimit)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.leading, 10)
                         .overlay(alignment: .leading) { Rectangle().fill(Palette.hairlineStrong).frame(width: 2) }
                 } else if let kind = entry.source.kind {
                     let where_ = app.todo.t(entry.source.origin == "invocation" ? "memoryMatterDetailCopy.location" : "memoryMatterDetailCopy.pointer")
                     let thread = kind == "thread" ? " " + app.todo.t("memoryMatterDetailCopy.threadOnly") : ""
-                    Text(where_ + thread).font(.system(size: 12)).foregroundStyle(Palette.muted)
+                    Text(where_ + thread).font(.footnote).foregroundStyle(Palette.muted)
                 }
                 link
             }
@@ -237,7 +237,7 @@ struct MatterSourceView: View {
         return Button(app.todo.t(messageId != nil ? "memoryMatterDetailCopy.message" : "memoryMatterDetailCopy.conversation")) {
             app.open(InAppLink.conversation(id: entry.source.threadId, messageId: messageId))
         }
-        .font(.system(size: 13))
+        .font(.footnote)
         .foregroundStyle(Palette.primary)
     }
 }

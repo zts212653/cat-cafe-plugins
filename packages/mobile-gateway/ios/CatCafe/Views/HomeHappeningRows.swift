@@ -120,10 +120,10 @@ private struct HomeExecutionLine: View {
                     AvatarView(cat: cat, size: 24, ring: false)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(cat.name).font(.footnote.weight(.semibold))
-                        Text(title).font(.subheadline).lineLimit(2)
-                        Text([status, time].compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundStyle(Palette.muted)
+                        Text(title).font(.subheadline).lines(2)
+                        Text([status, time].compactMap { $0 }.joined(separator: " · ")).font(.footnote).foregroundStyle(Palette.muted)
                             .monospacedDigit()
-                        if let detail { Text(detail).font(.caption).foregroundStyle(Palette.muted) }
+                        if let detail { Text(detail).font(.footnote).foregroundStyle(Palette.muted) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }

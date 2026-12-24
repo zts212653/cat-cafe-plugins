@@ -299,7 +299,7 @@ final class SkyScene {
 
     /// Names last, over everything, with a ring of the background colour so they read on stars and moons.
     private func drawLabels(_ cx: inout GraphicsContext, _ labels: [(String, CGPoint, Bool)], w: Double, g: SkyTheme) {
-        let size = max(13, 13 * min(1.25, cam.z))
+        let size = ReadingText.label.points(cx.environment.dynamicTypeSize) * max(1, min(1.25, cam.z))
         for (name, at, outer) in labels {
             let halo = cx.resolve(Text(name).font(.system(size: size, weight: .medium)).foregroundColor(g.color(g.halo, 0.85)))
             let text = cx.resolve(Text(name).font(.system(size: size, weight: .medium)).foregroundColor(g.color(g.label, outer ? 0.75 : 0.95)))

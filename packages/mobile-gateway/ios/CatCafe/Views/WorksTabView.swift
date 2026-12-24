@@ -31,7 +31,7 @@ struct WorksTabView: View {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     Text(app.todo.t("worksPanelCopy.title"))
                         .accessibilityValue(app.todo.t("worksPanelCopy.global"))
-                        .font(.system(size: 28, weight: .semibold))
+                        .font(.title.weight(.semibold))
                         .foregroundStyle(Palette.ink)
                         .padding(.horizontal, 4)
 
@@ -99,10 +99,10 @@ struct WorksTabView: View {
     private var searchBar: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 14, weight: .medium))
+                .font(.subheadline.weight(.medium))
                 .foregroundStyle(Palette.faint)
             TextField(app.todo.t("worksPanelCopy.search"), text: $searchText)
-                .font(.system(size: 15))
+                .font(.subheadline)
                 .foregroundStyle(Palette.ink)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -114,7 +114,7 @@ struct WorksTabView: View {
                     searchText = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 15))
+                        .font(.subheadline)
                         .foregroundStyle(Palette.faint)
                 }
                 .buttonStyle(.plain)
@@ -140,7 +140,7 @@ struct WorksTabView: View {
                         filter = item
                     } label: {
                         Text(app.todo.t(item.copyKey))
-                            .font(.system(size: 13.5, weight: active ? .semibold : .medium))
+                            .font(.subheadline.weight(active ? .semibold : .medium))
                             .foregroundStyle(active ? Palette.canvas : Palette.body)
                             .padding(.horizontal, 13)
                             .padding(.vertical, 7)
@@ -179,16 +179,16 @@ struct WorksTabView: View {
         } else if let errorMessage, works.isEmpty {
             VStack(spacing: 10) {
                 Image(systemName: "wifi.exclamationmark")
-                    .font(.system(size: 24))
+                    .font(.title2)
                     .foregroundStyle(Palette.muted)
                 Text(errorMessage)
-                    .font(.system(size: 14))
+                    .font(.subheadline)
                     .foregroundStyle(Palette.muted)
                     .multilineTextAlignment(.center)
                 Button(app.todo.t("worksPanelCopy.retry")) {
                     Task { await loadWorks(reset: true) }
                 }
-                .font(.system(size: 14, weight: .semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Palette.primary)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
@@ -233,10 +233,10 @@ struct WorksTabView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 Image(systemName: emptySymbol)
-                    .font(.system(size: 20, weight: .medium))
+                    .font(.title3.weight(.medium))
                     .foregroundStyle(Palette.primary)
                 Text(emptyTitle)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(Palette.ink)
             }
         }
@@ -320,6 +320,8 @@ struct WorksTabView: View {
 
 struct WorkListRow: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .footnote) private var avatar: CGFloat = 15
     let work: WorkSummary
     let nowMs: EpochMs
     let onTap: () -> Void
@@ -331,35 +333,31 @@ struct WorkListRow: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(work.title)
-                        .font(.system(size: 15, weight: .medium))
+                        .font(.subheadline.weight(.medium))
                         .foregroundStyle(Palette.ink)
-                        .lineLimit(2)
+                        .lines(2)
                         .multilineTextAlignment(.leading)
 
                     HStack(spacing: 5) {
                         if let cat = work.cat {
-                            AvatarView(cat: cat, size: 15, ring: false)
+                            AvatarView(cat: cat, size: min(avatar, 30), ring: false)
                         }
-                        Text(subtitleText)
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(Palette.muted)
-                            .lineLimit(1)
+                        // A long conversation name gives way, never the time.
+                        Text(typeSize.isAccessibilitySize ? source + time : source)
+                            .lines(typeSize.isAccessibilitySize ? 2 : 1)
+                        if !typeSize.isAccessibilitySize, !time.isEmpty { Text(time).fixedSize().padding(.leading, -5) }
                     }
+                    .font(.footnote)
+                    .foregroundStyle(Palette.muted)
+                    if typeSize.isAccessibilitySize { version }
                 }
 
                 Spacer(minLength: 4)
 
                 HStack(spacing: 6) {
-                    if work.currentOwnerRevision > 1 {
-                        Text(app.todo.t("worksPanelCopy.version", args: [.int(work.ownerRevision)]))
-                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(Palette.muted)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Palette.surface2, in: Capsule())
-                    }
+                    if !typeSize.isAccessibilitySize { version }
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(.footnote.weight(.semibold)).imageScale(.small)
                         .foregroundStyle(Palette.faint)
                 }
             }
@@ -371,16 +369,22 @@ struct WorkListRow: View {
         .accessibilityIdentifier("workRow-\(work.contentRef)")
     }
 
-    private var subtitleText: String {
-        var parts: [String] = [app.todo.t(work.kind.copyKey)]
-        if !work.threadTitle.isEmpty {
-            parts.append(work.threadTitle)
+    @ViewBuilder private var version: some View {
+        if work.currentOwnerRevision > 1 {
+            Text(app.todo.t("worksPanelCopy.version", args: [.int(work.ownerRevision)]))
+                .font(.footnote.weight(.semibold).monospacedDigit())
+                .foregroundStyle(Palette.muted)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Palette.surface2, in: Capsule())
         }
-        if work.updatedAt > 0 {
-            parts.append(TimeText.short(work.updatedAt))
-        }
-        return parts.joined(separator: " · ")
     }
+
+    private var source: String {
+        [app.todo.t(work.kind.copyKey), work.threadTitle].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    private var time: String { work.updatedAt > 0 ? " · " + TimeText.short(work.updatedAt) : "" }
 }
 
 /// Reusable tappable work card used inside conversation messages (`MessageBlock.work`)
@@ -402,23 +406,23 @@ struct WorkCardView: View {
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title)
-                        .font(.system(size: 14.5, weight: .semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Palette.ink)
-                        .lineLimit(2)
+                        .lines(2)
                         .multilineTextAlignment(.leading)
 
                     HStack(spacing: 4) {
                         Text(metaLine)
-                            .font(.system(size: 12.5))
+                            .font(.footnote)
                             .foregroundStyle(Palette.muted)
-                            .lineLimit(1)
+                            .lines(1)
                     }
                 }
 
                 Spacer(minLength: 4)
 
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(Palette.faint)
             }
             .padding(.horizontal, 12)
@@ -464,6 +468,7 @@ struct WorkThumbnailView: View {
                 mediaCoverPreview
             }
         }
+        .dynamicTypeSize(.large) // a picture: its letters are part of it
         .frame(width: width, height: height)
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.hairline))
@@ -482,7 +487,7 @@ struct WorkThumbnailView: View {
                 Circle().fill(Palette.success.opacity(0.55)).frame(width: 3.5, height: 3.5)
                 Spacer(minLength: 2)
                 Text("HTML")
-                    .font(.system(size: 7, weight: .bold))
+                    .font(.system(size: height * 0.18, weight: .bold))
                     .lineLimit(1)
                     .fixedSize()
                     .foregroundStyle(Palette.primaryActive)
@@ -526,7 +531,7 @@ struct WorkThumbnailView: View {
             } else {
                 Palette.surface2
                 Image(systemName: kind == .video ? "film" : "photo")
-                    .font(.system(size: 16, weight: .medium))
+                    .font(.body.weight(.medium))
                     .foregroundStyle(Palette.faint)
             }
 
@@ -536,7 +541,7 @@ struct WorkThumbnailView: View {
                     .frame(width: 24, height: 24)
                     .overlay {
                         Image(systemName: "play.fill")
-                            .font(.system(size: 10, weight: .bold))
+                            .font(.footnote.weight(.bold)).imageScale(.small)
                             .foregroundStyle(.white)
                             .offset(x: 1)
                     }

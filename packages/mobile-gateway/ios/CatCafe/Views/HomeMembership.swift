@@ -118,8 +118,9 @@ struct HomeRowMenu: View {
             }
         } label: {
             Image(systemName: "ellipsis")
-                .font(.system(size: 16))
+                .font(.body)
                 .frame(width: 44, height: 44)
+                .barTextSize()
                 .foregroundStyle(Palette.faint)
                 .contentShape(Rectangle())
         }

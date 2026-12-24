@@ -49,7 +49,7 @@ struct NewConversationView: View {
                 VStack(spacing: 12) {
                     CatAvatarOrBlank(cat: hostDefaultRecipients.first, size: 46)
                     Text("今天，想一起做点什么？")
-                        .font(.system(size: 15))
+                        .font(.subheadline)
                         .foregroundStyle(Palette.muted)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 28)
@@ -141,7 +141,7 @@ struct NewConversationView: View {
         }
         .navigationTitle("新对话")
         .toolbar(.visible, for: .navigationBar)
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { InboxButton() } }
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { InboxButton(inToolbar: true) } }
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Palette.surface1, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
@@ -188,12 +188,12 @@ struct NewConversationView: View {
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.reason ?? "未发出的新对话")
-                            .font(.system(size: 11.5, weight: .semibold))
+                            .font(.footnote.weight(.semibold))
                             .foregroundStyle(Palette.warningText)
                         Text(savedDraftPreview(item))
-                            .font(.system(size: 13))
+                            .font(.footnote)
                             .foregroundStyle(Palette.ink)
-                            .lineLimit(1)
+                            .lines(1)
                     }
                     Spacer(minLength: 4)
                     if !isCreating {
@@ -211,7 +211,7 @@ struct NewConversationView: View {
                                 errorToast = "手机存储写不进去，这次没能载入暂存草稿。空出一些空间后再试"
                             }
                         }
-                        .font(.system(size: 12.5, weight: .medium))
+                        .font(.footnote.weight(.medium))
                         .foregroundStyle(preparingMedia ? Palette.muted : Palette.primaryActive)
                         .buttonStyle(.plain)
                         .disabled(preparingMedia)
@@ -224,9 +224,10 @@ struct NewConversationView: View {
                         }
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.footnote.weight(.semibold)).imageScale(.small)
                             .foregroundStyle(Palette.muted)
                             .frame(width: 24, height: 24)
+                            .barTextSize()
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("删除暂存草稿")

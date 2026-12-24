@@ -71,7 +71,7 @@ struct ThreadRunLine: View {
                 + Text(app.todo.happening.line(run, now: app.nowMs)).foregroundColor(Palette.run(run.kind)))
                 .font(Fonts.rowSub)
                 .monospacedDigit()
-                .lineLimit(2)
+                .lines(2)
                 .multilineTextAlignment(.leading)
         }
     }

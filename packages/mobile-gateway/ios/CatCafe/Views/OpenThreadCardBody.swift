@@ -22,13 +22,13 @@ struct OpenThreadCardBody: View {
         VStack(alignment: .leading, spacing: 10) {
             if let reason = derivation.context?["reason"]?.stringValue, !reason.isEmpty {
                 Text(reason)
-                    .font(.system(size: 13.5))
+                    .font(.body)
                     .foregroundStyle(Palette.body)
                     .fixedSize(horizontal: false, vertical: true)
             }
             who
             Text(verbatim: [value("proposalCardCopy.report"), value("proposalCardCopy.group")].compactMap(\.self).joined(separator: " · "))
-                .font(.system(size: 12.5))
+                .font(.footnote)
                 .foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("todoF128Settings-\(proposalId)")
@@ -59,7 +59,7 @@ struct OpenThreadCardBody: View {
         let chosen = efforts(derivation.context?["memberEfforts"])
         return VStack(alignment: .leading, spacing: 8) {
             if members.isEmpty {
-                Text(todo.t("proposalCardCopy.unspecified")).font(.system(size: 13)).foregroundStyle(Palette.muted)
+                Text(todo.t("proposalCardCopy.unspecified")).font(.footnote).foregroundStyle(Palette.muted)
             }
             ForEach(members, id: \.self) { catId in
                 ApprovalWhoRow(catId: catId, note: members.count > 1 && catId == members.first ? todo.t("proposalCardCopy.first") : nil) {
@@ -78,7 +78,7 @@ struct OpenThreadCardBody: View {
             }
             if members.contains(where: { chosen[$0] == "persistent" }) {
                 Text(todo.t("effortCopy.persistentHelp"))
-                    .font(.system(size: 12))
+                    .font(.footnote)
                     .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -93,10 +93,10 @@ struct OpenThreadCardBody: View {
         VStack(alignment: .leading, spacing: 4) {
             if !members.isEmpty {
                 Text(verbatim: members.map { "@" + todo.catDisplayName($0, fallbackCats: app.mentionCats) }.joined(separator: " "))
-                    .font(.system(size: 13.5, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Palette.ink)
             }
-            MarkdownView(text: derivation.context?["displayMessage"]?.stringValue ?? "", fontSize: 13.5, fill: true)
+            MarkdownView(text: derivation.context?["displayMessage"]?.stringValue ?? "", size: .beside)
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -135,7 +135,7 @@ struct OpenThreadCardBody: View {
                 get: { field("proposalCardCopy.pinned")?.value.boolValue ?? false },
                 set: { next in change { $0.pinned = next } }
             )) {
-                Text(todo.t("proposalCardCopy.pinned")).font(.system(size: 13)).foregroundStyle(Palette.muted)
+                Text(todo.t("proposalCardCopy.pinned")).font(.footnote).foregroundStyle(Palette.muted)
             }
             .tint(Palette.primary)
             .frame(minHeight: 36)
@@ -147,7 +147,7 @@ struct OpenThreadCardBody: View {
 
     private func settingRow(_ copyKey: String, @ViewBuilder _ choice: () -> some View) -> some View {
         HStack {
-            Text(todo.t(copyKey)).font(.system(size: 13)).foregroundStyle(Palette.muted)
+            Text(todo.t(copyKey)).font(.footnote).foregroundStyle(Palette.muted)
             Spacer()
             choice()
         }
@@ -181,7 +181,7 @@ struct OpenThreadCardBody: View {
                 holdInPlace()
             }
         ), axis: .vertical)
-            .font(.system(size: 13.5))
+            .font(.subheadline)
             .lineLimit(1...4)
             .disabled(busy)
             .padding(.horizontal, 10)

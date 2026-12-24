@@ -93,9 +93,9 @@ struct EarlierPairingSection: View {
         return HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(pairing.name) · \(summary(words: words, pictures: pictures, files: files))")
-                    .font(.system(size: 14))
+                    .font(.subheadline)
                     .foregroundStyle(Palette.body)
-                    .lineLimit(1)
+                    .lines(1)
                 if let closedAt = pairing.closedAt {
                     Text("\(closedAt.formatted(.relative(presentation: .named)))断开")
                         .font(Fonts.meta)
@@ -103,7 +103,7 @@ struct EarlierPairingSection: View {
                 }
             }
             Spacer()
-            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.muted)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Palette.muted)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 11)
@@ -137,7 +137,7 @@ struct EarlierPairingView: View {
                         HStack(spacing: 6) {
                             Text(item.label).font(Fonts.meta).foregroundStyle(Palette.warningText)
                             if let title = pairing.titles[item.conversationId] {
-                                Text("· \(title)").font(Fonts.meta).foregroundStyle(Palette.muted).lineLimit(1)
+                                Text("· \(title)").font(Fonts.meta).foregroundStyle(Palette.muted).lines(1)
                             }
                             Spacer()
                             if !item.text.isEmpty {
@@ -145,21 +145,21 @@ struct EarlierPairingView: View {
                                     UIPasteboard.general.string = item.text
                                     app.toast = String(localized: "已拷贝")
                                 }
-                                .font(.system(size: 13, weight: .medium))
+                                .font(.footnote.weight(.medium))
                                 .foregroundStyle(Palette.primaryActive)
                                 .accessibilityIdentifier("copyEarlier")
                             }
                         }
                         if !item.text.isEmpty {
-                            Text(item.text).font(.system(size: 15)).foregroundStyle(Palette.body).textSelection(.enabled)
+                            Text(item.text).font(.subheadline).foregroundStyle(Palette.body).textSelection(.enabled)
                         }
                         if !item.fileNames.isEmpty {
                             HStack(spacing: 6) {
-                                Image(systemName: "doc").font(.system(size: 12)).foregroundStyle(Palette.muted)
+                                Image(systemName: "doc").font(.footnote).foregroundStyle(Palette.muted)
                                 Text(item.fileNames.joined(separator: "、"))
                                     .font(Fonts.meta)
                                     .foregroundStyle(Palette.body)
-                                    .lineLimit(2)
+                                    .lines(2)
                             }
                         }
                         if !item.images.isEmpty {
