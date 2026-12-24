@@ -69,6 +69,8 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
 - POST /dev/offline {"seconds"}: drops every connection for that long, like 断网.
 - POST /dev/home-delay {"ms"}: the next GET /v1/home takes the home as it is when the request
   comes and answers it ms later (an old read that answers late).
+- POST /dev/conversation-delay {"conversationId", "ms"}: the next GET of that conversation takes it as it is when the
+  request comes (its host draft included) and answers it ms later (an old read that answers late).
 - POST /dev/preview-delay {"ms"}: every routing preview answers that late (0 to stop).
 - POST /dev/reroute: the next send carrying `expectTo` finds the host would now route elsewhere (409
   recipients_changed, nothing sent).
@@ -398,6 +400,7 @@ class State(home_asks.HomeAsks):
         self.drafts = {}              # id -> {"text", "revision"}
         self.process_fail_once = set()  # message ids whose next process fetch fails
         self.home_delay_ms = 0            # dev: the next home read answers this late, with the home of when it came
+        self.conversation_delays = {}     # dev: id -> ms; its next read answers this late, with the conversation of when it came
         # Host uploads by path (made-up pictures and the ones sent from the phone): (mime, bytes).
         self.media = {}
         self.send_delay_ms = 0
@@ -2746,6 +2749,10 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["dev", "home-delay"]:
             STATE.home_delay_ms = int(body.get("ms", 0))
             return self.send_json(200, {})
+        if parts == ["dev", "conversation-delay"]:
+            with STATE.lock:
+                STATE.conversation_delays[body.get("conversationId") or "thread_demo_main"] = int(body.get("ms", 0))
+            return self.send_json(200, {})
         if parts == ["dev", "ask-delay"]:
             STATE.ask_delay_ms = int(body.get("ms", 0))
             return self.send_json(200, {})
@@ -3193,6 +3200,9 @@ class Handler(BaseHTTPRequestHandler):
                 "defaultRecipients": default_recipients,
                 "preferredCats": list(STATE.conversations[cid].get("preferredCats") or []),
             }
+            delay = STATE.conversation_delays.pop(cid, 0)
+        if delay:
+            time.sleep(delay / 1000)
         self.send_json(200, body)
 
     def older(self, cid, query):
