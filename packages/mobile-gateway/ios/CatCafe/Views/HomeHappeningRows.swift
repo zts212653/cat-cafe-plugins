@@ -3,18 +3,7 @@ import SwiftUI
 
 extension HomeWords {
     static func duration(_ ms: EpochMs, copy: TodoStore, verbose: Bool = false) -> String {
-        let seconds = max(0, ms / 1_000)
-        let prefix = "happeningCopy.dur."
-        if seconds < 60 && !verbose { return copy.t(prefix + "seconds", args: [.int64(seconds)]) }
-        if seconds < 3_600 {
-            return copy.t(prefix + (verbose ? "verboseMinutes" : "minutes"), args: [.int64(max(1, seconds / 60))])
-        }
-        let hours = seconds / 3_600
-        let minutes = seconds % 3_600 / 60
-        if minutes == 0 || verbose {
-            return copy.t(prefix + (verbose ? "verboseHours" : "hours"), args: [.int64(hours)])
-        }
-        return copy.t(prefix + "hoursMinutes", args: [.int64(hours), .int64(minutes)])
+        copy.happening.duration(ms, verbose: verbose)
     }
 
     static func clock(_ ms: EpochMs) -> String {
@@ -60,18 +49,7 @@ struct HomeWorkingLine: View {
         guard let activity = entry.liveness, activity.kind == "quiet" || activity.elapsedMs >= 180_000 else {
             return companions
         }
-        let time = HomeWords.duration(activity.elapsedMs, copy: app.todo, verbose: true)
-        let isStuck = entry.anomalous
-        let words: String
-        if activity.errorTail == true {
-            words = app.todo.t("happeningCopy.working.errorNoOutput", args: [.string(time)])
-        } else if let tool = activity.step?.toolName, !tool.isEmpty {
-            let key = isStuck ? "happeningCopy.working.noOutputToolStuck" : "happeningCopy.working.noOutputTool"
-            words = app.todo.t(key, args: [.string(time), .string(tool)])
-        } else {
-            let key = isStuck ? "happeningCopy.working.noOutputStuck" : "happeningCopy.working.noOutput"
-            words = app.todo.t(key, args: [.string(time)])
-        }
+        let words = app.todo.happening.silence(activity, stuck: entry.anomalous)
         return entry.anomalous ? words : [words, companions].compactMap { $0 }.joined(separator: " · ")
     }
 }
@@ -110,7 +88,7 @@ struct HomeJobLine: View {
         guard let limitMs = entry.limitMs else {
             return app.todo.t("happeningCopy.job.noLimitWakes", args: [.string(cat.name)])
         }
-        let limit = HomeWords.duration(limitMs, copy: app.todo)
+        let limit = app.todo.happening.limit(limitMs)
         let time: [JSONValue?] = [.string(elapsed), .string(limit)]
         if entry.overdue { return app.todo.t("happeningCopy.job.pastLimit", args: time) }
         if entry.execution.watchMode == true, let deadline = entry.execution.deadlineAt {

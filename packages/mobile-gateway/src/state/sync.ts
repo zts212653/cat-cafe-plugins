@@ -245,13 +245,14 @@ export class Sync {
 
   async #readExecutions(): Promise<void> {
     const { store } = this.#o;
-    store.setExecutions(await readExecutions(this.#o.upstream));
+    const { executions, threadRuns } = await readExecutions(this.#o.upstream);
+    store.setExecutions(executions, threadRuns);
     // A `done` we did not hear (socket gap): a live cat with no run left has finished.
     const now = this.#now();
     for (const [threadId, cats] of store.activity) {
       for (const [catId, activity] of cats) {
         if (activity.phase !== 'active' || now - activity.at < ORPHAN_ACTIVITY_MS) continue;
-        const stillRunning = [...store.executions.values()].some((e) => e.threadId === threadId && e.catId === catId);
+        const stillRunning = [...store.executions.values()].some((e) => !e.background && e.threadId === threadId && e.catId === catId);
         if (!stillRunning) cats.set(catId, applyActivity(activity, { type: 'done', at: now }));
       }
     }

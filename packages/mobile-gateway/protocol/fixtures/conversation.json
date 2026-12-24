@@ -25,7 +25,12 @@
   },
   "children": {
     "total": 71,
-    "running": 6
+    "running": 6,
+    "runs": {
+      "needsLook": 1,
+      "working": 3,
+      "jobs": 2
+    }
   },
   "hasMore": true,
   "messages": [
