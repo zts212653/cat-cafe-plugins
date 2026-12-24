@@ -332,6 +332,38 @@ final class PhoneLearningUITests: XCTestCase {
         XCTAssertFalse((editor.value as? String ?? "").contains("Run this"), "only the code, not the message")
     }
 
+    /// A heading or a link with no words of its own sits in a run without breaking the conversation, and the same
+    /// words on both sides of a rule quote the copy that was pressed, at its own place in the body.
+    func testEmptyBlocksAndRepeatedWordsKeepTheirPlace() throws {
+        try launch()
+        element("star-thread_demo_main").tap()
+        wait(element("composerField"))
+        // Joining this run used to read the style of an empty block's last character, which crashed the app.
+        _ = try insertMessage("#\nWords under an empty heading\n\n[](https://example.org)\n\nWords after an empty link")
+        wait(app.textViews.matching(NSPredicate(format: "value CONTAINS %@ AND value CONTAINS %@",
+                                                "Words under an empty heading", "Words after an empty link")).firstMatch)
+        try shot("selection-empty-blocks")
+        // Two runs that look alike: the second used to be handed the first one's place in the body.
+        let body = "snowfall\n\n---\n\nsnowfall"
+        let id = try insertMessage(body)
+        let copies = app.textViews.matching(NSPredicate(format: "value == %@", "snowfall"))
+        let second = copies.element(boundBy: 1)
+        wait(second)
+        second.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1)
+        let menu = app.menuItems["引用回复"]
+        wait(menu)
+        menu.tap()
+        wait(element("composerQuoteBar"))
+        let tip = app.buttons["Continue"]
+        if tip.waitForExistence(timeout: 2) { tip.tap() }
+        let selected = try sendQuote()
+        XCTAssertEqual(selected["messageId"] as? String, id)
+        XCTAssertEqual(selected["text"] as? String, "snowfall")
+        let place = ("snowfall\n\n---\n\n" as NSString).length
+        XCTAssertEqual(selected["selectionStart"] as? Int, place, "the pressed copy's place, not the first copy's")
+        XCTAssertEqual(selected["selectionEnd"] as? Int, place + ("snowfall" as NSString).length)
+    }
+
     private func insertMessage(_ text: String) throws -> String {
         let result = mock.call("POST", "dev/new-message", body: ["text": text]) as? [String: String]
         return try XCTUnwrap(result?["id"])

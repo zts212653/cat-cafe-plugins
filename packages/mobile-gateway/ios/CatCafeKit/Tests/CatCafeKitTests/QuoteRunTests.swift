@@ -49,6 +49,21 @@ final class QuoteRunTests: XCTestCase {
         XCTAssertNil(run.select(range(of: "\n● ", in: run.text)))
     }
 
+    /// The same words on both sides of a rule are two runs; each maps to its own place, spaces around them or not.
+    func testRepeatedWordsInSeparateRunsMapToTheirOwnPlace() throws {
+        for body in ["same\n\n---\n\nsame", "  same  \n\n---\n\n  same  ", "same\r\n\r\n---\r\n\r\nsame\n"] {
+            let blocks = MarkdownBlock.located(body).filter { if case .paragraph = $0.block { true } else { false } }
+            XCTAssertEqual(blocks.count, 2, body)
+            let places = try blocks.map { located -> NSRange? in
+                guard case .paragraph(let text) = located.block else { return nil }
+                let run = QuoteRun([QuoteRun.Piece(rendered: rendered(text), markdown: text, origin: located.spans)])
+                return try XCTUnwrap(run.select(range(of: "same", in: run.text))).range
+            }
+            let ns = body as NSString
+            XCTAssertEqual(places, [ns.range(of: "same"), ns.range(of: "same", options: .backwards)], body.debugDescription)
+        }
+    }
+
     func testOneParagraphMatchesTheSingleBlockSelection() throws {
         let body = "Just [one](https://example.com) line"
         let run = run(body)
