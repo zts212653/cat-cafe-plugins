@@ -175,7 +175,7 @@ export interface FakeUpstream {
   /** `PUT`/`DELETE /api/threads/:id/composer-draft` requests `{method, threadId, body, csrf, status}`. */
   readonly draftWrites: any[];
   /** `GET /api/messages` reads `{threadId, limit, before}`, with when each started and was answered. */
-  readonly messageReads: Array<{ threadId: string; limit: number; before: string | null; after?: string; messageIds?: string[]; startedAt: number; endedAt?: number }>;
+  readonly messageReads: Array<{ threadId: string; limit: number; before: string | null; after?: string; messageIds?: string[]; include?: string; startedAt: number; endedAt?: number }>;
   /** The most `GET /api/messages` reads that were in flight at once (since the last reset). */
   readonly messagesInFlightMax: () => number;
   resetMessagesInFlightMax(): void;
@@ -327,7 +327,7 @@ export async function startFakeUpstream(state: FakeState): Promise<FakeUpstream>
   let executionReads = 0;
   let labelRequests = 0;
   const draftWrites: any[] = [];
-  const messageReads: Array<{ threadId: string; limit: number; before: string | null; after?: string; messageIds?: string[]; startedAt: number; endedAt?: number }> = [];
+  const messageReads: Array<{ threadId: string; limit: number; before: string | null; after?: string; messageIds?: string[]; include?: string; startedAt: number; endedAt?: number }> = [];
   let messagesInFlight = 0;
   let messagesInFlightMax = 0;
   const conciergeWrites: string[] = [];
@@ -881,7 +881,7 @@ export async function startFakeUpstream(state: FakeState): Promise<FakeUpstream>
       const after = url.searchParams.get('after');
       const ids = url.searchParams.get('messageIds');
       // As the host: only one of before / after / messageIds; `messageIds` is a comma list of 1 to 50 ids.
-      const read: (typeof messageReads)[number] = { threadId, limit, before, ...(after ? { after } : {}), ...(ids ? { messageIds: ids.split(',') } : {}), startedAt: Date.now() };
+      const read: (typeof messageReads)[number] = { threadId, limit, before, ...(after ? { after } : {}), ...(ids ? { messageIds: ids.split(',') } : {}), ...(url.searchParams.has('include') ? { include: url.searchParams.get('include')! } : {}), startedAt: Date.now() };
       messageReads.push(read);
       if ([before, after, ids].filter(Boolean).length > 1) return json(res, 400, { error: 'Invalid query' });
       messagesInFlight++;

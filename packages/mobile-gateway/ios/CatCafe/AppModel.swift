@@ -1187,6 +1187,8 @@ final class AppModel {
             stores[s.conversationId]?.apply(status: s.status)
         case .delta(let d):
             stores[d.conversationId]?.apply(delta: d)
+        case .subagents(let s):
+            stores[s.conversationId]?.apply(subagents: s)
         case .message(let m):
             stores[m.conversationId]?.apply(message: m)
         case .attention(let ev):

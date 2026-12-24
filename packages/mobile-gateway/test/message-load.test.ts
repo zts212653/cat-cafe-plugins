@@ -321,7 +321,7 @@ test('the scheduler: asks in the same turn merge per thread; a read in flight ge
       return { messages: [], hasMore: false };
     },
   } as unknown as UpstreamClient;
-  const intake = new MessageIntake({ upstream, store: new GatewayStore(), log: silentLog, fresh: () => {} });
+  const intake = new MessageIntake({ upstream, store: new GatewayStore(), log: silentLog, unfinished: () => {}, fresh: () => {} });
   const ids = Array.from({ length: 20 }, (_, i) => `thread_demo_${i}`);
   await Promise.all([intake.catchUpAll(ids), intake.catchUpAll(ids), intake.catchUpAll(ids.slice(0, 5))]);
   assert.deepEqual([reads.length, new Set(reads).size, most], [20, 20, 1]); // each once, one at a time
@@ -352,7 +352,7 @@ test('a sweep goes on although the wall clock stands still: its rest ends with i
       return { messages: [], hasMore: false };
     },
   } as unknown as UpstreamClient;
-  const intake = new MessageIntake({ upstream, store: new GatewayStore(), log: silentLog, fresh: () => {} });
+  const intake = new MessageIntake({ upstream, store: new GatewayStore(), log: silentLog, unfinished: () => {}, fresh: () => {} });
   let timer: NodeJS.Timeout | undefined;
   const stalled = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error(`stalled after ${reads} reads`)), 3000)));
   try {

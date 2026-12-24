@@ -119,7 +119,6 @@ public struct ApprovalResultLine: Hashable, Sendable {
         case "F321":
             return proof == "event-memory:\(detail("eventId")):revision:\(detail("appliedRevision"))"
                 ? "memory-corrected" : nil
-        case "F266": return "repair-started"
         case "F139":
             let kind = detail("mutationKind")
             guard proof == "schedule-proposal:\(id):checkpoint:\(kind):\(detail("taskId"))" else { return nil }
@@ -128,7 +127,7 @@ public struct ApprovalResultLine: Hashable, Sendable {
         }
     }
 
-    static let namedEffectProducers: Set<String> = ["F128", "F225", "F231", "F221", "F260", "F321", "F139", "F266"]
+    static let namedEffectProducers: Set<String> = ["F128", "F225", "F231", "F221", "F260", "F321", "F139"]
 
     /// A detail value as a JavaScript template literal writes it, so a proof compares as desktop compares it.
     static func templateText(_ value: JSONValue?) -> String {

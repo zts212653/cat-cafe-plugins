@@ -13,14 +13,18 @@ data: {"conversationId":"thread_demo_main","streamId":"stream_demo_9_1","catId":
 : ping
 
 id: 1795960000000004
+event: subagents
+data: {"conversationId":"thread_demo_main","messageId":"msg_demo_0204","catId":"opus55","subagents":{"total":2,"running":2,"failed":0,"interrupted":0,"completed":0,"phases":[{"finished":0,"total":2,"shown":[{"key":"[\"[\\\"exec_demo\\\",\\\"turn_demo\\\"]\",\"a\"]","title":"查 A 队的对照","taskId":"a","name":"Explore","status":"running","depth":0,"startedAt":1795959850000,"durationMs":5000,"action":{"kind":"search","tool":"Grep"},"toolUses":4,"reports":0},{"key":"[\"[\\\"exec_demo\\\",\\\"turn_demo\\\"]\",\"c\"]","taskId":"check_b","name":"Gauss","status":"running","depth":0,"startedAt":1795959850400,"durationMs":null,"reports":0}],"folded":[]}]}}
+
+id: 1795960000000005
 event: message
 data: {"conversationId":"thread_demo_main","replacesStreamId":"stream_demo_9_1","phoneFocused":false,"message":{"id":"msg_demo_0204","clientId":null,"conversationId":"thread_demo_main","author":{"kind":"cat","catId":"opus55","name":"宪宪","model":"Opus 5.5"},"text":"好，我去看一下。","at":1795959970000,"quote":null,"blocks":[],"earlier":[],"bubbles":["好，我去看一下。"],"process":null}}
 
-id: 1795960000000005
+id: 1795960000000006
 event: status
 data: {"conversationId":"thread_demo_main","status":{"kind":"replied","text":"刚回","at":1795959970000}}
 
-id: 1795960000000006
+id: 1795960000000007
 event: reset
 data: {}
 

@@ -168,10 +168,13 @@ export async function previewNewThreadRouting(
   return parseRoutingPreview(res);
 }
 
+/** Each reply's helpers counted and ordered by the host (`UpstreamMessage.subexecutions`); an older host leaves it out. */
+const HELPERS = 'subexecutions';
+
 export async function readMessages(upstream: UpstreamClient, threadId: string, limit: number, before?: string): Promise<MessagePage> {
   const res = await upstream.json<{ messages?: UpstreamMessage[]; hasMore?: boolean; historyPageCursor?: string | null }>(
     'GET',
-    `/api/messages${query({ threadId, limit, before })}`,
+    `/api/messages${query({ threadId, limit, before, include: HELPERS })}`,
   );
   return { messages: res.messages ?? [], hasMore: Boolean(res.hasMore), historyPageCursor: res.historyPageCursor ?? null };
 }
@@ -184,7 +187,7 @@ export async function readMessagesById(upstream: UpstreamClient, threadId: strin
   const out: UpstreamMessage[] = [];
   for (let i = 0; i < ids.length; i += IDS_PER_READ) {
     const chunk = ids.slice(i, i + IDS_PER_READ);
-    const res = await upstream.json<{ messages?: UpstreamMessage[] }>('GET', `/api/messages${query({ threadId, messageIds: chunk.join(','), limit: chunk.length })}`);
+    const res = await upstream.json<{ messages?: UpstreamMessage[] }>('GET', `/api/messages${query({ threadId, messageIds: chunk.join(','), limit: chunk.length, include: HELPERS })}`);
     out.push(...(res.messages ?? []));
   }
   return out;
