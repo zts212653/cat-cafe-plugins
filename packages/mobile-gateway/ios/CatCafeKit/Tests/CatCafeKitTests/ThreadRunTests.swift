@@ -58,6 +58,11 @@ final class ThreadRunTests: XCTestCase {
                        "出错后无终态 · 3 分钟无新输出")
     }
 
+    func testALimitStampedAMomentShortStillReadsAsTheOneChosen() throws {
+        let late = try run(#"{"kind":"needsLook","cats":[],"job":{"startedAt":\#(now - 90 * minute),"limitMs":3599996,"finalizing":false}}"#)
+        XCTAssertEqual(words(.zh).line(late, now: now), "1 小时 30 分 / 1 小时 · 已超时限，仍在运行")
+    }
+
     func testTheCountsNameOnlyTheGroupsThatHoldSomething() {
         let all = ThreadRunCounts(needsLook: 1, working: 3, jobs: 2)
         XCTAssertEqual(words(.zh).parts(all).map(\.text), ["1 项待看", "3 在干活", "2 后台"])

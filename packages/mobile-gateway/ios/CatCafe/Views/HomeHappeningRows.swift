@@ -88,7 +88,7 @@ struct HomeJobLine: View {
         guard let limitMs = entry.limitMs else {
             return app.todo.t("happeningCopy.job.noLimitWakes", args: [.string(cat.name)])
         }
-        let limit = HomeWords.duration(limitMs, copy: app.todo)
+        let limit = app.todo.happening.limit(limitMs)
         let time: [JSONValue?] = [.string(elapsed), .string(limit)]
         if entry.overdue { return app.todo.t("happeningCopy.job.pastLimit", args: time) }
         if entry.execution.watchMode == true, let deadline = entry.execution.deadlineAt {

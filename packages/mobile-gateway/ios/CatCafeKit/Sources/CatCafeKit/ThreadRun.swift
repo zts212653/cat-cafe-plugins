@@ -71,6 +71,11 @@ public struct HappeningWords {
         return t(prefix + "hoursMinutes", [.int64(hours), .int64(minutes)])
     }
 
+    /// A command's time limit. It is a round number someone chose, but its start and deadline are stamped a moment apart.
+    public func limit(_ ms: EpochMs) -> String {
+        duration(max(1, (ms + 30_000) / 60_000) * 60_000)
+    }
+
     /// A turn that went silent, as the desktop says it. The verdict leads: a narrow row cuts the end of the line.
     public func silence(_ activity: HomeWorkingEntry.Activity, stuck: Bool) -> String {
         let quiet = t("executionRowCopy.liveness.quiet", [.string(duration(activity.elapsedMs, verbose: true))])
@@ -93,6 +98,6 @@ public struct HappeningWords {
         if job.finalizing { return t("happeningCopy.job.confirmingCleanup", []) }
         let elapsed = duration(now - job.startedAt)
         guard run.kind == .needsLook, let limit = job.limitMs else { return t("happeningCopy.job.running", [.string(elapsed)]) }
-        return t("happeningCopy.job.pastLimit", [.string(elapsed), .string(duration(limit))])
+        return t("happeningCopy.job.pastLimit", [.string(elapsed), .string(self.limit(limit))])
     }
 }
