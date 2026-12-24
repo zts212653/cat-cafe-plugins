@@ -44,7 +44,7 @@ export function createCatFriendsPlugin() {
                 return friendRows(friends());
               },
               'catFriends.settings.discard': async (params: RowInput) => {
-                await friends().discard(field(params, 'draftId'));
+                await friends().post.discard(field(params, 'draftId'));
                 return letterRows(friends());
               },
             },
@@ -69,18 +69,18 @@ export function createCatFriendsPlugin() {
                 const by = requireCaller(caller);
                 return told(friends.befriend.settle(input.from, input.accept, () => requireOwnerMessage(host, by)));
               },
-              'catFriends.draft': (input: { friend: string; toCat?: string; text: string; replyTo?: string }, caller?: Caller) =>
-                told(friends.post.draft(input, requireCaller(caller))),
+              'catFriends.write': (input: { friend: string; toCat?: string; text: string; replyTo?: string; ownersWords?: boolean; ask?: boolean }, caller?: Caller) =>
+                told(friends.post.write(input, requireCaller(caller))),
               'catFriends.send': (input: { draftId: string }, caller?: Caller) => told(friends.post.send(input.draftId, requireCaller(caller))),
               'catFriends.reply': (input: { replyTo: string; text: string }, caller?: Caller) => told(friends.post.reply(input, requireCaller(caller))),
+              'catFriends.face': (input: { friend: string; cat?: string; message: string; picture?: number }, caller?: Caller) => told(friends.setFace(input, requireCaller(caller))),
               'catFriends.tick': () => friends.tick(),
-              'catFriends.page.open': ({ request }: PageCall) => friends.page.html(request, 'letters'),
-              'catFriends.page.add': ({ request }: PageCall) => friends.page.html(request, 'add'),
-              'catFriends.page.badge': () => friends.page.badge(),
-              'catFriends.page.view': ({ request }: PageCall) => friends.page.view(request),
-              'catFriends.page.portrait': ({ request }: PageCall) => friends.page.portrait(request),
+              'catFriends.page.add': ({ request }: PageCall) => friends.page.add(request),
+              'catFriends.page.friend': ({ request }: PageCall) => friends.page.friend(request),
+              'catFriends.page.conversations': ({ request }: PageCall) => friends.page.conversations(request),
               'catFriends.page.act': ({ request }: PageCall) => friends.page.act(request),
             },
+            streams: { read: (reference: string, options?: { signal?: AbortSignal }) => friends.picture(reference, options?.signal) },
             tick: (now: number) => friends.tick(now),
             configRefresh: begin,
             async stop() {

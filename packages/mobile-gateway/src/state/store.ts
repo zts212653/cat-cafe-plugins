@@ -5,6 +5,7 @@ import { isTerminalProposal, toCardResolution, type ProposalResolutionLookup, ty
 import type { Message } from '../model/protocol.js';
 import { ACTIVITY_WINDOW_DAYS, type QuietThread, type QuietViewInput } from '../model/quiet-view.js';
 import type { CatActivity } from '../model/status.js';
+import type { ThreadRun } from '../model/thread-run.js';
 import { PinStates } from './pin-states.js';
 import {
   isListedThread,
@@ -41,6 +42,8 @@ export class GatewayStore {
   readonly threads = new Map<string, ThreadRecord>();
   readonly cats = new Map<string, CatInfo>();
   executions = new Map<string, ExecutionRecord>();
+  /** What the host says each conversation is up to; null from a host that does not say. */
+  threadRuns: ReadonlyMap<string, ThreadRun> | null = null;
   groups: GroupRecord[] = [];
   #homeData: HomeData | null = null;
   readonly activity = new Map<string, Map<string, CatActivity>>();
@@ -316,13 +319,14 @@ export class GatewayStore {
       .map((g) => ({ id: g.id, name: g.name?.trim() || null, threadIds: [...(g.threadIds ?? [])] }));
   }
 
-  setExecutions(list: readonly UpstreamExecution[]): void {
+  setExecutions(list: readonly UpstreamExecution[], threadRuns: ReadonlyMap<string, ThreadRun> | null = null): void {
     const next = new Map<string, ExecutionRecord>();
     for (const e of list) {
       const record = toExecutionRecord(e);
       if (record) next.set(record.executionId, record);
     }
     this.executions = next;
+    this.threadRuns = threadRuns;
   }
 
   /** Message cursor (`timestamp:id`) for paging older history from a message id we returned. */

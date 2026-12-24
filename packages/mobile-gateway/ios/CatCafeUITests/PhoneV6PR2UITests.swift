@@ -83,9 +83,7 @@ final class PhoneV6PR2UITests: XCTestCase {
         must(element("workViewer"), 6)
 
         // --- 3b. Real WKWebView text selection -> .context edit menu 「批注」 -> save -> reopen & tap pin #3 -> 「引用到对话」 ---
-        let anchorWord = app.webViews.staticTexts["CatCafe"].firstMatch
-        must(anchorWord, 8, tag: "webview-catcafe")
-        let annotateMenu = selectAndFindEditMenuAction("批注", on: anchorWord)
+        let annotateMenu = selectAndFindEditMenuAction("批注", on: anchorWord(tag: "webview-catcafe"))
         must(annotateMenu, 6, tag: "editmenu-annotate")
         annotateMenu.tap()
 
@@ -119,9 +117,7 @@ final class PhoneV6PR2UITests: XCTestCase {
         must(element("workViewer"), 6)
 
         // Select text again -> tap 「引用到对话」 in .context menu -> opens bottom chat sheet with work quote pre-filled.
-        let anchorWord2 = app.webViews.staticTexts["CatCafe"].firstMatch
-        must(anchorWord2, 8, tag: "webview-catcafe-quote")
-        let quoteMenu = selectAndFindEditMenuAction("引用到对话", on: anchorWord2)
+        let quoteMenu = selectAndFindEditMenuAction("引用到对话", on: anchorWord(tag: "webview-catcafe-quote"))
         must(quoteMenu, 6, tag: "editmenu-quote")
         quoteMenu.tap()
 
@@ -238,7 +234,16 @@ final class PhoneV6PR2UITests: XCTestCase {
         connect.tap()
     }
 
-    private func selectAndFindEditMenuAction(_ title: String, on target: XCUIElement) -> XCUIElement {
+    /// The bold word a paragraph of the page begins with: an element of its own, or the start of the paragraph's.
+    private func anchorWord(tag: String, file: StaticString = #filePath, line: UInt = #line) -> XCUICoordinate {
+        let words = app.webViews.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "CatCafe")).firstMatch
+        must(words, 8, tag: tag, file: file, line: line)
+        print("anchor word \(tag): '\(words.label)' \(words.frame)")
+        if words.label == "CatCafe" { return words.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)) }
+        return words.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 30, dy: 14))
+    }
+
+    private func selectAndFindEditMenuAction(_ title: String, on target: XCUICoordinate) -> XCUIElement {
         func matchNow() -> XCUIElement? {
             let item = app.menuItems[title]
             if item.exists && item.isHittable { return item }
@@ -264,9 +269,11 @@ final class PhoneV6PR2UITests: XCTestCase {
             return nil
         }
 
-        target.doubleTap()
+        // As the page's bar tells him to. A double tap selects the word on iOS 27.2 and shows no menu, and a press on a
+        // word already selected shows none either.
+        target.press(forDuration: 1.2)
         if let found = findAction() { return found }
-        target.press(forDuration: 0.9)
+        target.doubleTap()
         if let found = findAction() { return found }
         return app.menuItems[title]
     }

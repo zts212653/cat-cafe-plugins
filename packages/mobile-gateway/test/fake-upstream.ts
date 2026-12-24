@@ -13,6 +13,8 @@ export interface FakeState {
   threads: any[];
   messages: Map<string, any[]>;
   executions: any[];
+  /** What runs in each thread, as the host judged it (cat-cafe #8932); left out, a host older than that. */
+  threadRuns?: any[];
   groups: any[];
   cats: any[];
   /** Custom desktop cat order (`GET /api/config/cat-order`). */
@@ -822,7 +824,7 @@ export async function startFakeUpstream(state: FakeState): Promise<FakeUpstream>
     }
     if (path === '/api/executions/active') {
       executionReads++;
-      return json(res, 200, { scope: 'all', executions: state.executions, waits: [] });
+      return json(res, 200, { scope: 'all', executions: state.executions, waits: [], ...(state.threadRuns ? { threadRuns: state.threadRuns } : {}) });
     }
     if (req.method === 'GET' && path === '/api/config/thread-attention') {
       return json(res, 200, { groups: state.groups, aliases: {}, open: {}, ...state.threadAttention });

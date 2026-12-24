@@ -58,7 +58,7 @@ struct SkyView: View {
                 VStack {
                     Spacer()
                     Button(action: onClose) {
-                        Text("↑ 上推返回列表").font(.system(size: 13)).foregroundStyle(theme.night ? Color(hex: 0xCFC3B2) : Palette.muted)
+                        Text("↑ 上推返回列表").font(.footnote).foregroundStyle(theme.night ? Color(hex: 0xCFC3B2) : Palette.muted)
                             .padding(.horizontal, 16).padding(.vertical, 8)
                     }
                     .buttonStyle(.plain)
@@ -205,10 +205,10 @@ struct SkyView: View {
                     Button { peekItem(item) } label: {
                         HStack(spacing: 7) {
                             if let cat = item.cat { AvatarView(cat: cat, size: 20, ring: false) }
-                            Text(item.cat?.name ?? String(localized: "猫")).font(.system(size: 13, weight: .medium)).foregroundStyle(ink).lineLimit(1).fixedSize()
-                            Text(MarkdownBlock.plainLine(item.summary)).font(.system(size: 13)).foregroundStyle(soft).lineLimit(1)
+                            Text(item.cat?.name ?? String(localized: "猫")).font(.footnote.weight(.medium)).foregroundStyle(ink).lineLimit(1).fixedSize()
+                            Text(MarkdownBlock.plainLine(item.summary)).font(.footnote).foregroundStyle(soft).lineLimit(1)
                             Spacer(minLength: 4)
-                            Text(TimeText.ago(item.at, nowMs: app.nowMs)).font(.system(size: 12)).foregroundStyle(soft).lineLimit(1).fixedSize()
+                            Text(TimeText.ago(item.at, nowMs: app.nowMs)).font(.footnote).foregroundStyle(soft).lineLimit(1).fixedSize()
                         }
                         .padding(.vertical, 8)
                         .contentShape(Rectangle())
@@ -260,7 +260,7 @@ struct SkyView: View {
     private func chip<Label: View>(@ViewBuilder _ label: () -> Label, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             label()
-                .font(.system(size: 13))
+                .font(.footnote)
                 .foregroundStyle(theme.night ? Color(hex: 0xF6EEE0) : Palette.body)
                 .padding(.horizontal, 11)
                 .padding(.vertical, 5)
@@ -280,24 +280,24 @@ struct SkyView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 7) {
                         if let cat = star.conversation.cat { AvatarView(cat: cat, size: 22, ring: false) }
-                        Text(star.name).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(ink).lineLimit(1)
+                        Text(star.name).font(.subheadline.weight(.semibold)).foregroundStyle(ink).lineLimit(1)
                         Spacer(minLength: 4)
-                        Text(TimeText.ago(star.lastActiveAt, nowMs: app.nowMs)).font(.system(size: 12)).foregroundStyle(soft)
+                        Text(TimeText.ago(star.lastActiveAt, nowMs: app.nowMs)).font(.footnote).foregroundStyle(soft)
                     }
                     Text(star.note?.text ?? star.conversation.status.displayText)
-                        .font(.system(size: 13.5)).foregroundStyle(ink).lineLimit(4).fixedSize(horizontal: false, vertical: true)
+                        .font(.subheadline).foregroundStyle(ink).lineLimit(4).fixedSize(horizontal: false, vertical: true)
                     let chips = star.why.compactMap(Self.reason)
                     if !chips.isEmpty {
                         HStack(spacing: 4) {
                             ForEach(chips, id: \.self) { chip in
-                                Text(verbatim: chip).font(.system(size: 11.5)).foregroundStyle(theme.night ? Color(hex: 0xCFCAC0) : Palette.muted)
+                                Text(verbatim: chip).font(.footnote).foregroundStyle(theme.night ? Color(hex: 0xCFCAC0) : Palette.muted)
                                     .padding(.horizontal, 5).padding(.vertical, 1)
                                     .background(theme.night ? Color(hex: 0x2C2A26) : Palette.surface3, in: RoundedRectangle(cornerRadius: 5))
                             }
                         }
                     }
                     Button("打开 ›") { onOpen(Peek(star: star, home: home, nowMs: app.nowMs)) }
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.footnote.weight(.medium))
                         .foregroundStyle(theme.night ? Color(hex: 0xE39A7E) : Palette.primary)
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("skyOpen")

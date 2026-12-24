@@ -38,38 +38,17 @@ export function describe(letter: Letter, friends: Friend[], max = Number.POSITIV
 }
 
 /**
- * Which exchange a new letter continues: the one it names, else the one whose letter started this turn, else the only
- * one here. Letters keep arriving while a cat writes, so with several open it has to say which.
+ * Which exchange a new letter continues: the one of the letter it names, else of the one that started this turn, else
+ * the one the two homes last talked in. Null starts a new one, also when that last one is used up.
  */
-export function chooseExchange(
-  state: State,
-  friend: Friend,
-  threadId: string,
-  caller: Caller,
-  replyTo?: string,
-): { exchange: Letter['exchange']; writtenBy?: string | undefined } {
+export function chooseExchange(state: State, friend: Friend, caller: Pick<Caller, 'threadId' | 'originTriggerMessageId'>, replyTo?: string): { exchange: Link | null; writtenBy?: string | undefined } {
   if (replyTo === 'new') return { exchange: null };
-  const here = (x: { deviceId: string; threadId: string }) => x.deviceId === friend.deviceId && x.threadId === threadId;
-  const received = state.received.filter(here);
-  const wanted = replyTo ?? caller.originTriggerMessageId;
-  const answered = received.find((r) => r.messageId === wanted);
+  const received = state.received.filter((r) => r.deviceId === friend.deviceId);
+  const answered = received.find((r) => r.messageId === (replyTo ?? caller.originTriggerMessageId));
   if (answered) return { exchange: linkTo(answered.exchangeId, answered), writtenBy: answered.fromCat };
-  if (replyTo) throw new Refusal(`这个对话里没有${friend.name}家编号 ${replyTo} 的来信`);
-  const open = state.exchanges.filter((e) => here(e) && !e.spent);
-  const heard = open.filter((e) => e.heard);
-  const last = (e: Exchange) => received.findLast((r) => r.exchangeId === e.id);
-  const only = heard.length ? heard[0] : open.at(-1);
-  if (!only) return { exchange: null };
-  if (heard.length < 2) return { exchange: linkTo(only.id, only), writtenBy: last(only)?.fromCat };
-  const latest = heard.flatMap((e) => last(e) ?? []).slice(-10);
-  const choices = latest.map((r) => `${r.messageId}（${r.fromCat}，${new Date(r.at).toLocaleString('zh-CN')}）`);
-  throw new Refusal(`这个对话里和${friend.name}家有 ${heard.length} 段往来。用 replyTo 写明回哪封来信，另起一封就填 new。来信：${choices.join('；') || '还没有'}`);
-}
-
-/** Where the two homes last talked. Null starts a new exchange, also when that place is used up. */
-export function latestExchange(state: State, deviceId: string): Link | null {
-  const last = state.exchanges.findLast((e) => e.deviceId === deviceId && e.heard);
-  return last && !last.spent ? linkTo(last.id, last) : null;
+  if (replyTo) throw new Refusal(`没有${friend.name}家编号 ${replyTo} 的来信`);
+  const last = state.exchanges.findLast((e) => e.deviceId === friend.deviceId);
+  return { exchange: last && !last.spent ? linkTo(last.id, last) : null, writtenBy: received.findLast((r) => r.exchangeId === last?.id)?.fromCat };
 }
 
 /** One hop on in the exchange it continues. A used-up exchange starts afresh, at hop 1. */
@@ -92,8 +71,6 @@ export function noteSent(state: State, letter: Letter, sentAs: Link): void {
     ...live,
     ...sentAs,
     deviceId: letter.deviceId,
-    threadId: letter.threadId,
-    catId: letter.catId,
     at: Date.now(),
     spent: sentAs.hop === MAX_HOPS,
   });

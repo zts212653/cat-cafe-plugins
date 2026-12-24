@@ -22,7 +22,7 @@ final class ShellCopyTests: XCTestCase {
         XCTAssertTrue(restEn.contains("3"), "Expected count in en copy, got: \(restEn)")
         XCTAssertNotEqual(restZh, restEn)
 
-        XCTAssertEqual(store.currentVersion, "d2ce3a18aa62a96bb9e86637ec181c51db933642063c1e81ff5ca2064eff37f9")
+        XCTAssertEqual(store.currentVersion, "52511a4896f59547da05f326b74c389d246a9e0aa4bd6ca90d9801f73d5ff73e")
         // Dictation in the composer reuses these desktop strings.
         for key in ["connectionCopy.open", "microphoneCopy.noTranscript", "microphoneCopy.opening", "microphoneCopy.recording"] {
             XCTAssertTrue(store.hasKey(key), key)
@@ -31,10 +31,6 @@ final class ShellCopyTests: XCTestCase {
         XCTAssertEqual(store.text("trajectoryCopy.toolDetails", language: .en), "View input and result")
         XCTAssertEqual(store.text("headerCountsCopy.subThreads", language: .zh), "子对话")
         XCTAssertEqual(store.text("headerCountsCopy.subThreads", language: .en), "Sub-threads")
-        XCTAssertEqual(store.text("headerCountsCopy.subThreadsRunning", args: [.int(2)], language: .zh), "2 条在跑")
-        XCTAssertEqual(store.text("headerCountsCopy.subThreadsRunning", args: [.int(2)], language: .en), "2 running")
-        XCTAssertEqual(store.text("headerCountsCopy.subThreadsSummary", args: [.int(3), .int(2)], language: .zh), "3 · 2 条在跑")
-        XCTAssertEqual(store.text("headerCountsCopy.subThreadsSummary", args: [.int(3), .int(0)], language: .en), "3")
         XCTAssertEqual(store.text("domainApprovalCopy.corrections.outdated", language: .zh), "原记录已经过时")
         XCTAssertEqual(store.text("domainApprovalCopy.corrections.outdated", language: .en), "The original record is outdated")
         XCTAssertTrue(store.hasKey("effortCopy.shortDefault"))

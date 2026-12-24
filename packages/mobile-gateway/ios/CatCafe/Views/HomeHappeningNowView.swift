@@ -247,7 +247,7 @@ struct HomeHappeningNowView: View {
                                 let cat = HomeWords.cafeCat(item.catId, app: app)
                                 HStack(spacing: 3) {
                                     AvatarView(cat: cat, size: 16, ring: false)
-                                    Text(item.count.formatted()).font(.caption).monospacedDigit()
+                                    Text(item.count.formatted()).font(.footnote).monospacedDigit()
                                 }
                                 .accessibilityLabel("\(cat.name), \(item.count)")
                             }

@@ -118,6 +118,8 @@ export function createDirectorEngine({ data, now = () => performance.now(), stan
 
   /** Off: he starts nothing by himself; what is under way plays out, and he still answers you and what you give him. */
   function setBehaviorEnabled(enabled) { e.behaviorEnabled = enabled; brain.setBehavior(enabled); }
+  /** What goes on at home (body-household): he lives by it (visit.mjs). */
+  function setHousehold(news) { brain.hear(news); }
   /** The scene fields the Host stores (host-client.mjs): the box's place is saved and movable only once it names box. */
   function setSceneFields(fields) { e.saveBox = fields.includes('box'); if (!e.saveBox) brain.pointerCancel(); }
   /** A gift from the companion menu (逗宪宪): 'ball', 'draft' or 'box'. False when he cannot take it now. */
@@ -137,7 +139,7 @@ export function createDirectorEngine({ data, now = () => performance.now(), stan
   return Object.assign(e, {
     layout, tick, draw, renderKey, hitRects, anchorRect, menuHit, boxGrip,
     pointerMove, pointerDown, pointerUp, pointerCancel,
-    snapshot, restoreScene, resetScene, setBehaviorEnabled, setSceneFields, give, debug,
+    snapshot, restoreScene, resetScene, setBehaviorEnabled, setHousehold, setSceneFields, give, debug,
   });
 }
 

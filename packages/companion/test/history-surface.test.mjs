@@ -885,6 +885,7 @@ test('settings-invalidated keeps a persona tone being typed and still applies ev
 test('the card says in one line what is going on at home', () => {
   assert.equal(homeLine({ kind: 'home', working: 9, needsLook: 0 }).text, '9 在干活');
   assert.equal(homeLine({ kind: 'home', working: 8, needsLook: 1 }).text, '1 项待看 · 8 在干活');
+  assert.equal(homeLine({ kind: 'home', working: 8, needsLook: 1, results: 2 }).text, '1 项待看 · 2 个新结果 · 8 在干活');
   assert.deepEqual(homeLine({ kind: 'home', working: 0, needsLook: 0 }), { text: '都歇着', idle: true });
   assert.deepEqual(homeLine({ kind: 'error', code: 'unavailable' }), { text: '—', idle: true }, 'unread is not at rest');
 });

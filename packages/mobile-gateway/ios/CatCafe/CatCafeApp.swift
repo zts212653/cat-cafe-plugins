@@ -4,6 +4,7 @@ import SwiftUI
 @main
 struct CatCafeApp: App {
     @State private var app = AppModel()
+    @State private var textSize = TextSizeSetting()
     @State private var incomingLink: String?
     @State private var relinkOffer: String?
     @Environment(\.scenePhase) private var scenePhase
@@ -12,6 +13,8 @@ struct CatCafeApp: App {
         WindowGroup {
             RootView(incomingLink: $incomingLink)
                 .environment(app)
+                .environment(textSize)
+                .textSize(textSize.chosen)
                 .tint(Palette.primary)
                 .preferredColorScheme(.light)
                 .onOpenURL { url in
@@ -129,12 +132,12 @@ struct BottomTabBar: View {
         HStack(spacing: 6) {
             tabButton(.home, title: app.todo.t("homeConstellationCopy.homeTab"), id: "tabHome") { active in
                 Image(systemName: active ? "house.fill" : "house")
-                    .font(.system(size: 18, weight: .regular))
+                    .font(.title3.weight(.regular))
                     .foregroundStyle(active ? Palette.ink : Palette.faint)
             }
             tabButton(.works, title: app.todo.t("worksPanelCopy.title"), id: "tabWorks") { active in
                 Image(systemName: active ? "square.grid.2x2.fill" : "square.grid.2x2")
-                    .font(.system(size: 18, weight: .regular))
+                    .font(.title3.weight(.regular))
                     .foregroundStyle(active ? Palette.ink : Palette.faint)
             }
             tabButton(.general, title: "总", id: "tabGeneral") { active in
@@ -146,6 +149,7 @@ struct BottomTabBar: View {
         .padding(.bottom, 6)
         .background(Palette.surface1.ignoresSafeArea(edges: .bottom))
         .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
+        .barTextSize()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("bottomTabBar")
     }
@@ -157,9 +161,9 @@ struct BottomTabBar: View {
         } label: {
             VStack(spacing: 2) {
                 icon(active)
-                    .frame(height: 22)
+                    .frame(minHeight: 22)
                 Text(title)
-                    .font(.system(size: 13, weight: active ? .semibold : .regular))
+                    .font(.footnote.weight(active ? .semibold : .regular))
                     .foregroundStyle(active ? Palette.ink : Palette.faint)
             }
             .frame(maxWidth: .infinity)

@@ -162,7 +162,7 @@ enum SelectableAttributed {
             if let intent = attrs[NSAttributedString.Key("NSInlinePresentationIntent")] as? NSNumber {
                 let bits = InlinePresentationIntent(rawValue: intent.uintValue)
                 if bits.contains(.code) {
-                    runFont = UIFont.monospacedSystemFont(ofSize: max(12, fontSize - 1.5), weight: .regular)
+                    runFont = UIFont.monospacedSystemFont(ofSize: max(13, fontSize - 1.5), weight: .regular)
                     mutable.addAttribute(.backgroundColor, value: UIColor(Palette.surface3), range: range)
                 } else {
                     var traits: UIFontDescriptor.SymbolicTraits = []
@@ -190,7 +190,7 @@ enum SelectableAttributed {
             let range = NSRange(location: utf16Offset, length: len)
             if let intent = run.inlinePresentationIntent {
                 if intent.contains(.code) {
-                    mutable.addAttribute(.font, value: UIFont.monospacedSystemFont(ofSize: max(12, fontSize - 1.5), weight: .regular), range: range)
+                    mutable.addAttribute(.font, value: UIFont.monospacedSystemFont(ofSize: max(13, fontSize - 1.5), weight: .regular), range: range)
                     mutable.addAttribute(.backgroundColor, value: UIColor(Palette.surface3), range: range)
                 } else {
                     var traits: UIFontDescriptor.SymbolicTraits = []
@@ -218,7 +218,7 @@ enum SelectableAttributed {
 
     static func plain(
         _ text: String,
-        fontSize: CGFloat = 16,
+        fontSize: CGFloat,
         lineSpacing: CGFloat = 5,
         color: UIColor = UIColor(Palette.ink)
     ) -> (NSAttributedString, String) {

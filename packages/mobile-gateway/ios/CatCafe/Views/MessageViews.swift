@@ -29,7 +29,7 @@ enum MessageText {
                 result[run.range].underlineStyle = .single
             }
             if run.inlinePresentationIntent?.contains(.code) == true {
-                result[run.range].font = .system(size: 14.5, design: .monospaced)
+                result[run.range].font = .system(.subheadline, design: .monospaced)
                 result[run.range].backgroundColor = Palette.surface3
             }
         }
@@ -59,14 +59,17 @@ enum MessageText {
 /// a terracotta bar is drawn after the last word.
 struct MarkdownView: View {
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var typeSize
     let text: String
-    var fontSize: CGFloat = 16
+    var size: ReadingText = .main
     var caret: Bool? = nil
     /// Takes the full width (messages, cards); false hugs the text (bubbles).
     var fill = true
     /// When set on settled (non-streaming) text, uses a read-only `UITextView` so selecting characters
     /// surfaces 「引用回复」 directly beside 「拷贝」 in the native iOS edit menu.
     var onQuote: ((QuoteSelection) -> Void)? = nil
+
+    private var fontSize: CGFloat { size.points(typeSize) }
 
     var body: some View {
         let streaming = caret != nil
@@ -86,8 +89,8 @@ struct MarkdownView: View {
         case .paragraph(let text):
             selectableOrInline(text, origin: origin, fontSize: fontSize, lineSpacing: fontSize * 0.38, weight: .regular, color: Palette.ink, last: last, fillWidth: fill)
         case .heading(let level, let text):
-            let size: CGFloat = level <= 1 ? fontSize + 4 : level == 2 ? fontSize + 2 : fontSize + 0.5
-            selectableOrInline(text, origin: origin, fontSize: size, lineSpacing: size * 0.25, weight: .semibold, color: Palette.ink, last: last, fillWidth: fill)
+            let style = heading(level)
+            selectableOrInline(text, origin: origin, fontSize: style.size, lineSpacing: style.size * 0.25, weight: style.weight, color: style.color, last: last, fillWidth: fill)
                 .padding(.top, 2)
         case .listItem(let number, let depth, let text):
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -108,7 +111,7 @@ struct MarkdownView: View {
         case .code(_, let code):
             ScrollView(.horizontal, showsIndicators: false) {
                 (Text(code) + (last && caret != nil ? caretText(caret ?? true) : Text("")))
-                    .font(.system(size: 13.5, design: .monospaced))
+                    .font(.system(.subheadline, design: .monospaced))
                     .foregroundStyle(Palette.ink)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 10)
@@ -120,9 +123,23 @@ struct MarkdownView: View {
                 .padding(.leading, 12)
                 .overlay(alignment: .leading) { Rectangle().fill(Palette.hairlineStrong).frame(width: 3) }
         case .table(let table):
-            MarkdownTableView(table: table, fontSize: fontSize)
+            MarkdownTableView(table: table)
         case .rule:
             Rectangle().fill(Palette.hairline).frame(height: 1).padding(.vertical, 4)
+        }
+    }
+
+    /// The desktop's six levels (`MarkdownContent.tsx`): three in bold, the third as large as the text; the fourth as
+    /// large, semibold; the last two a step smaller, the sixth grey. The desktop puts the fifth in capitals as well. Here
+    /// the letters on the screen are the ones he selects and quotes, so they stay as the cat wrote them.
+    private func heading(_ level: Int) -> (size: CGFloat, weight: UIFont.Weight, color: Color) {
+        switch level {
+        case ...1: (fontSize + 4, .bold, Palette.ink)
+        case 2: (fontSize + 2, .bold, Palette.ink)
+        case 3: (fontSize, .bold, Palette.ink)
+        case 4: (fontSize, .semibold, Palette.ink)
+        case 5: (size.smaller.points(typeSize), .semibold, Palette.ink)
+        default: (size.smaller.points(typeSize), .medium, Palette.muted)
         }
     }
 
@@ -155,10 +172,19 @@ struct MarkdownView: View {
             )
         } else {
             inlineText(text, last: last)
-                .font(.system(size: fontSize, weight: weight == .semibold ? .semibold : .regular))
+                .font(.system(size: fontSize, weight: drawn(weight)))
                 .lineSpacing(lineSpacing)
                 .foregroundStyle(color)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func drawn(_ weight: UIFont.Weight) -> Font.Weight {
+        switch weight {
+        case .bold: .bold
+        case .semibold: .semibold
+        case .medium: .medium
+        default: .regular
         }
     }
 
@@ -187,6 +213,7 @@ private struct TextSelectionFallback: ViewModifier {
 }
 
 struct OwnerBubble: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(AppModel.self) private var app
     enum Meta: Equatable {
         case none
@@ -247,11 +274,11 @@ struct OwnerBubble: View {
             }
             if !text.isEmpty {
                 if let onQuote {
-                    let (attr, key) = SelectableAttributed.plain(text)
+                    let (attr, key) = SelectableAttributed.plain(text, fontSize: ReadingText.main.points(typeSize))
                     SelectableTextView(attributedText: attr, cacheKey: key, fill: false, onQuote: onQuote)
                 } else {
                     Text(text)
-                        .font(.system(size: 16))
+                        .font(.body)
                         .lineSpacing(5)
                         .foregroundStyle(Palette.ink)
                         .textSelection(.enabled)
@@ -281,7 +308,7 @@ struct OwnerBubble: View {
             HStack(spacing: 4) {
                 Text(TimeText.short(at))
                 if delivered {
-                    Image(systemName: "checkmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.success)
+                    Image(systemName: "checkmark").font(.footnote.weight(.semibold)).foregroundStyle(Palette.success)
                 }
             }
             .font(Fonts.meta)
@@ -304,7 +331,7 @@ struct OwnerBubble: View {
                     Text(app.todo.t(notSent ? "workConversationCopy.notDelivered" : "workConversationCopy.unknown")
                          + " · " + app.todo.t("messageReadingCopy.retry"))
                 }
-                .font(.system(size: 13, weight: .medium))
+                .font(.footnote.weight(.medium))
                 .foregroundStyle(Palette.criticalText)
                 .padding(.vertical, 2)
             }
@@ -343,7 +370,7 @@ struct QuoteBlock: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 13.5))
+            .font(.subheadline)
             .lineSpacing(2)
             .foregroundStyle(Palette.body)
             .lineLimit(4)
@@ -365,7 +392,7 @@ struct AuthorLine: View {
         HStack(spacing: 7) {
             AvatarView(cat: cat, size: 22)
             Text(cat.name)
-                .font(.system(size: 13.5, weight: .semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Palette.catNameColor(cat.id))
             if let at {
                 Text(TimeText.short(at))
@@ -450,14 +477,14 @@ struct GuestMessageView: View {
 /// as consecutive messages, then its cards (an approval's is its To-do card).
 struct MessageContent: View {
     let message: Message
-    var fontSize: CGFloat = 16
+    var size: ReadingText = .main
     var onLink: (InAppLink) -> Void
     var onQuote: ((QuoteSelection) -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(message.earlier.enumerated()), id: \.offset) { index, part in
-                MarkdownView(text: part.text, fontSize: fontSize, onQuote: onQuote.map { handler in
+                MarkdownView(text: part.text, size: size, onQuote: onQuote.map { handler in
                     { selected in
                         var earlier = selected
                         earlier.earlierIndex = index
@@ -466,7 +493,7 @@ struct MessageContent: View {
                 })
                     .padding(.bottom, 6)
             }
-            if !message.text.isEmpty { MarkdownView(text: message.text, fontSize: fontSize, onQuote: onQuote) }
+            if !message.text.isEmpty { MarkdownView(text: message.text, size: size, onQuote: onQuote) }
             let authorCat: CatRef? = message.author.catId.map {
                 CatRef(id: $0, name: message.author.name ?? $0, model: message.author.model, avatarUrl: "/v1/avatars/\($0)")
             }
@@ -480,7 +507,6 @@ struct MessageContent: View {
 struct EarlierFold: View {
     @Environment(AppModel.self) private var app
     let message: Message
-    var fontSize: CGFloat = 16
     @State private var earlierOpen = false
 
     var body: some View {
@@ -489,7 +515,7 @@ struct EarlierFold: View {
             if earlierOpen {
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(Array(message.earlier.enumerated()), id: \.offset) { _, part in
-                        MarkdownView(text: part.text, fontSize: fontSize - 1)
+                        MarkdownView(text: part.text, size: .beside)
                     }
                 }
                 .padding(.leading, 12)
@@ -507,12 +533,12 @@ struct EarlierFold: View {
                 Text(earlierOpen ? app.todo.t("messageReadingCopy.collapse")
                      : app.todo.t("processTalkCopy.earlier", args: [.int(message.earlier.count)]))
                 Image(systemName: earlierOpen ? "chevron.up" : "chevron.right")
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .font(.footnote.weight(.semibold)).imageScale(.small)
             }
-            .font(.system(size: 13, weight: .medium))
+            .font(.footnote.weight(.medium))
             .foregroundStyle(Palette.muted)
             .padding(.horizontal, 10)
-            .frame(height: 26)
+            .frame(minHeight: 26)
             .background(Palette.surface2, in: Capsule())
             .overlay(Capsule().strokeBorder(Palette.hairline))
             .contentShape(Capsule())
@@ -540,25 +566,25 @@ struct OtherCatFold: View {
                 HStack(spacing: 8) {
                     AvatarView(cat: cat, size: 20)
                     Text(cat.name)
-                        .font(.system(size: 13.5, weight: .medium))
+                        .font(.subheadline.weight(.medium))
                         .foregroundStyle(Palette.catNameColor(cat.id))
                         .fixedSize()
                     if !expanded {
                         Text(MessageText.firstSentence(message.text.isEmpty ? (message.blocks.first.map(Self.blockTitle) ?? "") : message.text))
-                            .font(.system(size: 13.5))
+                            .font(.subheadline)
                             .foregroundStyle(Palette.muted)
-                            .lineLimit(1)
+                            .lines(1)
                     }
                     Spacer(minLength: 0)
                     Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.footnote.weight(.semibold)).imageScale(.small)
                         .foregroundStyle(Palette.muted)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             if expanded {
-                MessageContent(message: message, fontSize: 15, onLink: onLink, onQuote: onQuote)
+                MessageContent(message: message, onLink: onLink, onQuote: onQuote)
             }
         }
         .padding(.horizontal, 10)
@@ -663,16 +689,16 @@ struct FileBlockView: View {
             ForEach(Array(files.items.enumerated()), id: \.offset) { _, item in
                 HStack(spacing: 8) {
                     Image(systemName: "doc.fill")
-                        .font(.system(size: 15))
+                        .font(.subheadline)
                         .foregroundStyle(Palette.primary)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(item.name)
-                            .font(.system(size: 13.5, weight: .medium))
+                            .font(.subheadline.weight(.medium))
                             .foregroundStyle(Palette.ink)
-                            .lineLimit(1)
+                            .lines(1)
                         if let size = item.size {
                             Text(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))
-                                .font(.system(size: 11.5))
+                                .font(.footnote)
                                 .foregroundStyle(Palette.faint)
                         }
                     }
@@ -713,10 +739,10 @@ struct UnsupportedLine: View {
 
     var body: some View {
         HStack(spacing: 7) {
-            Image(systemName: "rectangle.dashed").font(.system(size: 13))
+            Image(systemName: "rectangle.dashed").font(.footnote)
             Text(title.map { "「\($0)」手机上还看不了，在电脑上打开" } ?? "这里有一张手机上还看不了的卡片")
-                .font(.system(size: 13))
-                .lineLimit(1)
+                .font(.footnote)
+                .lines(1)
         }
         .foregroundStyle(Palette.muted)
         .padding(.horizontal, 10)
@@ -748,12 +774,12 @@ struct CardView: View {
             HStack(spacing: 7) {
                 Circle().fill(tone).frame(width: 7, height: 7)
                 Text(card.title)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let body = card.body, !body.isEmpty {
-                MarkdownView(text: body, fontSize: 15)
+                MarkdownView(text: body)
             }
             if let fields = card.fields, !fields.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
@@ -761,20 +787,20 @@ struct CardView: View {
                         if CardFieldPresentation.isBlock(field.value) {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(field.label)
-                                    .font(.system(size: 12.5, weight: .medium))
+                                    .font(.footnote.weight(.medium))
                                     .foregroundStyle(Palette.muted)
-                                MarkdownView(text: field.value, fontSize: 14.5)
+                                MarkdownView(text: field.value, size: .beside)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .accessibilityIdentifier("cardFieldBlock")
                         } else {
                             HStack(alignment: .firstTextBaseline, spacing: 10) {
                                 Text(field.label)
-                                    .font(.system(size: 13))
+                                    .font(.footnote)
                                     .foregroundStyle(Palette.muted)
                                     .frame(minWidth: 44, alignment: .leading)
                                 Text(MessageText.inline(field.value))
-                                    .font(.system(size: 14, weight: .medium))
+                                    .font(.subheadline.weight(.medium))
                                     .foregroundStyle(Palette.ink)
                                     .monospacedDigit()
                                     .fixedSize(horizontal: false, vertical: true)
@@ -818,7 +844,7 @@ struct CardView: View {
                     FlowLayout(spacing: 8) {
                         ForEach(Array(actions.enumerated()), id: \.offset) { _, action in
                             Button(action.label) {}
-                                .font(.system(size: 13.5, weight: .medium))
+                                .font(.subheadline.weight(.medium))
                                 .foregroundStyle(Palette.muted)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 7)
@@ -829,7 +855,7 @@ struct CardView: View {
                         }
                     }
                     Label("在电脑上处理", systemImage: "desktopcomputer")
-                        .font(.system(size: 12))
+                        .font(.footnote)
                         .foregroundStyle(Palette.muted)
                 }
             }
@@ -856,18 +882,18 @@ struct CardView: View {
                     .frame(width: 7, height: 7)
                     .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.center] + 3 }
                 Text(resolutionLabel(resolution))
-                    .font(.system(size: 13.5, weight: .medium))
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(Palette.body)
                     .fixedSize(horizontal: false, vertical: true)
                 if resolution.status == .approved, let threadId = resolution.threadId, !threadId.isEmpty {
                     Text("·")
-                        .font(.system(size: 13.5))
+                        .font(.subheadline)
                         .foregroundStyle(Palette.muted)
                     Button {
                         onLink(.conversation(id: threadId, messageId: nil))
                     } label: {
                         Text(app.todo.t("proposalResultCopy.open"))
-                            .font(.system(size: 13.5, weight: .medium))
+                            .font(.subheadline.weight(.medium))
                             .foregroundStyle(Palette.primaryActive)
                     }
                     .buttonStyle(.plain)
@@ -882,7 +908,7 @@ struct CardView: View {
             }
             if resolution.status == .rejected, let reason = resolution.reason?.trimmingCharacters(in: .whitespacesAndNewlines), !reason.isEmpty {
                 Text(app.todo.t("proposalResultCopy.reason") + reason)
-                    .font(.system(size: 13))
+                    .font(.footnote)
                     .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -907,7 +933,7 @@ struct CardView: View {
                 .frame(width: 7, height: 7)
                 .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.center] + 3 }
             Text(words.joined(separator: " · "))
-                .font(.system(size: 13.5, weight: .medium))
+                .font(.subheadline.weight(.medium))
                 .foregroundStyle(Palette.body)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -968,10 +994,10 @@ struct LinkChip: View {
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: link.groupId != nil ? "square.stack" : "bubble.left")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.footnote.weight(.medium)).imageScale(.small)
                 Text(link.label)
-                    .font(.system(size: 13.5, weight: .medium))
-                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
+                    .font(.subheadline.weight(.medium))
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
             }
             .foregroundStyle(target == nil ? Palette.muted : Palette.primaryActive)
             .padding(.horizontal, 10)
@@ -1089,9 +1115,9 @@ struct ThinkingRow: View {
                 }
             }
             Text(text)
-                .font(.system(size: 14))
+                .font(.subheadline)
                 .foregroundStyle(Palette.infoText)
-                .lineLimit(1)
+                .lines(1)
         }
         .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)

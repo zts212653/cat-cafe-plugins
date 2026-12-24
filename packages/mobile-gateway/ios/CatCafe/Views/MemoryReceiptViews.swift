@@ -91,10 +91,10 @@ struct MemoryReceiptFoldView: View {
 
     private func line(_ summary: MemoryReceipts.Summary) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: "brain").font(.system(size: 12)).accessibilityHidden(true)
+            Image(systemName: "brain").font(.footnote).accessibilityHidden(true)
             if let catLabel { Text(catLabel).fontWeight(.medium).layoutPriority(2) }
             if summary.written > 0 { Text(app.todo.t("memoryGroupCopy.foldWritten", args: [.int(summary.written)])).layoutPriority(2) }
-            if let name = name(summary.nameCandidates) { Text("· \(name)").lineLimit(1).truncationMode(.tail) }
+            if let name = name(summary.nameCandidates) { Text("· \(name)").lines(1).truncationMode(.tail) }
             if summary.pages.count > 1 {
                 Text(app.todo.t("memoryGroupCopy.foldMorePages", args: [.int(summary.pages.count - 1)])).layoutPriority(2)
             }
@@ -107,7 +107,7 @@ struct MemoryReceiptFoldView: View {
                 .layoutPriority(2)
             }
         }
-        .font(.system(size: 12.5))
+        .font(.footnote)
         .foregroundStyle(Palette.muted)
         .padding(.horizontal, 4)
         .padding(.vertical, 3)
@@ -162,9 +162,9 @@ struct MemoryGroupCardView: View {
             if !group.rows.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(app.todo.t("memoryGroupCopy.title")).font(.system(size: 14, weight: .medium)).foregroundStyle(Palette.ink)
+                        Text(app.todo.t("memoryGroupCopy.title")).font(.subheadline.weight(.medium)).foregroundStyle(Palette.ink)
                         Spacer(minLength: 8)
-                        Text(app.todo.t("memoryGroupCopy.count", args: [.int(group.rows.count)])).font(.system(size: 12)).foregroundStyle(Palette.muted)
+                        Text(app.todo.t("memoryGroupCopy.count", args: [.int(group.rows.count)])).font(.footnote).foregroundStyle(Palette.muted)
                     }
                     ForEach(group.rows, id: \.itemId) { row in
                         MemoryGroupRowView(row: row, reads: reads)
@@ -178,7 +178,7 @@ struct MemoryGroupCardView: View {
                 .accessibilityIdentifier("memoryGroup-\(group.groupId)")
             }
         } else {
-            Text(app.todo.t("memoryGroupCopy.invalid")).font(.system(size: 13.5)).foregroundStyle(Palette.muted)
+            Text(app.todo.t("memoryGroupCopy.invalid")).font(.subheadline).foregroundStyle(Palette.muted)
         }
     }
 }
@@ -202,9 +202,9 @@ struct MemoryGroupRowView: View {
             MatterWriteView(matterId: matterId, writeRef: ref, reads: reads)
         } else {
             VStack(alignment: .leading, spacing: 3) {
-                Text(app.todo.t("memoryGroupCopy.kinds.\(row.target)")).font(.system(size: 12)).foregroundStyle(Palette.muted)
-                Text(statusText).font(.system(size: 14)).foregroundStyle(Palette.ink)
-                if let error = row.error { Text(error).font(.system(size: 13)).foregroundStyle(Palette.muted) }
+                Text(app.todo.t("memoryGroupCopy.kinds.\(row.target)")).font(.footnote).foregroundStyle(Palette.muted)
+                Text(statusText).font(.subheadline).foregroundStyle(Palette.ink)
+                if let error = row.error { Text(error).font(.footnote).foregroundStyle(Palette.muted) }
             }
             .accessibilityElement(children: .combine)
         }

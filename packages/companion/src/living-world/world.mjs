@@ -171,6 +171,7 @@ export function mount(canvas, host, { data, atlasUrls, window: view = globalThis
     onSceneLost: cancelPointer,
     onArea: resize,
     onPreferences({ behaviorEnabled }) { engine.setBehaviorEnabled(behaviorEnabled); },
+    onHousehold(news) { engine.setHousehold(news); },
     onSceneFields(fields) { engine.setSceneFields(fields); },
     // 逗宪宪: a toy from the companion menu
     onGift(kind) { if (engine.give(kind)) schedule(); },

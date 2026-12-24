@@ -138,7 +138,7 @@ struct ChoiceGroupView: View {
             if !done {
                 Button { submit() } label: {
                     Label(String(localized: "全部提交"), systemImage: "checkmark")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 10)
                 }
@@ -188,8 +188,8 @@ struct ChoiceBlockView: View {
         let locked = closed || picked != nil || Choices.isClosed(choice) || answers.isSending(message.id, choice)
         let shown = picked ?? pending
         VStack(alignment: .leading, spacing: 8) {
-            if let title = choice.title { Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.body) }
-            if let description = choice.description { Text(description).font(.system(size: 13)).foregroundStyle(Palette.muted) }
+            if let title = choice.title { Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.body) }
+            if let description = choice.description { Text(description).font(.footnote).foregroundStyle(Palette.muted) }
             switch choice.interactiveType {
             case .confirm: confirmRow(shown: shown, locked: locked)
             case .cardGrid: cardGrid(shown: shown, locked: locked)
@@ -197,7 +197,7 @@ struct ChoiceBlockView: View {
             }
             if !locked, let option = customOption {
                 TextField(option.customInputPlaceholder ?? String(localized: "输入你的想法..."), text: $customText)
-                    .font(.system(size: 14))
+                    .font(.subheadline)
                     .padding(.horizontal, 12).padding(.vertical, 9)
                     .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.warning, lineWidth: 1.5))
                     .onChange(of: customText) { _, text in onPending?(pending, text) }
@@ -209,7 +209,7 @@ struct ChoiceBlockView: View {
                 sendButton
             }
             if choice.runtimeDecision == true {
-                Text(String(localized: "这个选择要在电脑上回答")).font(.system(size: 12.5)).foregroundStyle(Palette.muted)
+                Text(String(localized: "这个选择要在电脑上回答")).font(.footnote).foregroundStyle(Palette.muted)
             }
         }
         .padding(14)
@@ -231,7 +231,7 @@ struct ChoiceBlockView: View {
         let label = choice.interactiveType == .multiSelect ? String(localized: "确认选择 (\(pending.count))") : String(localized: "确认选择")
         return Button { sendAlone() } label: {
             Label(label, systemImage: "checkmark")
-                .font(.system(size: 15, weight: .semibold))
+                .font(.subheadline.weight(.semibold))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
         }
@@ -296,9 +296,9 @@ struct ChoiceBlockView: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             if let emoji = option.emoji { Text(emoji) }
             VStack(alignment: .leading, spacing: 2) {
-                Text(option.label).font(.system(size: 14.5, weight: on ? .semibold : .regular)).foregroundStyle(Palette.body)
+                Text(option.label).font(.body.weight(on ? .semibold : .regular)).foregroundStyle(Palette.body)
                 if let description = option.description {
-                    Text(description).font(.system(size: 12.5)).foregroundStyle(Palette.muted)
+                    Text(description).font(.footnote).foregroundStyle(Palette.muted)
                 }
             }
         }
@@ -312,16 +312,16 @@ struct ChoiceBlockView: View {
         let order = choice.options.reduce(into: [String]()) { if !$0.contains($1.group ?? "") { $0.append($1.group ?? "") } }
         return VStack(alignment: .leading, spacing: 10) {
             ForEach(order, id: \.self) { group in
-                if !group.isEmpty { Text(group).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Palette.muted) }
+                if !group.isEmpty { Text(group).font(.footnote.weight(.medium)).foregroundStyle(Palette.muted) }
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                     ForEach(groups[group] ?? []) { option in
                         let on = shuffling.map { $0 == option.id } ?? shown.contains(option.id)
                         Button { if shuffling == nil { pick([option.id]) } } label: {
                             VStack(spacing: 4) {
-                                if let emoji = option.emoji { Text(emoji).font(.system(size: 24)) }
-                                Text(option.label).font(.system(size: 14, weight: .medium)).foregroundStyle(Palette.body)
+                                if let emoji = option.emoji { Text(emoji).font(.title2) }
+                                Text(option.label).font(.subheadline.weight(.medium)).foregroundStyle(Palette.body)
                                 if let description = option.description {
-                                    Text(description).font(.system(size: 12)).foregroundStyle(Palette.muted).lineLimit(2)
+                                    Text(description).font(.footnote).foregroundStyle(Palette.muted).lines(2)
                                 }
                             }
                             .multilineTextAlignment(.center)
@@ -340,7 +340,7 @@ struct ChoiceBlockView: View {
             }
             if !locked, choice.allowRandom == true {
                 Button { shuffle() } label: {
-                    Label(String(localized: "随机抽"), systemImage: "shuffle").font(.system(size: 14, weight: .medium))
+                    Label(String(localized: "随机抽"), systemImage: "shuffle").font(.subheadline.weight(.medium))
                 }
                 .buttonStyle(.bordered)
                 .disabled(shuffling != nil)
@@ -380,7 +380,7 @@ struct ChoiceBlockView: View {
             if onPending != nil { pick([option.id]) } else { sendAlone([option.id]) }
         } label: {
             Text(option.label)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.subheadline.weight(.semibold))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
                 .foregroundStyle(primary ? Color.white : Palette.body)

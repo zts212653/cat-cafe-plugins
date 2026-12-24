@@ -122,7 +122,7 @@ struct DrawerOverlay: View {
                 .padding(.vertical, 8)
         } else if searchDone && rows.isEmpty && filteredPinned.isEmpty {
             Text("没有匹配的对话")
-                .font(.system(size: 14))
+                .font(.subheadline)
                 .foregroundStyle(Palette.faint)
                 .padding(.horizontal, 18)
                 .padding(.vertical, 14)
@@ -147,10 +147,10 @@ struct DrawerOverlay: View {
     private var searchBar: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 14, weight: .medium))
+                .font(.subheadline.weight(.medium))
                 .foregroundStyle(Palette.faint)
             TextField("搜索对话", text: $query)
-                .font(.system(size: 15))
+                .font(.subheadline)
                 .foregroundStyle(Palette.ink)
                 .tint(Palette.primary)
                 .autocorrectionDisabled()
@@ -158,7 +158,7 @@ struct DrawerOverlay: View {
             if !query.isEmpty {
                 Button { query = "" } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 15))
+                        .font(.subheadline)
                         .foregroundStyle(Palette.faint)
                 }
                 .buttonStyle(.plain)
@@ -178,17 +178,17 @@ struct DrawerOverlay: View {
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: "circle.grid.2x2")
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(Palette.body)
                     .frame(width: 20)
                 Text("更多")
-                    .font(.system(size: 15))
+                    .font(.body)
                     .foregroundStyle(Palette.ink)
                 Spacer(minLength: 6)
                 Text("记忆、定时任务")
-                    .font(.system(size: 13))
+                    .font(.footnote)
                     .foregroundStyle(Palette.faint)
-                    .lineLimit(1)
+                    .lines(1)
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 10)
@@ -200,7 +200,7 @@ struct DrawerOverlay: View {
 
     private func sectionHeader(_ title: String) -> some View {
         Text(title)
-            .font(.system(size: 13))
+            .font(.footnote)
             .foregroundStyle(Palette.faint)
             .padding(.horizontal, 18)
             .padding(.top, 10)
@@ -214,13 +214,13 @@ struct DrawerOverlay: View {
             HStack(spacing: 10) {
                 CatAvatarOrBlank(cat: conversation.cat, size: 22)
                 Text(displayName(for: conversation))
-                    .font(.system(size: 15, weight: conversation.unread > 0 ? .semibold : .regular))
+                    .font(.body.weight(conversation.unread > 0 ? .semibold : .regular))
                     .foregroundStyle(Palette.ink)
-                    .lineLimit(1)
+                    .lines(1)
                 Spacer(minLength: 4)
                 if conversation.isGeneral {
                     Text("总")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(Palette.primaryActive)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
@@ -267,13 +267,13 @@ struct DrawerOverlay: View {
             } label: {
                 HStack(spacing: 7) {
                     Image(systemName: "square.and.pencil")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.subheadline.weight(.semibold))
                     Text("新对话")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.subheadline.weight(.semibold))
                 }
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
-                .frame(height: 44)
+                .frame(minHeight: 44)
                 .background(Palette.primary, in: Capsule())
             }
             .buttonStyle(.plain)
@@ -479,13 +479,13 @@ struct MoreSheet: View {
     private func comingSoonTile(icon: String, title: String, note: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Image(systemName: icon)
-                .font(.system(size: 20, weight: .medium))
+                .font(.title3.weight(.medium))
                 .foregroundStyle(Palette.primary)
             Text(title)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.body.weight(.semibold))
                 .foregroundStyle(Palette.ink)
             Text(note)
-                .font(.system(size: 12.5))
+                .font(.footnote)
                 .foregroundStyle(Palette.faint)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -506,6 +506,7 @@ struct SettingsSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
+                    TextSizeSection()
                     macSection
                     if app.linesShown { LinesSection() }
                     EarlierPairingSection()
@@ -547,19 +548,19 @@ struct SettingsSheet: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(app.paired?.endpoint.displayName ?? "Mac")
-                        .font(.system(size: 15, weight: .medium))
+                        .font(.subheadline.weight(.medium))
                         .foregroundStyle(Palette.ink)
-                        .lineLimit(1)
+                        .lines(1)
                     if let host = app.paired?.endpoint.tunnelHost ?? app.paired?.endpoint.host {
                         Text(host)
-                            .font(.system(size: 12.5))
+                            .font(.footnote)
                             .foregroundStyle(Palette.faint)
-                            .lineLimit(1)
+                            .lines(1)
                     }
                 }
                 Spacer()
                 Button("重新配对") { confirmUnpair = true }
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(Palette.primaryActive)
                     .accessibilityIdentifier("macRepair")
             }
@@ -571,12 +572,12 @@ struct SettingsSheet: View {
             if app.watchInstalled || app.watchAsked {
                 HStack {
                     Text(app.watchAsked ? "Apple Watch 连不上" : "Apple Watch")
-                        .font(.system(size: 15))
+                        .font(.subheadline)
                         .foregroundStyle(Palette.ink)
-                        .lineLimit(1)
+                        .lines(1)
                     Spacer()
                     Button("重新配对") { Task { await app.connectWatch() } }
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.subheadline.weight(.medium))
                         .foregroundStyle(Palette.primaryActive)
                         .accessibilityIdentifier("watchRepair")
                 }

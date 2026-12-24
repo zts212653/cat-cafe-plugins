@@ -169,7 +169,7 @@ unless switched on in the plugin settings (`relayEnabled`; `relayAddress` as `ho
 | `GET /v1/conversations/:id/messages/:messageId/process` | The detail of one reply's process card, fetched when the card is shown in detail → `{"messageId", "steps": [{"tool", "summary", "status": "ok" \| "error" \| "running", "at"}], "more": <n>}`; at most 80 steps, `more` counts the rest |
 | `PUT /v1/conversations/:id/process-view` | `{"view": "brief" \| "detail"}` → `200 {"conversationId", "processView"}`. Stored on the host thread (`bubbleCli`: brief = `collapsed`, detail = `expanded`) |
 | `PUT /v1/conversations/:id/draft` | `{"text", "expectedRevision"}` → `200 {"text", "revision"}`, or `409 {"code": "draft_changed", "draft": {"text", "revision"}}` when the host draft changed since (another device typed). The host draft also holds attachments and a reply target; the gateway keeps them and only replaces the text. An empty `text` clears the text. The phone app does not call it |
-| `GET /v1/conversations/:id/children` | Everything opened from this conversation, running first → `{"conversationId", "total", "running", "conversations": [...]}` |
+| `GET /v1/conversations/:id/children` | Everything opened from this conversation, all the way down → `{"conversationId", "total", "running", "runs"?, "conversations": [...]}`; each conversation may carry `run` (see "What runs in a sub-thread"). What to look at first, then cats at work, then commands on their own, then the rest, newest first within each |
 | `GET /v1/glance?ids=<id>,<id>` | What the conversations whose slips are on screen are up to, one read for all of them (1 to 24 distinct conversation ids, each of `A-Z a-z 0-9 _ -`, at most 200 characters; no other query key; otherwise `400`). The slip sits under an approved open-thread card (`resolution.status == "approved"` with a `threadId`), as on the desktop. → `{"items": [{"conversationId", "line": {"cat": CatRef, "text", "at", "messageId"} \| null, "work": {"title", "messageId", "at", "block"?: <message work block>} \| null}]}`. From the host's `GET /api/threads/glance` (cat-cafe e0b8780a1bb), which reads each conversation only its last few messages back: `line` is the last thing a cat said there, as one line (null when none of those messages is a cat speaking); `work` is the newest work delivered among them (null when none). A saved work carries `block`, the same `work` block a message carries, and opens in the work viewer; a work the message itself carries (a picture, a file, an html block) has no `block` and opens the conversation at `messageId`. Conversations the owner may not see, or that are gone, are left out. Whether a conversation is running or waiting for the owner is not here: the app reads that from home (`working`, `waiting`), which changes live. The app reads a slip's words again when what home says about its conversation changes: who runs it, whether it waits, or its time (its star's `lastActiveAt`, else its time as a moon in a star's `kids`). A cat speaking in a moon makes the gateway read home again at once, as it does for a star. A host without this read (`404`) answers `{"items": []}`; another host error is `502`, no answer `503` |
 | `GET /v1/groups/:id` | One of the owner's groups and its conversations, owner-last-message first (fixture `group.json`) |
 | `GET /v1/conversations?scope=all&cursor=&q=` | The full list, 50 per page → `{"conversations": [...], "nextCursor": "..." \| null}` (groups are not in this list). Optional `q` filters across all conversations (title, home short name, and leading cat name, case-insensitive) before paging |
@@ -221,6 +221,22 @@ unless switched on in the plugin settings (`relayEnabled`; `relayAddress` as `ho
   `status.invocationId`, and `status.cat` (optional `CatRef`) are present so the app can stop
   exactly that run and display the exact cat actually running rather than a static fallback.
 - `running` counts conversations opened from this one that are running now (threads, not cats).
+  A command running on its own counts too, but it never makes `status` a cat at work: `status` is about cats.
+
+What runs in a sub-thread is the host's call, the groups of Home's "Happening now" (`threadRuns` of
+`GET /api/executions/active?scope=all`, cat-cafe #8932); the gateway passes it on and sorts nothing itself:
+
+- `runs`, on the `children` of `ConversationDetail` and of `GET /v1/conversations/:id/children`:
+  `{"needsLook", "working", "jobs"}`, how many of them each group holds. A conversation is in one group, the first of
+  the three it belongs to.
+- `run`, on a conversation of the children list and on an item of home's `working`:
+  `{"kind": "needsLook" | "working" | "jobs", "cats": [CatRef], "activity"?, "job"?}`. `working`: a cat is in a turn.
+  `jobs`: only a command runs, no cat is in a turn; `job` is `{"startedAt", "limitMs": <ms> | null, "finalizing"}`
+  (`finalizing`: it ended and the host is confirming the cleanup). `needsLook`: a turn silent for long, with
+  `activity` `{"kind": "quiet", "elapsedMs", "errorTail"?, "step"?: {"toolName"}}` (`elapsedMs` in whole minutes), or
+  a command past its limit, with `job`.
+- Both are left out when nothing runs there, and by a gateway or host older than them; the app then shows the total
+  and says nothing about what runs.
 
 `ConversationDetail` (`GET /v1/conversations/:id`) also carries:
 
@@ -435,7 +451,7 @@ unless switched on in the plugin settings (`relayEnabled`; `relayAddress` as `ho
     200 stars (the most it gives) stands in: a window cut by score; a host that scores more is logged once,
     and beyond those the time comes from the messages read.
   - `working`: running conversations opened from a `talking` conversation or belonging to a
-    `talking` group (`parentId` is then `group:<id>`). Of a talking group, the gateway always watches the
+    `talking` group (`parentId` is then `group:<id>`), each with its `run`. Of a talking group, the gateway always watches the
     member the owner spoke in last; of its other members and of what was opened from a slot, the ones
     alive (active within the last 10 days, or running now). One finished long ago that starts running
     again shows within the next executions read (30 s). Past the most rooms it watches (300), the running

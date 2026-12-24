@@ -132,6 +132,15 @@ SHELL_COPY_FALLBACK = os.path.normpath(
     os.path.join(HERE, "..", "CatCafeKit", "Sources", "CatCafeKit", "Resources", "todo-shell-copy-fallback.json")
 )
 ACTIVE = ("thinking", "working", "replying")
+RUN_KINDS = ("needsLook", "working", "jobs")
+
+
+def children_counts(kids):
+    """The summary of a conversation's sub-threads, as the gateway sends it."""
+    return {"total": len(kids), "running": sum(1 for c in kids if "run" in c),
+            "runs": {kind: sum(1 for c in kids if c.get("run", {}).get("kind") == kind) for kind in RUN_KINDS}}
+
+
 CONV_KEYS = ("id", "title", "pinned", "cat", "status", "running", "needsYou", "unread", "lastHumanAt", "presentation", "homePinned", "isGeneral")
 HOME_ROWS = 12
 
@@ -564,7 +573,26 @@ class State(home_asks.HomeAsks):
             self._make("thread_demo_cards", "示例：卡片怎么写", NAIGAI, "idle", "安静", unread=2),
             self._make("thread_demo_oom", "示例：向量服务内存越界", XIAOXINGXING, "error", "出错了：内存不够"),
         ]
-        self.children[main] = kids
+        # What runs in them, as the host judges it: one to look at, cats at work, a command on its own.
+        now = now_ms()
+        kids += [
+            self._make("thread_demo_silent", "示例：算子精度复核", XIAOTAIYANG, "working", "在跑命令"),
+            self._make("thread_demo_overdue", "示例：夜里的长测试", XIAOXINGXING, "replied", "刚回"),
+            self._make("thread_demo_command", "示例：打包和上传", NAIGAI, "replied", "刚回"),
+        ]
+        runs = {
+            "thread_demo_silent": {"kind": "needsLook", "cats": [XIAOTAIYANG],
+                                   "activity": {"kind": "quiet", "elapsedMs": 1_260_000, "step": {"toolName": "Bash"}}},
+            "thread_demo_overdue": {"kind": "needsLook", "cats": [XIAOXINGXING],
+                                    "job": {"startedAt": now - 5_400_000, "limitMs": 3_600_000, "finalizing": False}},
+            "thread_demo_command": {"kind": "jobs", "cats": [NAIGAI],
+                                    "job": {"startedAt": now - 3_120_000, "limitMs": None, "finalizing": False}},
+        }
+        for kid in kids:
+            run = runs.get(kid["id"]) or ({"kind": "working", "cats": [kid["cat"]]} if kid["status"]["kind"] in ACTIVE else None)
+            if run:
+                kid["run"] = run
+        self.children[main] = sorted(kids, key=lambda k: RUN_KINDS.index(k["run"]["kind"]) if "run" in k else len(RUN_KINDS))
 
         for cid, convo in self.conversations.items():
             if cid not in self.messages:
@@ -1129,6 +1157,15 @@ h1{font-size:21px;margin:0 0 8px}h2{font-size:16px;margin:20px 0 8px;color:#8F47
             self.add_message(card)
         self.emit("home", self.home_body())
         return {"cards": [c["id"] for c in cards], "conversations": [k for k, _, _ in kids], "work": work_ref}
+
+    def dispatch_slip_runs(self, kid, run):
+        """What runs on `kid` is now `run`, as home's `working` says it."""
+        with self.lock:
+            for item in self.home["working"]:
+                if item["id"] == kid:
+                    item["run"] = run
+        self.emit("home", self.home_body())
+        return {}
 
     def dispatch_slip_says(self, kid, text):
         """The cat on `kid` says something new: its last line moves and so does its time as a moon on home (the
@@ -2658,9 +2695,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.process_detail(cid, parts[4])
             if parts[3:] == ["children"]:
                 kids = STATE.children.get(cid, [])
-                return self.send_json(200, {"conversationId": cid, "total": len(kids),
-                                            "running": sum(1 for c in kids if c["status"]["kind"] in ACTIVE),
-                                            "conversations": kids})
+                return self.send_json(200, {"conversationId": cid, **children_counts(kids), "conversations": kids})
         if len(parts) == 3 and parts[:2] == ["v1", "groups"]:
             return self.group(parts[2])
         if len(parts) == 3 and parts[:2] == ["v1", "avatars"]:
@@ -2791,6 +2826,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, STATE.seed_settled_cards(body.get("conversationId") or "thread_demo_main"))
         if parts == ["dev", "dispatch-slip"]:
             return self.send_json(200, STATE.seed_dispatch_slip(body.get("conversationId") or "thread_demo_main"))
+        if parts == ["dev", "dispatch-slip-job"]:
+            job = {"startedAt": now_ms() - int(body.get("minutes") or 52) * 60_000, "limitMs": None, "finalizing": False}
+            return self.send_json(200, STATE.dispatch_slip_runs(body.get("conversationId") or "thread_demo_slip_run",
+                                                                {"kind": "jobs", "cats": [XIAOXINGXING], "job": job}))
         if parts == ["dev", "dispatch-slip-says"]:
             said = STATE.dispatch_slip_says(body.get("conversationId") or "thread_demo_slip_run", body.get("text") or "示例：又说了一句。")
             return self.send_json(200, said) if said else self.send_json(404, {"code": "not_found", "message": "No such slip"})
@@ -3190,7 +3229,7 @@ class Handler(BaseHTTPRequestHandler):
                 ]
             body = {
                 "conversation": convo_copy,
-                "children": {"total": len(kids), "running": sum(1 for c in kids if c["status"]["kind"] in ACTIVE)},
+                "children": children_counts(kids),
                 "hasMore": len(msgs) > len(page),
                 "messages": page,
                 "processView": STATE.process_views.get(cid, "brief"),

@@ -83,9 +83,12 @@ export interface GroupRecord extends QuietGroup {
 export interface ExecutionRecord extends RunningExecution {
   readonly invocationId: string | null;
   readonly cancelable: boolean;
+  /** A command running on its own: its cat is in no turn, so it is no cat at work and no run to stop from here. */
+  readonly background: boolean;
 }
 
 export interface UpstreamExecution {
+  readonly kind?: string;
   readonly executionId?: string;
   readonly turnInvocationId?: string;
   readonly threadId?: string;
@@ -151,5 +154,6 @@ export function toExecutionRecord(e: UpstreamExecution): ExecutionRecord | null 
     startedAt: e.startedAt ?? 0,
     invocationId: e.turnInvocationId ?? null,
     cancelable: e.cancelability?.state === 'cancelable',
+    background: e.kind === 'managed_command',
   };
 }

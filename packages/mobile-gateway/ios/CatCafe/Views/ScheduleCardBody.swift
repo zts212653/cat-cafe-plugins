@@ -23,7 +23,7 @@ struct ScheduleCardBody: View {
             }
             if derivation.receiptKeys.isEmpty, todo.copyStore.hasKey(reasonKey) {
                 Text(todo.t(reasonKey))
-                    .font(.system(size: 13))
+                    .font(.subheadline)
                     .foregroundStyle(Palette.body)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -58,7 +58,7 @@ struct ScheduleCardBody: View {
                     + Text(verbatim: before.isEmpty ? "—" : before).strikethrough(!before.isEmpty).foregroundColor(Palette.muted)
                     + Text(verbatim: " → ").foregroundColor(Palette.muted)
                     + Text(verbatim: after.isEmpty ? "—" : after).foregroundColor(Palette.ink).fontWeight(.semibold))
-                    .font(.system(size: 13))
+                    .font(.subheadline)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityLabel(Text(verbatim: "\(name), \(todo.t("scheduleApprovalCopy.before")): \(before), \(todo.t("scheduleApprovalCopy.after")): \(after)"))
             }
@@ -85,18 +85,18 @@ struct ScheduleCardBody: View {
         VStack(alignment: .leading, spacing: 6) {
             if !words.isEmpty {
                 Text(words)
-                    .font(.system(size: 13))
+                    .font(.subheadline)
                     .foregroundStyle(Palette.body)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let trigger, trigger["type"]?.stringValue == "cron" {
                 let zone = trigger["timezone"]?.stringValue ?? todo.t("scheduleApprovalCopy.localTimezone")
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                RowOrColumn(alignment: .firstTextBaseline, spacing: 6) {
                     Text("\(todo.t("scheduleApprovalCopy.cron"))：")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.footnote.weight(.medium))
                         .foregroundStyle(Palette.faint)
                     Text("\(trigger["expression"]?.stringValue ?? "") · \(zone)")
-                        .font(.system(size: 12.5, design: .monospaced))
+                        .font(.system(.footnote, design: .monospaced))
                         .foregroundStyle(Palette.ink)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -107,10 +107,10 @@ struct ScheduleCardBody: View {
                 let words = parameter(name, params[name])
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: name)
-                        .font(.system(size: 11.5, weight: .medium))
+                        .font(.footnote.weight(.medium))
                         .foregroundStyle(Palette.faint)
                     Text(verbatim: words.isEmpty ? "—" : words)
-                        .font(.system(size: 13))
+                        .font(.subheadline)
                         .foregroundStyle(Palette.ink)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -130,16 +130,15 @@ struct ScheduleCardBody: View {
     }
 
     private func row(_ field: ApprovalContractField) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        RowOrColumn(alignment: .firstTextBaseline, spacing: 8) {
             Text(todo.t(field.copyKey))
-                .font(.system(size: 12, weight: .medium))
+                .font(.footnote.weight(.medium))
                 .foregroundStyle(Palette.faint)
                 .frame(minWidth: 58, alignment: .leading)
             Text(value(field))
-                .font(.system(size: 13))
+                .font(.subheadline)
                 .foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
         }
     }
 
