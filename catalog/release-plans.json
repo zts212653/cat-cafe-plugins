@@ -191,6 +191,17 @@
     },
     {
       "pluginId": "official.companion",
+      "version": "0.1.0-alpha.53",
+      "integrity": "sha512-Jt0jlEhgL/V6ZaN4eLikUKLpOGF6lPLe1dvQ1cZU1gEaVqpdyn0ijYCoCSsUViyN9FrM/aWn2FDoXVrFpMa3xg==",
+      "disposition": "defer",
+      "owner": "opus56",
+      "reviewBy": "2027-01-08T08:00:00Z",
+      "sourceRef": "https://github.com/zts212653/cat-cafe-plugins/pull/420",
+      "reason": "From the living cat alone you can tell what goes on at home (Opus 5.6). The owner said on 2026-12-24, after half a day with him, that he is still wooden. A Host that sends body-household (counts and times) gives him reasons: he comes to sit by the pointer and calls when something waits for a decision, and puts a sheet down when something came in; he goes once it has been seen. The event is private to the Host; contract 0.4.0-candidate.1 and the declared bridge 1.8.0 are unchanged.",
+      "condition": "Upgrade the home instance only after a cat-cafe Host that sends body-household and admits this exact archive with the scene-box and body-gift grants is running. Activate after the owner has seen him come on his Mac."
+    },
+    {
+      "pluginId": "official.companion",
       "version": "0.1.0-alpha.52",
       "integrity": "sha512-pWpGM/onOv3N9hkAB7ClY0Q1pzWLipNAmIsMywBo6NvpGpK76ULhSABCji62d/H0yBsk1U26nx/yuxl2LDp9kw==",
       "disposition": "activate",
