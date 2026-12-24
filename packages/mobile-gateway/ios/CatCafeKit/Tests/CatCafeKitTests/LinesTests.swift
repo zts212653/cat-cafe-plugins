@@ -6,6 +6,10 @@ import XCTest
 private final class LinesStubProtocol: URLProtocol, @unchecked Sendable {
     /// Hosts that do not answer; every other request gets `routes` back.
     nonisolated(unsafe) static var down: Set<String> = []
+    /// Hosts where nothing listens on the port (connection refused, as the system reports it).
+    nonisolated(unsafe) static var refusing: Set<String> = []
+    /// Hosts that answer this status, content type and body instead.
+    nonisolated(unsafe) static var answers: [String: (status: Int, type: String, body: String)] = [:]
     nonisolated(unsafe) static var routes = Data(#"{"relay":null}"#.utf8)
     nonisolated(unsafe) static var seen: [URL] = []
 
@@ -15,13 +19,20 @@ private final class LinesStubProtocol: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         let url = request.url!
         Self.seen.append(url)
-        if Self.down.contains(url.host() ?? "") {
+        let host = url.host() ?? ""
+        if Self.down.contains(host) {
             client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
             return
         }
-        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
+        if Self.refusing.contains(host) {
+            let refused = URLError(.cannotConnectToHost, userInfo: ["_kCFStreamErrorDomainKey": 1, "_kCFStreamErrorCodeKey": 61])
+            client?.urlProtocol(self, didFailWithError: refused)
+            return
+        }
+        let answer = Self.answers[host] ?? (200, "application/json", String(decoding: Self.routes, as: UTF8.self))
+        let response = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": answer.type])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Self.routes)
+        client?.urlProtocol(self, didLoad: Data(answer.body.utf8))
         client?.urlProtocolDidFinishLoading(self)
     }
 
@@ -38,6 +49,8 @@ final class LinesTests: XCTestCase {
 
     override func setUp() {
         LinesStubProtocol.down = []
+        LinesStubProtocol.refusing = []
+        LinesStubProtocol.answers = [:]
         LinesStubProtocol.seen = []
         LinesStubProtocol.routes = Data(#"{"relay":{"host":"203.0.113.10","port":9443,"fingerprint":"\#(String(repeating: "cd", count: 32))","label":"示例云"}}"#.utf8)
     }
@@ -117,18 +130,60 @@ final class LinesTests: XCTestCase {
         XCTAssertEqual(LinesStubProtocol.seen.map { $0.host() }, ["mobile.example.com", "203.0.113.10"])
     }
 
-    func testEachLineIsTimedOnItsOwnAndOneThatDoesNotAnswerIsNil() async {
+    func testEachLineIsTimedOnItsOwnAndOneThatDoesNotAnswerSaysWhereItBroke() async {
         let c = client(relay: RelayRoute(host: "203.0.113.10", port: 9443, fingerprint: relayFp))
         c.useLines(relay: c.relayRoute, choice: .tunnel)
         let relayMs = await c.measure(.relay)
-        XCTAssertNotNil(relayMs, "timed even when it is not the chosen line")
+        XCTAssertNotNil(try? relayMs.get(), "timed even when it is not the chosen line")
         XCTAssertEqual(Set(LinesStubProtocol.seen.map { $0.host() }), ["203.0.113.10"])
         LinesStubProtocol.down = ["mobile.example.com"]
         let tunnelMs = await c.measure(.tunnel)
-        XCTAssertNil(tunnelMs)
+        XCTAssertEqual(tunnelMs, .failure(.line), "the phone did not reach Cloudflare")
         c.useLines(relay: c.relayRoute, choice: .auto)
         c.setFaster(.relay)
         XCTAssertEqual(c.lineBases(), [relay, tunnel])
+    }
+
+    /// 12-22 evening, second stretch: the Mac on a phone hotspot could not reach Cloudflare's port 7844, so Cloudflare
+    /// answered 530 while the relay (ssh over port 22) may still have worked. On 自动 the phone goes on to the relay,
+    /// and Cloudflare is not remembered as the line that answered.
+    func testOnAutoCloudflaresAnswerForAMissingMacFallsBackToTheRelay() async throws {
+        let c = client(relay: RelayRoute(host: "203.0.113.10", port: 9443, fingerprint: relayFp))
+        LinesStubProtocol.answers = ["mobile.example.com": (530, "text/html; charset=UTF-8", "error code: 1033")]
+        _ = try await c.routes()
+        _ = try await c.routes()
+        XCTAssertEqual(LinesStubProtocol.seen.map { $0.host() }, ["mobile.example.com", "203.0.113.10", "203.0.113.10"])
+        let tunnel = await c.measure(.tunnel)
+        XCTAssertEqual(tunnel, .failure(.mac), "Cloudflare reached; the Mac behind it did not answer")
+    }
+
+    /// 12-22 evening, first stretch: the Mac asleep. Cloudflare answers 530 and the relay server refuses the connection
+    /// (its forwarder runs only while the Mac's session is up): the failure says the Mac did not answer.
+    func testWhenNeitherLineReachesTheMacTheFailureSaysSo() async {
+        let c = client(relay: RelayRoute(host: "203.0.113.10", port: 9443, fingerprint: relayFp))
+        LinesStubProtocol.answers = ["mobile.example.com": (530, "text/html; charset=UTF-8", "error code: 1033")]
+        LinesStubProtocol.refusing = ["203.0.113.10"]
+        do {
+            _ = try await c.routes()
+            XCTFail("neither line reached the Mac")
+        } catch {
+            XCTAssertEqual((error as? GatewayError)?.lineBreak, .mac)
+        }
+        let relay = await c.measure(.relay)
+        XCTAssertEqual(relay, .failure(.mac))
+    }
+
+    /// An error the gateway itself sent (JSON) is its answer: the request is not sent again over the other line.
+    func testTheGatewaysOwnErrorIsNotTriedOnTheOtherLine() async {
+        let c = client(relay: RelayRoute(host: "203.0.113.10", port: 9443, fingerprint: relayFp))
+        LinesStubProtocol.answers = ["mobile.example.com": (503, "application/json", #"{"code":"upstream_unavailable","message":"Cat Café is not reachable"}"#)]
+        do {
+            _ = try await c.routes()
+            XCTFail("the gateway answered 503")
+        } catch {
+            XCTAssertEqual(error as? GatewayError, .http(status: 503, code: "upstream_unavailable", message: "Cat Café is not reachable"))
+        }
+        XCTAssertEqual(LinesStubProtocol.seen.map { $0.host() }, ["mobile.example.com"])
     }
 
     func testAGatewayOnTheLanIgnoresAnyRelay() {

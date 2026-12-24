@@ -67,6 +67,8 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
 - POST /dev/ask-edit {"id", "text"}: the cat edited what it asks; no home says so until the app reads one.
 - POST /dev/pin-delay {"ms"}: the next pin or unpin is written that late.
 - POST /dev/offline {"seconds"}: drops every connection for that long, like 断网.
+- POST /dev/no-mac {"seconds"}: for that long answers every request as Cloudflare does while the Mac's tunnel is
+  not connected (530, an HTML page), and ends the open event streams so the phone meets it at once.
 - POST /dev/home-delay {"ms"}: the next GET /v1/home takes the home as it is when the request
   comes and answers it ms later (an old read that answers late).
 - POST /dev/preview-delay {"ms"}: every routing preview answers that late (0 to stop).
@@ -400,6 +402,7 @@ class State(home_asks.HomeAsks):
         self.fixture_played = False
         self.focus = None
         self.offline_until = 0.0
+        self.no_mac_until = 0.0
         self.failed_client_ids = set()
         self.conversations = {}       # id -> Conversation
         self.messages = {}            # id -> [Message], oldest first
@@ -2407,6 +2410,14 @@ class Handler(BaseHTTPRequestHandler):
         return json.loads(raw or b"{}") if raw else {}
 
     def offline(self):
+        if time.time() < STATE.no_mac_until:
+            body = b"<html><body>error code: 1033</body></html>"
+            self.send_response(530)
+            self.send_header("Content-Type", "text/html; charset=UTF-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return True
         if time.time() < STATE.offline_until:
             self.close_connection = True
             try:
@@ -2775,6 +2786,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200 if STATE.edit_ask(body.get("id"), body.get("text") or "") else 404, {})
         if parts == ["dev", "offline"]:
             STATE.offline_until = time.time() + float(body.get("seconds", 25))
+            with STATE.lock:
+                STATE.lock.notify_all()
+            return self.send_json(200, {})
+        if parts == ["dev", "no-mac"]:
+            STATE.no_mac_until = time.time() + float(body.get("seconds", 25))
             with STATE.lock:
                 STATE.lock.notify_all()
             return self.send_json(200, {})
@@ -3896,7 +3912,7 @@ class Handler(BaseHTTPRequestHandler):
                         STATE.lock.wait(timeout=1.0)
                     pending = STATE.events[cursor:]
                     cursor = len(STATE.events)
-                if time.time() < STATE.offline_until:
+                if time.time() < max(STATE.offline_until, STATE.no_mac_until):
                     return
                 for event_id, name, data in pending:
                     self.wfile.write(f"id: {event_id}\nevent: {name}\ndata: {data}\n\n".encode("utf-8"))
