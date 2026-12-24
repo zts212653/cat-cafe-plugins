@@ -605,7 +605,7 @@ All routes below are explicitly allowlisted (never a generic reverse proxy), req
 - `GET /v1/todo/history/mentions` (`personalView`, `mentionPeriod`, `offset`, `limit`) → read-only `GET /api/concierge/work/decisions?view=unified&includeUserMentions=true&...`.
 - `POST /v1/todo/history/mentions/restore` → `POST /api/concierge/work/mentions/restore` (put a handled `@` back on To-do).
 - `GET /v1/config/thread-attention` → `GET /api/config/thread-attention` (attention groups for F128 group picker).
-- `GET /v1/cats/metadata` → `GET /api/cats` (full cat metadata for F128 effort & provider options).
+- `GET /v1/cats/metadata` → `GET /api/cats` (the host's cat catalog: names, models, and `effortOptions` / `defaultEffort`, the efforts an approval card offers for a cat; a host that sends neither gets no effort menu).
 - `GET /v1/config/cat-order` → `GET /api/config/cat-order` (`{"catOrder": ["<cat id>"]}`): the order the desktop sorts `/api/cats` by (listed ids first, then the rest as the host lists them), which the phone's `@` picker applies the same way.
 - `GET /v1/plugins/mention-targets` → `GET /api/plugin-manager/addressed-targets` (`{"targets", "knownTargets"}`): the plugins the desktop's `@` picker offers under 快捷 (`targets`). The phone's picker builds from these and `/v1/cats/metadata`, the same two sources the desktop's `buildMentionPickerView` reads.
 - `GET /v1/conversations/:id/draft` → `GET /api/threads/:id/composer-draft` (full draft text for the To-do Drafts group).

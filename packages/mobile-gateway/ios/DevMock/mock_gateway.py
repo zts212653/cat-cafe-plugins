@@ -458,17 +458,17 @@ class State(home_asks.HomeAsks):
             {"id": "grp_demo_mobile", "name": "Mobile Parity"},
             {"id": "grp_demo_infra", "name": "Core Infra"},
         ]
-        # The host catalog as `/api/cats` sends it: To-do effort reads clientId/defaultModel/cli, the `@` panel the rest.
+        # The host catalog as `/api/cats` sends it: an approval card reads effortOptions/defaultEffort, the `@` panel the rest.
         self.todo_cats_meta = [
-            mention_meta({"id": "opus55", "nickname": "宪宪", "displayName": "布偶猫 Opus 5.5", "clientId": "anthropic", "defaultModel": "claude-opus-5-5", "cli": {"effort": "max"}},
+            mention_meta({"id": "opus55", "nickname": "宪宪", "displayName": "布偶猫 Opus 5.5", "defaultModel": "claude-opus-5-5", "effortOptions": ["low", "medium", "high", "xhigh", "max"], "defaultEffort": "max"},
                          "Opus 5.5", "ragdoll", "布偶猫", "#5B21B6", ["@opus55"], "总设计、导演", lead=True),
-            mention_meta({"id": "codex63-astra", "nickname": "小星星", "displayName": "缅因猫 Astra", "clientId": "openai", "defaultModel": "gpt-6.3-astra", "cli": {"effort": "xhigh"}},
+            mention_meta({"id": "codex63-astra", "nickname": "小星星", "displayName": "缅因猫 Astra", "defaultModel": "gpt-6.3-astra", "effortOptions": ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"], "defaultEffort": "xhigh"},
                          "GPT-6.3 Astra", "maine", "缅因猫", "#D4A72C", ["@codex63-astra", "@astra"], "难题与独审"),
-            mention_meta({"id": "gemini-neon", "nickname": "奶盖", "displayName": "暹罗猫 Neon", "clientId": "google", "defaultModel": "gemini-4-neon-xhigh", "cli": {"effort": "xhigh"}},
+            mention_meta({"id": "gemini-neon", "nickname": "奶盖", "displayName": "暹罗猫 Neon", "defaultModel": "gemini-4-neon-xhigh", "effortOptions": ["low", "medium", "high", "xhigh"], "defaultEffort": "xhigh"},
                          "Gemini 4 Neon", "siamese", "暹罗猫", "#0EA5E9", ["@gemini-neon", "@neon"], "全栈攻坚、前端审美"),
-            mention_meta({"id": "codex61-sol", "nickname": "小太阳", "displayName": "缅因猫 Sol", "clientId": "openai", "defaultModel": "gpt-6.1-sol", "cli": {"effort": "high"}},
+            mention_meta({"id": "codex61-sol", "nickname": "小太阳", "displayName": "缅因猫 Sol", "defaultModel": "gpt-6.1-sol", "effortOptions": ["low", "medium", "high", "xhigh"], "defaultEffort": "high"},
                          "GPT-6.1 Sol", "maine", "缅因猫", "#3F7D4E", ["@codex61-sol", "@sol"], "日常开发上线"),
-            mention_meta({"id": "gemini-carbon", "nickname": "碳碳", "displayName": "暹罗猫 Carbon", "clientId": "google", "defaultModel": "gemini-4-carbon-high", "cli": {"effort": "high"}},
+            mention_meta({"id": "gemini-carbon", "nickname": "碳碳", "displayName": "暹罗猫 Carbon", "defaultModel": "gemini-4-carbon-high", "effortOptions": ["low", "medium", "high"], "defaultEffort": "high"},
                          "Gemini 4 Carbon", "siamese", "暹罗猫", "#1E40AF", ["@gemini-carbon", "@carbon"], "建模、前端、破局"),
         ]
         self.cat_order = ["codex61-sol", "opus55", "codex63-astra", "gemini-carbon"]
