@@ -35,7 +35,7 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
   const stored = new Map<string, unknown>();
   /** Cats the Host cannot reach right now. */
   const away = new Set<string>();
-  const threads = new Map<string, { title: string; createdBy: string }>(
+  const threads = new Map<string, { title: string; createdBy: string; lastActiveAt?: number }>(
     ['work', 'second'].map((id) => [id, { title: '干活的对话', createdBy: OWNER }]),
   );
   const messages = new Map<string, Message>();
@@ -72,7 +72,10 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
     threads: {
       get: async (id) => {
         const thread = threads.get(id);
-        return thread ? { id, createdBy: thread.createdBy } : null;
+        return thread ? { id, ...thread } : null;
+      },
+      update: async (id, { title }) => {
+        Object.assign(threads.get(id) ?? {}, { title });
       },
       create: async ({ title, participants }) => {
         if (participants?.some((id) => away.has(id))) throw new TypeError('preferredCats contains an unknown or unavailable cat');

@@ -2,7 +2,7 @@ import type { PageView } from '../src/page.ts';
 import type { Why } from '../src/refusal.ts';
 import { close, copy, get, post } from './bridge.ts';
 import { copyText as c } from './copy.ts';
-import { arrivedLetter, askedOf, button, type Friend, unsentLetter } from './letters.ts';
+import { arrivedLetter, button, type Friend, unsentLetter } from './letters.ts';
 import { plain } from './markdown.ts';
 import { escape, hasPortrait, SHARED, setPortrait, stamp } from './stamp.ts';
 
@@ -100,30 +100,26 @@ function body(v: PageView, f: Friend | undefined): string {
   if (ui.adding) return adding(v);
   if (!f) return `<div class="empty"><div class="fan">${['年糕', '橘座', '小满'].map((name) => stamp(name)).join('')}</div><h3>${c.noFriends}</h3>${button('add', c.add, 'primary')}</div>`;
   if (v.open?.deviceId !== f.deviceId) return '';
-  const { letters, asks, unsent, earlier, elsewhere } = v.open;
-  if (!letters.length && !unsent.length && !asks.length)
+  const { letters, unsent, earlier, elsewhere } = v.open;
+  if (!letters.length && !unsent.length)
     return `<div class="empty"><h3>${elsewhere ? c.noNewLetters : c.noLetters}</h3>${elsewhere ? `<p class="quiet">${c.elsewhere}</p>` : ''}</div>`;
-  const talk = [
-    ...letters.map((l) => ({ at: l.at, html: arrivedLetter(l, f, v.home.name, l.id === ui.landed, ui.unfolded) })),
-    ...asks.map((a) => ({ at: a.at, html: askedOf(a) })),
-  ].sort((a, b) => a.at - b.at);
-  return `<div class="letters">${earlier ? button('earlier', c.earlier, 'ghost') : elsewhere ? `<p class="quiet">${c.elsewhere}</p>` : ''}${talk.map((t) => t.html).join('')}${unsent.map((l) => unsentLetter(l, f, ui)).join('')}</div>`;
+  return `<div class="letters">${earlier ? button('earlier', c.earlier, 'ghost') : elsewhere ? `<p class="quiet">${c.elsewhere}</p>` : ''}${letters.map((l) => arrivedLetter(l, f, v.home.name, l.id === ui.landed, ui.unfolded)).join('')}${unsent.map((l) => unsentLetter(l, f, ui)).join('')}</div>`;
 }
 
 function writing(v: PageView, f: Friend | undefined): string {
-  const cat = v.home.duty?.name;
-  if (ui.adding || !f || !cat) return '';
+  if (ui.adding || !f || !v.home.duty) return '';
   const said = ui.said?.by ? `<p class="bad" role="alert">${escape(ui.said.text)}</p>` : '';
-  const off = ui.busy === 'write' || ui.busy === 'tell';
-  const hint = escape(c.words(f.name, cat));
-  return `${said}<textarea id="words" data-friend="${f.deviceId}" rows="1" maxlength="20000" placeholder="${hint}" aria-label="${hint}" ${off ? 'readonly' : ''}></textarea><div class="tools">${button('tell', c.letCat(cat))}${button('write', ui.busy === 'write' ? c.sending : c.send, 'primary')}</div>`;
+  const sending = ui.busy === 'write';
+  const hint = escape(c.words(f.name));
+  return `${said}<textarea id="words" data-friend="${f.deviceId}" rows="1" maxlength="20000" placeholder="${hint}" aria-label="${hint}" ${sending ? 'readonly' : ''}></textarea>${button('write', sending ? c.sending : c.send, 'primary')}`;
 }
 
 /** The box is as high as what is in it, and an empty one has nothing to send. */
 function fit(box: HTMLTextAreaElement) {
   box.style.height = 'auto';
   box.style.height = `${box.scrollHeight + 2}px`;
-  for (const b of document.querySelectorAll<HTMLButtonElement>('.tools .btn')) b.disabled = box.readOnly || !box.value.trim();
+  const send = document.querySelector<HTMLButtonElement>('#write .btn');
+  if (send) send.disabled = box.readOnly || !box.value.trim();
 }
 
 function render(toEnd = false) {
@@ -141,9 +137,9 @@ function render(toEnd = false) {
   if (field && fresh) field.value = words.get(ui.friend) ?? '';
   // In a narrow window it may have been drawn while the list was in front, where nothing has a height.
   if (field) fit(field);
-  const count = box.querySelectorAll('article,aside').length;
+  const count = box.querySelectorAll('article').length;
   if (paint('body', body(view, f)) || toEnd) {
-    const grew = box.querySelectorAll('article,aside').length > count;
+    const grew = box.querySelectorAll('article').length > count;
     if (toEnd || (atEnd && grew)) box.scrollTop = box.scrollHeight;
     else if (ui.show > MORE && grew) box.scrollTop = box.scrollHeight - fromEnd;
   }
@@ -215,14 +211,13 @@ async function submit() {
   await refresh();
 }
 
-/** He writes to the friend himself, or tells the cat on duty what to write. */
-async function say(act: 'write' | 'tell') {
+async function write() {
   const to = ui.friend;
   const text = words.get(to)?.trim();
   if (!text || ui.busy) return;
-  ui.busy = act;
+  ui.busy = 'write';
   render();
-  const { ok, result } = await press(act === 'tell' ? 'ask' : 'write', to, text);
+  const { ok, result } = await press('write', to, text);
   ui.busy = null;
   if (ok) words.delete(to);
   else if (ui.said) ui.said.by = 'words';
@@ -267,8 +262,7 @@ async function act(name: string) {
     case 'submit':
       return await submit();
     case 'write':
-    case 'tell':
-      return await say(verb);
+      return await write();
     case 'fold':
       if (!ui.unfolded.delete(id)) ui.unfolded.add(id);
       return render();
@@ -314,7 +308,7 @@ document.addEventListener('keydown', (event) => {
   const { id } = event.target as HTMLElement;
   if (event.key === 'Enter' && !event.isComposing && id === 'code') void submit();
   if (event.key === 'Enter' && !event.isComposing && id === 'note') (event.target as HTMLElement).blur();
-  if (event.key === 'Enter' && !event.isComposing && id === 'words' && (event.metaKey || event.ctrlKey)) void say('write');
+  if (event.key === 'Enter' && !event.isComposing && id === 'words' && (event.metaKey || event.ctrlKey)) void write();
   if (event.key !== 'Escape' || event.isComposing) return;
   if (!ui.menu && !ui.ask) return void close();
   Object.assign(ui, { menu: false, ask: null });

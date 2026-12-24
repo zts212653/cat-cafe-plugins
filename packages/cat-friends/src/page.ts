@@ -87,25 +87,17 @@ export class Page {
   }
 
   async #letters(deviceId: string, show: number, unsent: Letter[]) {
-    const { friends, received, exchanges, asks } = await this.#home.state.read();
+    const { friends, received, exchanges } = await this.#home.state.read();
     const mail = await this.#mail.read(deviceId);
-    const shown = mail.slice(-show);
-    const earlier = mail.length > show;
     const kept = new Set(mail.filter((m) => !m.mine).map((m) => `${deviceId}:${m.id}`));
     return {
       deviceId,
-      earlier,
+      earlier: mail.length > show,
       /** Some letters lie only in their conversations: until 0.1.0-alpha.4 none were kept for this page. */
       elsewhere:
         received.some((r) => r.deviceId === deviceId && !kept.has(r.receipt)) ||
         (!mail.length && exchanges.some((e) => e.deviceId === deviceId)),
-      letters: shown satisfies Mail[],
-      /** What he told our cats to write, next to what came of it. */
-      asks: await Promise.all(
-        asks
-          .filter((a) => a.deviceId === deviceId && (!earlier || a.at > (shown[0]?.at ?? 0)))
-          .map(async ({ id, catId, text, at }) => ({ id, to: await this.#home.catName(catId), text, at })),
-      ),
+      letters: mail.slice(-show) satisfies Mail[],
       unsent: await Promise.all(
         unsent.filter((l) => l.deviceId === deviceId).map(async (l) => ({
           id: l.id,
@@ -123,7 +115,7 @@ export class Page {
 
   async act({ body }: PageRequest) {
     const { act, id = '', value = '' } = (body ?? {}) as Record<string, string | undefined>;
-    const { befriend, post, rounds } = this.#friends;
+    const { befriend, post } = this.#friends;
     const free = async () => {};
     const does: Record<string, () => Promise<unknown>> = {
       add: () => befriend.add(value, undefined),
@@ -132,7 +124,6 @@ export class Page {
       withdraw: () => befriend.withdraw(id),
       remove: () => this.#friends.remove(id),
       write: () => post.write(id, value),
-      ask: () => rounds.ask(id, value),
       send: () => post.sendFromPage(id),
       discard: () => this.#friends.discard(id),
       note: () => this.#edit(id, (f) => void (f.note = cut(value.replace(/\s+/g, ' ').trim(), MAX_NOTE))),

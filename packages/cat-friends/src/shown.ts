@@ -1,6 +1,5 @@
 import type { Home } from './home.ts';
 import { elementsOf } from './inbox.ts';
-import { isAsk } from './letters.ts';
 import type { Letter } from './state.ts';
 
 export type Outcome = 'arrived' | 'unknown' | 'posted' | 'missing' | 'unsure';
@@ -19,7 +18,7 @@ const OUTCOME: Record<Outcome, (which: string) => string> = {
  * only in its tool call, and what the owner wrote on the page the cats would not know of.
  */
 export async function showLetter(home: Home, letter: Letter, fromCatName: string, outcome: Outcome): Promise<void> {
-  const which = letter.catId ? `${fromCatName || '猫'}给${letter.to}家${letter.toCat}的${letter.answers && !isAsk(letter.answers) ? '回信' : '信'}` : `铲屎官给${letter.to}家的信`;
+  const which = letter.catId ? `${fromCatName || '猫'}给${letter.to}家${letter.toCat}的${letter.answers ? '回信' : '信'}` : `铲屎官给${letter.to}家的信`;
   await home.host.messaging.send({
     threadId: letter.threadId,
     // A draft can fail to leave more than once.

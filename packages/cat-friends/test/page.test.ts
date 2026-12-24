@@ -114,7 +114,7 @@ test('friends are added and answered on the page, without a cat in between', asy
   assert.equal((await theirs.page.view()).friends[0]?.name, '河边的猫咖');
   // Nobody asked for it in a conversation, so the news goes where requests are announced.
   const [news] = await ours.hourPasses();
-  assert.equal(ours.threads.get(news?.threadId ?? '')?.title, '猫友 · 好友申请');
+  assert.equal(ours.threads.get(news?.threadId ?? '')?.title, '猫猫好友');
 });
 
 test("the owner's note about a friend reaches our cats and nobody else", async (t) => {

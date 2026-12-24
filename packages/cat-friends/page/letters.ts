@@ -6,7 +6,6 @@ import { escape, postmark, stamp, when } from './stamp.ts';
 type Open = NonNullable<PageView['open']>;
 type Arrived = Open['letters'][number];
 type Unsent = Open['unsent'][number];
-type Ask = Open['asks'][number];
 export type Friend = PageView['friends'][number];
 
 export const button = (act: string, label: string, kind = 'secondary', extra = '') =>
@@ -39,9 +38,6 @@ export function arrivedLetter(mail: Arrived, friend: Friend, home: string, landi
     return `<article class="said ${side}">${stamp(l.from, l.catId, person)}<div><b>${escape(l.from)}</b>${text}<span class="quiet">${escape((l.mine ? c.posted : c.heard)(when(l.at)))}</span></div></article>`;
   return paper(side, l, text, postmark(l.mine ? home : friend.name, l.at, landing), `<span class="quiet">${escape((l.mine ? c.delivered : c.received)(when(l.at)))}</span>`);
 }
-
-/** It stays at home, so it does not look like something that was sent. */
-export const askedOf = ({ to, text, at }: Ask): string => `<aside class="asked"><b>${escape(c.told(to))}</b><p>${escape(text)}</p><span class="quiet">${escape(when(at))}</span></aside>`;
 
 export function unsentLetter(unsent: Unsent, friend: Friend, ui: { ask: string | null; busy: string | null }): string {
   const l = { ...unsent, person: !unsent.from, from: unsent.from || c.myself };

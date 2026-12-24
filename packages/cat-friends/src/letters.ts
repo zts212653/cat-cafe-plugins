@@ -7,8 +7,6 @@ import type { Exchange, Friend, Letter, Link, Received, State } from './state.ts
 /** Both homes refuse a longer exchange. */
 export const MAX_HOPS = 6;
 
-export const ASK = 'ask_';
-
 export type LetterStatus = 'draft' | 'queued' | 'unknown' | 'archived';
 
 /** A draft written before its friend was removed can be read, not sent, even if they become friends again. */
@@ -23,9 +21,6 @@ export function isArchived(letter: Letter, friends: Friend[]): boolean {
   const friend = friends.find((f) => f.deviceId === letter.deviceId);
   return !friend || letter.at < friend.addedAt;
 }
-
-/** Whether what a letter answers is the owner's `Ask`, not a letter from a friend. */
-export const isAsk = (answers: string | undefined): boolean => answers?.startsWith(ASK) === true;
 
 export const linkTo = (id: string, { hop, room }: Omit<Link, 'id'>): Link => ({ id, hop, ...(room ? { room } : {}) });
 
@@ -71,15 +66,10 @@ export function chooseExchange(
   throw new Refusal(`这个对话里和${friend.name}家有 ${heard.length} 段往来。用 replyTo 写明回哪封来信，另起一封就填 new。来信：${choices.join('；') || '还没有'}`);
 }
 
-/** Another friend's own conversation, or the one where requests are announced: no place for letters with this friend. */
-export const isForOthers = (s: State, { deviceId }: Friend, threadId: string | undefined): boolean =>
-  Boolean(threadId) && (threadId === s.doorThreadId || s.friends.some((f) => f.threadId === threadId && f.deviceId !== deviceId));
-
-/** Where the two homes last talked, and who spoke there. Null starts a new exchange, also when that place is used up. */
-export function latestExchange(state: State, deviceId: string): { exchange: Link | null; writtenBy: string } {
+/** Where the two homes last talked. Null starts a new exchange, also when that place is used up. */
+export function latestExchange(state: State, deviceId: string): Link | null {
   const last = state.exchanges.findLast((e) => e.deviceId === deviceId && e.heard);
-  const writtenBy = state.received.findLast((r) => r.exchangeId === last?.id)?.fromCat ?? '';
-  return { exchange: last && !last.spent ? linkTo(last.id, last) : null, writtenBy };
+  return last && !last.spent ? linkTo(last.id, last) : null;
 }
 
 /** One hop on in the exchange it continues. A used-up exchange starts afresh, at hop 1. */
@@ -94,7 +84,6 @@ export function nextHop(state: State, letter: Letter): Link {
 /** Records a letter that left, or may have. The friend's answer can already be in, so this only ever moves forward. */
 export function noteSent(state: State, letter: Letter, sentAs: Link): void {
   for (const r of state.received) if (r.messageId === letter.answers) Object.assign(r, { answered: true, waiting: false });
-  for (const a of state.asks) if (a.id === letter.answers) a.done = true;
   const same = (e: Exchange, id: string | undefined) => e.id === id && e.deviceId === letter.deviceId;
   for (const e of state.exchanges) if (letter.exchange?.id !== sentAs.id && same(e, letter.exchange?.id)) e.spent = true;
   const live = state.exchanges.find((e) => same(e, sentAs.id));
