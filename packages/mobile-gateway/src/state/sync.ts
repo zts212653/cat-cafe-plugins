@@ -11,8 +11,9 @@ import {
 } from '../constants.js';
 import { Presenter, statusFor } from '../model/present.js';
 import { agentEffect, type AgentEvent } from '../model/agent-events.js';
-import { mapMessage } from '../model/messages.js';
+import { catIdOf, mapMessage, type UpstreamMessage } from '../model/messages.js';
 import { parseUpstreamProposal } from '../model/proposals.js';
+import { subagentsOf } from '../model/subagents.js';
 import type { ConversationStatus, Message } from '../model/protocol.js';
 import { ACTIVITY_WINDOW_DAYS, descendantsOf, leadingCat } from '../model/quiet-view.js';
 import { applyActivity, KeyedThrottle, sameStatus, type ActivityEvent } from '../model/status.js';
@@ -37,6 +38,8 @@ const BACKFILL_PAGE = 30;
 const MAX_ROOMS = 300;
 /** A live cat with no matching run in the executions list for this long is taken as finished. */
 const ORPHAN_ACTIVITY_MS = 8000;
+/** News of helpers comes in bursts (a batch can have dozens): the reply is read once per this long. */
+const HELPERS_READ_MS = 750;
 /** A read position request the host could not take (busy, unreachable) is sent again after these waits. */
 const READ_RETRY_MS = [2000, 5000, 10000];
 /** Per conversation, the most message ids kept as taken by the host (not sent again). */
@@ -70,6 +73,8 @@ export class Sync {
   #stopped = false;
   readonly #timers: NodeJS.Timeout[] = [];
   readonly #messages: MessageIntake;
+  /** Per reply being written: its helpers were heard to do something, read how they are doing. */
+  readonly #helpers: KeyedDebounce;
   readonly #threadMeta: KeyedDebounce;
   readonly #executions: KeyedDebounce;
   /** The host's stars and waiting items. */
@@ -95,7 +100,17 @@ export class Sync {
     this.#o = options;
     this.#now = options.now ?? Date.now;
     const log = options.log;
-    this.#messages = new MessageIntake({ upstream: options.upstream, store: options.store, log, fresh: (id, messages) => this.#fresh(id, messages) });
+    this.#messages = new MessageIntake({
+      upstream: options.upstream,
+      store: options.store,
+      log,
+      fresh: (id, messages) => this.#fresh(id, messages),
+      unfinished: (id, message) => this.#publishSubagents(id, message),
+    });
+    this.#helpers = new KeyedDebounce(HELPERS_READ_MS, async (key) => {
+      const [threadId, messageId] = JSON.parse(key) as [string, string];
+      if (this.#o.focused().has(threadId)) this.#messages.read(threadId, [messageId]);
+    }, log);
     this.#threadMeta = new KeyedDebounce(500, (id) => this.#refreshThread(id), log);
     this.#executions = new KeyedDebounce(800, () => this.#executionsRead.run(), log);
     this.homeData = new HomeDataSync({ upstream: options.upstream, store: options.store, log, changed: () => this.changed(), now: this.#now });
@@ -161,6 +176,7 @@ export class Sync {
     this.#readNotYet.clear();
     this.#messages.stop();
     this.#threadMeta.stop();
+    this.#helpers.stop();
     this.#executions.stop();
     this.homeData.stop();
     this.#o.labels.stop();
@@ -691,7 +707,22 @@ export class Sync {
     });
   }
 
+  /**
+   * How the helpers of a reply still being written are doing, to the devices that have it open (as `delta`): the
+   * reply itself comes as a `message` only once it is done, and carries them then.
+   */
+  #publishSubagents(threadId: string, m: UpstreamMessage): void {
+    if (!this.#o.focused().has(threadId)) return;
+    const subagents = subagentsOf(m.subexecutions);
+    const catId = catIdOf(m);
+    if (!subagents || !catId) return;
+    this.#o.hub.publish('subagents', { conversationId: threadId, messageId: m.id, catId, subagents }, { focus: threadId });
+  }
+
   #agentMessage(threadId: string, m: AgentEvent): void {
+    // News of a helper names the reply it works for; what it says is counted by the host, so read it there.
+    if (m.semanticEvent?.kind === 'subexecution' && m.messageId && this.#o.focused().has(threadId))
+      this.#helpers.trigger(JSON.stringify([threadId, m.messageId]));
     const effect = agentEffect(m, this.#now(), (catId) => this.#o.store.cats.get(catId)?.name ?? catId);
     if (!effect) return;
     if (effect.persistedMessageId) {

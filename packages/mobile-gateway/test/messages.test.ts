@@ -129,6 +129,54 @@ const progressCard = {
   ],
 };
 
+/** What cat-cafe's `viewReplySubexecutions` gives for two helpers, one back with its report, one that failed. */
+const helpers = {
+  total: 2,
+  running: 0,
+  failed: 1,
+  interrupted: 0,
+  completed: 1,
+  phases: [
+    {
+      finished: 1,
+      total: 2,
+      shown: [
+        {
+          key: '["[\\"exec_demo\\",\\"turn_demo\\"]","a"]',
+          title: '查 A 队的对照',
+          taskId: 'a',
+          name: 'Explore',
+          status: 'completed',
+          depth: 0,
+          startedAt: 1795959850000,
+          durationMs: 31000,
+          reports: [
+            {
+              id: '3',
+              at: 1795959881000,
+              phase: 'final_answer',
+              content: 'A 队的新对照跑到 **18.8 ms**。'
+            }
+          ]
+        },
+        {
+          key: '["[\\"exec_demo\\",\\"turn_demo\\"]","b"]',
+          title: '翻 B 队的旧记录',
+          taskId: 'b',
+          name: 'general-purpose',
+          status: 'failed',
+          depth: 0,
+          startedAt: 1795959850400,
+          durationMs: 11600,
+          reason: '示例：没找到那份记录',
+          reports: []
+        }
+      ],
+      folded: []
+    }
+  ]
+};
+
 /** Upstream messages (output layouts, cards in `extra.rich`, a reply preview) for the three fixture messages. */
 function upstreamConversation(): UpstreamMessage[] {
   return [
@@ -147,6 +195,7 @@ function upstreamConversation(): UpstreamMessage[] {
     cat({
       replyTo: 'msg_demo_0202',
       replyPreview: { content: '推理优化那件事现在怎么样了' },
+      subexecutions: helpers,
       ...streamed(
         'inv_demo_0203',
         ['我去推理优化那条线看一下最新的对照。'],
