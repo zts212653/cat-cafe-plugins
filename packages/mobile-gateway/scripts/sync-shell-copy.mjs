@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const target = new URL('../ios/CatCafeKit/Sources/CatCafeKit/Resources/todo-shell-copy-fallback.json', import.meta.url);
-const ios = fileURLToPath(new URL('../ios/', import.meta.url));
+const pkg = fileURLToPath(new URL('../', import.meta.url));
 
 export const namespaces = new Set([
   'approvalEffectCopy', 'approvalHistoryCopy', 'approvalMemberCopy', 'approvalResultLineCopy',
@@ -189,19 +189,21 @@ export const droppedByDesktop = new Set([
 ]);
 
 /**
- * How the app draws a key: `'named'` when its Swift spells the key out, the prefix when an interpolated
- * `"namespace.part\(…)"` could reach it, `undefined` when nothing does. Any literal counts, so this errs on keeping.
+ * How the app draws a key: `'named'` when its code spells the key out, the prefix when the key is built on it
+ * (`"ns.part." + x`, `"ns.part\(x)"`, `'ns.part.' + x`, `` `ns.part.${x}` ``), `undefined` when nothing does. It reads
+ * the app's Swift and the gateway's TypeScript (which sends the phone keys to draw). Any literal counts, so this errs
+ * on keeping.
  */
 export function appDrawing() {
   const named = new Set();
   const prefixes = new Set();
-  for (const dir of ['CatCafe', 'CatCafeKit/Sources']) {
-    for (const file of readdirSync(join(ios, dir), { recursive: true })) {
-      if (!file.endsWith('.swift')) continue;
-      const source = readFileSync(join(ios, dir, file), 'utf8');
-      for (const [, path, end] of source.matchAll(/"([a-z][A-Za-z0-9]*(?:\.[A-Za-z0-9_]+)*\.?)(\\\(|")/g)) {
+  for (const dir of ['ios/CatCafe', 'ios/CatCafeKit/Sources', 'src']) {
+    for (const file of readdirSync(join(pkg, dir), { recursive: true })) {
+      if (!file.endsWith('.swift') && !file.endsWith('.ts')) continue;
+      const source = readFileSync(join(pkg, dir, file), 'utf8');
+      for (const [, , path, end] of source.matchAll(/(["'`])([a-z][A-Za-z0-9]*(?:\.[^\s"'`\\.${}()]+)*\.?)(\\\(|\$\{|\1)/g)) {
         if (!path.includes('.')) continue;
-        if (end === '"') named.add(path);
+        if (end.length === 1 && !path.endsWith('.')) named.add(path);
         else prefixes.add(path);
       }
     }
@@ -223,8 +225,8 @@ export function rebuild({ v, version, entries }, bundled, drawnBy) {
 
   const how = (key) => {
     const drawn = drawnBy(key);
-    if (drawn === 'named') return 'named in Swift';
-    if (drawn) return `through "${drawn}\\(…)"`;
+    if (drawn === 'named') return 'named in the code';
+    if (drawn) return `built on "${drawn}"`;
     return individualKeys.has(key) ? 'in individualKeys' : undefined;
   };
   const unlisted = Object.keys(bundled).filter((key) => !entries[key] && !droppedByDesktop.has(key) && how(key));
@@ -238,7 +240,7 @@ export function rebuild({ v, version, entries }, bundled, drawnBy) {
   const stale = [...droppedByDesktop].flatMap((key) => {
     if (entries[key]) return [`  ${key} (the desktop has it again)`];
     if (!bundled[key]) return [`  ${key} (not bundled either)`];
-    return how(key) ? [] : [`  ${key} (drawn nowhere here)`];
+    return drawnBy(key) ? [] : [`  ${key} (drawn nowhere here)`];
   });
   if (stale.length) throw new Error('Unlist from droppedByDesktop:\n' + stale.join('\n'));
 

@@ -16,9 +16,12 @@ function desktopWithout(...keys: string[]) {
   return { v: 1, version: 'test', entries: Object.fromEntries(entries) };
 }
 
-test('the app reaches a key by naming it in full or through an interpolated key above it', () => {
+test('the app reaches a key by naming it in full or by building it on a prefix', () => {
   assert.equal(drawnBy('mailboxEntryCopy.accountabilityHint'), 'named');
+  // "mailboxV2Copy.nonApprovalKinds.\(key)"
   assert.equal(drawnBy('mailboxV2Copy.nonApprovalKinds.collective'), 'mailboxV2Copy.nonApprovalKinds.');
+  // "listenModeCopy." + name
+  assert.equal(drawnBy('listenModeCopy.annotate'), 'listenModeCopy.');
   assert.equal(drawnBy('newConversationCopy.directoryBrowser.retry'), undefined);
 });
 
@@ -36,8 +39,8 @@ test('a key the desktop newly drops while the app still draws it stops the sync 
   assert.throws(
     () => rebuild(desktopWithout('mailboxV2Copy.replyFailed', 'happeningCopy.groups.jobs'), bundled, drawnBy),
     ({ message }: Error) =>
-      message.includes('mailboxV2Copy.replyFailed (named in Swift)') &&
-      message.includes('happeningCopy.groups.jobs (through "happeningCopy.groups.\\(…)")'),
+      message.includes('mailboxV2Copy.replyFailed (named in the code)') &&
+      message.includes('happeningCopy.groups.jobs (built on "happeningCopy.groups.")'),
   );
 });
 
@@ -47,4 +50,7 @@ test('a listed key the desktop has again, or that nothing here draws any more, h
   assert.throws(() => rebuild(back, bundled, drawnBy), /mailboxEntryCopy\.accountabilityHint \(the desktop has it again\)/);
   const forgotten = (key: string) => (key === 'mailboxEntryCopy.collectiveResultReady' ? undefined : drawnBy(key));
   assert.throws(() => rebuild(desktopWithout(), bundled, forgotten), /collectiveResultReady \(drawn nowhere here\)/);
+  // Being one of the individually picked keys does not keep it listed once nothing draws it.
+  const unpicked = (key: string) => (key === 'connectionCopy.open' ? undefined : drawnBy(key));
+  assert.throws(() => rebuild(desktopWithout(), bundled, unpicked), /connectionCopy\.open \(drawn nowhere here\)/);
 });
