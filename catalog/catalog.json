@@ -4358,6 +4358,23 @@
       ],
       "versions": [
         {
+          "version": "0.1.0-alpha.1",
+          "contractVersion": "0.4.0-candidate.0",
+          "manifestPath": "plugin.yaml",
+          "artifact": {
+            "kind": "github-release",
+            "packageName": "@clowder-ai/usage-lens",
+            "version": "0.1.0-alpha.1",
+            "tarballUrl": "https://github.com/zts212653/cat-cafe-plugins/releases/download/plugin-usage-lens-v0.1.0-alpha.1/clowder-ai-usage-lens-0.1.0-alpha.1-darwin-arm64.tgz",
+            "integrity": "sha512-YOSz9xUymhuxt0/XbEF/wd+wtd5QvutzXx7lYn3HsDchLqwVCrRv5tqeC0dij9/OMwABrV1eoWP3+3zgdPH2qQ==",
+            "shasum": "38a118d717361fce2697cec0d4de2c983db545f4",
+            "provenance": {
+              "repository": "https://github.com/zts212653/cat-cafe-plugins",
+              "sourceDirectory": "packages/usage-lens"
+            }
+          }
+        },
+        {
           "version": "0.1.0-alpha.0",
           "contractVersion": "0.4.0-candidate.0",
           "manifestPath": "plugin.yaml",
