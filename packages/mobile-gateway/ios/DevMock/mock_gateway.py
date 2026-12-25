@@ -104,10 +104,12 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
   read-only, as if the phone had no room, or writable again (also when the mock stops).
 - GET /dev/outbox?conversationId=<id> & POST /dev/outbox {"conversationId", "messages"}: reads or seeds the
   app's outbox file for that conversation on the simulator (--sim).
+- POST /dev/accounts {"scene", "switch", "delayMs"}: the account page's made-up accounts (`accounts_fixture.py`).
 - POST /dev/forget-phone: the Mac no longer knows the phone: its key answers 401 device_unknown until it
   pairs again.
 """
 
+import accounts_fixture
 import home_activity_fixture as home_activity
 import home_asks_fixture as home_asks
 import subagents_fixture
@@ -405,6 +407,7 @@ class State(home_asks.HomeAsks):
         self.height_widgets = {}
         self.lock = threading.Condition()
         self.home = home_asks.with_source_hashes(load_fixture("home.json"))
+        self.accounts = accounts_fixture.Accounts()
         self.start_asks()
         self.home_removed = set()
         self.primary_cats = {}
@@ -2498,6 +2501,16 @@ class Handler(BaseHTTPRequestHandler):
             return True
         return False
 
+    def accounts(self, method, parts, query, body):
+        found = STATE.accounts.answer(method, parts, query, body)
+        if found is None:
+            return self.error(404, "not_found", "没有这个口")
+        status, answer = found
+        if answer is None:  # done, and the phone never hears of it
+            self.close_connection = True
+            return self.connection.shutdown(socket.SHUT_RDWR)
+        self.send_json(status, answer)
+
     def phone_storage(self, writable):
         folder = phone_folder()
         if folder is None or not os.path.isdir(folder):
@@ -2601,6 +2614,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(400, {"code": "bad_request", "message": "ids must be 1–24 conversation ids"})
             with STATE.lock:
                 return self.send_json(200, {"items": [copy.deepcopy(STATE.glances[i]) for i in ids if i in STATE.glances]})
+        if parts[:2] == ["v1", "accounts"]:
+            return self.accounts("GET", parts[2:], query, {})
         if parts == ["v1", "routes"]:
             # No relay line here: the mock is one address (protocol "Relay line").
             return self.send_json(200, {"relay": None})
@@ -2829,6 +2844,8 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["dev", "forget-phone"]:
             STATE.device_key = "forgotten-" + secrets.token_hex(8)
             return self.send_json(200, {})
+        if parts == ["dev", "accounts"]:
+            return self.send_json(200, STATE.accounts.play(body))
         if parts == ["dev", "send-delay"]:
             STATE.send_delay_ms = int(body.get("ms", 0))
             return self.send_json(200, {})
@@ -3014,6 +3031,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {"hold": STATE.prepare_gate is not None})
         if not self.authorized():
             return
+        if parts[:2] == ["v1", "accounts"]:
+            return self.accounts("POST", parts[2:], {}, body)
         if parts == ["v1", "speech", "input", "start"]:
             STATE.speech_ready = True
             return self.send_json(200, {"ok": True})
