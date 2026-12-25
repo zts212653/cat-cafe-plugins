@@ -567,6 +567,8 @@ final class PhoneTodoBilingualUITests: XCTestCase {
             XCTAssertEqual(group.label, zh ? "群聊" : "Group chat")
             let collapsed = app.buttons["processBrief-msg_demo_0203"]
             let expanded = app.buttons["processDetail-msg_demo_0203"]
+            // The light row under each reply makes the conversation taller: go back up to that reply.
+            scrollBack(to: collapsed, maxSwipes: 6)
             must(collapsed, 10)
             XCTAssertEqual(collapsed.label, zh ? "收起" : "Collapsed")
             XCTAssertEqual(expanded.label, zh ? "展开" : "Expanded")
@@ -576,12 +578,15 @@ final class PhoneTodoBilingualUITests: XCTestCase {
             XCTAssertEqual(group.label, zh ? "执行记录" : "Activity")
             let text = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", "目标是单卡")).firstMatch
             must(text, 8)
-            text.doubleTap()
+            // A long-press in the middle of the words selects one and opens the edit menu, 「引用回复」 first.
+            // (XCUIElement's own hit point can be the first glyph, which selects nothing.)
+            text.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1)
             let quoteTitle = zh ? "引用回复" : "Reply"
-            let quote = app.menuItems[quoteTitle]
-            if !quote.waitForExistence(timeout: 4) { text.press(forDuration: 1) }
-            let button = quote.exists ? quote : app.buttons[quoteTitle]
+            let button = app.menuItems[quoteTitle]
             must(button, 6)
+            // The system's word selection, not a whole-message menu: its own copy sits beside 「引用回复」. The system menu
+            // speaks the simulator's language, not the app's (this test switches only the app's), so either word counts.
+            XCTAssertTrue(app.menuItems["拷贝"].exists || app.menuItems["Copy"].exists, "the edit menu of a selection")
             shot("conversation-\(language)-quote")
             let seq = mock.lastSeq()
             button.tap()
@@ -603,6 +608,14 @@ final class PhoneTodoBilingualUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["workViewerMetadata"].label, expected)
         app.buttons["workViewerClose"].tap()
         must(element("worksTab"), 8)
+    }
+
+    /// Drags the conversation down (towards older messages) until `target` is on screen.
+    private func scrollBack(to target: XCUIElement, maxSwipes: Int) {
+        for _ in 0..<maxSwipes where !(target.exists && target.isHittable) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)))
+        }
     }
 
     private func scrollHandledTo(_ target: XCUIElement, maxSwipes: Int) {

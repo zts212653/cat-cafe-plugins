@@ -188,8 +188,8 @@ final class PhoneLearningUITests: XCTestCase {
         let text = app.textViews.matching(NSPredicate(format: "value == %@", second)).firstMatch
         wait(text)
         mock.call("POST", "dev/learning", body: ["disconnectNextStream": true])
-        text.press(forDuration: 1)
-        let listen = app.buttons["听"]
+        // Whole-message listening sits in the light row under the reply.
+        let listen = app.buttons["listenMessage-\(bubbleID)"]
         wait(listen)
         listen.tap()
         wait(app.staticTexts["家里的 Mac 没连上，现在听不了"])
@@ -209,9 +209,12 @@ final class PhoneLearningUITests: XCTestCase {
         XCTAssertTrue(app.buttons["openTodoButton"].isHittable)
         try shot("message-listen")
         app.buttons["listen-closeListen"].tap()
+        // A long-press selects the word under the finger, 「引用回复」 first in the edit menu (as in ChatGPT).
         text.press(forDuration: 1)
-        let quote = app.buttons["引用回复"]
+        let quote = app.menuItems["引用回复"]
         wait(quote)
+        // The system's word selection, not a whole-message menu: its own 「拷贝」 sits beside 「引用回复」.
+        XCTAssertTrue(app.menuItems["拷贝"].exists, "the edit menu of a selection")
         quote.tap()
         wait(element("composerQuoteBar"))
         // A new simulator presents the keyboard's one-time slide-to-type sheet.
@@ -221,9 +224,12 @@ final class PhoneLearningUITests: XCTestCase {
         try shot("quote-bubble")
         let sent = try sendQuote()
         XCTAssertEqual(sent["messageId"] as? String, bubbleID)
-        XCTAssertEqual(sent["text"] as? String, second)
-        XCTAssertEqual(sent["selectionStart"] as? Int, first.utf16.count + 2)
-        XCTAssertEqual(sent["selectionEnd"] as? Int, first.utf16.count + 2 + second.utf16.count)
+        let word = try XCTUnwrap(sent["text"] as? String)
+        XCTAssertTrue(second.split(separator: " ").contains(Substring(word)), "a word of the pressed bubble, saw \(word)")
+        let start = try XCTUnwrap(sent["selectionStart"] as? Int)
+        let end = try XCTUnwrap(sent["selectionEnd"] as? Int)
+        XCTAssertGreaterThanOrEqual(start, first.utf16.count + 2, "inside the second paragraph")
+        XCTAssertEqual(((first + "\n\n" + second) as NSString).substring(with: NSRange(location: start, length: end - start)), word)
         // DevMock streams a reply to our send. Wait for its final bubble so it
         // cannot push the word away from the second tap.
         let reply = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", "有不顺手的地方直接跟我说")).firstMatch
@@ -253,9 +259,158 @@ final class PhoneLearningUITests: XCTestCase {
         let selected = try sendQuote()
         XCTAssertEqual(selected["messageId"] as? String, wordID)
         XCTAssertEqual(selected["text"] as? String, "these")
-        let start = ("> " + line + "\n> Select ").utf16.count
-        XCTAssertEqual(selected["selectionStart"] as? Int, start)
-        XCTAssertEqual(selected["selectionEnd"] as? Int, start + "these".utf16.count)
+        let wordStart = ("> " + line + "\n> Select ").utf16.count
+        XCTAssertEqual(selected["selectionStart"] as? Int, wordStart)
+        XCTAssertEqual(selected["selectionEnd"] as? Int, wordStart + "these".utf16.count)
+    }
+
+    /// A paragraph and the list under it are one text, so a selection runs from one into the next; the light
+    /// row under the reply quotes all of it.
+    func testSelectionRunsAcrossBlocksAndTheRowQuotesTheWholeReply() throws {
+        try launch()
+        element("star-thread_demo_main").tap()
+        wait(element("composerField"))
+        let body = "Two steps:\n- Pull the branch\n- Run the tests"
+        let id = try insertMessage(body)
+        let run = app.textViews.matching(NSPredicate(format: "value CONTAINS %@ AND value CONTAINS %@", "Two steps:", "Run the tests")).firstMatch
+        wait(run)
+        XCTAssertTrue(app.buttons["copyMessage-\(id)"].exists)
+        try shot("selection-run")
+        waitForQuiet()
+        // The second item's middle word, selected in the joined text, quotes that word at its place in the body.
+        run.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.84)).doubleTap()
+        let menu = app.menuItems["引用回复"]
+        wait(menu)
+        menu.tap()
+        wait(element("composerQuoteBar"))
+        let tip = app.buttons["Continue"]
+        if tip.waitForExistence(timeout: 2) { tip.tap() }
+        let selected = try sendQuote()
+        XCTAssertEqual(selected["messageId"] as? String, id)
+        let word = try XCTUnwrap(selected["text"] as? String)
+        let start = try XCTUnwrap(selected["selectionStart"] as? Int)
+        let end = try XCTUnwrap(selected["selectionEnd"] as? Int)
+        XCTAssertEqual((body as NSString).substring(with: NSRange(location: start, length: end - start)), word)
+        XCTAssertGreaterThanOrEqual(start, ("Two steps:\n- Pull the branch\n- ").utf16.count, "a word of the second item, saw \(word)")
+        // DevMock streams a reply to our send: let it settle before pressing the row.
+        wait(app.textViews.matching(NSPredicate(format: "value CONTAINS %@", "有不顺手的地方直接跟我说")).firstMatch, seconds: 24)
+
+        app.buttons["quoteMessage-\(id)"].tap()
+        wait(element("composerQuoteBar"))
+        let whole = try sendQuote()
+        XCTAssertEqual(whole["text"] as? String, body)
+        XCTAssertEqual(whole["selectionStart"] as? Int, 0)
+        XCTAssertEqual(whole["selectionEnd"] as? Int, body.utf16.count)
+    }
+
+    /// A code block's 「复制」 puts its code, and only its code, on the clipboard: pasted into the composer to check,
+    /// as a person would (the test runner reading the clipboard itself would ask for permission).
+    func testCodeBlockCopiesItsCode() throws {
+        try launch()
+        element("star-thread_demo_main").tap()
+        wait(element("composerField"))
+        let code = "pnpm --filter kit test"
+        _ = try insertMessage("Run this:\n\n```bash\n\(code)\n```\n\nThen tell me.")
+        wait(app.textViews.matching(NSPredicate(format: "value CONTAINS %@", code)).firstMatch)
+        // The newest code block is the one just inserted, at the bottom.
+        let copy = app.buttons.matching(identifier: "codeCopy").allElementsBoundByIndex.last
+        let button = try XCTUnwrap(copy, "a code block's copy button")
+        XCTAssertEqual(button.label, "复制代码")
+        try shot("code-block")
+        button.tap()
+        XCTAssertEqual(button.value as? String, "已复制")
+        try shot("code-block-copied")
+
+        let editor = element("composerField")
+        editor.tap()
+        let paste = app.menuItems["粘贴"]
+        if !paste.waitForExistence(timeout: 2) { editor.tap() }
+        if !paste.waitForExistence(timeout: 2) { editor.press(forDuration: 1.2) }
+        wait(paste)
+        paste.tap()
+        let pasted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@", code), object: editor)
+        XCTAssertEqual(XCTWaiter.wait(for: [pasted], timeout: 5), .completed)
+        XCTAssertFalse((editor.value as? String ?? "").contains("Run this"), "only the code, not the message")
+    }
+
+    // The conversation shows a cat's reply in bubbles split at blank lines, each mapped back to its place in the
+    // reply on its own; these replies have no blank line, so each is one bubble and the run inside it is what is tested.
+
+    /// A heading, or a heading that is only a link with no words, sits in a run without breaking the conversation.
+    func testEmptyHeadingsKeepTheConversation() throws {
+        try launch()
+        element("star-thread_demo_main").tap()
+        wait(element("composerField"))
+        // Joining this run used to read the style of an empty block's last character, which crashed the app.
+        _ = try insertMessage("#\nWords under an empty heading\n## [](https://example.org)\nWords after an empty link")
+        wait(app.textViews.matching(NSPredicate(format: "value CONTAINS %@ AND value CONTAINS %@",
+                                                "Words under an empty heading", "Words after an empty link")).firstMatch)
+        try shot("selection-empty-blocks")
+    }
+
+    /// The same words on both sides of a rule are two runs that look alike; the pressed copy is quoted at its own
+    /// place in the reply, not the first copy's.
+    func testRepeatedWordsQuoteThePressedCopy() throws {
+        try launch()
+        element("star-thread_demo_main").tap()
+        wait(element("composerField"))
+        let body = "snowfall\n-----\nsnowfall"
+        let id = try insertMessage(body)
+        let copies = app.textViews.matching(NSPredicate(format: "value == %@", "snowfall"))
+        let second = copies.element(boundBy: 1)
+        wait(second)
+        waitForQuiet()
+        second.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1)
+        let menu = app.menuItems["引用回复"]
+        wait(menu)
+        menu.tap()
+        wait(element("composerQuoteBar"))
+        let tip = app.buttons["Continue"]
+        if tip.waitForExistence(timeout: 2) { tip.tap() }
+        let selected = try sendQuote()
+        XCTAssertEqual(selected["messageId"] as? String, id)
+        XCTAssertEqual(selected["text"] as? String, "snowfall")
+        let place = ("snowfall\n-----\n" as NSString).length
+        XCTAssertEqual(selected["selectionStart"] as? Int, place, "the pressed copy's place, not the first copy's")
+        XCTAssertEqual(selected["selectionEnd"] as? Int, place + ("snowfall" as NSString).length)
+    }
+
+    /// A link in a reply's table goes where a link in its words goes: an in-app link opens that conversation here.
+    /// Back again, the words of a plain cell still select for 「引用回复」.
+    func testALinkInATableOpensItsConversationAndCellsStillQuote() throws {
+        try launch()
+        element("star-thread_demo_main").tap()
+        wait(element("composerField"))
+        _ = try insertMessage("| 入口 | 状态 |\n| --- | --- |\n| [看 A 队](/thread/thread_demo_team_a) | 完成 |")
+        // The cell's text view, all of whose words are the link, is a Link to accessibility as well, with the link
+        // itself inside it: tap the innermost (the last match). The outer view fills the cell, so its centre can miss the words.
+        let links = app.links.matching(NSPredicate(format: "label == %@", "看 A 队"))
+        wait(links.firstMatch)
+        waitForQuiet()
+        // Team A's own replies show only in its conversation. (Its head names whichever cat is working, and the main
+        // conversation's shelf can show the group's name, so neither tells the two apart.)
+        let teamA = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "copyMessage-msg_demo_team_a_")).firstMatch
+        XCTAssertFalse(teamA.exists, "still in the main conversation")
+        links.element(boundBy: links.count - 1).tap()
+        XCTAssertTrue(teamA.waitForExistence(timeout: 10), "the cell's link opened team A's conversation")
+        try shot("table-link-opened")
+
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let plain = app.textViews.matching(NSPredicate(format: "value == %@", "完成")).firstMatch
+        wait(plain)
+        waitForQuiet()
+        plain.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1)
+        wait(app.menuItems["引用回复"])
+        try shot("table-cell-quote-menu")
+    }
+
+    /// A reply still arriving lays the conversation out again, and that closes the edit menu a press has just opened
+    /// (the words stay selected, the menu is gone). Wait until no cat is answering here before pressing.
+    private func waitForQuiet(file: StaticString = #filePath, line: UInt = #line) {
+        let answering = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element("stopButton"))
+        XCTAssertEqual(XCTWaiter.wait(for: [answering], timeout: 30), .completed, "a cat was still answering", file: file, line: line)
+        sleep(1)
     }
 
     private func insertMessage(_ text: String) throws -> String {
