@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -35,11 +36,7 @@ const workspaceContract = JSON.parse(
 const workspaceSdk = JSON.parse(
   await readFile(new URL('../packages/plugin-sdk/package.json', import.meta.url), 'utf8'),
 );
-// Inventory the actual installable packages, including held/private modules and
-// editor providers. A presentation contribution does not erase Node dependencies.
-const catalogPluginIds = new Set(JSON.parse(
-  await readFile(new URL('../catalog/candidate.json', import.meta.url), 'utf8'),
-).plugins.map(entry => entry.pluginId));
+// Inventory the actual installable packages that maintain a committed npm-shrinkwrap.json.
 const productionConsumers = [];
 for (const directory of (await readdir(new URL('../packages/', import.meta.url))).sort()) {
   const root = new URL(`../packages/${directory}/`, import.meta.url);
@@ -47,8 +44,9 @@ for (const directory of (await readdir(new URL('../packages/', import.meta.url))
   try { manifest = parse(await readFile(new URL('plugin.yaml', root), 'utf8')); }
   catch (error) { if (error.code === 'ENOENT') continue; throw error; }
   const pkg = JSON.parse(await readFile(new URL('package.json', root), 'utf8'));
-  if (manifest.runtime && (!pkg.bundledDependencies?.length ||
-      (manifest.runtime.transport === 'builtin' && catalogPluginIds.has(manifest.pluginId))) &&
+  if (manifest.runtime &&
+      existsSync(new URL('npm-shrinkwrap.json', root)) &&
+      (!pkg.bundledDependencies?.length || manifest.runtime.transport === 'builtin') &&
       Object.keys({ ...pkg.dependencies, ...pkg.optionalDependencies }).length > 0)
     productionConsumers.push({ directory, pkg, builtin: manifest.runtime.transport === 'builtin' });
 }

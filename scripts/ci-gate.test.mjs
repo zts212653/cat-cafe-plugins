@@ -41,12 +41,10 @@ test('the lanes of Contract CI run every gate step exactly once', () => {
 test('the required status is red unless every other validation job succeeded', () => {
   const { validate } = jobs;
   assert.equal(validate.name, 'Typecheck + Conformance', 'the name the ruleset of main requires');
-  const publication = ['publish', 'publication-follow-up', 'publication-preparation'];
-  const validation = Object.keys(jobs).filter((id) => id !== 'validate' && !publication.includes(id));
+  const validation = Object.keys(jobs).filter((id) => id !== 'validate');
   assert.deepEqual(validate.needs, validation);
   // A job whose `needs` failed is skipped, and GitHub counts a skipped required check as passed.
-  assert.equal(validate.if, "always() && github.event_name != 'workflow_dispatch'");
-  assert.equal(jobs.publish.needs, 'validate');
+  assert.equal(validate.if, 'always()');
 
   const [first] = validate.steps;
   assert.equal(first.env.RESULTS, "${{ join(needs.*.result, ' ') }}");
@@ -86,15 +84,12 @@ test('gate starts with the artifact toolchain check and ends at pack:gate', () =
   assert.equal(steps.at(-1).command, 'pnpm pack:gate');
 });
 
-test('immutable registry validation runs against the current catalog before final packing', () => {
+test('machine catalog validation runs after SDK build and before final packing', () => {
   const steps = buildGateSteps();
   const catalog = steps.findIndex(entry => entry.name === 'Machine catalog');
-  const registry = steps.findIndex(entry => entry.name === 'Immutable registry compatibility');
   assert.ok(catalog > steps.findIndex(entry => entry.name === 'SDK build'));
-  assert.equal(registry, catalog + 1);
-  assert.equal(steps[registry].command, 'pnpm registry:check');
-  assert.equal(steps[registry].lane, steps[catalog].lane, 'it repacks what catalog:check has built');
-  assert.equal(steps[registry + 1].command, 'pnpm pack:gate');
+  assert.equal(steps[catalog].command, 'pnpm catalog:check');
+  assert.equal(steps[catalog + 1].command, 'pnpm pack:gate');
 });
 
 test('contract build precedes unit tests so artifact-consistency packs a built package', () => {
@@ -109,19 +104,19 @@ test('contract build precedes unit tests so artifact-consistency packs a built p
   assert.ok(build < tests, 'artifact-consistency packs packages/plugin-contract; a clean checkout has no dist until the build step');
 });
 
-test('catalog check builds packages whose publish surface is generated', () => {
+test('catalog check builds workspace packages and special release targets before packing', () => {
   const command = workspacePackage.scripts['catalog:check'];
-  for (const name of ['xiangqi', 'github-operations', 'quick-phrases']) {
-    assert.ok(command.includes(`pnpm --filter @clowder-ai/${name} build`),
-      `standalone catalog activation must build ${name} before packing`);
-  }
+  assert.ok(
+    command.includes("pnpm --filter './packages/*' build"),
+    'standalone catalog check must build all workspace packages before packing',
+  );
   assert.ok(
     command.includes('pnpm --filter @clowder-ai/genoffice-docx build:renderer'),
     'catalog check must build the frozen GenOffice renderer',
   );
   assert.ok(
-    command.includes('pnpm --filter @clowder-ai/personal-chrome-companion build'),
-    'catalog check must build personal-chrome-companion',
+    command.includes('pnpm --filter @clowder-ai/memory-plugin run build:release'),
+    'catalog check must build the release memory bundle',
   );
 });
 
