@@ -53,12 +53,7 @@ plugin never scans logs itself and never estimates a cost the Host did not repor
 
 ## Publication status
 
-The package is currently marked `private`: main's publication-readiness gate requires
-every new public package to carry a registry-verified first publication and Trusted
-Publisher record before merge, while this Phase 2 does not publish to npm. The package
-is still installable as a Host builtin from the repository directory; the first
-publication (bootstrap plus trust receipt) is a separate later release step that removes
-`private` and adds the record to `catalog/publication-readiness.json`.
+The package remains marked `private: true` (never published to the public npm registry) and is distributed directly through GitHub Releases and the `catalog` branch `catalog/catalog.json` produced by the `Release Catalog` workflow for one-click Host discovery and upgrades; it can also be installed from a local archive or repository directory.
 
 ## API
 
