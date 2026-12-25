@@ -109,7 +109,7 @@ class Accounts:
         for cat in moving:
             self.on[cat["catId"]] = account
             self.apart.discard(cat["catId"])
-        return 200, None if outcome == "landed" else plan
+        return 200, None if outcome == "landed" else {}
 
     def usage(self, language):
         return {"v": 1, "now": int(time.time() * 1000), "families": [self.family(f, language) for f in ACCOUNTS]}
