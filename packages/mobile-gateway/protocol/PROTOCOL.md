@@ -277,7 +277,8 @@ What runs in a sub-thread is the host's call, the groups of Home's "Happening no
 - `author.kind` is `user` (the owner), `cat` (with `catId`, `name`, optional `model`, always
   the cat that wrote this message, not the conversation's lead cat), `guest` (someone who is
   neither: a friend's cat through a plugin, a person writing from another chat app; optional
-  `name`, the one the desktop shows), or `other` (a notice the gateway chose to keep). The
+  `name`, the one the desktop shows), or `other` (a notice the gateway chose to keep, or the
+  line behind which the desktop folds what a plugin says to a cat; its `text` is all of it). The
   gateway drops watcher, hold-ball, schedule and GitHub notices, memory approval cards (they
   are in the approvals list), and the xiangqi and feedback plugins' requests to a cat; any
   other message a plugin posts is a `guest`. An app that does not know `guest` shows its
