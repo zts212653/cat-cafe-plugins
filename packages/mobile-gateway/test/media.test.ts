@@ -55,6 +55,35 @@ test('a picture comes as the host gave it: its type and length; an upload is kep
   assert.deepEqual(g.upstream.mediaReads, cases.map(([path]) => path), 'asked of the host exactly as named, with the owner session');
 });
 
+test('a picture that came with a letter: the host does not say what it is, so the gateway looks; what is no picture is 415', async (t) => {
+  const g = await bootAsk();
+  t.after(g.close);
+  const brought = (n: string) => `/api/media/hmr/hmr_${n.repeat(32)}`;
+  // As the host serves them: it keeps no type for what a plugin brought in.
+  const unnamed = (body: Buffer) => ({ type: 'application/octet-stream', body, cache: 'private, no-store' });
+  const cases = [
+    [brought('a'), 'image/png', PNG],
+    [brought('b'), 'image/jpeg', Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])],
+    [brought('c'), 'image/gif', Buffer.from('GIF89a示例')],
+    [brought('d'), 'image/webp', Buffer.from('RIFF\x10\0\0\0WEBPVP8 ', 'latin1')],
+  ] as const;
+  g.upstream.state.media = new Map<string, ReturnType<typeof unnamed>>([
+    ...cases.map(([path, , body]) => [path, unnamed(body)] as const),
+    [brought('e'), unnamed(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'))],
+    [brought('f'), unnamed(Buffer.alloc(0))],
+    ['/uploads/unnamed.png', unnamed(PNG)],
+  ]);
+  for (const [path, type, body] of cases) {
+    const res = await call(g.port, 'GET', media(path), { key: g.key });
+    assert.deepEqual([res.status, res.headers['content-type'], res.headers['cache-control']], [200, type, 'private, no-store'], type);
+    assert.ok(Buffer.from(res.body).equals(body), type);
+  }
+  for (const path of [brought('e'), brought('f'), '/uploads/unnamed.png']) {
+    const res = await call(g.port, 'GET', media(path), { key: g.key });
+    assert.deepEqual([res.status, res.body.code], [415, 'not_an_image'], path);
+  }
+});
+
 test('a work withdrawn after it was shown: the host\'s 403 (or 410) is 404 media_not_found, so the phone lets the picture go', async (t) => {
   const g = await bootAsk();
   t.after(g.close);
