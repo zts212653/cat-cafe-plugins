@@ -175,7 +175,7 @@ export class CatFriends {
     const card = await this.#home.card();
     await this.#home.meet(friend, packet.body);
     if (packet.kind === 'ping') return answer(card);
-    if (packet.kind !== 'message') throw new PacketError('unexpected packet');
+    if (packet.kind !== 'message' && packet.kind !== 'file_message') throw new PacketError('unexpected packet');
     await this.#inbox.place(friend.deviceId, readLetter(friend.deviceId, packet.body));
     return answer({ accepted: true, targetCat: card.cats[0]?.name, cats: card.cats });
   }
