@@ -88,9 +88,11 @@ final class AppModel {
     var showMore = false { didSet { updateSheetFlag() } }
     var showSettings = false { didSet { updateSheetFlag() } }
     var showTodo = false { didSet { updateSheetFlag() } }
+    var showAccounts = false { didSet { updateSheetFlag() } }
     var showWorkInbox = false
     var inboxTarget: String?
     let todo = TodoStore()
+    let accounts = AccountsStore()
     /// The words of the slips under approved open-thread cards on screen (`GET /v1/glance`).
     let glance = GlanceStore()
     let listening = ListeningPlayer()
@@ -325,6 +327,8 @@ final class AppModel {
         showSettings = false
         askNotice = nil
         showTodo = false
+        showAccounts = false
+        accounts.reset()
         inboxTarget = nil
         showWorkInbox = false
         listening.stop()
@@ -1012,7 +1016,7 @@ final class AppModel {
     }
 
     private func updateSheetFlag() {
-        let next = showMore || showSettings || showTodo || presentedWork != nil
+        let next = showMore || showSettings || showTodo || showAccounts || presentedWork != nil
         guard next != sheetShown else { return }
         sheetShown = next
         if next {
