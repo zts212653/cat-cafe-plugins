@@ -9,16 +9,16 @@
     }
   ],
   "livingWorld": {
-    "package": "宪宪 小导演 (director) world, desktop atlases: his frames, the draft sheet, the paper ball, the paper plane, his gallop and brake, his walk, climbs and way along the bar, his breathing idles",
-    "builder": "cat-cafe .cat-cafe/evidence/f336-production/20261201-page-stage/build_director.py, then export_director_skin.py (with pack_director_props.py, pack_director_gallop.py and pack_director_walk.py), then pack_director_idle.py",
+    "package": "宪宪 小导演 (director) world, desktop atlases: his frames, the draft sheet, the paper ball, the paper plane, his gallop and brake, his walk, climbs and way along the bar, his idles, the letter and the question card he brings, his sketchbook",
+    "builder": "cat-cafe .cat-cafe/evidence/f336-production/20261201-page-stage/build_director.py, then export_director_skin.py (with pack_director_props.py, pack_director_gallop.py and pack_director_walk.py), then pack_director_idle.py, then ../20261224-carry-opus56/pack_carry.py",
     "command": "python3 -I build_director.py; python3 -I export_director_skin.py <output directory>",
     "scale": 0.45,
-    "reproduction": "export_director_skin.py exports build_director.py's director-world.js as world.json beside its three atlases and packs 奶盖's three paper-plane props into director-props.webp, his gallop and brake into director-gallop.webp and his walk, climbs and way along the bar into director-walk.webp; run into an empty directory it reproduces these seven files byte for byte; then scripts/weave-joins.mjs in this package adds the run, the launch, the brake and the joins to world.json; then pack_director_idle.py adds 奶盖's breathing idles as director-idle.webp, takes two of the older ones out of the rotation and thins the stretches in which nothing is seen to move: python3 -I pack_director_idle.py <wan-idle> <skin> FS_IDLE_V4=2 FS_IDLE_V5=2 SS_IDLE_V3 SS_IDLE_V4=2 SS_IDLE_V5=2 LOAF_IDLE_V3=2 LOAF_IDLE_V4=2 ST_IDLE_V1 --weight FS_IDLE_V1=0 SS_IDLE_V1=0 --tighten FS_IDLE_V2=2 FS_IDLE_V3=2 LOAF_IDLE_V1=2 LOAF_IDLE_V2=2 SS_IDLE_V2=2 NAP_IDLE_V1=3 NAP_IDLE_V2=3 ss-groom=2:16-31",
+    "reproduction": "export_director_skin.py exports build_director.py's director-world.js as world.json beside its three atlases and packs 奶盖's three paper-plane props into director-props.webp, his gallop and brake into director-gallop.webp and his walk, climbs and way along the bar into director-walk.webp; run into an empty directory it reproduces these seven files byte for byte; then scripts/weave-joins.mjs in this package adds the run, the launch, the brake and the joins to world.json; then pack_director_idle.py adds 奶盖's breathing idles, long idles, yawn, stretch and scratch as director-idle.webp and director-idle-2.webp, takes the older ones of the two sits out of the rotation and thins the stretches in which nothing is seen to move: python3 -I pack_director_idle.py <wan-idle> <skin> FS_IDLE_V4 FS_IDLE_V5 FS_IDLE_V6 FS_IDLE_V7 SS_IDLE_V3 SS_IDLE_V4 SS_IDLE_V5 SS_IDLE_V6 SS_IDLE_V7 LOAF_IDLE_V3 LOAF_IDLE_V4 ST_IDLE_V1 NAP_IDLE_V3 FS_IDLE_YAWN SS_IDLE_STRETCH SS_IDLE_SCRATCH --every FS_IDLE_YAWN=150 SS_IDLE_STRETCH=150 SS_IDLE_SCRATCH=120 --weight FS_IDLE_V1=0 FS_IDLE_V2=0 FS_IDLE_V3=0 SS_IDLE_V1=0 SS_IDLE_V2=0 --tighten LOAF_IDLE_V1=2 LOAF_IDLE_V2=2 NAP_IDLE_V1=3 NAP_IDLE_V2=3 ss-groom=2:16-31; then pack_carry.py adds where his mouth is in the clips he carries things in, and 奶盖's envelope, question card and sketchbook as director-things.webp: python3 -I pack_carry.py <skin> <envelope.png> <question-card.png> <sketchbook.png>",
     "creator": "opus55",
     "files": [
       {
         "destination": "assets/skins/xianxian-director/world.json",
-        "sha256": "02fb1fcecda2290ec19452cf635a0f9b8858b4b13a2d44856c8b3f78b1aeb55a"
+        "sha256": "dc60b308aaefc1da1aa51b722c4ebedb13808a95d02c98aa214a3ff0a4291e1d"
       },
       {
         "destination": "assets/skins/xianxian-director/director-atlas-0.webp",
@@ -46,7 +46,15 @@
       },
       {
         "destination": "assets/skins/xianxian-director/director-idle.webp",
-        "sha256": "6a39cdefc78d908298306cf8c71db14125a6df8e384c34c6cf891a5429e84182"
+        "sha256": "61345fedf4f79cd3ae76d94236cefdf3d317c18b3685bdc927fede2a032dd30f"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/director-idle-2.webp",
+        "sha256": "879cf3bc089ecaf203932bf7ff0695e026831917769d4f1d5ca85cab00a04ac1"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/director-things.webp",
+        "sha256": "20a7b6dbab1864103a51b872f98757a501f4fdd41fe95fe0b42491d4e48838c7"
       }
     ]
   },

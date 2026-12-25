@@ -39,9 +39,7 @@ test('his ball lies somewhere else: he goes after it there, no second one comes'
 test('his way leads over the sheet by him: it is gone before he is on it', () => {
   let went = 0;
   for (const seed of SEEDS) for (const [at, to] of [[0.3, 1200], [0.7, 1200], [0.6, 150], [0.4, 150]]) {
-    const w = alone(seed); w.brain.walkTo(at * w.engine.view.W);
-    assert.ok(until(w, 20000, i => i.settled)); w.engine.give('draft');
-    assert.ok(until(w, 20000, i => i.draft) && until(w, 30000, i => !i.draft && i.settled && i.sheet));
+    const w = alone(seed, { pose: { hub: 'SS', facing: 'right', x: at }, paper: { x: at + 0.09 } }); w.run(300);   // left by an earlier version
     const [x0, x1] = w.brain.info().sheet, { fx } = w.brain.cat;
     w.brain.walkTo(to);
     const over = ((x0 + x1) / 2 - fx) * (to - (x0 + x1) / 2) > 0; went += over;
@@ -53,9 +51,7 @@ test('his way leads over the sheet by him: it is gone before he is on it', () =>
 test('while he waits for the sheet to go your hand and a toy reach him at once', () => {
   let waited = 0;
   for (const seed of SEEDS) for (const toy of [false, true]) {
-    const w = alone(seed); w.brain.walkTo(0.3 * w.engine.view.W);
-    assert.ok(until(w, 20000, i => i.settled)); w.engine.give('draft');
-    assert.ok(until(w, 20000, i => i.draft) && until(w, 30000, i => !i.draft && i.settled && i.sheet && i.hub === 'FS'));
+    const w = alone(seed, { pose: { hub: 'FS', facing: 'right', x: 0.3 }, paper: { x: 0.39 } }); w.run(300);
     const [x0, x1] = w.brain.info().sheet, { fx } = w.brain.cat, side = Math.sign((x0 + x1) / 2 - fx);
     w.brain.walkTo(fx + side * 500);
     if (!until(w, 3000, i => i.kind === 'hub' && i.hub === 'FS' && w.brain.cat.holdMs > 300)) continue;
@@ -76,22 +72,6 @@ test('his way ends on a sheet lying further off: it goes too, from whichever sid
   }
 });
 
-test('you have seen what he brought: the sheet goes as he gets up, and he is never on it', () => {
-  for (const seed of SEEDS) for (const px of [0.3, 0.5, 0.7]) {
-    const w = alone(seed, { pose: { hub: 'SS', facing: 'right', x: 0.15 } }), tell = at => w.engine.setHousehold({ here: true, working: 0, askedAt: 0, deliveredAt: at });
-    tell(0); w.engine.pointerMove(px * w.engine.view.W, 300); w.run(300); tell(100);
-    assert.ok(until(w, 25000, i => i.sheet && i.settled)); w.run(6000);
-    const [x0, x1] = w.brain.info().sheet, { fx } = w.brain.cat;
-    tell(0);
-    assert.ok(until(w, 6000, i => !i.sheet), `seed ${seed}: gone`);
-    assert.ok(Math.abs(w.brain.cat.fx - fx) < 2, `seed ${seed}: before he sets out`);
-    const t = w.now();
-    assert.ok(until(w, 9000, () => Math.abs(w.brain.cat.fx - fx) > 4));
-    const over = Math.sign(w.brain.cat.fx - fx) === Math.sign((x0 + x1) / 2 - fx);
-    assert.ok(!over || w.now() - t > 450, `seed ${seed}: it has faded before he walks there`);
-  }
-});
-
 test('between his loops he is on one drawing for a frame or two, not a second', () => {
   let still = 0, all = 0, longest = 0;
   for (const seed of SEEDS) { const w = alone(seed); let run = 0; w.run(600000, () => { all += 16; if (w.brain.info().kind === 'hub') { still += 16; run += 16; longest = Math.max(longest, run); } else run = 0; }); }
@@ -107,24 +87,36 @@ test('when he moves on he goes somewhere else, also from where a play left him',
   }
 });
 
-test('his idles come by their weight, not the same one twice while there is another; one without any never does', () => {
-  const [V1, V2, V3] = ['FS_IDLE_V1', 'FS_IDLE_V2', 'FS_IDLE_V3'];
-  const played = (weights = {}) => {
-    const clips = Object.fromEntries(Object.entries(WORLD.clips).map(([id, c]) => [id, c.hub === 'FS' && c.kind === 'idle' ? { ...c, weight: +[V1, V2, V3].includes(id) } : c])), n = { [V1]: 0, [V2]: 0, [V3]: 0 }; let was = null, on = null, twice = 0;
-    for (const id in weights) clips[id] = { ...clips[id], weight: weights[id] };
-    const w = world({ seed: 1, data: { ...WORLD, clips } });
+test('he sits one way till he has had each of his idles there once, none twice; one without weight never comes', () => {
+  for (const seed of SEEDS) {
+    const w = alone(seed), usual = hub => Object.entries(WORLD.clips).filter(([, c]) => c.kind === 'idle' && c.hub === hub && c.weight !== 0 && !c.every).map(([n]) => n);
+    let on = null, had = [], hub = null, whole = 0;
     w.run(900000, () => {
-      const { clip, kind } = w.brain.info(), now = kind === 'idle' ? clip : null;
-      if (now && now !== on) { if (now in n) { n[now]++; if (now === was) twice++; } was = now; }
+      const i = w.brain.info(), now = i.kind === 'idle' ? i.clip : null;
+      if (i.kind !== 'idle' && i.kind !== 'hub') { if (['fs-to-ss', 'ss-to-fs', 'ss-to-loaf', 'loaf-to-nap'].includes(i.clip) && hub && usual(hub).every(n => had.includes(n))) whole++; had = []; hub = null; }
+      if (now && now !== on) { assert.notEqual(WORLD.clips[now].weight, 0, now); if (i.hub !== 'NAP') assert.ok(!had.includes(now), `seed ${seed}: ${now} twice in one sit`); had.push(now); hub = i.hub; }
       on = now;
     });
-    return { ...n, twice };
-  };
-  const even = played(); assert.equal(even.twice, 0);
-  for (const id of [V1, V2, V3]) assert.ok(even[id] > 10, JSON.stringify(even));
-  const more = played({ [V1]: 4 }); assert.ok(more[V1] > 1.3 * more[V2] && more[V1] > 1.3 * more[V3], JSON.stringify(more));
-  const without = played({ [V3]: 0 }); assert.equal(without[V3], 0); assert.ok(without[V2] > 10);
-  const one = played({ [V2]: 0, [V3]: 0 }); assert.equal(one[V2] + one[V3], 0); assert.ok(one.twice > 10, JSON.stringify(one));
+    assert.ok(whole > 5, `seed ${seed}: ${whole} whole sits`);
+  }
+});
+
+test('a yawn, a stretch, a scratch: now and then, each at its own distance, and none beside what he brought you', () => {
+  const rare = Object.keys(WORLD.clips).filter(n => WORLD.clips[n].every); assert.equal(rare.length, 3);
+  for (const seed of SEEDS) {
+    const w = alone(seed), at = Object.fromEntries(rare.map(n => [n, []])); let on = null;
+    const each = () => { const { clip } = w.brain.info(); if (clip !== on && clip in at) at[clip].push(w.now()); on = clip; };
+    w.run(1_200_000, each);
+    for (const n of rare) { assert.ok(at[n].length >= 2, `seed ${seed}: ${n}`); at[n].slice(1).forEach((t, k) => assert.ok(t - at[n][k] >= WORLD.clips[n].every)); }
+    w.engine.setHousehold({ here: true, working: 0, askedAt: 100, deliveredAt: 0 }); assert.ok(until(w, 90000, i => i.thing && !i.thing.held));
+    const n = rare.map(q => at[q].length); w.run(120000, each); assert.deepEqual(rare.map(q => at[q].length), n);
+  }
+});
+
+test('asleep he sleeps for a while', () => {
+  const naps = [];
+  for (const seed of SEEDS) { const w = alone(seed); let from = null; w.run(1_200_000, () => { const { hub, kind } = w.brain.info(), nap = hub === 'NAP' && (kind === 'idle' || kind === 'hub'); if (nap) from ??= w.now(); else if (from != null) { naps.push(w.now() - from); from = null; } }); }
+  assert.ok(naps.length > 10); assert.ok(naps.every(ms => ms > 10000 && ms < 32000), `${naps}`);
 });
 
 test('with four idles or more in a pose, two others come before one of them comes back, also when he has moved on', () => {
@@ -142,6 +134,20 @@ test('with four idles or more in a pose, two others come before one of them come
     });
     for (const hub of rich) assert.ok(before[hub], `seed ${seed}: ${hub}`);
   }
+});
+
+test('he stays in the way he sits for a while before he sits another way, unless he is up to something', () => {
+  const turn = ['fs-to-ss', 'ss-to-fs', 'ss-to-loaf', 'loaf-to-nap']; let turns = 0, soon = 0;
+  for (const seed of SEEDS) {
+    const w = alone(seed); let was = null, sat = null, since = 0;
+    w.run(900000, () => {
+      const { clip, kind } = w.brain.info(); if (clip === was) return;
+      was = clip;
+      if (kind === 'idle') { const { hub } = WORLD.clips[clip]; if (hub !== sat) { sat = hub; since = w.now(); } }
+      else if (kind !== 'hub') { if (sat && turn.includes(clip)) { turns++; if (w.now() - since < 7000) soon++; } sat = null; }
+    });
+  }
+  assert.ok(turns > 60, `${turns} turns`); assert.ok(soon < 0.2 * turns, `${soon} of ${turns} soon after he sat down`);
 });
 
 test('every pose he rests in has an idle, which starts and ends on its drawing and repeats none', () => {

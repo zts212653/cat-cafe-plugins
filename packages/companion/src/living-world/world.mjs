@@ -18,10 +18,12 @@ export function createEngineClock(performance) {
   };
 }
 
+// Kept decoded. A plain image is decoded when it is first drawn, and again whenever the browser has let go of it: once all the
+// atlases came to more than the 256 MB it keeps, every change from one to another held him still for 140-300 ms (12-24).
 function loadImage(view, url) {
   return new Promise((resolve, reject) => {
     const image = new view.Image();
-    image.onload = () => resolve(image);
+    image.onload = () => resolve(view.createImageBitmap(image));
     image.onerror = () => reject(new Error(`living world atlas did not load: ${url}`));
     image.src = url;
   });

@@ -4,7 +4,7 @@
 // cancellation paths, F317 review 2674 (a reused body belongs to the scene just read) and the first empty read.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { saved } from './living-world-fixture.mjs';
+import { saved, WORLD } from './living-world-fixture.mjs';
 import { body, flush, grip } from './living-world-mount-fixture.mjs';
 
 /** He sits at 0.8, his box at 0.2. */
@@ -126,6 +126,13 @@ test('resized while the box is in the hand, with no room left for a grip: let go
   const drops = b.reports().slice(before).filter(r => r.dirty.includes('box'));
   assert.equal(drops.length, 1, 'one drop');
   assert.ok(Math.abs(drops[0].snapshot.box.x - stands / 1024) < 0.01, 'where it stands');
+});
+
+// 12-24: as plain images they were decoded again at every change of clip once they came to more than 256 MB together
+test('every atlas is decoded once, as it loads, and he is drawn from that', async () => {
+  const b = await body([{ kind: 'scene', status: 'not_found' }]);
+  assert.equal(b.brain.atlases.length, WORLD.atlases.length);
+  assert.ok(b.brain.atlases.every(atlas => atlas.decoded), 'the decoded picture, not the image element');
 });
 
 // the scene is read but his atlases are still loading (Terra #339): he has not started yet, and a flush then (the body
