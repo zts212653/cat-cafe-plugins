@@ -51,6 +51,8 @@ struct ConversationScreen: View {
         var touched: Bool { list.map { $0.isTracking || $0.isDragging || $0.isDecelerating } ?? false }
         var pagingReady = false
         var nearTop = false
+        /// An older page is laid out and the list not yet back where it was: what is reported then is not the reader's place.
+        var placing = false
     }
     @State private var viewport = Viewport()
     @Environment(\.scenePhase) private var scenePhase
@@ -214,6 +216,7 @@ struct ConversationScreen: View {
         }
         .onDisappear {
             viewport.settling?.cancel()
+            viewport.follow.rest(version: store.version)
             store.leftEnd()
             if !embeddedAsGeneral && !embeddedInWorkSheet {
                 app.didClose(store.id)
@@ -550,6 +553,7 @@ struct ConversationScreen: View {
                 if let shown = readWhileViewing { store.showed(shown) }
             }
             .modifier(ScrollEdges { top, bottom in
+                guard !viewport.placing else { return }
                 viewport.nearTop = top
                 viewport.follow.reached(bottom: bottom, version: store.version)
                 maybeLoadOlder(proxy)
@@ -694,16 +698,20 @@ struct ConversationScreen: View {
     /// enough to show both ends, or at the message on top.
     private func loadOlder(_ proxy: ScrollViewProxy) async {
         let oldest = store.messages.first?.id
+        let first = store.rows.first { if case .message = $0 { true } else { false } }?.id
         await store.loadOlder()
         guard store.messages.first?.id != oldest else { return }
         let following = viewport.follow.following && !viewport.touched
         let top = store.rows.first { row in
             if case .message = row { viewport.visibleRows.contains(row.id) } else { false }
-        }?.id
+        }?.id ?? first
         // A scroll goes by the last layout. Without the new rows in it, it ends at the first of them, a page too far up;
-        // so they are laid out now, before anything is drawn.
-        viewport.list?.window?.layoutIfNeeded()
+        // so they are laid out now, and the list is back in place before anything is drawn.
+        viewport.placing = true
+        viewport.list?.layOutPage()
+        viewport.placing = false
         if following { bringToNewest(proxy, animated: false) } else if let top { proxy.scrollTo(top, anchor: .top) }
+        viewport.list?.layOutPage()
     }
 
     @ViewBuilder private var emptyState: some View {
@@ -907,6 +915,13 @@ private extension UIScrollView {
     /// What there is to scroll above what is on screen, and below it.
     var above: CGFloat { bounds.minY + adjustedContentInset.top }
     var below: CGFloat { contentSize.height + adjustedContentInset.bottom - bounds.maxY }
+
+    /// Lays out now the page the list is in, and nothing behind it or over it.
+    func layOutPage() {
+        var page: UIResponder? = self
+        while let responder = page, !(responder is UIViewController) { page = responder.next }
+        (page as? UIViewController)?.view.layoutIfNeeded()
+    }
 }
 
 /// Behind a scroll view's content: finds the scroll view it is in.
