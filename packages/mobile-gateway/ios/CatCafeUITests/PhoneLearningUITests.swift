@@ -375,6 +375,33 @@ final class PhoneLearningUITests: XCTestCase {
         XCTAssertEqual(selected["selectionEnd"] as? Int, place + ("snowfall" as NSString).length)
     }
 
+    /// A link in a reply's table goes where a link in its words goes: an in-app link opens that conversation here.
+    /// Back again, the words of a plain cell still select for 「引用回复」.
+    func testALinkInATableOpensItsConversationAndCellsStillQuote() throws {
+        try launch()
+        element("star-thread_demo_main").tap()
+        wait(element("composerField"))
+        _ = try insertMessage("| 入口 | 状态 |\n| --- | --- |\n| [看 A 队](/thread/thread_demo_team_a) | 完成 |")
+        let link = app.links["看 A 队"]
+        wait(link)
+        waitForQuiet()
+        let header = element("conversationHeader")
+        XCTAssertFalse(header.label.contains("小太阳"), "still in the main conversation")
+        link.tap()
+        // Team A's conversation has 小太阳 at its head; the main one has 宪宪.
+        let opened = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "小太阳"), object: header)
+        XCTAssertEqual(XCTWaiter.wait(for: [opened], timeout: 10), .completed, "the cell's link opened team A's conversation")
+        try shot("table-link-opened")
+
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let plain = app.textViews.matching(NSPredicate(format: "value == %@", "完成")).firstMatch
+        wait(plain)
+        waitForQuiet()
+        plain.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1)
+        wait(app.menuItems["引用回复"])
+        try shot("table-cell-quote-menu")
+    }
+
     /// A reply still arriving lays the conversation out again, and that closes the edit menu a press has just opened
     /// (the words stay selected, the menu is gone). Wait until no cat is answering here before pressing.
     private func waitForQuiet(file: StaticString = #filePath, line: UInt = #line) {
