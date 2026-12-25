@@ -237,20 +237,22 @@ test('「[图片]」, sent for pictures alone, is not shown on the phone; anywhe
 });
 
 test("a friend's letter shows the pictures that came with it; an address the host would not take is left out", () => {
-  const letter = (contentBlocks: unknown[], content = '示例：给你看我家的猫'): UpstreamMessage => ({
+  // As the host keeps it: the words in a block of their own, and in `content` a line in place of each picture.
+  const letter = (words: string, ...urls: string[]): UpstreamMessage => ({
     id: 'msg_demo_0303',
     type: 'connector',
     from: { kind: 'plugin', instanceId: 'pi_demo' },
     source: { connector: 'cat-friends', label: '猫猫好友', sender: { id: 'cat:demo-mountain', name: '山上的猫' } },
-    content,
-    contentBlocks,
+    content: [...(words ? [words] : []), ...urls.map(() => '[image: demo.png]')].join('\n'),
+    contentBlocks: [...(words ? [{ type: 'text', text: words }] : []), ...urls.map((url) => ({ type: 'image', url }))],
     timestamp: 1795959950000,
   });
   const picture = { kind: 'images', items: [{ src: `/v1/media?u=${encodeURIComponent(BROUGHT_PATH)}` }] };
-  const shown = mapMessage(letter([{ type: 'image', url: `hmr:${BROUGHT}` }]), MAIN, cats);
+  const shown = mapMessage(letter('示例：给你看我家的猫', `hmr:${BROUGHT}`), MAIN, cats);
   assert.equal(shown?.author.kind, 'guest');
   assert.equal(shown?.text, '示例：给你看我家的猫');
   assert.deepEqual(shown?.blocks, [picture]);
-  assert.deepEqual(mapMessage(letter([{ type: 'image', url: `hmr:${BROUGHT}` }], ''), MAIN, cats)?.blocks, [picture], 'a letter of a picture alone is still a letter');
-  assert.deepEqual(mapMessage(letter([{ type: 'image', url: 'hmr:hmr_short' }, { type: 'image', url: `hmr:../${BROUGHT}` }]), MAIN, cats)?.blocks, []);
+  const alone = mapMessage(letter('', `hmr:${BROUGHT}`), MAIN, cats);
+  assert.deepEqual([alone?.text, alone?.blocks], ['', [picture]], 'a letter of a picture alone is still a letter');
+  assert.deepEqual(mapMessage(letter('示例', 'hmr:hmr_short', `hmr:../${BROUGHT}`), MAIN, cats)?.blocks, []);
 });
