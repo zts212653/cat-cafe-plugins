@@ -23,7 +23,9 @@ export interface Envelope {
 }
 
 /** The Host takes 64 KiB per element and shows one under the other, so a long text is best parted where a line ends. */
-export function elementsOf(id: string, text: string) {
+export function elementsOf(called: string, text: string) {
+  // The pictures of a message are called picture-1 and so on, and an ID from outside may look like that.
+  const id = called.startsWith('picture-') ? `words-${called}` : called;
   const elements = [];
   for (let rest = text; rest; ) {
     let end = rest.length;

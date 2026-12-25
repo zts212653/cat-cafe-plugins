@@ -44,7 +44,10 @@ export interface Room extends RoomKey {
 /** A home in a group, by what it said about itself. */
 export interface Member {
   name: string;
+  /** Those it brought. */
   cats: RemoteCat[];
+  /** Its other cats who have spoken there, by name. Newest last. */
+  others?: string[];
 }
 
 /** Something said in a group to our cat that he was not woken for. */

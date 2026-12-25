@@ -45,10 +45,11 @@ export const faceKey = (deviceId: string, name: string): string => `${deviceId}/
 /** Whoever may speak in a group. A friend and his cats look there as they do everywhere else. */
 export function facesIn(group: Group, friends: Friend[], known: Map<string, string>, owner: string): Record<string, string> {
   return Object.fromEntries(
-    Object.entries(group.homes).flatMap(([deviceId, { cats }]) => {
+    Object.entries(group.homes).flatMap(([deviceId, { cats, others = [] }]) => {
       const friend = friends.find((f) => f.deviceId === deviceId);
       const face = (name: string) => friend?.faces?.[name] ?? (name === defaultCat(friend?.cats ?? []) ? known.get(deviceId) : undefined) ?? drawn(hash(deviceId + name));
-      return [...cats.slice(0, 8).map(({ name }) => [faceKey(deviceId, name), face(name)]), ...(friend?.avatar ? [[faceKey(deviceId, owner), friend.avatar]] : [])];
+      const names = [...cats.slice(0, 8).map((c) => c.name), ...others];
+      return [...names.map((name) => [faceKey(deviceId, name), face(name)]), ...(friend?.avatar ? [[faceKey(deviceId, owner), friend.avatar]] : [])];
     }),
   );
 }
