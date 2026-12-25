@@ -8,8 +8,8 @@ import XCTest
 /// a lead conversation as bubbles with process cards, runs of one cat's replies, and the
 /// 看原对话 switch; every state of a conversation; links, groups, the children sheet; offline;
 /// the corner list; the home composer; the process card's 简略 / 细节 remembered on the host,
-/// a choice writing the draft without sending, the send carrying the draft revision, and a
-/// draft another device changed meanwhile (kept, with the owner picking which one);
+/// a choice writing into the composer without sending, and the composer's words staying on this phone (a send
+/// leaves the host draft alone, a draft another device changes is not shown, the words outlive a restart);
 /// pinning to home from the peek card's "⋯" and from the full list; and home with no stars or
 /// with a host that has no home data yet.
 ///
@@ -375,8 +375,8 @@ final class FirstVersionFlowTests: XCTestCase {
         must(element("processStep-\(toolsOnlyReply)-1"), 5)
         shot("24-reopened-still-detail")
 
-        // 25. A choice writes 「<card title>：选「<label>」」 into the composer and the host draft,
-        // replacing what was typed (with 撤销), and sends nothing.
+        // 25. A choice writes 「<card title>：选「<label>」」 into the composer, replacing what was typed
+        // (with 撤销), and sends nothing. The composer is this phone's: nothing goes to the host draft.
         let sentence = "下一步：选「等 A 队的结论」"
         let choice = app.buttons["choice-等 A 队的结论"]
         let composerField = element("composerField")
@@ -398,80 +398,43 @@ final class FirstVersionFlowTests: XCTestCase {
         choice.tap()
         XCTAssertEqual(composerField.value as? String, sentence)
         XCTAssertTrue(choice.isSelected, "the choice the composer holds")
-        sleep(2) // the draft save lands
+        sleep(2) // a draft save, if there were one, would have landed
         let afterChoice = mock.requests(since: beforeChoice)
         XCTAssertFalse(afterChoice.contains { $0.method == "POST" && $0.path.hasSuffix("/messages") }, "a choice never sends")
-        let draftSaves = afterChoice.filter { $0.method == "PUT" && $0.path == "/v1/conversations/\(leadId)/draft" }
-        XCTAssertEqual(draftSaves.last?.body?["text"] as? String, sentence, "the choice is in the host draft")
+        XCTAssertFalse(afterChoice.contains { $0.method == "PUT" && $0.path.hasSuffix("/draft") }, "the host draft is the desktop's")
 
-        // 26. Send: the message carries the draft revision (so the host clears that draft) and the composer empties.
+        // 26. Send: the message carries no draft revision (the host draft is left as it is) and the composer empties.
         let beforeSend = mock.lastSeq()
         tapSend()
         sleep(2)
         let sends = mock.requests(since: beforeSend).filter { $0.method == "POST" && $0.path == "/v1/conversations/\(leadId)/messages" }
         XCTAssertEqual(sends.count, 1)
         XCTAssertEqual(sends.first?.body?["text"] as? String, sentence)
-        let lastSaveRevision = draftSaves.last?.body?["expectedRevision"] as? Int
-        XCTAssertNotNil(lastSaveRevision)
-        XCTAssertEqual(sends.first?.body?["draftRevision"] as? Int, lastSaveRevision.map { $0 + 1 },
-                       "the revision the last save returned")
+        XCTAssertNil(sends.first?.body?["draftRevision"], "left out")
         XCTAssertNotEqual(composerField.value as? String, sentence, "the composer is empty again")
         dismissKeyboard()
-        shot("26-sent-with-draft-revision")
+        shot("26-sent")
 
-        // 27. The send's 202 carried the cleared draft's revision, so the next typing saves over it.
-        // Then another device (POST /dev/draft) changes the host draft while this one holds an edit:
-        // nothing is overwritten, the conflict bar asks; 「用电脑上的」 takes the host draft as it is.
-        let sentRevision = sends.first?.body?["draftRevision"] as? Int
+        // 27. Another device (POST /dev/draft) changes the host draft while this phone holds its own words:
+        // nothing on the phone changes and nothing asks which to keep; the phone writes nothing back.
+        let local = "手机上写的一句，再补半句"
         let beforeTyping = mock.lastSeq()
         composerField.tap()
         composerField.typeText("手机上写的一句")
-        sleep(2) // the typing pause, then the save
-        let afterTyping = mock.requests(since: beforeTyping)
-        let firstSave = afterTyping.first { $0.method == "PUT" && $0.path == "/v1/conversations/\(leadId)/draft" }
-        XCTAssertEqual(firstSave?.body?["expectedRevision"] as? Int, sentRevision.map { $0 + 1 },
-                       "over the revision the send left (no draft_changed on the next keystroke)")
-        let readFirst = afterTyping.first { $0.method == "GET" && $0.path == "/v1/conversations/\(leadId)" }
-        XCTAssertLessThan(readFirst?.seq ?? .max, firstSave?.seq ?? 0, "the host draft's text is read before saving over it")
         mock.call("POST", "dev/draft", body: ["conversationId": leadId, "text": "电脑上写的一句"])
         composerField.typeText("，再补半句")
-        let conflictBar = element("draftConflictBar")
-        must(conflictBar, 5)
-        XCTAssertEqual(composerField.value as? String, "手机上写的一句，再补半句", "the phone's text stays in the composer")
-        shot("27-draft-conflict")
-        let beforeHost = mock.lastSeq()
-        app.buttons["useHostDraft"].tap()
-        XCTAssertTrue(waitForDisappearance(conflictBar, timeout: 6))
-        XCTAssertEqual(composerField.value as? String, "电脑上写的一句", "the host draft, as the desktop wrote it")
-        sleep(1)
-        XCTAssertFalse(mock.requests(since: beforeHost).contains { $0.method == "PUT" && $0.path.hasSuffix("/draft") },
+        sleep(3)
+        XCTAssertEqual(composerField.value as? String, local, "the phone's words stay as typed")
+        XCTAssertFalse(element("draftConflictBar").exists, "no bar asks which copy to keep")
+        XCTAssertFalse(mock.requests(since: beforeTyping).contains { $0.method == "PUT" && $0.path.hasSuffix("/draft") },
                        "the desktop's draft is not written over")
-
-        // 28. Again, and this time 「用这里的」: the phone's text is saved over the host revision it saw.
-        // (The composer kept focus, so typing goes on after the adopted text.)
-        composerField.typeText("，手机补一句")
-        sleep(2)
-        let desktopAgain = mock.call("POST", "dev/draft", body: ["conversationId": leadId, "text": "电脑上又改了"]) as? [String: Any]
-        composerField.typeText("！")
-        must(conflictBar, 5)
         dismissKeyboard()
-        let local = try XCTUnwrap(composerField.value as? String)
-        XCTAssertTrue(local.contains("电脑上写的一句") && local.contains("手机补一句！"), local)
-        let beforeLocal = mock.lastSeq()
-        app.buttons["useLocalDraft"].tap()
-        XCTAssertTrue(waitForDisappearance(conflictBar, timeout: 6))
-        sleep(1)
-        let localSave = mock.requests(since: beforeLocal).last { $0.method == "PUT" && $0.path == "/v1/conversations/\(leadId)/draft" }
-        XCTAssertEqual(localSave?.body?["text"] as? String, local)
-        XCTAssertNotNil(desktopAgain?["revision"] as? Int)
-        XCTAssertEqual(localSave?.body?["expectedRevision"] as? Int, desktopAgain?["revision"] as? Int,
-                       "saved over the host revision it saw")
-        XCTAssertEqual(composerField.value as? String, local)
-        shot("28-draft-conflict-use-here")
+        shot("27-desktop-draft-left-alone")
         sleep(2)
         back()
 
-        // 29–30. The process view chosen in step 22 is still 细节 after the app starts again (from the host).
+        // 29–30. The process view chosen in step 22 is still 细节 after the app starts again (from the host),
+        // and the words typed in step 27 are still in the composer (from this phone's disk).
         app.terminate()
         app.launch()
         must(mainLine, 20)
@@ -480,6 +443,7 @@ final class FirstVersionFlowTests: XCTestCase {
         must(element("process-\(bubblesReply)"), 10)
         sleep(3)
         XCTAssertTrue(app.buttons["processDetail-\(toolsOnlyReply)"].isSelected, "still 细节 after the app starts again")
+        XCTAssertEqual(element("composerField").value as? String, local, "the phone's words outlive a restart")
         back()
 
         // 31–32. A conversation that is not a star: pin it from the drawer's full list.
@@ -538,12 +502,12 @@ final class FirstVersionFlowTests: XCTestCase {
         let seqBeforeAsk = mock.lastSeq()
         askField.tap()
         askField.typeText("@gemini-neon 第二版配乐还要改吗\n")
-        sleep(2) // the draft is saved after a pause
-        let sinceAsk = mock.requests(since: seqBeforeAsk)
-        XCTAssertTrue(sinceAsk.contains { $0.method == "PUT" && $0.path.hasSuffix("/draft")
-            && (($0.body?["text"] as? String)?.hasPrefix("@gemini-neon 第二版配乐") ?? false) }, "saved as the host draft")
-        XCTAssertFalse(sinceAsk.contains { $0.method == "POST" && $0.path.hasSuffix("/messages") }, "nothing sent")
         XCTAssertTrue(waitFor(element("composerRecipient"), labelContaining: "发给 奶盖"), "the host's preview: the handle decides it")
+        XCTAssertTrue((askField.value as? String)?.hasPrefix("@gemini-neon 第二版配乐还要改吗") == true, "the words stay in the composer")
+        sleep(2) // the pause after which older builds saved the host draft
+        let sinceAsk = mock.requests(since: seqBeforeAsk)
+        XCTAssertFalse(sinceAsk.contains { $0.method == "PUT" && $0.path.hasSuffix("/draft") }, "the words stay on the phone")
+        XCTAssertFalse(sinceAsk.contains { $0.method == "POST" && $0.path.hasSuffix("/messages") }, "nothing sent")
         shot("32h-recipient")
         // The text alone decides whom it goes to: a second @ the owner writes is a second cat. While the
         // new text's preview is on its way (held 3 s), the old line is gone and the send waits.

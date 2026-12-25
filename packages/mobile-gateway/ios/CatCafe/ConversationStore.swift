@@ -30,8 +30,6 @@ struct PendingMessage: Codable, Hashable, Identifiable {
     var text: String
     var createdAt: EpochMs
     var state: State
-    /// The host draft revision the composer showed when this was sent (nil from the home composer).
-    var draftRevision: Int?
     /// The cats the composer showed when sent; the gateway sends to exactly them or refuses.
     var expectTo: [String]? = nil
     /// Source message id when replying to a specific message (e.g. To-do `@you` inline reply).
@@ -137,9 +135,9 @@ final class ConversationStore: TodoMentionReplySender {
     /// The process card view of every card here, remembered on the host (`processView`).
     private(set) var processView: ProcessView = .brief
     private(set) var processDetails: [String: ProcessDetailState] = [:]
-    /// The composer against the host draft: the host holds the draft, the phone only an edit
-    /// the host does not have yet (in the pending buffer on disk until it does).
-    private(set) var draftSync = DraftSync()
+    /// The composer's words and quote, on this phone only (kept in the pending buffer on disk). The host's
+    /// thread draft is the desktop's: the phone neither reads it nor writes it.
+    private(set) var composerDraft = ComposerDraft()
     /// What the composer held before a choice replaced it, offered back by 「撤销」 for a moment.
     var replacedDraft: String?
     /// Whom the composer's text goes to, said above it; nil for an empty draft. The text alone decides
@@ -168,9 +166,9 @@ final class ConversationStore: TodoMentionReplySender {
     }
 
     /// The composer's text.
-    var draft: String { draftSync.text }
+    var draft: String { composerDraft.text }
     /// Optional quoted message excerpt waiting above the composer.
-    var draftQuote: DraftQuote? { draftSync.quote }
+    var draftQuote: DraftQuote? { composerDraft.quote }
     /// The 「本对话」 cats of the `@` panel, as the desktop reads them: who is writing now, then who wrote in the loaded
     /// messages, newest first, each once.
     var inThreadCatIds: [String] {
@@ -187,7 +185,7 @@ final class ConversationStore: TodoMentionReplySender {
     /// a cat, preventing a flash of the default cat before the first live status or reply arrives.
     private(set) var optimisticHeaderCat: CatRef?
     @ObservationIgnored private var defaultRoutingTask: Task<Void, Never>?
-    /// Pictures picked for the next message: only on this phone (not in the host draft), kept on disk until sent so
+    /// Pictures picked for the next message: only on this phone, as the composer's words are, kept on disk until sent so
     /// they outlive the app being closed. More than a message takes is possible (some came back while others were
     /// picked); sending then waits until he takes some out.
     private(set) var pictures: [ComposerPicture] = []
@@ -195,10 +193,10 @@ final class ConversationStore: TodoMentionReplySender {
     private(set) var files: [ComposerFile] = []
     /// Whether the composer holds anything to send.
     var composerHasContent: Bool {
-        !draftSync.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !composerDraft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || !pictures.isEmpty
             || !files.isEmpty
-            || draftSync.quote != nil
+            || composerDraft.quote != nil
     }
 
     @ObservationIgnored private weak var app: AppModel?
@@ -214,8 +212,6 @@ final class ConversationStore: TodoMentionReplySender {
     @ObservationIgnored private var isViewing = false
     /// Process view switches on their way: a fetch landing meanwhile does not undo them.
     @ObservationIgnored private var processViewWrites = 0
-    /// The pause after typing before the draft is saved.
-    @ObservationIgnored private var draftSaveTask: Task<Void, Never>?
     /// His unsent draft, composer pictures and sends on disk (`UnsentCopies`: saved only once written, no copy given
     /// up before the next is written). Nil once let go (`letGo`).
     @ObservationIgnored private var copies: UnsentCopies<PendingMessage>?
@@ -246,11 +242,10 @@ final class ConversationStore: TodoMentionReplySender {
         files = copies.screenFiles.map { ComposerFile(file: $0) }
         if let data = app.disk.read(key: "conversation-\(id)"),
            let cached = try? JSONDecoder().decode(ConversationDetail.self, from: data) {
-            apply(detail: cached, replacing: true, live: false)
+            apply(detail: cached, replacing: true)
         }
-        // The composer starts from the pending buffer only (else empty until the live read returns):
-        // the cached host draft may be one that was sent since.
-        if let buffer = copies.screenDraft { draftSync.restore(buffer) }
+        // The composer opens with what this phone kept (a buffer an older build wrote too), never the host draft.
+        composerDraft = ComposerDraft(restoring: copies.screenDraft)
         if !copies.unreadable.isEmpty {
             toast = String(ui: "这段对话里有一份存在手机上的内容现在读不出来，没动它；这次新写的先只在屏幕上")
         } else if !copies.setAside.isEmpty {
@@ -273,11 +268,11 @@ final class ConversationStore: TodoMentionReplySender {
 
     /// Asks the host whom the composer's text would go to, `after` a pause (typing), replacing any ask
     /// on its way. An empty draft clears it at once. The conversation screen calls it whenever the text
-    /// changes, however it changed (typing, a host draft read, a choice, a refused send coming back).
+    /// changes, however it changed (typing, a choice, a refused send coming back).
     /// The line for an older text is dropped at once (`checking`) and the send waits for the new one.
     func refreshRouting(after delay: Duration = .milliseconds(300)) {
         routingTask?.cancel()
-        let text = draftSync.text
+        let text = composerDraft.text
         // Pictures alone go somewhere too: the line says where, as for words.
         guard composerHasContent, let client else {
             routing = nil
@@ -292,7 +287,7 @@ final class ConversationStore: TodoMentionReplySender {
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled else { return }
             let preview = try? await client.routingPreview(id, text: text)
-            guard !Task.isCancelled, let self, self.draftSync.text == text else { return }
+            guard !Task.isCancelled, let self, self.composerDraft.text == text else { return }
             self.routing = preview.map { .ready($0) } ?? .unknown
             self.routedText = text
         }
@@ -302,7 +297,7 @@ final class ConversationStore: TodoMentionReplySender {
 
     /// Unpaired, or paired to another Mac (`AppModel` lets this store go). What the screen holds is saved first, and
     /// its copies go to the app (`HeldCopies.letGo`), which keeps those not all on disk and writes them once it can.
-    /// From now on the store reaches neither the gateway, the disk nor the app: a send or a draft save still on its way
+    /// From now on the store reaches neither the gateway, the disk nor the app: a send still on its way
     /// from before ends here, and cannot change the new pairing's drafts, outbox or conversations (the same ids can
     /// exist there). A picture still being prepared is his: once ready it goes back to this conversation in this
     /// folder (`AppModel.pictureReadyAfterLetGo`), never into another pairing's.
@@ -314,7 +309,6 @@ final class ConversationStore: TodoMentionReplySender {
         copies = nil
         routingTask?.cancel()
         defaultRoutingTask?.cancel()
-        draftSaveTask?.cancel()
         return last
     }
 
@@ -521,8 +515,15 @@ final class ConversationStore: TodoMentionReplySender {
             files = readFiles.filter { !shown.contains($0) }.map { ComposerFile(file: $0) } + files
             persistFiles()
         }
-        if let draft = found.draft, let joined = PendingDraft.joining(draftSync.text, draft.text) {
-            editDraft(joined)
+        if found.draft != nil {
+            // reread has joined the file's copy into the screen's, words and quote (a quote without words too), and
+            // every edit keeps the screen's copy equal to the composer: the composer takes the joined copy whole, and
+            // retry below writes it. Taking only the words would let the next save write over the quote.
+            let restored = ComposerDraft(restoring: copies.screenDraft)
+            if restored.text != composerDraft.text { replacedDraft = nil }
+            let quoteChanged = restored.quote != composerDraft.quote
+            composerDraft = restored
+            if quoteChanged { refreshRouting(after: .zero) }
         }
         save { $0.retry() }
     }
@@ -534,19 +535,19 @@ final class ConversationStore: TodoMentionReplySender {
         reappearSnapshot = nil
         do {
             let (detail, raw) = try await client.conversation(id)
-            apply(detail: detail, replacing: false, live: true, snapshot: snapshot)
+            // The page has the replies still being written, their helpers as of now; news since then comes again.
+            // (Only a page from the network resets them, not one from the cache; the draft stays on the phone.)
+            liveSubagents = [:]
+            apply(detail: detail, replacing: false, snapshot: snapshot)
             app?.disk.write(raw, key: "conversation-\(id)")
             loadState = .loaded
-            // Reaching the host again (appearing, reconnecting): save an edit it does not have yet.
-            if draftSync.isPending { startDraftSave() }
         } catch {
             app?.handle(error)
             loadState = messages.isEmpty ? .failed(AppModel.describe(error)) : .loaded
         }
     }
 
-    /// `live`: read from the gateway just now (the cache's host draft is never shown).
-    private func apply(detail: ConversationDetail, replacing: Bool, live: Bool, snapshot: Timeline.Anchor? = nil) {
+    private func apply(detail: ConversationDetail, replacing: Bool, snapshot: Timeline.Anchor? = nil) {
         let hasCatReplies = detail.messages.contains(where: { $0.author.kind == .cat })
         let awaitingFirstNewMessage = detail.messages.isEmpty && messages.isEmpty && !pending.isEmpty
         conversation = detail.conversation
@@ -563,12 +564,6 @@ final class ConversationStore: TodoMentionReplySender {
             optimisticHeaderCat = runningCat
         }
         if processViewWrites == 0 { processView = detail.processView }
-        if live {
-            // The page has the replies still being written, their helpers as of now; news since then comes again.
-            liveSubagents = [:]
-            draftSync.hostLoaded(detail.draft)
-            persistPendingDraft()
-        }
         let olderThanPage = messages.first.map { first in detail.messages.first.map { first.at < $0.at } ?? false } ?? false
         if replacing || messages.isEmpty {
             messages = Timeline.sorted(detail.messages)
@@ -605,16 +600,16 @@ final class ConversationStore: TodoMentionReplySender {
 
     // MARK: Sending
 
-    /// Sends what the composer holds and empties it; the send carries the host draft revision
-    /// so the gateway clears that draft.
+    /// Sends what the composer holds and empties it. The send carries no draft revision: the host's thread
+    /// draft is the desktop's, and a send from the phone leaves it as it is.
     /// Sends the composer's text to the cats its line shows (`expectTo`): the gateway sends to exactly
     /// them, or sends nothing when the host would route it elsewhere now.
     @discardableResult
     func sendComposer() -> Bool {
-        let text = draftSync.text
+        let text = composerDraft.text
         let outgoingImages = pictures.map(\.image)
         let outgoingFiles = files.map(\.file)
-        let outgoingQuote = draftSync.quote?.outgoing
+        let outgoingQuote = composerDraft.quote?.outgoing
         guard composerHasContent,
               pictures.count <= ComposerPicture.maxCount,
               files.count <= ComposerFile.maxCount,
@@ -630,7 +625,6 @@ final class ConversationStore: TodoMentionReplySender {
             images: outgoingImages,
             files: outgoingFiles,
             quote: outgoingQuote,
-            draftRevision: draftSync.revision,
             expectTo: expectTo
         ) else {
             toast = String(ui: "这条附件总大小超过单次发送上限（60 MB），先去掉部分附件再发")
@@ -638,12 +632,10 @@ final class ConversationStore: TodoMentionReplySender {
         }
         // Into the outbox (on disk) first, then out of the composer: never without a copy kept. When the outbox
         // cannot be written nothing is sent, and the composer keeps it all.
-        guard send(text, images: outgoingImages, files: outgoingFiles, quote: outgoingQuote,
-                   draftRevision: draftSync.revision, expectTo: expectTo)
+        guard send(text, images: outgoingImages, files: outgoingFiles, quote: outgoingQuote, expectTo: expectTo)
         else { return false }
-        draftSaveTask?.cancel()
         replacedDraft = nil
-        _ = draftSync.sent()
+        composerDraft.sent()
         persistPendingDraft()
         pictures = []
         persistPictures()
@@ -677,10 +669,10 @@ final class ConversationStore: TodoMentionReplySender {
             persistFiles()
         }
         if !text.isEmpty {
-            if draftSync.text.isEmpty {
+            if composerDraft.text.isEmpty {
                 editDraft(text)
-            } else if draftSync.text != text && !draftSync.text.contains(text) {
-                editDraft(PendingDraft.joining(draftSync.text, text) ?? (draftSync.text + "\n\n" + text))
+            } else if composerDraft.text != text && !composerDraft.text.contains(text) {
+                editDraft(PendingDraft.joining(composerDraft.text, text) ?? (composerDraft.text + "\n\n" + text))
             } else {
                 persistPendingDraft()
             }
@@ -695,7 +687,7 @@ final class ConversationStore: TodoMentionReplySender {
     /// in the outbox or confirmed timeline, returns true idempotently without sending a second time.
     @discardableResult
     func send(_ raw: String, images: [OutgoingImage] = [], files: [OutgoingFile] = [], quote: OutgoingQuote? = nil,
-              draftRevision: Int? = nil, expectTo: [String]? = nil, replyTo: String? = nil, mentions: [String]? = nil,
+              expectTo: [String]? = nil, replyTo: String? = nil, mentions: [String]? = nil,
               clientId explicitClientId: String? = nil) -> Bool {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !images.isEmpty || !files.isEmpty || quote != nil else { return false }
@@ -706,7 +698,7 @@ final class ConversationStore: TodoMentionReplySender {
             return true
         }
         let message = PendingMessage(clientId: clientId, text: text, createdAt: Date().epochMs,
-                                     state: .sending, draftRevision: draftRevision, expectTo: expectTo,
+                                     state: .sending, expectTo: expectTo,
                                      replyTo: replyTo, mentions: mentions, transmitted: false,
                                      images: images.isEmpty ? nil : images,
                                      files: files.isEmpty ? nil : files,
@@ -754,7 +746,7 @@ final class ConversationStore: TodoMentionReplySender {
     /// When `returnToComposerOnRefusal` is false (e.g. To-do inline reply), an explicit refusal drops the outbox
     /// entry without touching this conversation's composer draft or toast, letting the caller keep its own draft.
     func sendAndAwait(_ raw: String, images: [OutgoingImage] = [], files: [OutgoingFile] = [], quote: OutgoingQuote? = nil,
-                      draftRevision: Int? = nil, expectTo: [String]? = nil, replyTo: String? = nil, mentions: [String]? = nil,
+                      expectTo: [String]? = nil, replyTo: String? = nil, mentions: [String]? = nil,
                       whisperTo: [String]? = nil, clientId explicitClientId: String? = nil,
                       returnToComposerOnRefusal: Bool = false) async -> SendDeliveryOutcome {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -788,7 +780,7 @@ final class ConversationStore: TodoMentionReplySender {
             }
         }
         let message = PendingMessage(clientId: clientId, text: text, createdAt: Date().epochMs,
-                                     state: .sending, draftRevision: draftRevision, expectTo: expectTo,
+                                     state: .sending, expectTo: expectTo,
                                      replyTo: replyTo, mentions: mentions, whisperTo: whisperTo, transmitted: false,
                                      images: images.isEmpty ? nil : images,
                                      files: files.isEmpty ? nil : files,
@@ -864,16 +856,9 @@ final class ConversationStore: TodoMentionReplySender {
         do {
             let response = try await client.send(id, clientId: clientId, text: message.text, images: message.images,
                                                  files: message.files, quote: message.quote,
-                                                 draftRevision: message.draftRevision, expectTo: message.expectTo,
+                                                 expectTo: message.expectTo,
                                                  replyTo: message.replyTo, mentions: message.mentions,
                                                  whisperTo: message.whisperTo, retry: retry)
-            // Where the host draft is now: the next save starts from it, after reading its text (a draft
-            // another device changed since is left alone and reported the same way). Nil: the host
-            // draft is unknown here; the next appear's conversation read brings it.
-            if message.draftRevision != nil, let cleared = response.draftRevision {
-                draftSync.sendAccepted(draftRevision: cleared)
-                persistPendingDraft()
-            }
             switch response.status {
             case .removed:
                 // The host had it, and it was withdrawn or deleted since (on another device): nothing to show.
@@ -964,14 +949,14 @@ final class ConversationStore: TodoMentionReplySender {
             files = returnedFiles.map { ComposerFile(file: $0) } + files
             persistFiles()
         }
-        if draftSync.quote == nil, let returnedQuote = message.quote {
-            draftSync.setQuote(DraftQuote(messageId: returnedQuote.messageId, text: returnedQuote.text, senderCatId: returnedQuote.senderCatId, range: returnedQuote.range))
+        if composerDraft.quote == nil, let returnedQuote = message.quote {
+            composerDraft.setQuote(DraftQuote(messageId: returnedQuote.messageId, text: returnedQuote.text, senderCatId: returnedQuote.senderCatId, range: returnedQuote.range))
             persistPendingDraft()
         }
         if message.text.isEmpty {
             refreshRouting(after: .zero)
         } else {
-            let held = draftSync.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            let held = composerDraft.text.trimmingCharacters(in: .whitespacesAndNewlines)
             editDraft(held.isEmpty ? message.text : message.text + "\n\n" + held)
         }
         pending.removeAll { $0.clientId == message.clientId }
@@ -983,7 +968,7 @@ final class ConversationStore: TodoMentionReplySender {
 
     /// Attaches or clears a quoted excerpt above the composer (persisted locally alongside the draft).
     func setQuote(_ quote: DraftQuote?) {
-        draftSync.setQuote(quote)
+        composerDraft.setQuote(quote)
         persistPendingDraft()
         refreshRouting(after: .zero)
     }
@@ -1031,10 +1016,10 @@ final class ConversationStore: TodoMentionReplySender {
         }
         let nextFiles = files.map(\.file) + [file]
         guard !SendLimits.exceedsRequestBodyLimit(
-            text: draftSync.text,
+            text: composerDraft.text,
             images: pictures.map(\.image),
             files: nextFiles,
-            quote: draftSync.quote?.outgoing
+            quote: composerDraft.quote?.outgoing
         ) else {
             toast = String(ui: "这条附件总大小超过单次发送上限（60 MB），先去掉部分附件再添加")
             return
@@ -1114,33 +1099,25 @@ final class ConversationStore: TodoMentionReplySender {
         return saved
     }
 
-    // MARK: Draft (the host's)
+    // MARK: Draft (this phone's)
 
-    /// The owner typed in the composer: shown at once, saved to the host after a pause.
+    /// The owner typed in the composer: shown at once and kept on this phone.
     func editDraft(_ text: String) {
-        guard text != draftSync.text else { return }
-        draftSync.edit(text)
+        guard text != composerDraft.text else { return }
+        composerDraft.edit(text)
         replacedDraft = nil
         persistPendingDraft()
-        draftSaveTask?.cancel()
-        draftSaveTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(800))
-            guard !Task.isCancelled else { return }
-            self?.startDraftSave()
-        }
     }
 
-    /// A choice in the lead presentation writes 「<card title>：选「<label>」」 into the composer
-    /// and the host draft. It never sends: the owner still presses send.
+    /// A choice in the lead presentation writes 「<card title>：选「<label>」」 into the composer.
+    /// It never sends: the owner still presses send.
     func choose(_ action: MessageBlock.Action, on card: MessageBlock.Card) {
         let sentence = card.draftSentence(for: action)
-        let previous = draftSync.text
+        let previous = composerDraft.text
         guard sentence != previous else { return }
-        draftSync.edit(sentence)
+        composerDraft.edit(sentence)
         replacedDraft = previous.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : previous
         persistPendingDraft()
-        draftSaveTask?.cancel()
-        startDraftSave()
     }
 
     /// Inserts a selected excerpt from an HTML work into the composer draft (preserving any existing words).
@@ -1151,77 +1128,25 @@ final class ConversationStore: TodoMentionReplySender {
             .joined(separator: " ")
         guard !collapsed.isEmpty else { return }
         let block = "> 「\(workTitle) · 第 \(revision) 版」\(collapsed)\n\n"
-        let previous = draftSync.text
+        let previous = composerDraft.text
         guard !previous.hasPrefix(block) else { return }
         let rest = previous.trimmingCharacters(in: .whitespacesAndNewlines)
-        draftSync.edit(rest.isEmpty ? block : block + rest)
+        composerDraft.edit(rest.isEmpty ? block : block + rest)
         replacedDraft = nil
         persistPendingDraft()
-        draftSaveTask?.cancel()
-        startDraftSave()
-    }
-
-    /// 「用电脑上的」: the composer takes the host draft another device wrote; this edit is dropped.
-    func useHostDraft() {
-        draftSync.useHost()
-        persistPendingDraft()
-    }
-
-    /// 「用这里的」: this composer's text is saved over the host draft another device wrote.
-    func useLocalDraft() {
-        draftSync.useLocal()
-        persistPendingDraft()
-        draftSaveTask?.cancel()
-        startDraftSave()
     }
 
     /// 「撤销」 after a choice replaced what the composer held.
     func undoReplacedDraft() {
         guard let previous = replacedDraft else { return }
         replacedDraft = nil
-        draftSync.edit(previous)
+        composerDraft.edit(previous)
         persistPendingDraft()
-        draftSaveTask?.cancel()
-        startDraftSave()
     }
 
-    /// Saves in a task of its own, so cancelling the typing pause never cuts a save off mid-way.
-    private func startDraftSave() {
-        Task { await saveDraft() }
-    }
-
-    private func saveDraft() async {
-        guard let client else { return }
-        guard let request = draftSync.beginSave() else {
-            // The host revision is known but not its text (after a send): read the conversation
-            // first; that read saves the edit or raises the conflict bar.
-            if draftSync.needsHostRead, draftSync.isPending { await refresh() }
-            return
-        }
-        var again = false
-        do {
-            switch try await client.saveDraft(id, text: request.text, expectedRevision: request.expectedRevision) {
-            case .saved(let saved):
-                draftSync.saved(saved)
-                again = draftSync.isPending // typed on while it was saving
-            case .draftChanged(let host):
-                // The host draft moved on. Saved over again only when that loses nothing (it is empty
-                // or what this phone last saved); other text came from another device, and the
-                // conflict bar asks the owner which one to keep.
-                again = draftSync.conflicted(host: host) == .retry
-            }
-        } catch {
-            // Offline or refused: the edit stays in the pending buffer until the next appear or reconnect.
-            draftSync.saveFailed()
-            app?.handle(error)
-        }
-        persistPendingDraft()
-        if again { startDraftSave() }
-    }
-
-    /// The pending buffer on disk follows the edit the host does not have, and goes once it does.
+    /// The pending buffer on disk follows the composer: its words and quote, and nothing once it is empty.
     private func persistPendingDraft() {
-        save { $0.saveDraft(draftSync.pendingBuffer) }
+        save { $0.saveDraft(composerDraft.buffer) }
     }
 
     /// Keeps the cached conversation's process view current, so a cold start offline shows the host's choice.

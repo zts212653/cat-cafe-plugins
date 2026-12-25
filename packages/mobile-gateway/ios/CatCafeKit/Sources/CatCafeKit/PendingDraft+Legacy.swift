@@ -11,7 +11,7 @@ extension PendingDraft {
     }
 
     /// Builds before the host draft kept a local draft under `draft-<id>`. Opening the conversation moves its words into
-    /// the pending buffer (saved to the host from there). Nothing he wrote is dropped:
+    /// the pending buffer, where the composer keeps its words now. Nothing he wrote is dropped:
     /// - the old file goes only once its words are written into the buffer, or are already in it;
     /// - when the buffer holds other words (an old and a newer draft of one conversation side by side), the old words
     ///   are added after them (`joining`), so both are in the composer for him to keep or cut;
