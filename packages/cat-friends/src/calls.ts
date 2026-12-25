@@ -111,7 +111,7 @@ export class Calls {
       this.#failed(error);
       // Only what this wake took goes back: others may have come in between, and the owner may have changed his mind.
       await this.#change(groupId, (g) => {
-        g.asks = [...over, ...g.asks];
+        g.asks = [...over, ...g.asks].sort((a, b) => a.at - b.at);
         const says = (g.awake?.says ?? 0) - 1;
         if (g.awake && says > 0) g.awake.says = says;
         else delete g.awake;
