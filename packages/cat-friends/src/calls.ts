@@ -1,3 +1,4 @@
+import { mentionsIn } from './called.ts';
 import { conversationWith } from './conversation.ts';
 import { elementsOf, PLUGIN } from './envelope.ts';
 import type { Home } from './home.ts';
@@ -9,7 +10,7 @@ import { DeliveryUnknownError } from './protocol/relay.ts';
 import { sayInRoom } from './protocol/rooms.ts';
 import { Refusal } from './refusal.ts';
 import { KEEP_IN_MIND, NO_TRACES } from './rules.ts';
-import type { Ask, Group, Member, State } from './state.ts';
+import type { Ask, Group, State } from './state.ts';
 
 /** He answers one call at a time. When he had nothing to say, the next one may wake him after this long. */
 const TURN_MS = 10 * 60_000;
@@ -211,26 +212,6 @@ function readText(raw: string): string {
   if (!text) throw new Refusal('还没写内容');
   if (text.length > MAX_TEXT) throw new Refusal(`群里一次最多说 ${MAX_TEXT} 字`);
   return text;
-}
-
-/** Whoever is named with an @ is called by his own home, if it lets him. One name in two homes needs `home/cat`, or it calls nobody. */
-export function mentionsIn(text: string, homes: Record<string, Member>) {
-  const cats = Object.entries(homes).flatMap(([deviceId, { name: ownerName, cats }]) => cats.map(({ id: catId, name: catName }) => ({ deviceId, ownerName, catId, catName })));
-  const names = cats.flatMap((cat) => {
-    const alone = cats.filter((c) => c.catName.toLowerCase() === cat.catName.toLowerCase()).length === 1;
-    return [`${cat.ownerName}/${cat.catName}`, ...(alone ? [cat.catName] : [])].map((name) => ({ name: name.toLowerCase(), cat }));
-  });
-  names.sort((a, b) => b.name.length - a.name.length);
-  const called = new Set<(typeof cats)[number]>();
-  // What stands in code or in a link calls nobody.
-  const spoken = text.replace(/```[^]*?```|`[^`\n]*`|https?:\/\/\S+/g, ' ');
-  // Not in an address like a@b.c, and not Al when it is Alice who is called.
-  for (const { index } of spoken.matchAll(/(?<![\w.])@/g)) {
-    const rest = spoken.slice(index + 1).toLowerCase();
-    const hit = names.find(({ name }) => rest.startsWith(name) && !/^\w\w/.test(rest.slice(name.length - 1)));
-    if (hit) called.add(hit.cat);
-  }
-  return [...called];
 }
 
 function aboutCalls({ name, homes }: Group, asks: Ask[]): string {
