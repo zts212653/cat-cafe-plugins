@@ -105,6 +105,8 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
 - GET /dev/outbox?conversationId=<id> & POST /dev/outbox {"conversationId", "messages"}: reads or seeds the
   app's outbox file for that conversation on the simulator (--sim).
 - POST /dev/accounts {"scene", "switch", "delayMs"}: the account page's made-up accounts (`accounts_fixture.py`).
+- POST /dev/status {"conversationId", "kind"}: that conversation is at work ("thinking", "working", "replying": with a
+  run the app can stop) or done with it ("replied", "idle").
 - POST /dev/forget-phone: the Mac no longer knows the phone: its key answers 401 device_unknown until it
   pairs again.
 """
@@ -2920,6 +2922,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {})
         if parts == ["dev", "process-fail"]:
             STATE.process_fail_once.add(body.get("messageId"))
+            return self.send_json(200, {})
+        if parts == ["dev", "status"]:
+            kind = body["kind"]
+            run = {"executionId": "exec_dev", "invocationId": "inv_dev"} if kind in ACTIVE else {}
+            STATE.set_status(body["conversationId"], {"kind": kind, "text": PHRASES[kind], "at": now_ms(), **run})
             return self.send_json(200, {})
         if parts == ["dev", "general"]:
             STATE.set_general(body.get("conversationId"))

@@ -144,13 +144,13 @@ struct ConversationScreen: View {
         .toolbar {
             if !embeddedAsGeneral && !embeddedInWorkSheet {
                 ToolbarItem(placement: .principal) { header }
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    if let status = store.conversation?.status, status.stoppableRun != nil {
-                        stopButton
-                    }
-                    InboxButton(inToolbar: true)
-                    moreMenuButton
+                // An item each. In one group, a run that starts or ends makes the whole group anew, and closes the
+                // menu he has open.
+                if store.conversation?.status.stoppableRun != nil {
+                    ToolbarItem(placement: .topBarTrailing) { stopButton }
                 }
+                ToolbarItem(placement: .topBarTrailing) { InboxButton(inToolbar: true) }
+                ToolbarItem(placement: .topBarTrailing) { moreMenuButton }
             }
         }
         .overlay(alignment: .top) {
