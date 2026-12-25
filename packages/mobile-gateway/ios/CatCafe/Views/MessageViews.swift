@@ -481,6 +481,8 @@ struct GuestMessageView: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Palette.body)
                 }
+                // A person from another chat app: which one, as the desktop's sender role does. A plugin's guest has none.
+                if let via = message.author.via { ChatAppRole(via: via) }
                 Text(TimeText.short(message.at))
                     .font(.footnote)
                     .foregroundStyle(Palette.muted)

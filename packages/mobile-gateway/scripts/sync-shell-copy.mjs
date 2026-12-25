@@ -33,6 +33,9 @@ export const individualKeys = new Set([
   'memoryMatterDetailCopy.threadOnly', 'memoryMatterDetailCopy.unknownAuthor', 'memoryMatterDetailCopy.watcher',
   'memoryMatterDetailCopy.you', 'memoryNotesLabels.watcherSummary', 'memoryNotesWords.sourceChanged',
 
+  // A whisper's mark and an outside person's chat app on a message (Task 640 a/c), as the desktop words them.
+  'messageWhisperCopy.to', 'messageWhisperCopy.revealed', 'connectorSenderCopy.external',
+
   // Phone dictation (F124 1372) reuses the desktop microphone wording.
   'connectionCopy.open', 'microphoneCopy.noTranscript', 'microphoneCopy.opening', 'microphoneCopy.recording',
   'memorySearchWords.close', 'trajectoryCopy.error', 'trajectoryCopy.hidden',

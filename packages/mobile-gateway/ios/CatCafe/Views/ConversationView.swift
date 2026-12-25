@@ -713,8 +713,20 @@ struct ConversationScreen: View {
         }
     }
 
-    /// `named`: other cats answer in the same turn, so the leading cat says its name too.
+    /// A whisper carries the desktop's mark above it, on the message's side: whom it went to, or that it was made public.
     @ViewBuilder private func messageView(_ message: Message, previous: ConversationRow?, named: Bool) -> some View {
+        if message.whisperTo != nil {
+            VStack(alignment: message.author.kind == .user ? .trailing : .leading, spacing: 4) {
+                WhisperMark(message: message)
+                authoredView(message, previous: previous, named: named)
+            }
+        } else {
+            authoredView(message, previous: previous, named: named)
+        }
+    }
+
+    /// `named`: other cats answer in the same turn, so the leading cat says its name too.
+    @ViewBuilder private func authoredView(_ message: Message, previous: ConversationRow?, named: Bool) -> some View {
         let highlighted = highlightId == message.id
         let quoteHandler: (QuoteSelection) -> Void = { excerpt in
             store.quoteMessage(message, excerpt: excerpt)
