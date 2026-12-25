@@ -43,7 +43,8 @@ reads only the counts.
 He also shows it himself: when something waits for your decision he fetches a little 「?」 sign
 from beyond the screen's edge, stands it beside your pointer, sits down by it and calls with his
 paw; when a finished piece of work comes in he fetches a letter, sits by it and now and then
-nudges it with his nose. With both, the question comes first and the letter after. Once you have
+nudges it with his nose. Unread, the letter stays there: he goes about his own life and comes back
+to sit by it now and then. With both, the question comes first and the letter after. Once you have
 opened his card he takes the thing away again. The sketchbook he leafs through is his own;
 he does so more often while cats at home are at work. With autonomous activity off he does none of this. The Host tells him counts and times, no titles.
 When the Host supplies a valid per-message identity snapshot, each history row
