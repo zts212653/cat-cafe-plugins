@@ -515,8 +515,15 @@ final class ConversationStore: TodoMentionReplySender {
             files = readFiles.filter { !shown.contains($0) }.map { ComposerFile(file: $0) } + files
             persistFiles()
         }
-        if let draft = found.draft, let joined = PendingDraft.joining(composerDraft.text, draft.text) {
-            editDraft(joined)
+        if found.draft != nil {
+            // reread has joined the file's copy into the screen's, words and quote (a quote without words too), and
+            // every edit keeps the screen's copy equal to the composer: the composer takes the joined copy whole, and
+            // retry below writes it. Taking only the words would let the next save write over the quote.
+            let restored = ComposerDraft(restoring: copies.screenDraft)
+            if restored.text != composerDraft.text { replacedDraft = nil }
+            let quoteChanged = restored.quote != composerDraft.quote
+            composerDraft = restored
+            if quoteChanged { refreshRouting(after: .zero) }
         }
         save { $0.retry() }
     }

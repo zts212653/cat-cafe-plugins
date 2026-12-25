@@ -250,6 +250,58 @@ final class UnsentCopiesTests: XCTestCase {
         XCTAssertEqual(outboxOnDisk(), [Note(id: "m0", text: "上次没确认的")])
     }
 
+    /// What the conversation's recover() does once a draft file that could not be read on opening can be read: the
+    /// composer takes the joined screen copy whole (`ComposerDraft(restoring: copies.screenDraft)`), retry writes it,
+    /// and the quote with its range stays through the next edit and the next opening. A quote the screen took
+    /// meanwhile goes first, as reread joins them.
+    func testTheComposerTakesTheJoinedCopyWholeWhenADraftFileCanBeReadAgain() throws {
+        let quote = DraftQuote(messageId: "msg_1", text: "上一句里的一段", authorName: "宪宪", senderCatId: "opus",
+                               range: NSRange(location: 3, length: 7))
+        let newer = DraftQuote(messageId: "msg_2", text: "屏幕上新引的一段", senderCatId: "codex")
+        // (case, what the file holds, what the screen took while it could not be read, the composer after recovery)
+        let cases: [(String, PendingDraft, PendingDraft?, PendingDraft)] = [
+            ("words and a quote", PendingDraft(text: "读不出时的旧稿", quote: quote), nil,
+             PendingDraft(text: "读不出时的旧稿", quote: quote)),
+            ("a quote alone", PendingDraft(text: "", quote: quote), nil, PendingDraft(text: "", quote: quote)),
+            ("the screen wrote meanwhile", PendingDraft(text: "读不出时的旧稿", quote: quote), PendingDraft(text: "屏幕上新写的"),
+             PendingDraft(text: "屏幕上新写的\n\n读不出时的旧稿", quote: quote)),
+            ("the screen quoted meanwhile", PendingDraft(text: "", quote: quote), PendingDraft(text: "屏幕上新写的", quote: newer),
+             PendingDraft(text: "屏幕上新写的", quote: newer)),
+        ]
+        let key = LocalKeys.pendingDraft(id)
+        for (name, file, screen, want) in cases {
+            disk.write(file, key: key)
+            try lock(url(key), 0o000)
+            var copies = copies()
+            XCTAssertEqual(copies.unreadable, [.draft], name)
+            var composer = ComposerDraft(restoring: copies.screenDraft)
+            XCTAssertEqual(composer, ComposerDraft(), "\(name): nothing could be read on opening")
+            if let screen {
+                composer = ComposerDraft(restoring: screen)
+                XCTAssertFalse(copies.saveDraft(composer.buffer), "\(name): not written over the unread file")
+            }
+
+            try unlock(url(key))
+            XCTAssertNotNil(copies.reread().draft, name)
+            composer = ComposerDraft(restoring: copies.screenDraft)
+            XCTAssertEqual(composer.buffer, want, "\(name): the composer takes the joined copy, words and quote")
+            XCTAssertTrue(copies.retry(), name)
+            XCTAssertEqual(disk.read(PendingDraft.self, key: key), want, "\(name): written as the composer shows it")
+
+            // He writes on, then opens the conversation again.
+            composer.edit(composer.text + "再补一句")
+            XCTAssertTrue(copies.saveDraft(composer.buffer), name)
+            let reopened = ComposerDraft(restoring: self.copies().screenDraft)
+            XCTAssertEqual(reopened.text, want.text + "再补一句", name)
+            XCTAssertEqual(reopened.quote, want.quote, "\(name): the quote stays")
+            XCTAssertEqual(reopened.quote?.range, want.quote?.range, "\(name): with its range")
+            XCTAssertTrue(disk.remove(key: key), name)
+        }
+        // recover() used to join the words only: a file holding a quote alone had no words to join, so its quote
+        // never reached the composer, and the composer's next save wrote over it.
+        XCTAssertNil(PendingDraft.joining("", cases[1].1.text))
+    }
+
     func testCommitOutboxRollsBackWhenDiskCannotBeWritten() throws {
         var copies = copies()
         let initial = [Note(id: "m1", text: "unsent")]

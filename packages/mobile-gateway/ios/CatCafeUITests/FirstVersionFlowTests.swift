@@ -502,12 +502,12 @@ final class FirstVersionFlowTests: XCTestCase {
         let seqBeforeAsk = mock.lastSeq()
         askField.tap()
         askField.typeText("@gemini-neon 第二版配乐还要改吗\n")
-        sleep(2) // the draft is saved after a pause
-        let sinceAsk = mock.requests(since: seqBeforeAsk)
-        XCTAssertTrue(sinceAsk.contains { $0.method == "PUT" && $0.path.hasSuffix("/draft")
-            && (($0.body?["text"] as? String)?.hasPrefix("@gemini-neon 第二版配乐") ?? false) }, "saved as the host draft")
-        XCTAssertFalse(sinceAsk.contains { $0.method == "POST" && $0.path.hasSuffix("/messages") }, "nothing sent")
         XCTAssertTrue(waitFor(element("composerRecipient"), labelContaining: "发给 奶盖"), "the host's preview: the handle decides it")
+        XCTAssertTrue((askField.value as? String)?.hasPrefix("@gemini-neon 第二版配乐还要改吗") == true, "the words stay in the composer")
+        sleep(2) // the pause after which older builds saved the host draft
+        let sinceAsk = mock.requests(since: seqBeforeAsk)
+        XCTAssertFalse(sinceAsk.contains { $0.method == "PUT" && $0.path.hasSuffix("/draft") }, "the words stay on the phone")
+        XCTAssertFalse(sinceAsk.contains { $0.method == "POST" && $0.path.hasSuffix("/messages") }, "nothing sent")
         shot("32h-recipient")
         // The text alone decides whom it goes to: a second @ the owner writes is a second cat. While the
         // new text's preview is on its way (held 3 s), the old line is gone and the send waits.
