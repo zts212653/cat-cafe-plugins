@@ -454,6 +454,20 @@ requests:
   conversations: { path: page/conversations }
 ```
 
+这一组的最下面还能放一行，锚点 `sidebar.view.foot`，点了开一个宽窗：
+
+```yaml
+  - id: plaza
+    anchor: sidebar.view.foot
+    at: inside
+    node:
+      title: t:pen.plaza
+      icon: compass                    # Host 的线条图标名，缺省 users
+      open: { request: plaza, width: 560 } # 页面请求；宽 320 至 720，手机上占满
+```
+
+宽窗跟着页面内容的高矮走，没有 Host 的标题栏，页面自己带关闭按钮；没加载出来时 Host 会补上关闭。旧 Host 不认识这个锚点，整行不出现。
+
 列表的每一项可以只是对话编号，也可以带上要画的东西。除 `threadId` 外都能省略：
 
 ```js

@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { type WebSocket, WebSocketServer } from 'ws';
+import type { Card, Circle, Post, Remark } from '../src/protocol/community.ts';
 import { b64u, deviceIdOf, fromB64u, sha256, verifySignature } from '../src/protocol/keys.ts';
 import type { WirePacket } from '../src/protocol/packet.ts';
 
@@ -19,7 +20,17 @@ export interface FakeRoom {
   messages: RoomMessage[];
 }
 
-/** Relay with the same wire behaviour the plugin meets in production. It keeps nothing but the rooms. */
+interface Left {
+  id: string;
+  toDeviceId: string;
+  fromDeviceId: string;
+  kind: string;
+  payload: WirePacket;
+}
+/** A request and its withdrawal push each other out, and so do a yes and a no. */
+const OPPOSITE: Record<string, string> = { friend_request: 'friend_cancel', friend_cancel: 'friend_request', friend_accept: 'friend_reject', friend_reject: 'friend_accept' };
+
+/** Relay with the same wire behaviour the plugin meets in production. */
 export async function startRelay() {
   const homes = new Map<string, WebSocket>();
   const watching = new Map<string, string[]>();
@@ -74,6 +85,37 @@ export async function startRelay() {
     push(room.members.filter((id) => id !== self), 'room_msg', { roomId, ...said });
     return [200, said];
   };
+  /** The key and name of every home that ever came by. */
+  const met = new Map<string, { deviceId: string; signPub: string; deviceName: string }>();
+  /** What homes left for one that is away. `off` is a relay that knows no such thing; `deaf` one that forgets what it was told to throw away. */
+  const mail: { left: Left[]; off?: boolean; deaf?: boolean } = { left: [] };
+  const aboutPeers = (self: string, method: string, path: string, body: string): [number, object] => {
+    const [id = '', what = ''] = path.replace('/relay/peers/', '').split('/');
+    if (mail.off) return [404, {}];
+    if (what === 'key') return met.has(id) ? [200, met.get(id) ?? {}] : [404, {}];
+    if (method === 'GET') return [200, { items: mail.left.filter((one) => one.toDeviceId === self) }];
+    if (what === 'ack') {
+      if (!mail.deaf) mail.left = mail.left.filter((one) => one.toDeviceId !== self || !JSON.parse(body).ids.includes(one.id));
+      return [200, { ok: true }];
+    }
+    const { toDeviceId, kind, payload } = JSON.parse(body) as Left;
+    if (!OPPOSITE[kind] || payload.kind !== kind || payload.fromDeviceId !== self || payload.toDeviceId !== toDeviceId) return [403, {}];
+    mail.left = mail.left.filter((one) => one.toDeviceId !== toDeviceId || one.fromDeviceId !== self || ![kind, OPPOSITE[kind]].includes(one.kind));
+    mail.left.push({ id: `mb_${b64u(randomBytes(12))}`, toDeviceId, fromDeviceId: self, kind, payload });
+    if (homes.has(toDeviceId)) say(homes.get(toDeviceId) as WebSocket, { op: 'peer_mailbox_notify', deviceId: toDeviceId });
+    return [200, { ok: true }];
+  };
+  /** What homes show to everyone, as the relay writes it. `down` is a relay without a plaza. */
+  const plaza: { down?: boolean; circles: Partial<Circle>[]; posts: Partial<Post>[]; members: Partial<Card>[]; comments: Partial<Remark>[]; asked: string[] } = { circles: [], posts: [], members: [], comments: [], asked: [] };
+  const onPlaza = (what: string, query: URLSearchParams): object => {
+    const [circle, q] = [query.get('circle') ?? '', query.get('q') ?? ''];
+    const limit = Number(query.get('limit')) || 40;
+    const some = <T extends object>(all: T[], within: (one: T) => boolean) => all.filter((one) => (!circle || within(one)) && JSON.stringify(one).includes(q)).slice(0, limit);
+    if (what === 'circles') return { circles: plaza.circles };
+    if (what === 'feed') return { posts: some(plaza.posts, (p) => p.circleId === circle) };
+    if (what === 'members') return { members: some(plaza.members, (m) => m.circles?.includes(circle) ?? false) };
+    return { comments: plaza.comments };
+  };
   const signedBy = (req: IncomingMessage, path: string, body: string): string | null => {
     const header = (name: string) => String(req.headers[`x-clowder-${name}`] ?? '');
     const key = fromB64u(header('pub'));
@@ -91,6 +133,17 @@ export async function startRelay() {
     if (file) {
       if (!signedBy(req, pathname, '') || (file.to && file.to !== req.headers['x-clowder-device'])) return res.writeHead(403).end();
       return res.writeHead(200, file.from ? { 'x-clowder-uploader': file.from, 'x-clowder-recipient': file.to } : {}).end(file.bytes);
+    }
+    if (pathname.startsWith('/relay/community/')) {
+      plaza.asked.push(`${req.url}${req.headers['x-clowder-device'] ? ' signed' : ''}`);
+      if (plaza.down) return res.writeHead(501).end('community disabled');
+      return res.end(JSON.stringify(onPlaza(pathname.replace('/relay/community/', ''), searchParams)));
+    }
+    if (pathname.startsWith('/relay/peers/')) {
+      const self = signedBy(req, pathname, body);
+      const [status, answer] = self ? aboutPeers(self, req.method ?? '', pathname, body) : [401, {}];
+      res.statusCode = status;
+      return res.end(JSON.stringify(answer));
     }
     if (pathname.startsWith('/relay/rooms')) {
       const self = signedBy(req, pathname, body);
@@ -127,6 +180,7 @@ export async function startRelay() {
           return say(socket, { op: 'error', error: 'invalid registration signature' });
         self = m.deviceId;
         homes.set(self, socket);
+        met.set(self, { deviceId: self, signPub: m.signPub, deviceName: m.deviceName });
         say(socket, { op: 'registered', deviceId: self });
         return announce(self);
       }
@@ -154,6 +208,8 @@ export async function startRelay() {
     rooms,
     files,
     roomFaults,
+    mail,
+    plaza,
     push,
     online: () => homes.size,
     close: () => {

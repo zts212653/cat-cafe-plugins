@@ -1,25 +1,10 @@
 import type { Shown } from '../src/page.ts';
-import type { Why } from '../src/refusal.ts';
-import { close, copy, onFace, openThread, post } from './bridge.ts';
+import { close, copy, onFace, openThread } from './bridge.ts';
 import { copyText as c } from './copy.ts';
+import { $, button, does, enters, escape, page, press } from './dom.ts';
+import { plaza } from './plaza.ts';
 
 declare const shown: Shown;
-
-const escape = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
-const $ = <E extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as E;
-const button = (act: string, label: string, kind = '') => `<button type="button" class="btn ${kind}" data-act="${act}">${label}</button>`;
-
-interface Done {
-  ok: boolean;
-  why?: Why;
-  result?: { threadId?: string } | Shown | null;
-}
-const press = (act: string, id: string, value = '') => post<Done>('page/act', { act, id, value }).catch((): Done => ({ ok: false }));
-
-const page = $('page');
-/** What a press on each button does; the window says which there are. */
-const does: Record<string, (value: string) => unknown> = { close };
-const enters: Record<string, () => unknown> = {};
 
 function adding({ problem, home, friendId }: Extract<Shown, { page: 'add' }>): void {
   const ours = friendId
@@ -110,6 +95,7 @@ const gone = (group = true): void => {
 if (shown.page === 'add') adding(shown);
 else if (shown.page === 'friend') card(shown);
 else if (shown.page === 'group') group(shown);
+else if (shown.page === 'plaza') plaza(shown);
 else gone(shown.group);
 
 document.addEventListener('click', ({ target }) => {
