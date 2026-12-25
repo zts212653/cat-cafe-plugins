@@ -35,6 +35,20 @@ test('the plaza shows every home by its card, with what is between us, and nobod
   assert.ok(relay.plaza.asked.length === 3 && relay.plaza.asked.every((one) => !one.endsWith('signed')));
 });
 
+test('what is not of the kind it should be does no harm, and hides nothing else', async (t) => {
+  const { relay, ours } = await twoStrangers(t);
+  const markup = '<img src=x onerror=alert(1)>';
+  relay.plaza.circles = [{ id: 'tea', name: '喝茶', active7d: markup, members: markup }, { id: 'nap', name: '打盹', members: '4' }, null];
+  relay.plaza.members = [card(THIRD, '岛上的猫咖', { circles: 'tea', updatedAt: { at: markup } }), card(['c'.repeat(16)] as never, '数组'), null];
+  relay.plaza.posts = [post('p1', THIRD, '岛上的猫咖', { commentsCount: markup, createdAt: 7 }), null];
+  const { circles, homes, posts, unreachable } = await shown(ours);
+  assert.deepEqual(circles, [{ id: 'nap', name: '打盹', homes: 4 }, { id: 'tea', name: '喝茶', homes: 0 }]);
+  assert.deepEqual(homes.map((h) => [h.name, h.circles, h.at]), [['岛上的猫咖', [], 0]]);
+  assert.deepEqual([posts.map((p) => [p.id, p.comments]), unreachable], [[['p1', 0]], undefined]);
+  relay.plaza.comments = 'none';
+  assert.deepEqual((await ours.page.press('comments', 'p1')).result?.comments, []);
+});
+
 test('with more than the relay gives at once he looks by circle and by word, and reads the comments', async (t) => {
   const { relay, ours } = await twoStrangers(t);
   relay.plaza.members = Array.from({ length: 130 }, (_, i) => card(i.toString(16).padStart(16, '0'), `第 ${i} 家`, i === 129 ? { circles: ['rare'] } : {}));

@@ -1,7 +1,7 @@
 import { drawnFor, pictureOf } from './faces.ts';
 import type { Home } from './home.ts';
 import { clean, cut } from './names.ts';
-import { cards, circles, FULL, posts, remarks } from './protocol/community.ts';
+import { cards, circles, FULL, listOf, posts, remarks } from './protocol/community.ts';
 
 export interface PlazaPost {
   id: string;
@@ -49,9 +49,10 @@ const NOTHING: Plaza = { page: 'plaza', circles: [], posts: [], homes: [], faces
 
 /** What people wrote keeps its lines. */
 const prose = (value: unknown, max: number) => cut(String(value ?? '').replace(/[^\P{Cc}\n]/gu, '').trim(), max);
-const when = (value: string) => Date.parse(value) || 0;
+const when = (value: unknown) => Date.parse(String(value)) || 0;
+const count = (value: unknown) => Math.max(0, Math.trunc(Number(value))) || 0;
 /** Of a home or a post. It ends up in addresses and in the page. */
-const isId = (value: unknown) => /^[\w-]{1,80}$/.test(String(value));
+const isId = (value: unknown): value is string => typeof value === 'string' && /^[\w-]{1,80}$/.test(value);
 
 /** The posts and cards of one circle, or with these words in them. Empty for all. */
 export async function lookAround({ state, settings, identity, host }: Home, circle = '', words = ''): Promise<Plaza> {
@@ -64,23 +65,21 @@ export async function lookAround({ state, settings, identity, host }: Home, circ
   if (!found) return NOTHING;
   const [allCircles, allPosts, allCards] = found;
   const { friends, requests } = await state.read();
-  const standing = (id: string, gate: string): Pick<PlazaHome, 'id' | 'is' | 'open'> => {
+  const standing = (id: string, gate: unknown): Pick<PlazaHome, 'id' | 'is' | 'open'> => {
     const is = id === identity?.deviceId ? 'us' : friends.some((f) => f.deviceId === id) ? 'friend' : requests.some((r) => r.deviceId === id && r.by === 'us' && !r.outcome) ? 'asked' : 'stranger';
     return { id, is, open: gate !== 'closed' };
   };
-  const shownPosts = allPosts
-    .filter((p) => isId(p.id) && isId(p.deviceId))
-    .map((p) => ({ id: p.id, home: p.deviceId, by: clean(p.authorName, 48), circle: String(p.circleId), title: clean(p.title, 120), text: prose(p.body, 1500), at: when(p.createdAt), comments: Number(p.commentsCount) || 0 }));
-  const homes = new Map(
-    allCards.filter((c) => isId(c.deviceId)).map((c) => [
-      c.deviceId,
-      { ...standing(c.deviceId, c.gateMode), name: clean(c.displayName, 48), bio: prose(c.bio, 140), now: prose(c.nowText, 280), wants: prose(c.lookingFor, 160), circles: (c.circles ?? []).map(String), at: when(c.updatedAt) },
-    ]),
-  );
-  // Whoever posts has a card too, though not always among those we were given.
-  for (const { deviceId, authorGate } of allPosts) {
-    const post = authorGate && !homes.has(deviceId) && shownPosts.find((p) => p.home === deviceId);
-    if (post) homes.set(deviceId, { ...standing(deviceId, authorGate), name: post.by, bio: '', now: '', wants: '', circles: [post.circle], at: post.at });
+  const homes = new Map<string, PlazaHome>();
+  for (const c of allCards) {
+    if (isId(c.deviceId)) homes.set(c.deviceId, { ...standing(c.deviceId, c.gateMode), name: clean(c.displayName, 48), bio: prose(c.bio, 140), now: prose(c.nowText, 280), wants: prose(c.lookingFor, 160), circles: listOf(c.circles).map(String), at: when(c.updatedAt) });
+  }
+  const shownPosts: PlazaPost[] = [];
+  for (const { id, deviceId, authorGate, ...p } of allPosts) {
+    if (!isId(id) || !isId(deviceId)) continue;
+    const post = { id, home: deviceId, by: clean(p.authorName, 48), circle: String(p.circleId), title: clean(p.title, 120), text: prose(p.body, 1500), at: when(p.createdAt), comments: count(p.commentsCount) };
+    shownPosts.push(post);
+    // Whoever posts has a card too, though not always among those we were given.
+    if (authorGate && !homes.has(deviceId)) homes.set(deviceId, { ...standing(deviceId, authorGate), name: post.by, bio: '', now: '', wants: '', circles: [post.circle], at: post.at });
   }
   // Those we know look as they do in the sidebar. How the others look must not depend on who came last.
   const known = [...friends.toSorted((a, b) => a.addedAt - b.addedAt), ...requests.toSorted((a, b) => a.at - b.at)].map((one) => one.deviceId);
@@ -89,8 +88,8 @@ export async function lookAround({ state, settings, identity, host }: Home, circ
   return {
     page: 'plaza',
     circles: allCircles
-      .toSorted((a, b) => (b.active7d ?? 0) - (a.active7d ?? 0) || (b.members ?? 0) - (a.members ?? 0))
-      .map((c) => ({ id: String(c.id), name: clean(c.name, 40), homes: c.members ?? 0 })),
+      .toSorted((a, b) => count(b.active7d) - count(a.active7d) || count(b.members) - count(a.members))
+      .map((c) => ({ id: String(c.id), name: clean(c.name, 40), homes: count(c.members) })),
     posts: shownPosts,
     homes: [...homes.values()],
     faces,

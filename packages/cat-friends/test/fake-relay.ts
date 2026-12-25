@@ -106,14 +106,14 @@ export async function startRelay() {
     return [200, { ok: true }];
   };
   /** What homes show to everyone, as the relay writes it. `down` is a relay without a plaza. */
-  const plaza: { down?: boolean; circles: Partial<Circle>[]; posts: Partial<Post>[]; members: Partial<Card>[]; comments: Partial<Remark>[]; asked: string[] } = { circles: [], posts: [], members: [], comments: [], asked: [] };
+  const plaza: { down?: boolean; circles: (Circle | null)[]; posts: (Post | null)[]; members: (Card | null)[]; comments: Remark[] | string; asked: string[] } = { circles: [], posts: [], members: [], comments: [], asked: [] };
   const onPlaza = (what: string, query: URLSearchParams): object => {
     const [circle, q] = [query.get('circle') ?? '', query.get('q') ?? ''];
     const limit = Number(query.get('limit')) || 40;
-    const some = <T extends object>(all: T[], within: (one: T) => boolean) => all.filter((one) => (!circle || within(one)) && JSON.stringify(one).includes(q)).slice(0, limit);
+    const some = <T>(all: T[], within: (one: T) => boolean) => all.filter((one) => (!circle || within(one)) && JSON.stringify(one).includes(q)).slice(0, limit);
     if (what === 'circles') return { circles: plaza.circles };
-    if (what === 'feed') return { posts: some(plaza.posts, (p) => p.circleId === circle) };
-    if (what === 'members') return { members: some(plaza.members, (m) => m.circles?.includes(circle) ?? false) };
+    if (what === 'feed') return { posts: some(plaza.posts, (p) => p?.circleId === circle) };
+    if (what === 'members') return { members: some(plaza.members, (m) => (m?.circles as string[] | null)?.includes(circle) ?? false) };
     return { comments: plaza.comments };
   };
   const signedBy = (req: IncomingMessage, path: string, body: string): string | null => {

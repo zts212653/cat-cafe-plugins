@@ -104,7 +104,7 @@ export function plaza({ circles, posts, homes, faces, pictures, more, unreachabl
     const named = (words: string) => {
       const wanted = words.trim().toLowerCase();
       const found = circles.filter(({ name }) => name.toLowerCase().includes(wanted));
-      const rows = found.map(({ id, name, homes: count }) => `<li><button type="button" data-act="circle" data-value="${escape(id)}" aria-pressed="${id === circle}"><span>${escape(name)}</span>${count ? `<span class="quiet">${c.homes(count)}</span>` : ''}</button></li>`);
+      const rows = found.map(({ id, name, homes: count }) => `<li><button type="button" data-act="circle" data-value="${escape(id)}" aria-pressed="${id === circle}"><span>${escape(name)}</span>${count ? `<span class="quiet">${escape(c.homes(count))}</span>` : ''}</button></li>`);
       (page.querySelector('.all') as HTMLElement).innerHTML = rows.join('') || `<li class="quiet">${c.noFind(escape(words.trim()))}</li>`;
     };
     named('');
@@ -129,7 +129,12 @@ export function plaza({ circles, posts, homes, faces, pictures, more, unreachabl
     if (result && 'page' in result && result.page === 'plaza' && !result.unreachable) {
       rest = result.more;
       posts.push(...result.posts.filter((p) => !posts.some(({ id }) => id === p.id)));
-      homes.push(...result.homes.filter((h) => !homeOf(h.id)));
+      for (const h of result.homes) {
+        const had = homeOf(h.id);
+        if (!had) homes.push(h);
+        // One known only by what he posted turns out to have a card.
+        else if (h.bio || h.now || h.wants) Object.assign(had, h);
+      }
       // Those he has seen keep their faces.
       Object.assign(faces, { ...result.faces, ...faces });
       Object.assign(pictures, result.pictures);
