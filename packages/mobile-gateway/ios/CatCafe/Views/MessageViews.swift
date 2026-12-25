@@ -411,12 +411,16 @@ struct CatMessageView: View {
     var highlighted = false
     var onLink: (InAppLink) -> Void
     var onQuote: ((QuoteSelection) -> Void)? = nil
+    var onSubagents: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let author { AuthorLine(cat: author, at: message.at) }
             if let quote = message.quote { QuoteBlock(text: quote.text) }
             MessageContent(message: message, onLink: onLink, onQuote: onQuote)
+            if let subagents = message.subagents {
+                SubagentsLine(subagents: subagents, messageId: message.id, ruled: message.saysSomething, open: onSubagents)
+            }
         }
         .padding(.vertical, 6)
         .padding(.horizontal, 10)
@@ -556,6 +560,7 @@ struct OtherCatFold: View {
     var highlighted = false
     var onLink: (InAppLink) -> Void
     var onQuote: ((QuoteSelection) -> Void)? = nil
+    var onSubagents: () -> Void = {}
     @State private var expanded = false
 
     var body: some View {
@@ -585,6 +590,11 @@ struct OtherCatFold: View {
             .buttonStyle(.plain)
             if expanded {
                 MessageContent(message: message, onLink: onLink, onQuote: onQuote)
+            }
+            // Folded, it says so only while there is something to know: helpers at work, or one that failed.
+            if let subagents = message.subagents, expanded || subagents.running + subagents.failed > 0 {
+                SubagentsLine(subagents: subagents, messageId: message.id, open: onSubagents)
+                    .padding(.bottom, -8)
             }
         }
         .padding(.horizontal, 10)
@@ -1072,16 +1082,22 @@ struct StreamingText: View {
     var live: Bool
     /// The lead presentation: the name plate, and the words in a bubble.
     var lead = false
+    /// The helpers at work for this reply.
+    var helpers: SubagentsEvent?
+    var onSubagents: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: lead ? 6 : 10) {
             if let author {
                 if lead { NamePlate(cat: author) } else { AuthorLine(cat: author) }
             }
-            if lead {
+            if lead, !text.isEmpty {
                 words(fill: false).bubble()
-            } else {
+            } else if !text.isEmpty {
                 words(fill: true)
+            }
+            if let helpers {
+                SubagentsLine(subagents: helpers.subagents, messageId: helpers.messageId, ruled: !text.isEmpty, open: onSubagents)
             }
         }
     }

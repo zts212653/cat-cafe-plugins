@@ -50,7 +50,7 @@ function frame(id: number, event: string, data: string): string {
 
 /**
  * One SSE stream per connected device. Every event has an increasing id; a reconnect with
- * `Last-Event-ID` replays what is still in the ring, or gets `reset` when it cannot be resumed.
+ * `Last-Event-ID` replays what it missed, or gets `reset` when that has left the ring or is too much to replay.
  */
 export class SseHub {
   #nextId: number;
@@ -112,7 +112,14 @@ export class SseHub {
       this.#write(client, frame(this.lastId, 'reset', '{}'));
       return;
     }
-    for (const record of this.#ring) if (record.id > last) this.#deliver(client, record);
+    const missed = this.#ring.filter((record) => record.id > last && this.#wants(client, record)).map((r) => frame(r.id, r.event, r.data));
+    // Replaying more than a stream may hold would get this stream dropped before the phone reads a byte, and it
+    // would come back with the same id for the same again. Half, so news that comes while this drains has room.
+    if (missed.reduce((bytes, text) => bytes + Buffer.byteLength(text), 0) > this.#maxPendingBytes / 2) {
+      this.#write(client, frame(this.lastId, 'reset', '{}'));
+      return;
+    }
+    for (const text of missed) this.#write(client, text);
   }
 
   /** Close every stream of a revoked device. */
@@ -145,9 +152,12 @@ export class SseHub {
     if (notify && open === 0) this.#onLastStreamClosed?.(client.deviceId);
   }
 
+  #wants(client: Client, record: Record): boolean {
+    return record.focus === undefined || this.#focusOf(client.deviceId) === record.focus;
+  }
+
   #deliver(client: Client, record: Record): void {
-    if (record.focus !== undefined && this.#focusOf(client.deviceId) !== record.focus) return;
-    this.#write(client, frame(record.id, record.event, record.data));
+    if (this.#wants(client, record)) this.#write(client, frame(record.id, record.event, record.data));
   }
 
   #broadcastRaw(text: string): void {
@@ -163,7 +173,7 @@ export class SseHub {
     }
     // A phone whose Wi-Fi stalls keeps the socket open while nothing drains; every later event
     // would pile up in this shared worker. Past the limit, drop the stream: the phone reconnects
-    // with Last-Event-ID and resumes from the ring (or gets reset).
+    // with Last-Event-ID, and `attach` decides what it gets.
     if (client.res.writableLength > this.#maxPendingBytes) {
       this.#drop(client);
       client.res.destroy();

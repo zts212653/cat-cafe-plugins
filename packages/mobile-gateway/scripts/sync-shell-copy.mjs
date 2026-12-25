@@ -15,7 +15,7 @@ const namespaces = new Set([
   'headerCountsCopy', 'homeConstellationCopy', 'humanDispositionCopy', 'listenModeCopy', 'mailboxEntryCopy', 'memoryGroupCopy',
   'mailboxRuntimeCopy', 'mailboxV2Copy', 'mailboxV2RoundCopy', 'messageActionsCopy', 'messageReadingCopy',
   'newConversationCopy', 'originalApprovalCopy', 'processTalkCopy', 'proposalCardCopy', 'proposalResultCopy',
-  'replyBodyCopy', 'replyLayersCopy', 'scheduleApprovalCopy', 'threadActionsCopy', 'threadProposalCopy',
+  'replyBodyCopy', 'replyLayersCopy', 'scheduleApprovalCopy', 'subexecutionCopy', 'threadActionsCopy', 'threadProposalCopy',
   'workConversationCopy', 'worksPanelCopy', 'workspaceToolsCopy',
 ]);
 const individualKeys = new Set([

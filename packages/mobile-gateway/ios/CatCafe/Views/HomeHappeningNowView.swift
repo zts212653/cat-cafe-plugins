@@ -308,11 +308,8 @@ struct HomeHappeningNowView: View {
             if current.kind == "managed_command" {
                 try await client.cancelHomeHold(current.executionId)
             } else {
-                let receipt = try await client.stopHomeLiveExecution(current)
-                if app.isCurrent(client), receipt.stopIntentPersistence == "unconfirmed" {
-                    app.toast = app.todo.t("executionDetailCopy.stopRequested") + " · "
-                        + app.todo.t("executionDetailCopy.stopPersistenceUnconfirmed")
-                }
+                let notice = app.todo.happening.stopNotice(try await client.stopHomeLiveExecution(current))
+                if app.isCurrent(client), let notice { app.toast = notice }
             }
         } catch {
             if app.isCurrent(client) { app.toast = app.todo.t("executionDetailCopy.stopFailed") }

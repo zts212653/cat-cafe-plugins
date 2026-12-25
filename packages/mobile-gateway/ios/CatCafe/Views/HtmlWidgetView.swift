@@ -198,6 +198,7 @@ private struct WidgetWebView: UIViewRepresentable {
         config.allowsInlineMediaPlayback = true
         config.userContentController.addUserScript(PageZoom.fitting(zoom))
         config.userContentController.addUserScript(PageZoom.over(zoom))
+        context.coordinator.videoFullScreen = WebVideoFullScreen.watch(config.userContentController)
         let view = WKWebView(frame: .zero, configuration: config)
         view.isOpaque = false
         view.backgroundColor = .clear
@@ -230,6 +231,7 @@ private struct WidgetWebView: UIViewRepresentable {
 
     static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
         coordinator.sizeWatch = nil
+        coordinator.videoFullScreen?.stop(view.configuration.userContentController)
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
@@ -238,6 +240,7 @@ private struct WidgetWebView: UIViewRepresentable {
         /// Loads behind the plain-http rule (`PlainHTTPBlock`): nothing before it is on.
         var pages: RuledPageLoader<WKContentRuleList>?
         var sizeWatch: NSKeyValueObservation?
+        var videoFullScreen: WebVideoFullScreen?
 
         init(_ parent: WidgetWebView) { self.parent = parent }
 
@@ -266,6 +269,10 @@ private struct WidgetWebView: UIViewRepresentable {
                 self.parent.onMeasure(.init(content: (numbers[0].doubleValue * scale).rounded(.up), viewportHeight: numbers[1].doubleValue * scale,
                                             viewportWidth: numbers[2].doubleValue * scale))
             }
+        }
+
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            videoFullScreen?.reset()
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

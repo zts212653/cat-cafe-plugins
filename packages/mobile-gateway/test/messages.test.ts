@@ -129,6 +129,54 @@ const progressCard = {
   ],
 };
 
+/** What cat-cafe's `viewReplySubexecutions` gives for two helpers, one back with its report, one that failed. */
+const helpers = {
+  total: 2,
+  running: 0,
+  failed: 1,
+  interrupted: 0,
+  completed: 1,
+  phases: [
+    {
+      finished: 1,
+      total: 2,
+      shown: [
+        {
+          key: '["[\\"exec_demo\\",\\"turn_demo\\"]","a"]',
+          title: '查 A 队的对照',
+          taskId: 'a',
+          name: 'Explore',
+          status: 'completed',
+          depth: 0,
+          startedAt: 1795959850000,
+          durationMs: 31000,
+          reports: [
+            {
+              id: '3',
+              at: 1795959881000,
+              phase: 'final_answer',
+              content: 'A 队的新对照跑到 **18.8 ms**。'
+            }
+          ]
+        },
+        {
+          key: '["[\\"exec_demo\\",\\"turn_demo\\"]","b"]',
+          title: '翻 B 队的旧记录',
+          taskId: 'b',
+          name: 'general-purpose',
+          status: 'failed',
+          depth: 0,
+          startedAt: 1795959850400,
+          durationMs: 11600,
+          reason: '示例：没找到那份记录',
+          reports: []
+        }
+      ],
+      folded: []
+    }
+  ]
+};
+
 /** Upstream messages (output layouts, cards in `extra.rich`, a reply preview) for the three fixture messages. */
 function upstreamConversation(): UpstreamMessage[] {
   return [
@@ -147,6 +195,7 @@ function upstreamConversation(): UpstreamMessage[] {
     cat({
       replyTo: 'msg_demo_0202',
       replyPreview: { content: '推理优化那件事现在怎么样了' },
+      subexecutions: helpers,
       ...streamed(
         'inv_demo_0203',
         ['我去推理优化那条线看一下最新的对照。'],
@@ -252,6 +301,37 @@ test('what a plugin brings from someone else reaches the phone whole, under the 
   assert.deepEqual(named({ connector: 'cat-friends', label: '猫猫好友', sender: { id: 'x', name: '猫猫好友' } }), { kind: 'guest', name: '猫猫好友' });
   assert.deepEqual(named({ connector: 'new-plugin', label: '新插件' }), { kind: 'guest', name: '新插件' });
   assert.deepEqual(named(undefined), { kind: 'guest' });
+});
+
+test('what a plugin says to the cat it wakes is one small line on the phone, as on the desktop', () => {
+  const note = guest({
+    source: { connector: 'cat-friends', label: '猫猫好友', meta: { aside: '示例·小猫来收信' } },
+    content: '有 1 封新的来信，正文在上面：\n\n- 编号 demo，回信用 demo_reply',
+    contentBlocks: [{ type: 'text', text: '有 1 封新的来信' }, { type: 'image', url: '/uploads/demo.png' }],
+  });
+  const m = mapMessage(note, MAIN, cats);
+  assert.deepEqual([m?.author.kind, m?.text, m?.blocks, m?.quote], ['other', '示例·小猫来收信', [], null]);
+  for (const aside of ['', '  ', 7, null])
+    assert.equal(mapMessage({ ...note, source: { ...note.source, meta: { aside } } }, MAIN, cats)?.author.kind, 'guest', String(aside));
+  // Only a plugin's own words: a person elsewhere cannot fold his away.
+  assert.equal(classifyMessage({ ...note, from: { kind: 'external', connectorId: 'demo-chat', sender: { id: 'u1' } } }), 'guest');
+});
+
+test("the host's line in place of a picture goes when the picture is shown; every other word stays", () => {
+  const picture = { type: 'image', url: '/uploads/demo.png' };
+  const words = { type: 'text', text: '示例：给你看我家的猫' };
+  const text = (content: string, ...contentBlocks: unknown[]) => mapMessage(guest({ content, contentBlocks }), MAIN, cats)?.text;
+  const letter = '示例：给你看我家的猫\n[image: demo.png]';
+  assert.equal(text(letter, words, picture), '示例：给你看我家的猫');
+  // The chat connectors bring pictures without a text block: their words are in `content` alone.
+  assert.equal(text(letter, picture), '示例：给你看我家的猫');
+  assert.equal(text(`${letter}\n[file: demo.pdf]`, words, picture), '示例：给你看我家的猫\n[file: demo.pdf]');
+  assert.equal(text('[image: demo.png]', picture), '');
+  assert.equal(text('两张\n[image: 1.png]\n[image: 2.png]', picture, { ...picture, url: '/uploads/demo2.png' }), '两张');
+  // A picture the phone cannot get: the line is all that says there was one.
+  assert.equal(text(letter, words, { type: 'image', url: 'hmr:hmr_short' }), letter);
+  const both = '两张\n[image: 1.png]\n[image: 2.png]';
+  assert.equal(text(both, picture, { type: 'image', url: 'hmr:hmr_short' }), both);
 });
 
 test('a person writing from another chat app reaches the phone under their own name', () => {

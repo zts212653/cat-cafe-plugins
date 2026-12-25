@@ -31,6 +31,20 @@ input{min-width:0;padding:7px 10px;border:1px solid var(--line-strong);border-ra
 .card header div>span,.card label,.plain{color:var(--fg-muted)}
 .card code{color:var(--fg-muted);font:400 11px/1.6 var(--mono)}
 .card label{display:grid;gap:6px}
+.card section{display:grid;gap:6px;color:var(--fg-muted)}
+.card section>p:not(.wrong),.card li b{margin:0;color:var(--fg-strong);font:500 13px/1.5 var(--font-text)}
+.card .plain{justify-self:start}
+.times{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.times .btn{padding-inline:9px}
+.times .btn+.btn{margin:0}
+.times .btn.plain{margin:4px 0 0;padding:0}
+ul{display:grid;gap:8px;max-height:180px;margin:0;padding:0;overflow:auto;list-style:none}
+li{display:flex;align-items:center;justify-content:space-between;gap:10px}
+li span{min-width:0;overflow-wrap:anywhere}
+li span b{display:block}
+.homes{gap:4px}
+.homes li{align-items:baseline}
+.homes b{flex:none;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .card input{font-size:13px}
 .card p{margin-bottom:8px;color:var(--fg-strong)}
 .plain,.plain:hover{min-height:0;padding:0;border:0;background:none;font-weight:400}

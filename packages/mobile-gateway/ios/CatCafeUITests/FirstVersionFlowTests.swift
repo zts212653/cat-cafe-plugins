@@ -272,12 +272,14 @@ final class FirstVersionFlowTests: XCTestCase {
         sleep(1)
         back()
 
-        // 15. Stop after the cat already started a new run: 409.
+        // 15. Stop after the cat already started a new run: 409. Nothing failed; the new run can still be stopped.
         send("开始新一轮")
         must(app.buttons["stopButton"], 10)
         dismissKeyboard()
         app.buttons["stopButton"].tap()
-        must(app.staticTexts["它已经开始新一轮了"], 10)
+        sleep(2)
+        XCTAssertFalse(app.staticTexts["停止失败"].exists)
+        XCTAssertTrue(app.buttons["stopButton"].exists)
         shot("15-stop-409")
         sleep(3)
 

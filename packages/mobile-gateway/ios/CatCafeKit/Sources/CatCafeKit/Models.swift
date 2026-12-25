@@ -1013,6 +1013,8 @@ public struct Message: Codable, Hashable, Sendable, Identifiable {
     /// Cat replies only: what the cat did on the way, or `nil` when it had no earlier parts
     /// and no tool calls (and on older events).
     public var process: ProcessSummary?
+    /// Cat replies only: the helpers the cat sent off for it; `nil` when it sent none, and on older gateways.
+    public var subagents: ReplySubagents?
     /// Cat replies only: the turn the reply answers, for folding that turn's memory receipts under it.
     /// `nil` for a reply that answers no turn of its own, and on older gateways.
     public var replyTurn: ReplyTurn?
@@ -1021,7 +1023,8 @@ public struct Message: Codable, Hashable, Sendable, Identifiable {
 
     public init(id: String, clientId: String? = nil, conversationId: String, author: Author, text: String,
                 at: EpochMs, quote: Quote? = nil, blocks: [MessageBlock] = [], earlier: [EarlierPart] = [],
-                bubbles: [String] = [], process: ProcessSummary? = nil, replyTurn: ReplyTurn? = nil, whisperTo: [String]? = nil) {
+                bubbles: [String] = [], process: ProcessSummary? = nil, subagents: ReplySubagents? = nil,
+                replyTurn: ReplyTurn? = nil, whisperTo: [String]? = nil) {
         self.id = id
         self.clientId = clientId
         self.conversationId = conversationId
@@ -1033,12 +1036,13 @@ public struct Message: Codable, Hashable, Sendable, Identifiable {
         self.earlier = earlier
         self.bubbles = bubbles
         self.process = process
+        self.subagents = subagents
         self.replyTurn = replyTurn
         self.whisperTo = whisperTo
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, clientId, conversationId, author, text, at, quote, blocks, earlier, bubbles, process, bodyPositions, replyTurn, whisperTo
+        case id, clientId, conversationId, author, text, at, quote, blocks, earlier, bubbles, process, subagents, bodyPositions, replyTurn, whisperTo
     }
 
     public init(from decoder: Decoder) throws {
@@ -1055,6 +1059,7 @@ public struct Message: Codable, Hashable, Sendable, Identifiable {
         bodyPositions = try c.decodeIfPresent(ReplyPositions.self, forKey: .bodyPositions)
         bubbles = try c.decodeIfPresent([String].self, forKey: .bubbles) ?? []
         process = try c.decodeIfPresent(ProcessSummary.self, forKey: .process)
+        subagents = try? c.decodeIfPresent(ReplySubagents.self, forKey: .subagents)
         replyTurn = try? c.decodeIfPresent(ReplyTurn.self, forKey: .replyTurn)
         let whispered: [String]? = (try? c.decodeIfPresent([String].self, forKey: .whisperTo)) ?? nil
         whisperTo = whispered?.isEmpty == false ? whispered : nil

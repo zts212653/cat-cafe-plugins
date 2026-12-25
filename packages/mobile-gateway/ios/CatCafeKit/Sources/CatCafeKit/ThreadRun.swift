@@ -85,6 +85,12 @@ public struct HappeningWords {
         return stuck ? "\(t("executionRowCopy.liveness.stuck", [])) · \(words)" : words
     }
 
+    /// What to tell him once he asked a cat to stop. Nothing, unless a restart could bring the turn back: he sees it stop.
+    public func stopNotice(_ result: GatewayClient.StopResult) -> String? {
+        guard result == .requested(unconfirmed: true) else { return nil }
+        return t("executionDetailCopy.stopRequested", []) + " · " + t("executionDetailCopy.stopPersistenceUnconfirmed", [])
+    }
+
     /// `1 to look at`, `3 working`, `2 jobs`: only the groups that hold something.
     public func parts(_ counts: ThreadRunCounts) -> [(kind: ThreadRun.Kind, text: String)] {
         ThreadRun.Kind.allCases.filter { counts[$0] > 0 }

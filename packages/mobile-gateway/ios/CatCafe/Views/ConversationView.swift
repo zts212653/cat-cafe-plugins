@@ -28,6 +28,7 @@ struct ConversationScreen: View {
 
     @State private var showChildren = false
     @State private var showTasks = false
+    @State private var openSubagents: SubagentsTarget?
     @State private var showRenameAlert = false
     @State private var renameText = ""
     /// These layouts present the same group conversation. Neither applies a single-cat filter.
@@ -175,6 +176,7 @@ struct ConversationScreen: View {
                 showChildren = false
             }
         }
+        .sheet(item: $openSubagents) { SubagentsSheet(target: $0, store: store) }
         .sheet(isPresented: $showTasks, onDismiss: pushAfterSheet) {
             ConversationTasksSheet(
                 conversationId: store.id,
@@ -220,7 +222,7 @@ struct ConversationScreen: View {
     /// The delivered messages to mark read while the owner is viewing this conversation in the foreground;
     /// nil when another screen, sheet, dialog or the background is in the way.
     private var readWhileViewing: [String]? {
-        guard !showChildren, !showTasks, scenePhase == .active, app.isForegroundVisible(store.id) else { return nil }
+        guard !showChildren, !showTasks, openSubagents == nil, scenePhase == .active, app.isForegroundVisible(store.id) else { return nil }
         var ids = store.messageIds(inRows: viewport.visibleRows)
         if let latest = store.messages.last?.id, !ids.contains(latest) {
             ids.append(latest)
@@ -516,8 +518,9 @@ struct ConversationScreen: View {
                     if store.hasMore { olderRow(proxy) }
                     let layout = store.memoryLayout
                     let rows = store.rows(layout)
+                    let named = presentation == .plain ? Timeline.repliesAmongSeveralCats(store.messages, live: store.liveCatIds) : []
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                        rowView(row, previous: index > 0 ? rows[index - 1] : nil, folds: layout.folds).id(row.id)
+                        rowView(row, previous: index > 0 ? rows[index - 1] : nil, folds: layout.folds, named: named).id(row.id)
                     }
                     Color.clear
                         .frame(height: 1)
@@ -659,12 +662,13 @@ struct ConversationScreen: View {
 
     // MARK: Rows
 
-    @ViewBuilder private func rowView(_ row: ConversationRow, previous: ConversationRow?, folds: [String: MemoryReceipts.Fold]) -> some View {
+    @ViewBuilder private func rowView(_ row: ConversationRow, previous: ConversationRow?, folds: [String: MemoryReceipts.Fold],
+                                      named: Set<String>) -> some View {
         switch row {
         case .divider(_, let text):
             TimeDivider(text: text)
         case .message(let message):
-            memoryAwareMessage(message, previous: previous, fold: folds[message.id])
+            memoryAwareMessage(message, previous: previous, fold: folds[message.id], named: named.contains(message.id))
         case .pending(let pending):
             let pendingQuote = pending.quote.map { Quote(text: $0.text, sourceMessageId: $0.messageId) }
             let pendingBlocks: [MessageBlock] = pending.files.map { items in
@@ -674,8 +678,13 @@ struct ConversationScreen: View {
                         blocks: pendingBlocks, localPictures: pending.images?.map(\.data) ?? [],
                         onRetry: { store.retry(pending.clientId) })
         case .stream(let stream):
-            StreamingText(text: stream.text, author: streamAuthor(stream, previous: previous),
-                          live: store.conversation?.status.kind.isActive ?? false, lead: presentation == .lead)
+            let helpers = store.liveSubagents(beside: stream)
+            StreamingText(text: stream.text, author: streamAuthor(stream.catId, previous: previous),
+                          live: store.conversation?.status.kind.isActive ?? false, lead: presentation == .lead,
+                          helpers: helpers) { if let helpers { showSubagents(helpers) } }
+        case .helpers(let helpers):
+            StreamingText(text: "", author: streamAuthor(helpers.catId, previous: previous), live: false,
+                          lead: presentation == .lead, helpers: helpers) { showSubagents(helpers) }
         case .thinking(let text):
             ThinkingRow(text: text)
         }
@@ -683,7 +692,8 @@ struct ConversationScreen: View {
 
     /// A message with the memory receipts folded into it (web `MemoryReceiptFoldView`): under a reply, the turn's line;
     /// in place, the line alone with the cat's name. A receipt that waits for a person stays its own card.
-    @ViewBuilder private func memoryAwareMessage(_ message: Message, previous: ConversationRow?, fold: MemoryReceipts.Fold?) -> some View {
+    @ViewBuilder private func memoryAwareMessage(_ message: Message, previous: ConversationRow?, fold: MemoryReceipts.Fold?,
+                                                named: Bool) -> some View {
         if let fold, fold.inPlace {
             MemoryReceiptFoldView(receipts: fold.receipts, reads: store.memoryReads, catLabel: Self.catRef(message.author)?.name)
         } else if fold == nil, let card = MemoryReceipts.card(of: message) {
@@ -695,19 +705,23 @@ struct ConversationScreen: View {
             }
         } else if let fold {
             VStack(alignment: .leading, spacing: 4) {
-                messageView(message, previous: previous)
+                messageView(message, previous: previous, named: named)
                 MemoryReceiptFoldView(receipts: fold.receipts, reads: store.memoryReads)
             }
         } else {
-            messageView(message, previous: previous)
+            messageView(message, previous: previous, named: named)
         }
     }
 
-    @ViewBuilder private func messageView(_ message: Message, previous: ConversationRow?) -> some View {
+    /// `named`: other cats answer in the same turn, so the leading cat says its name too.
+    @ViewBuilder private func messageView(_ message: Message, previous: ConversationRow?, named: Bool) -> some View {
         let highlighted = highlightId == message.id
         let quoteHandler: (QuoteSelection) -> Void = { excerpt in
             store.quoteMessage(message, excerpt: excerpt)
             composerFocused = true
+        }
+        let subagentsHandler = {
+            if let cat = Self.catRef(message.author) { showSubagents(of: message.id, by: cat) }
         }
         switch message.author.kind {
         case .user:
@@ -717,14 +731,18 @@ struct ConversationScreen: View {
             if presentation == .lead, let cat = Self.catRef(message.author) {
                 // Every cat's replies as bubbles, its name plate at the start of each run.
                 LeadReplyView(message: message, cat: cat, startsRun: !Self.sameCat(previous, as: cat.id), store: store,
-                              highlighted: highlighted, onLink: app.open, onQuote: quoteHandler) { card, action in
+                              highlighted: highlighted, onLink: app.open, onQuote: quoteHandler,
+                              onSubagents: subagentsHandler) { card, action in
                     store.choose(action, on: card)
                     composerFocused = true
                 }
             } else if let cat = Self.catRef(message.author), let lead = store.leadCatId, cat.id != lead {
-                OtherCatFold(message: message, cat: cat, highlighted: highlighted, onLink: app.open, onQuote: quoteHandler)
+                OtherCatFold(message: message, cat: cat, highlighted: highlighted, onLink: app.open, onQuote: quoteHandler,
+                             onSubagents: subagentsHandler)
             } else {
-                CatMessageView(message: message, highlighted: highlighted, onLink: app.open, onQuote: quoteHandler)
+                let author = named ? Self.catRef(message.author) : nil
+                CatMessageView(message: message, author: Self.sameCat(previous, as: author?.id) ? nil : author, highlighted: highlighted,
+                               onLink: app.open, onQuote: quoteHandler, onSubagents: subagentsHandler)
             }
         case .guest:
             GuestMessageView(message: message, highlighted: highlighted, onLink: app.open, onQuote: quoteHandler)
@@ -736,11 +754,25 @@ struct ConversationScreen: View {
     /// The owner's bubble: cocoa in the lead presentation.
     private var ownerFill: Color { presentation == .lead ? Palette.cocoa : Palette.surface3 }
 
+    private func showSubagents(of messageId: String, by cat: CatRef) {
+        composerFocused = false
+        openSubagents = SubagentsTarget(messageId: messageId, cat: cat)
+    }
+
+    private func showSubagents(_ helpers: SubagentsEvent) {
+        showSubagents(of: helpers.messageId, by: knownCat(helpers.catId))
+    }
+
     /// Who to name above a reply arriving word by word: in the lead presentation the cat
-    /// starting a run, in the plain one a cat other than the lead cat.
-    private func streamAuthor(_ stream: LiveStream, previous: ConversationRow?) -> CatRef? {
-        guard let catId = stream.catId else { return nil }
-        if Self.sameCat(previous, as: catId) || (presentation == .plain && catId == store.leadCatId) { return nil }
+    /// starting a run, in the plain one a cat other than the lead cat, and the lead cat too among several.
+    private func streamAuthor(_ catId: String?, previous: ConversationRow?) -> CatRef? {
+        guard let catId, !Self.sameCat(previous, as: catId) else { return nil }
+        if presentation == .plain, catId == store.leadCatId,
+           Timeline.catsSinceOwner(store.messages).union(store.liveCatIds).count < 2 { return nil }
+        return knownCat(catId)
+    }
+
+    private func knownCat(_ catId: String) -> CatRef {
         if let known = store.messages.last(where: { $0.author.catId == catId }).flatMap({ Self.catRef($0.author) }) {
             return known
         }
@@ -766,6 +798,7 @@ struct ConversationScreen: View {
         switch row {
         case .message(let m): return m.author.kind == .cat && m.author.catId == catId
         case .stream(let s): return s.catId == catId
+        case .helpers(let h): return h.catId == catId
         default: return false
         }
     }
