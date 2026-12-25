@@ -903,6 +903,23 @@
       },
       "versions": [
         {
+          "version": "0.2.0-alpha.14",
+          "contractVersion": "0.4.0-candidate.2",
+          "manifestPath": "plugin.yaml",
+          "artifact": {
+            "kind": "npm",
+            "packageName": "@clowder-ai/agent-dsh",
+            "version": "0.2.0-alpha.14",
+            "tarballUrl": "https://registry.npmjs.org/@clowder-ai/agent-dsh/-/agent-dsh-0.2.0-alpha.14.tgz",
+            "integrity": "sha512-5ttVcvYUZqjvdsvMjs3WUc3KPYHzT7j3oMHRZDF0qZGrdNgfQmeBYYDIAASeRSviGVZK2Gz4x2cfkvaWb1PlEw==",
+            "shasum": "e003bf22d756b074e5544a34198fd17d7cef2a32",
+            "provenance": {
+              "repository": "https://github.com/zts212653/cat-cafe-plugins",
+              "sourceDirectory": "packages/agent-dsh"
+            }
+          }
+        },
+        {
           "version": "0.2.0-alpha.13",
           "contractVersion": "0.4.0-candidate.2",
           "manifestPath": "plugin.yaml",
