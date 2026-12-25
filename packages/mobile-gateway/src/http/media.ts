@@ -1,5 +1,5 @@
 import type { IncomingHttpHeaders, ServerResponse } from 'node:http';
-import { isLastingMedia, isMediaPath } from '../model/images.js';
+import { isBroughtMedia, isLastingMedia, isMediaPath } from '../model/images.js';
 import { UpstreamTooLarge, type RawResponse, type UpstreamClient } from '../upstream/http.js';
 import { HttpError, upstreamFailure } from './io.js';
 
@@ -14,13 +14,26 @@ const imageType = (headers: IncomingHttpHeaders): string | null => {
   return typeof type === 'string' && type.toLowerCase().startsWith('image/') ? type : null;
 };
 
+/** What a picture starts with. */
+const PICTURE_HEADS: readonly (readonly [RegExp, string])[] = [
+  [/^\x89PNG\r\n\x1a\n/, 'image/png'],
+  [/^\xff\xd8\xff/, 'image/jpeg'],
+  [/^GIF8[79]a/, 'image/gif'],
+  [/^RIFF[^]{4}WEBP/, 'image/webp'],
+];
+const typeByLook = (body: Buffer): string | undefined => {
+  const head = body.subarray(0, 12).toString('latin1');
+  return PICTURE_HEADS.find(([start]) => start.test(head))?.[1];
+};
+
 /**
  * `GET /v1/media?u=<host path>`: a picture of a message (images.ts), which the phone cannot fetch from the host
  * itself. Only paths the gateway serves (`isMediaPath`, else 400 `bad_media_path`); fetched with the owner
  * session. The host's 200 with an `image/*` type is passed on as it came; 404 is `media_not_found`; a 200 that is
  * not a picture is `415 not_an_image` (its body is not read); more than MEDIA_MAX_BYTES is `502 media_too_large`;
  * any other answer `502 upstream_error`, no answer `503 upstream_unavailable`. The host refusing it (403, a work
- * withdrawn) or 410 is also `media_not_found`: it is no longer his to see, and the phone lets it go.
+ * withdrawn) or 410 is also `media_not_found`: it is no longer his to see, and the phone lets it go. What a plugin
+ * brought in comes from the host without a type; its first bytes say whether it is a picture.
  *
  * Caching is never looser than the host's: its `no-store` (work media) is passed on; an upload, which never
  * changes, is `private, max-age=86400` (the phone may keep it a day); anything else `private, no-cache`.
@@ -28,12 +41,13 @@ const imageType = (headers: IncomingHttpHeaders): string | null => {
 export async function serveMedia(upstream: UpstreamClient, url: URL, res: ServerResponse): Promise<void> {
   const path = url.searchParams.get('u');
   if (!path || !isMediaPath(path)) throw new HttpError(400, 'bad_media_path', 'u must be the host path of a picture the gateway serves');
+  const unnamed = isBroughtMedia(path);
   let got: RawResponse;
   try {
     got = await upstream.fetchFile(path, {
       accept: 'image/*',
       maxBytes: MEDIA_MAX_BYTES,
-      wantBody: (status, headers) => status === 200 && imageType(headers) !== null,
+      wantBody: (status, headers) => status === 200 && (unnamed || imageType(headers) !== null),
     });
   } catch (error) {
     if (error instanceof UpstreamTooLarge) throw new HttpError(502, 'media_too_large', 'The picture is larger than 25 MB');
@@ -41,7 +55,7 @@ export async function serveMedia(upstream: UpstreamClient, url: URL, res: Server
   }
   if (GONE.has(got.status)) throw new HttpError(404, 'media_not_found', 'No such picture');
   if (got.status !== 200) throw new HttpError(502, 'upstream_error', `Cat Café answered ${got.status}`);
-  const type = imageType(got.headers);
+  const type = unnamed ? typeByLook(got.body) : imageType(got.headers);
   if (!type) throw new HttpError(415, 'not_an_image', 'That file is not a picture');
   const cache = /\bno-store\b/i.test(String(got.headers['cache-control'] ?? ''))
     ? 'private, no-store'

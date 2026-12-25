@@ -7,7 +7,8 @@ import { requireOwnerMessage } from './owner.ts';
 import { friendIdOf, openCard, readFriendId, signCard } from './protocol/card.ts';
 import { type Invite, lookupId, newShortCode, openInvite, readInvite, sealInvite } from './protocol/invite.ts';
 import { b64u, deviceIdOf, fromB64u, newId, sha256 } from './protocol/keys.ts';
-import { NOT_A_FRIEND, type OpenedPacket, PacketError } from './protocol/packet.ts';
+import { keyAt, leaveFor } from './protocol/mailbox.ts';
+import { NOT_A_FRIEND, type OpenedPacket, PacketError, sealPacket } from './protocol/packet.ts';
 import { DeliveryUnknownError, FriendOfflineError, getInvite, InviteUnavailableError, putInvite, RefusedError } from './protocol/relay.ts';
 import { Refusal } from './refusal.ts';
 import type { Fate, Friend, Request } from './state.ts';
@@ -24,47 +25,37 @@ export class Befriend {
     this.#home = home;
   }
 
-  /** Without `caller` the owner did it himself, on the page. */
-  async add(text: string, note: string | undefined, caller?: Caller) {
+  /** Without `caller` the owner did it himself, on the page. `calledThere` is what the home goes by where he found it. */
+  async add(text: string, note: string | undefined, caller?: Caller, calledThere = '') {
     const owner: Gate = async () => caller && (await requireOwnerMessage(this.#home.host, caller));
     await owner();
     const { identity } = this.#home.running();
     const deviceId = readFriendId(text);
     if (deviceId === identity.deviceId) throw new Refusal('这是自己家的猫咖号', 'own-code');
-    if (deviceId) return await this.#request(deviceId, clean(note, 120), caller, owner);
+    if (deviceId) return await this.#request(deviceId, clean(calledThere, 48), clean(note, 120), caller, owner);
     const input = readInvite(text);
     if (!input) throw new Refusal('没找到猫咖号或邀请码。猫咖号长这样：XXXX-XXXX-XXXX-XXXX；旧版的邀请码长这样：CAT-XXXX-XXXX', 'no-code');
     return await this.#redeemTheirs(input, owner);
   }
 
-  async #request(deviceId: string, note: string, caller: Caller | undefined, owner: Gate) {
-    const { relay, identity, settings } = this.#home.running();
+  async #request(deviceId: string, calledThere: string, note: string, caller: Caller | undefined, owner: Gate) {
+    const { settings } = this.#home.running();
     const theirs = (await this.#home.state.read()).requests.find((r) => r.deviceId === deviceId && r.by === 'them' && !r.outcome);
     if (theirs) return await this.settle(deviceId, true, owner);
-    const away = '对方现在不在线，或者这个猫咖号不存在。等他开着猫咖时再加';
-    const nonce = b64u(randomBytes(16));
-    const found = await relay
-      .send(deviceId, signCard(identity, deviceId, 'card_lookup', nonce), owner)
-      .then((answer) => openCard(identity, answer, 'card_reply', { deviceId, nonce }))
-      .catch((error: Error) => {
-        if (error instanceof FriendOfflineError) throw new Refusal(away, 'away');
-        if (error instanceof RefusedError) throw new Refusal('对方没让查这个猫咖号：可能关了「用猫咖号加我」，也可能版本太旧、还在用邀请码。请他看看，或者发个邀请码来', 'closed');
-        if (error instanceof DeliveryUnknownError || error instanceof PacketError) throw new Refusal('没查到这个猫咖号，申请没有发出去。过会儿再试', 'away');
-        throw error;
-      });
+    const publicKey = await this.#keyOf(deviceId, owner);
     const hello = { reqId: newId('fr_'), ...(await this.#home.card()), relayUrl: settings.relayUrl, ...(note ? { note } : {}) };
-    const { body } = await this.#home.ask(found.fromPublicKey, 'friend_request', hello, owner).catch((error: Error) => {
-      if (error instanceof FriendOfflineError) throw new Refusal(away, 'away');
+    const answer = await this.#tell(publicKey, 'friend_request', hello, owner).catch((error: Error) => {
+      if (error instanceof FriendOfflineError) throw new Refusal('对方现在不在线，中继也没能替他留着申请。过会儿再试', 'away');
       if (error instanceof RefusedError) throw new Refusal('对方现在不收好友申请', 'closed');
       if (error instanceof DeliveryUnknownError) throw new Refusal('没等到对方的回应，申请可能已经到了。先请朋友看看有没有收到', 'no-answer');
       throw error;
     });
-    this.#home.online.add(deviceId);
-    if (body.status === 'accepted') return this.#added(await this.#home.remember(found.fromPublicKey, body));
-    const name = clean(body.name, 48) || friendIdOf(deviceId);
+    if (answer) this.#home.online.add(deviceId);
+    if (answer?.body.status === 'accepted') return this.#added(await this.#home.remember(publicKey, answer.body));
+    const name = clean(answer?.body.name, 48) || calledThere || friendIdOf(deviceId);
     const request: Request = {
       deviceId,
-      publicKey: b64u(found.fromPublicKey),
+      publicKey: b64u(publicKey),
       name,
       note,
       cats: [],
@@ -73,7 +64,37 @@ export class Befriend {
       ...(caller ? { askedIn: { threadId: caller.threadId, catId: caller.catId } } : {}),
     };
     await this.#keep(request);
-    return { requested: name, friendId: friendIdOf(deviceId), next: `申请送到了，等对方同意。侧栏「好友」里已经有「${name}」的对话` };
+    const came = answer ? '申请送到了，等对方同意' : '对方现在不在线，申请留在中继上，他一周内上线就会收到';
+    return { requested: name, friendId: friendIdOf(deviceId), next: `${came}。侧栏「好友」里已经有「${name}」的对话` };
+  }
+
+  /** They prove it themselves, or the relay remembers it while they are away. */
+  async #keyOf(deviceId: string, owner: Gate): Promise<Buffer> {
+    const { relay, identity, settings } = this.#home.running();
+    const nonce = b64u(randomBytes(16));
+    try {
+      return openCard(identity, await relay.send(deviceId, signCard(identity, deviceId, 'card_lookup', nonce), owner), 'card_reply', { deviceId, nonce }).fromPublicKey;
+    } catch (error) {
+      if (error instanceof RefusedError) throw new Refusal('对方没让查这个猫咖号：可能关了「用猫咖号加我」，也可能版本太旧、还在用邀请码。请他看看，或者发个邀请码来', 'closed');
+      if (error instanceof DeliveryUnknownError || error instanceof PacketError) throw new Refusal('没查到这个猫咖号，申请没有发出去。过会儿再试', 'no-answer');
+      if (!(error instanceof FriendOfflineError)) throw error;
+    }
+    const known = await keyAt(settings.relayUrl, identity, deviceId).catch(() => {
+      throw new Refusal('现在连不上中继，申请没有发出去。过会儿再试', 'no-relay');
+    });
+    if (!known) throw new Refusal('中继没见过这个猫咖号：可能抄错了，也可能他还没连上来过。核对一下，或者等他开着猫咖时再加', 'away');
+    return known;
+  }
+
+  /** Reaches a home that is away too: the relay keeps for it what is said about becoming friends. Null if it did. */
+  async #tell(publicKey: Buffer, kind: 'friend_request' | 'friend_accept' | 'friend_reject' | 'friend_cancel', body: { reqId: string } & Record<string, unknown>, admit?: Gate) {
+    return await this.#home.ask(publicKey, kind, body, admit).catch(async (error: Error) => {
+      if (!(error instanceof FriendOfflineError)) throw error;
+      const { identity, settings } = this.#home.running();
+      await admit?.();
+      await leaveFor(settings.relayUrl, identity, sealPacket(identity, publicKey, kind, body));
+      return null;
+    });
   }
 
   /** The owner says yes or no to someone who asked. */
@@ -90,11 +111,11 @@ export class Befriend {
       await this.#home.state.change((s) => {
         for (const r of s.requests) if (r.deviceId === request.deviceId && r.at === request.at) r.outcome = 'declined';
       });
-      await this.#home.ask(publicKey, 'friend_reject', { reqId: newId('fj_') }).catch(() => {});
+      await this.#tell(publicKey, 'friend_reject', { reqId: newId('fj_') }).catch(() => {});
       return { rejected: request.name };
     }
-    // Offline is fine: they ask us again when they are back, and find that we are friends.
-    await this.#home.ask(publicKey, 'friend_accept', { reqId: newId('fa_'), ...(await this.#home.card()) }, owner).catch(async (error: Error) => {
+    // Should nobody keep it for them, they find out when they next talk to us.
+    await this.#tell(publicKey, 'friend_accept', { reqId: newId('fa_'), ...(await this.#home.card()) }, owner).catch(async (error: Error) => {
       if (error instanceof RefusedError && error.message === NOT_A_FRIEND) {
         await this.#forget(request, 'gone');
         throw new Refusal(`${request.name}已经撤回了申请`, 'gone');
@@ -110,7 +131,7 @@ export class Befriend {
     const request = (await this.#home.state.read()).requests.find((r) => r.deviceId === deviceId && r.by === 'us' && !r.outcome);
     if (!request) return;
     await this.#forget(request, 'withdrawn');
-    await this.#home.ask(fromB64u(request.publicKey), 'friend_cancel', { reqId: newId('fc_') }).catch(() => {});
+    await this.#tell(fromB64u(request.publicKey), 'friend_cancel', { reqId: newId('fc_') }).catch(() => {});
   }
 
   /** Someone resolves our ID to our key. */
@@ -140,7 +161,9 @@ export class Befriend {
         const { settings } = this.#home.running();
         if (!settings.openDoor) throw new PacketError('not taking requests');
         const name = clean(body.name, 48) || friendIdOf(fromDeviceId);
-        await this.#keep({ ...request, deviceId: fromDeviceId, publicKey: b64u(fromPublicKey), name, note: clean(body.note, 120), cats: readCats(body.cats), at: Date.now(), by: 'them' });
+        const note = clean(body.note, 120);
+        // The same once more changes nothing: it lies there already, with the answer under it.
+        if (request?.note !== note) await this.#keep({ deviceId: fromDeviceId, publicKey: b64u(fromPublicKey), name, note, cats: readCats(body.cats), at: Date.now(), by: 'them' });
         return { status: 'pending', name: settings.homeName };
       }
       case 'friend_accept':
@@ -161,6 +184,12 @@ export class Befriend {
       default:
         return null;
     }
+  }
+
+  /** The same for one that lay at the relay. Nobody waits for the answer, so a yes has to travel by itself. */
+  async receiveLate(packet: OpenedPacket, friend: Friend | undefined, request: Request | undefined): Promise<void> {
+    const answer = await this.receive(packet, friend, request);
+    if (answer?.status === 'accepted') await this.#tell(packet.fromPublicKey, 'friend_accept', { reqId: newId('fa_'), ...(await this.#home.card()) }).catch(() => {});
   }
 
   /**

@@ -454,6 +454,20 @@ requests:
   conversations: { path: page/conversations }
 ```
 
+这一组的最下面还能放一行，锚点 `sidebar.view.foot`，点了开一个宽窗：
+
+```yaml
+  - id: plaza
+    anchor: sidebar.view.foot
+    at: inside
+    node:
+      title: t:pen.plaza
+      icon: compass                    # Host 的线条图标名，缺省 users
+      open: { request: plaza, width: 560 } # 页面请求；宽 320 至 720，手机上占满
+```
+
+宽窗跟着页面内容的高矮走，没有 Host 的标题栏，页面自己带关闭按钮；没加载出来时 Host 会补上关闭。旧 Host 不认识这个锚点，整行不出现。
+
 列表的每一项可以只是对话编号，也可以带上要画的东西。除 `threadId` 外都能省略：
 
 ```js
@@ -483,6 +497,15 @@ requests:
 ```
 
 `note` 是写进消息就不再变的一句话；会变的放在上面的 `letters`。信封只用于和一家人的一对一来信，群聊和其他消息用普通气泡。
+
+**好几家在一个对话里说话。** 消息带 `presentation.meta.said`，Host 就把它画成普通消息，名牌换成说话的人：
+
+```js
+{ id, from: '橘座', home: '橘座家', face: '<deviceId>/橘座' }     // 别人说的；face 是这个对话 faces 里的键
+{ id, from: '海盐', home: '我们家', as: 'gemini-helium' }         // 自家猫说的，写「发到群里了」；主人自己说的写 'owner'，靠右
+```
+
+这条话下面要不要有说明和按钮，看这个对话的 `letters[id]`，和信一样。消息的 `sender.name` 写成「橘座家的橘座」这样能单独看懂的名字：猫读历史、手机上看到的都是它。
 
 **对值班猫说的话。** 叫醒猫的那条消息带 `presentation.meta.aside: '这一轮交给海盐的话'`，Host 就把它折成这一行，点开才看得到全文。
 

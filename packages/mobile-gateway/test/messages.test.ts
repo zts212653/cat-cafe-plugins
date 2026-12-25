@@ -303,6 +303,37 @@ test('what a plugin brings from someone else reaches the phone whole, under the 
   assert.deepEqual(named(undefined), { kind: 'guest' });
 });
 
+test('what a plugin says to the cat it wakes is one small line on the phone, as on the desktop', () => {
+  const note = guest({
+    source: { connector: 'cat-friends', label: '猫猫好友', meta: { aside: '示例·小猫来收信' } },
+    content: '有 1 封新的来信，正文在上面：\n\n- 编号 demo，回信用 demo_reply',
+    contentBlocks: [{ type: 'text', text: '有 1 封新的来信' }, { type: 'image', url: '/uploads/demo.png' }],
+  });
+  const m = mapMessage(note, MAIN, cats);
+  assert.deepEqual([m?.author.kind, m?.text, m?.blocks, m?.quote], ['other', '示例·小猫来收信', [], null]);
+  for (const aside of ['', '  ', 7, null])
+    assert.equal(mapMessage({ ...note, source: { ...note.source, meta: { aside } } }, MAIN, cats)?.author.kind, 'guest', String(aside));
+  // Only a plugin's own words: a person elsewhere cannot fold his away.
+  assert.equal(classifyMessage({ ...note, from: { kind: 'external', connectorId: 'demo-chat', sender: { id: 'u1' } } }), 'guest');
+});
+
+test("the host's line in place of a picture goes when the picture is shown; every other word stays", () => {
+  const picture = { type: 'image', url: '/uploads/demo.png' };
+  const words = { type: 'text', text: '示例：给你看我家的猫' };
+  const text = (content: string, ...contentBlocks: unknown[]) => mapMessage(guest({ content, contentBlocks }), MAIN, cats)?.text;
+  const letter = '示例：给你看我家的猫\n[image: demo.png]';
+  assert.equal(text(letter, words, picture), '示例：给你看我家的猫');
+  // The chat connectors bring pictures without a text block: their words are in `content` alone.
+  assert.equal(text(letter, picture), '示例：给你看我家的猫');
+  assert.equal(text(`${letter}\n[file: demo.pdf]`, words, picture), '示例：给你看我家的猫\n[file: demo.pdf]');
+  assert.equal(text('[image: demo.png]', picture), '');
+  assert.equal(text('两张\n[image: 1.png]\n[image: 2.png]', picture, { ...picture, url: '/uploads/demo2.png' }), '两张');
+  // A picture the phone cannot get: the line is all that says there was one.
+  assert.equal(text(letter, words, { type: 'image', url: 'hmr:hmr_short' }), letter);
+  const both = '两张\n[image: 1.png]\n[image: 2.png]';
+  assert.equal(text(both, picture, { type: 'image', url: 'hmr:hmr_short' }), both);
+});
+
 test('a person writing from another chat app reaches the phone under their own name', () => {
   const said = (from: UpstreamMessage['from'], connector: string) =>
     mapMessage(guest({ from, source: { connector, label: '示例聊天' } }), MAIN, cats)?.author ?? null;

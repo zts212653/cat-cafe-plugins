@@ -9,8 +9,6 @@ on:
       - 'packages/plugin-contract/**'
       - 'packages/github-operations/npm-shrinkwrap.json'
       - 'pnpm-lock.yaml'
-      - 'catalog/candidate.json'
-      - 'catalog/release-plans.json'
       - 'scripts/pack-publish-artifact.mjs'
       - '.github/workflows/memory-packed-native.yml'
   workflow_dispatch:

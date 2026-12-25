@@ -10,6 +10,7 @@ export default defineConfig({
     enforce: 'pre',
     resolveId(id) {
       if (id === 'genoffice-preview-archive') return fileURLToPath(new URL('../src/preview-archive.ts', import.meta.url)).replaceAll('\\', '/');
+      if (id === 'genoffice-pptx-xml') return fileURLToPath(new URL('./pptx-xml-canonicalize.ts', import.meta.url)).replaceAll('\\', '/');
       if (/^node:(?:crypto|fs|stream\/promises|zlib)$/.test(id)) return '\0genoffice-desktop-write';
       return null;
     },
@@ -38,7 +39,11 @@ export default defineConfig({
       }
       if (!id.endsWith('/pptx-engine/src/zip.ts')) return null;
       const nativeHash = "createHash('sha256').update(bytes).digest('hex')";
-      const nativeText = "Buffer.from(bytes).toString('utf8')";
+      const nativeReadText = `  readText(path: string): string | null {
+    const bytes = this.entries.get(path)
+    if (!bytes) return null
+    return Buffer.from(bytes).toString('utf8')
+  }`;
       const extractEntries = `const entries = new Map<string, Uint8Array>()
     const names = Object.keys(zip.files)
     for (const name of names) {
@@ -46,14 +51,22 @@ export default defineConfig({
       if (file.dir) continue
       entries.set(name, await file.async('uint8array'))
     }`;
-      if (!source.includes(nativeHash) || !source.includes(nativeText) || !source.includes(extractEntries)) {
+      if (!source.includes(nativeHash) || !source.includes(nativeReadText) || !source.includes(extractEntries)) {
         throw new Error('Frozen GenOffice PPTX browser bindings changed');
       }
       return source
-        .replace("import { createHash } from 'node:crypto'", "import { readPreviewArchive } from 'genoffice-preview-archive'")
+        .replace(
+          "import { createHash } from 'node:crypto'",
+          "import { readPreviewArchive } from 'genoffice-preview-archive'\nimport { readCanonicalPptxText } from 'genoffice-pptx-xml'",
+        )
         .replace(extractEntries, 'const entries = await readPreviewArchive(zip.files)')
         .replace(nativeHash, "Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (byte) => byte.toString(16).padStart(2, '0')).join('')")
-        .replace(nativeText, "new TextDecoder().decode(bytes)");
+        .replace(
+          nativeReadText,
+          `  readText(path: string): string | null {
+    return readCanonicalPptxText(this.entries, path)
+  }`,
+        );
     },
   }],
 });

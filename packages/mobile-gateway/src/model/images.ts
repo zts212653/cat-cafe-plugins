@@ -6,8 +6,9 @@
  * - a work card (`card` with `meta.kind` `work_reference`) of a picture or video work: the host serves that
  *   version's file at `/api/content-publications/<contentRef>/media/<ownerRevision>` (an HTML work has no
  *   picture there; its card stays a card);
- * - pictures attached to the message itself (`contentBlocks` `{type: "image", url}`, as the host stores
- *   uploads: `/uploads/<file>`).
+ * - pictures attached to the message itself (`contentBlocks` `{type: "image", url}`): an upload is written as the
+ *   host path it has (`/uploads/<file>`); what a plugin brought in, such as a picture in a friend's letter, is
+ *   written `hmr:<id>` and served at `/api/media/hmr/<id>`.
  */
 
 import type { FileItem, ImageItem, MessageBlock, WorkBlock, WorkMediaKind } from './protocol.js';
@@ -26,6 +27,8 @@ const UPLOAD = /^\/uploads\/([A-Za-z0-9._-]+)$/;
 const WORKSPACE_RAW = /^\/api\/workspace\/file\/raw\?[^\x00-\x1f\x7f#]+$/;
 /** One version of a published work, its `work:` content ref encoded as the web encodes it. */
 const WORK_MEDIA = /^\/api\/content-publications\/work%3A[0-9a-f]{64}\/media\/[1-9][0-9]{0,15}$/;
+/** A file a plugin brought into the conversation, by the id the host gave it. */
+const BROUGHT = /^\/api\/media\/hmr\/hmr_[A-Za-z0-9_-]{32}$/;
 /** The host's cover image endpoint for a published work version. */
 const WORK_COVER = /^\/api\/works\/cover\/image\?[^\x00-\x1f\x7f#]+$/;
 export const WORK_REF = /^work:[0-9a-f]{64}$/;
@@ -34,7 +37,7 @@ export const WORK_REF = /^work:[0-9a-f]{64}$/;
 export function isMediaPath(path: string): boolean {
   const upload = UPLOAD.exec(path);
   if (upload) return upload[1] !== '.' && upload[1] !== '..';
-  return WORKSPACE_RAW.test(path) || WORK_MEDIA.test(path) || WORK_COVER.test(path);
+  return WORKSPACE_RAW.test(path) || WORK_MEDIA.test(path) || WORK_COVER.test(path) || BROUGHT.test(path);
 }
 
 /**
@@ -44,6 +47,11 @@ export function isMediaPath(path: string): boolean {
  */
 export function isLastingMedia(path: string): boolean {
   return UPLOAD.test(path);
+}
+
+/** Whether a plugin brought this file in: the host keeps no type for those and serves them as plain bytes. */
+export function isBroughtMedia(path: string): boolean {
+  return BROUGHT.test(path);
 }
 
 /** The gateway path the phone loads a host picture from. */
@@ -56,10 +64,12 @@ function text(value: unknown): string | undefined {
 }
 
 function item(url: unknown, alt: unknown, caption?: unknown): ImageItem | null {
-  if (typeof url !== 'string' || !isMediaPath(url)) return null;
+  if (typeof url !== 'string') return null;
+  const path = url.startsWith('hmr:') ? `/api/media/hmr/${url.slice('hmr:'.length)}` : url;
+  if (!isMediaPath(path)) return null;
   const a = text(alt);
   const c = text(caption);
-  return { src: mediaSrc(url), ...(a ? { alt: a } : {}), ...(c ? { caption: c } : {}) };
+  return { src: mediaSrc(path), ...(a ? { alt: a } : {}), ...(c ? { caption: c } : {}) };
 }
 
 function images(items: ImageItem[], title?: string): MessageBlock | null {

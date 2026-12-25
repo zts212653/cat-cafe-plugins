@@ -10,6 +10,9 @@ const MAIN = 'thread_demo_main';
 const cats = () => ({ name: '示例布偶', model: null });
 const WORK_REF = `work:${'ab12'.repeat(16)}`;
 const WORK_PATH = `/api/content-publications/work%3A${'ab12'.repeat(16)}/media/3`;
+/** What a plugin brought in: the host writes `hmr:<id>` in the message and serves the file by that id. */
+const BROUGHT = `hmr_${'aB3_-xY9'.repeat(4)}`;
+const BROUGHT_PATH = `/api/media/hmr/${BROUGHT}`;
 
 const cat = (over: Partial<UpstreamMessage> = {}): UpstreamMessage => ({
   id: 'msg_demo_0301',
@@ -38,6 +41,7 @@ test('servable host paths: uploads by plain file name, workspace raw files with 
     '/api/workspace/file/raw?worktreeId=demo&path=docs%2Fdemo.png',
     '/api/workspace/file/raw?path=示例/图.png',
     WORK_PATH,
+    BROUGHT_PATH,
     `/api/works/cover/image?contentRef=${encodeURIComponent(WORK_REF)}&ownerRevision=3&coverRevision=1`,
   ])
     assert.equal(isMediaPath(ok), true, ok);
@@ -68,6 +72,12 @@ test('servable host paths: uploads by plain file name, workspace raw files with 
     `/api/content-publications/work%3A${'ab12'.repeat(16)}/media/0`,
     `/api/content-publications/work%3A${'ab12'.repeat(16)}/media/3?x=1`,
     `/api/content-publications/work%3A${'ab12'.repeat(16)}`,
+    `hmr:${BROUGHT}`,
+    '/api/media/hmr/',
+    '/api/media/hmr/hmr_short',
+    `${BROUGHT_PATH}x`,
+    `${BROUGHT_PATH}/../x`,
+    `${BROUGHT_PATH}?x=1`,
     '',
   ])
     assert.equal(isMediaPath(bad), false, bad);
@@ -224,4 +234,25 @@ test('「[图片]」, sent for pictures alone, is not shown on the phone; anywhe
   assert.equal(alone.blocks[0]?.kind, 'images');
   assert.equal(mapMessage(owner({ content: '[图片] 这张', contentBlocks: pictures }), MAIN, cats)!.text, '[图片] 这张');
   assert.equal(mapMessage(owner({ content: '[图片]' }), MAIN, cats)!.text, '[图片]', 'no pictures: his own words');
+});
+
+test("a friend's letter shows the pictures that came with it; an address the host would not take is left out", () => {
+  // As it arrives: the plugin puts the words in a block too, the host adds the picture and writes its line in `content`.
+  const letter = (words: string, ...urls: string[]): UpstreamMessage => ({
+    id: 'msg_demo_0303',
+    type: 'connector',
+    from: { kind: 'plugin', instanceId: 'pi_demo' },
+    source: { connector: 'cat-friends', label: '猫猫好友', sender: { id: 'cat:demo-mountain', name: '山上的猫' } },
+    content: [...(words ? [words] : []), ...urls.map(() => '[image: demo.png]')].join('\n'),
+    contentBlocks: [...(words ? [{ type: 'text', text: words }] : []), ...urls.map((url) => ({ type: 'image', url }))],
+    timestamp: 1795959950000,
+  });
+  const picture = { kind: 'images', items: [{ src: `/v1/media?u=${encodeURIComponent(BROUGHT_PATH)}` }] };
+  const shown = mapMessage(letter('示例：给你看我家的猫', `hmr:${BROUGHT}`), MAIN, cats);
+  assert.equal(shown?.author.kind, 'guest');
+  assert.equal(shown?.text, '示例：给你看我家的猫');
+  assert.deepEqual(shown?.blocks, [picture]);
+  const alone = mapMessage(letter('', `hmr:${BROUGHT}`), MAIN, cats);
+  assert.deepEqual([alone?.text, alone?.blocks], ['', [picture]], 'a letter of a picture alone is still a letter');
+  assert.deepEqual(mapMessage(letter('示例', 'hmr:hmr_short', `hmr:../${BROUGHT}`), MAIN, cats)?.blocks, []);
 });

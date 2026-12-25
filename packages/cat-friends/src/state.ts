@@ -41,6 +41,41 @@ export interface Room extends RoomKey {
   seq: number;
 }
 
+/** A home in a group, by what it said about itself. */
+export interface Member {
+  name: string;
+  /** Those it brought. */
+  cats: RemoteCat[];
+  /** Its other cats who have spoken there, by name. Newest last. */
+  others?: string[];
+}
+
+/** Something said in a group to our cat that he was not woken for. */
+export interface Ask {
+  /** By which the message in our conversation is known. */
+  id: string;
+  who: string;
+  text: string;
+  at: number;
+}
+
+/** A room with more homes than two, that a friend took us into. What is said there wakes nobody unless the owner lets it. */
+export interface Group extends RoomKey {
+  name: string;
+  /** The last thing said there that we have read. */
+  seq: number;
+  /** Everyone there but us, by device. */
+  homes: Record<string, Member>;
+  /** Newest last. */
+  asks: Ask[];
+  /** How often the cat may answer by himself until then. Null for as often as he is called. */
+  treat?: { left: number | null; until: number };
+  /** The cat has been woken for something said here, and may say this many things. */
+  awake?: { catId: string; at: number; says: number };
+  /** When it last told the group by itself that he is asleep. */
+  dozedAt?: number;
+}
+
 /** One exchange with a friend. */
 export interface Exchange extends Link {
   deviceId: string;
@@ -136,8 +171,9 @@ export interface State {
   invite: { ticket: string; expiresAt: number } | null;
   requests: Request[];
   rooms: Room[];
+  groups: Group[];
   lastRoundAt: number;
-  /** The conversation with each home, by its device. It outlives the friendship, so that whoever comes back finds it. */
+  /** The conversation with each home, by its device, and with each group. It outlives the friendship, so that whoever comes back finds it. */
   threads: Record<string, string>;
   fates: Fate[];
 }
@@ -148,8 +184,8 @@ const LETTER = 'cat-friends.letter.v1.';
 /** Where a picture is, until the Host has fetched it. The relay throws files away after a week. */
 const PICTURE = 'cat-friends.picture.v1.';
 const PICTURE_LIFE_MS = 7 * 24 * 60 * 60_000;
-const LIMITS = { exchanges: 200, received: 500, letters: 200, requests: 50, rooms: 200, fates: 300, threads: 500 };
-const EMPTY: State = { friends: [], exchanges: [], received: [], invite: null, requests: [], rooms: [], lastRoundAt: 0, threads: {}, fates: [] };
+const LIMITS = { exchanges: 200, received: 500, letters: 200, requests: 50, rooms: 200, groups: 50, asks: 20, fates: 300, threads: 500 };
+const EMPTY: State = { friends: [], exchanges: [], received: [], invite: null, requests: [], rooms: [], groups: [], lastRoundAt: 0, threads: {}, fates: [] };
 
 /** Serializes every read-change-write; the plugin has one running instance. */
 export class StateStore {
@@ -257,6 +293,8 @@ export class StateStore {
     state.received = state.received.slice(-LIMITS.received);
     state.requests = state.requests.slice(-LIMITS.requests);
     state.rooms = state.rooms.slice(-LIMITS.rooms);
+    state.groups = state.groups.slice(-LIMITS.groups);
+    for (const group of state.groups) group.asks = group.asks.slice(-LIMITS.asks);
     state.fates = state.fates.slice(-LIMITS.fates);
     state.threads = Object.fromEntries(Object.entries(state.threads).slice(-LIMITS.threads));
     await this.#storage.set(KEY, state);

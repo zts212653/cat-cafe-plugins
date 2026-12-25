@@ -138,7 +138,7 @@ test('with four idles or more in a pose, two others come before one of them come
 
 test('he stays in the way he sits for a while before he sits another way, unless he is up to something', () => {
   const turn = ['fs-to-ss', 'ss-to-fs', 'ss-to-loaf', 'loaf-to-nap']; let turns = 0, soon = 0;
-  for (const seed of SEEDS) {
+  for (let seed = 1; seed <= 36; seed++) {   // six lives give 0.13 to 0.25 of the same brain
     const w = alone(seed); let was = null, sat = null, since = 0;
     w.run(900000, () => {
       const { clip, kind } = w.brain.info(); if (clip === was) return;
@@ -147,7 +147,7 @@ test('he stays in the way he sits for a while before he sits another way, unless
       else if (kind !== 'hub') { if (sat && turn.includes(clip)) { turns++; if (w.now() - since < 7000) soon++; } sat = null; }
     });
   }
-  assert.ok(turns > 60, `${turns} turns`); assert.ok(soon < 0.2 * turns, `${soon} of ${turns} soon after he sat down`);
+  assert.ok(turns > 360, `${turns} turns`); assert.ok(soon < 0.2 * turns, `${soon} of ${turns} soon after he sat down`);
 });
 
 test('every pose he rests in has an idle, which starts and ends on its drawing and repeats none', () => {
