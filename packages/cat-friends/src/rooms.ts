@@ -1,32 +1,43 @@
+import type { Groups } from './groups.ts';
 import type { Home } from './home.ts';
 import { type Inbox, isWritten } from './inbox.ts';
 import { clean } from './names.ts';
 import { readEnclosed } from './pictures.ts';
 import { fromB64u } from './protocol/keys.ts';
 import { FriendOfflineError } from './protocol/relay.ts';
-import { type ListedRoom, listRooms, openInvitation, openWords, readRoom, sayInRoom, type SealedWords } from './protocol/rooms.ts';
+import { type ListedRoom, listRooms, openInvitation, openWords, readRoom, type RoomKey, sayInRoom, type SealedWords } from './protocol/rooms.ts';
 import { Refusal } from './refusal.ts';
 import type { Friend, Room } from './state.ts';
 
 /** Two clocks are involved: the relay dates what is said, this home dates its friends. */
 const CLOCK_SLACK_MS = 5 * 60_000;
 
+/** Until we do, the others see neither our name nor whom they could call. The relay keeps it once. False if we are not in there. */
+export async function introduce(home: Home, room: RoomKey): Promise<boolean> {
+  const { identity, settings } = home.running();
+  const { name, cats } = await home.card();
+  const hello = { v: 1, kind: 'profile', senderName: name, senderCats: cats.map((c) => ({ id: c.id, name: c.name })) };
+  return await sayInRoom(settings.relayUrl, identity, room, `hello_${identity.deviceId}`, hello);
+}
+
 /**
  * From 2.0.51 on, a friend who opens a conversation with us in clowder-ai-air no longer writes letters but talks in a
  * room for two at the relay. What he says there is a letter to us, and its answer goes back into the room.
- * Rooms with anyone else in them, or without a friend, are not entered.
+ * Rooms with anyone else in them are groups.
  */
 export class Rooms {
   readonly #home: Home;
   readonly #inbox: Inbox;
+  readonly #groups: Groups;
   #walking: Promise<void> | null = null;
   #again = false;
   /** The relay never replaces an invitation, so there is no use in trying one again. */
   readonly #unopened = new Set<string>();
 
-  constructor(home: Home, inbox: Inbox) {
+  constructor(home: Home, inbox: Inbox, groups: Groups) {
     this.#home = home;
     this.#inbox = inbox;
+    this.#groups = groups;
   }
 
   /** Fetches what we have not read yet. If something new is said meanwhile, it goes round once more. */
@@ -43,8 +54,12 @@ export class Rooms {
       this.#again = false;
       if (!this.#home.relay) return;
       try {
-        if (!(await this.#home.state.read()).friends.length) return;
-        for (const listed of (await this.#listed()) ?? []) await this.#visit(listed).catch((error) => this.#later(error));
+        const { friends, groups } = await this.#home.state.read();
+        if (!friends.length && !groups.length) return;
+        const listed = await this.#listed();
+        if (!listed) return;
+        await this.#groups.forget(listed);
+        for (const one of listed) await this.#visit(one).catch((error) => this.#later(error));
       } catch (error) {
         this.#later(error);
       }
@@ -71,6 +86,7 @@ export class Rooms {
 
   async #visit(listed: ListedRoom): Promise<void> {
     const friend = await this.#friendIn(listed);
+    if (await this.#groups.visit(listed, friend)) return;
     if (!friend || this.#unopened.has(listed.roomId)) return;
     const { rooms } = await this.#home.state.read();
     const room = rooms.find((r) => r.id === listed.roomId && r.deviceId === friend.deviceId) ?? (await this.#enter(listed, friend));
@@ -78,18 +94,16 @@ export class Rooms {
   }
 
   async #enter({ roomId, sealedInvite }: ListedRoom, friend: Friend): Promise<Room | undefined> {
-    const { identity, settings } = this.#home.running();
+    const { identity } = this.#home.running();
     let room: Room;
     try {
-      room = { ...openInvitation(identity, sealedInvite ?? '', fromB64u(friend.publicKey), roomId), deviceId: friend.deviceId, seq: 0 };
+      room = { ...openInvitation(identity, sealedInvite ?? '', fromB64u(friend.publicKey), roomId).key, deviceId: friend.deviceId, seq: 0 };
     } catch (error) {
       this.#unopened.add(roomId);
       this.#home.host.log('warn', 'cat friends: could not open an invitation', { from: friend.deviceId, error: String(error) });
       return undefined;
     }
-    const { name, cats } = await this.#home.card();
-    const hello = { v: 1, kind: 'profile', senderName: name, senderCats: cats.map((c) => ({ id: c.id, name: c.name })) };
-    await sayInRoom(settings.relayUrl, identity, room, `hello_${identity.deviceId}`, hello);
+    await introduce(this.#home, room);
     await this.#home.state.change((s) => void s.rooms.push(room));
     return room;
   }

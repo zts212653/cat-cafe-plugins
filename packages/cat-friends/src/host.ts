@@ -20,6 +20,7 @@ export interface CatFriendsHost {
     /** The last active first. */
     list(page: { limit: number; before?: { lastActiveAt: number; id: string } }): Promise<readonly { readonly id: string; readonly title: string | null; readonly lastActiveAt: number }[]>;
     create(input: { title: string; participants?: readonly string[] }): Promise<{ readonly id: string }>;
+    update(threadId: string, patch: { title: string }): Promise<unknown>;
   };
   readonly messaging: {
     get(messageId: string): Promise<{
@@ -48,8 +49,8 @@ export interface CatFriendsHost {
       sourceEventId?: string;
       /** Next to pictures the Host shows only what is in here. */
       contentBlocks?: readonly ({ type: 'text'; text: string } | { type: 'image'; url: string })[];
-      /** `letter` is drawn as an envelope around the words; `aside` folds them away behind one line. */
-      meta?: { letter: object } | { aside: string };
+      /** `letter` is drawn as an envelope around the words, `said` under the face of whoever said it; `aside` folds them away behind one line. */
+      meta?: { letter: object } | { said: object } | { aside: string };
     }): Promise<{ readonly messageId: string }>;
   };
   log(level: 'debug' | 'info' | 'warn' | 'error', message: string, fields?: Readonly<Record<string, unknown>>): void;
