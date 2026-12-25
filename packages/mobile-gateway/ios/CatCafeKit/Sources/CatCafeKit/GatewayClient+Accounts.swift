@@ -27,24 +27,29 @@ public extension GatewayClient {
         return try decode(AccountSwitchPlan.self, data)
     }
 
-    /// Moves the cats of `plan`, then says how it came out. The answer to a switch can be lost on the way, and a request
-    /// sent again over another line is refused because the first one did it. So the Mac is asked where the cats are now,
-    /// and that settles it, whatever the switch itself answered.
-    func commitSwitch(_ plan: AccountSwitchPlan, to accountId: String, family: String, everyone: Bool,
-                      language: ShellLanguage) async -> (outcome: AccountSwitchOutcome, usage: AccountUsage?) {
-        let refused: Error?
+    /// Moves the cats of `plan` and says how it came out. The answer to a switch can be lost on the way, and one sent again
+    /// over another line is refused because the first did it. So without a yes, where the cats are now settles it.
+    func commitSwitch(_ plan: AccountSwitchPlan, to accountId: String, family: String, everyone: Bool) async -> AccountSwitchOutcome {
+        var refusal: (reason: String?, given: Bool) = (nil, false)
         do {
             _ = try await postSwitch(accountId, family, "commit", ["includeOverrides": .bool(everyone), "previewToken": .string(plan.previewToken)])
-            refused = nil
+            return .done
+        } catch GatewayError.http(let status, _, let reason) where status < 500 {
+            refusal = (reason, true)
+        } catch {}
+        do {
+            return try await hasSwitched(plan, to: accountId, family: family, everyone: everyone) ? .done : .refused(reason: refusal.reason)
+        } catch GatewayError.http(let status, _, _) where status < 500 && refusal.given {
+            return .refused(reason: refusal.reason)
         } catch {
-            refused = error
+            return .unknown
         }
-        let usage = try? await fetchAccountUsage(language: language)
-        guard let refused else { return (.done, usage) }
-        guard let usage else { return (.unknown, nil) }
-        if usage.runs(plan.targets, on: accountId) { return (.done, usage) }
-        if case GatewayError.http(_, _, let reason) = refused { return (.refused(reason: reason), usage) }
-        return (.refused(reason: nil), usage)
+    }
+
+    /// Whether the cats of `plan` run on the account now. A new plan for the same move says where each of them is, also one
+    /// on an API key, which `fetchAccountUsage` leaves out.
+    func hasSwitched(_ plan: AccountSwitchPlan, to accountId: String, family: String, everyone: Bool) async throws -> Bool {
+        try await previewSwitch(to: accountId, family: family, everyone: everyone).shows(plan, movedTo: accountId)
     }
 
     private func postSwitch(_ accountId: String, _ family: String, _ step: String, _ body: [String: JSONValue]) async throws -> Data {

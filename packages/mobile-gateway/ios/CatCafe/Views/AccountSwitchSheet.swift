@@ -103,7 +103,8 @@ struct AccountSwitchSheet: View {
         switch phase {
         case .reading, .switching: false
         case .ready: plan?.moving(to: account.id).isEmpty == false
-        case .refused, .unknown: true
+        case .refused: plan == nil || plan?.moving(to: account.id).isEmpty == false
+        case .unknown: true
         }
     }
 
@@ -145,23 +146,25 @@ struct AccountSwitchSheet: View {
     private func commit() async {
         guard let client = app.client, let plan else { return }
         phase = .switching
-        let result = await client.commitSwitch(plan, to: account.id, family: move.family.id, everyone: everyone, language: AppLanguage.shared.current)
-        if let usage = result.usage { app.accounts.take(usage) }
-        await settle(result.outcome)
+        await settle(await client.commitSwitch(plan, to: account.id, family: move.family.id, everyone: everyone))
     }
 
     /// The switch may have gone through while the phone was cut off: where the cats are now says so.
     private func lookAgain() async {
-        guard let plan else { return }
+        guard let client = app.client, let plan else { return }
         phase = .switching
-        await app.accounts.load(app.client)
-        guard app.accounts.trouble == nil, let usage = app.accounts.usage else { return phase = .unknown }
-        await settle(usage.runs(plan.targets, on: account.id) ? .done : .refused(reason: nil))
+        do {
+            let done = try await client.hasSwitched(plan, to: account.id, family: move.family.id, everyone: everyone)
+            await settle(done ? .done : .refused(reason: nil))
+        } catch {
+            phase = .unknown
+        }
     }
 
     private func settle(_ outcome: AccountSwitchOutcome) async {
         switch outcome {
         case .done:
+            await app.accounts.load(app.client)
             app.toast = String(ui: "\(family) 现在用 \(account.name)")
             dismiss()
             onDone()

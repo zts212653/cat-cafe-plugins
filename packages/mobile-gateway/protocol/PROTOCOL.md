@@ -653,7 +653,7 @@ A host that does not have these routes yet answers `404`.
 - `GET /v1/accounts/:id/trend?range=cycle|24h|7d|30d&language=zh|en` → `GET /api/accounts/:id/usage-trend`: `{"v": 1, "now", "range", "from", "to", "since": <ms> \| null, "drawable", "lines": [{"id", "name", "points": [[<ms>, <percent>], …], "forecast"?: [<ms>, <percent>], "outlook": {"kind": "lasts" \| "usedUp" \| "notStarted" \| "unknown" \| "runsOut", "at"?}}]}`.
 - `POST /v1/accounts/:id/:family/refresh` → `POST /api/accounts/:id/:family/quota`: reads the account from its provider → `200 {}`; read the usage again for the numbers. A failure keeps the host's status.
 - `POST /v1/accounts/:id/:family/switch/preview` `{"includeOverrides"}` → `POST /api/accounts/:id/:family/binding/preview` with `scope: "local"` (family `claude`, `codex` or `agy`): `{"previewToken", "targets": [{"catId", "name", "previousAccountRef"}], "exceptions": [{"catId", "name", "previousAccountRef", "previousAccountName"?, "canSwitch"?, "reason"?}]}`. `exceptions` stay where they are; those with `canSwitch` other than `false` move too when `includeOverrides` is true.
-- `POST /v1/accounts/:id/:family/switch/commit` `{"includeOverrides", "previewToken"}` → `…/binding/commit`: moves them. `409` when what the preview said no longer holds, and nothing changed.
+- `POST /v1/accounts/:id/:family/switch/commit` `{"includeOverrides", "previewToken"}` → `…/binding/commit`: moves them → `200 {}`. `409` when what the preview said no longer holds, and nothing changed. When its answer is lost, or a second try gets that `409`, preview the same move again: every cat that has moved then has this account as its `previousAccountRef`.
 
 ## Home settings and Happening now
 

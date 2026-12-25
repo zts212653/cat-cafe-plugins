@@ -51,7 +51,22 @@ final class AccountUsageTests: XCTestCase {
             + account("one", "主号") + "," + account("two", "小号") + #"]},{"id":"kimi","left":null,"low":false,"accounts":[]}]}"#
     }
 
-    private let plan = AccountSwitchPlan(previewToken: "t", targets: [.init(catId: "cat-a", name: "奶盖"), .init(catId: "cat-b", name: "碳碳")], exceptions: [])
+    /// Two cats to move to `two`; the second is on an API key, which `usage` does not list.
+    private let plan = AccountSwitchPlan(previewToken: "t",
+                                         targets: [.init(catId: "cat-a", name: "奶盖", previousAccountRef: "one"), .init(catId: "cat-b", name: "碳碳", previousAccountRef: "a-key")],
+                                         exceptions: [])
+
+    /// The Mac's plan for the same move, asked again once the cats are on these accounts.
+    private func planNow(_ a: String, _ b: String) -> String {
+        """
+        {"previewToken":"t2","targets":[{"catId":"cat-a","name":"奶盖","previousAccountRef":"\(a)"}],"exceptions":[{"catId":"cat-b","name":"碳碳","previousAccountRef":"\(b)"}]}
+        """
+    }
+
+    private func switched() async -> AccountSwitchOutcome {
+        asked = []
+        return await client.commitSwitch(plan, to: "two", family: "agy", everyone: true)
+    }
 
     private func answer(_ respond: @escaping (String) throws -> (Int, String)) {
         AccountsStub.answer = { method, path in
@@ -98,46 +113,64 @@ final class AccountUsageTests: XCTestCase {
     }
 
     func testASwitchThatWorked() async {
-        answer { path in path.hasSuffix("/commit") ? (200, "{}") : (200, self.usage(on: "two")) }
-        let result = await client.commitSwitch(plan, to: "two", family: "agy", everyone: false, language: .en)
-        XCTAssertEqual(asked, ["POST /v1/accounts/two/agy/switch/commit", "GET /v1/accounts/usage?language=en"])
-        XCTAssertEqual(result.outcome, .done)
-        XCTAssertEqual(result.usage?.account("two")?.inUse, true)
+        answer { _ in (200, "{}") }
+        let outcome = await switched()
+        XCTAssertEqual(outcome, .done)
+        XCTAssertEqual(asked, ["POST /v1/accounts/two/agy/switch/commit"])
     }
 
-    /// Its answer was lost, or a second try was refused because the first had done it: where the cats are says so.
+    /// Its answer was lost, the gateway lost the Mac's, or a second try was refused because the first had done it: where
+    /// the cats are says so.
     func testASwitchWhoseAnswerWasLostIsReadBack() async {
-        for refused in [true, false] {
-            answer { path in
-                guard path.hasSuffix("/commit") else { return (200, self.usage(on: "two")) }
-                if refused { return (409, #"{"error":"Binding preview changed; please review it again"}"#) }
-                throw URLError(.timedOut)
-            }
-            let result = await client.commitSwitch(plan, to: "two", family: "agy", everyone: false, language: .en)
-            XCTAssertEqual(result.outcome, .done)
+        let losses: [() throws -> (Int, String)] = [
+            { throw URLError(.timedOut) },
+            { (503, #"{"code":"upstream_unavailable","message":"Cat Café is not reachable on this Mac right now"}"#) },
+            { (409, #"{"error":"Binding preview changed; please review it again"}"#) },
+        ]
+        for lost in losses {
+            answer { $0.hasSuffix("/commit") ? try lost() : (200, self.planNow("two", "two")) }
+            let outcome = await switched()
+            XCTAssertEqual(outcome, .done)
+            XCTAssertEqual(asked, ["POST /v1/accounts/two/agy/switch/commit", "POST /v1/accounts/two/agy/switch/preview"])
         }
     }
 
-    func testARefusedSwitchKeepsItsReason() async {
-        answer { path in path.hasSuffix("/commit") ? (409, #"{"error":"signed_out"}"#) : (200, self.usage(on: "one")) }
-        let result = await client.commitSwitch(plan, to: "two", family: "agy", everyone: false, language: .en)
-        XCTAssertEqual(result.outcome, .refused(reason: "signed_out"))
-        XCTAssertEqual(result.usage?.account("one")?.inUse, true)
+    /// One cat arrived and the other is still on its API key: that is not the switch he asked for.
+    func testARefusedSwitchIsNotDoneWhileACatIsElsewhere() async {
+        for (a, b) in [("one", "a-key"), ("two", "a-key"), ("one", "two")] {
+            answer { $0.hasSuffix("/commit") ? (409, #"{"error":"signed_out"}"#) : (200, self.planNow(a, b)) }
+            let outcome = await switched()
+            XCTAssertEqual(outcome, .refused(reason: "signed_out"))
+        }
     }
 
-    /// One cat arrived and the other did not: that is not the switch he asked for.
-    func testCatsOnTwoAccountsAreToldApart() throws {
-        let read = try JSONDecoder().decode(AccountUsage.self, from: Data(usage(on: "two", apart: true).utf8))
-        XCTAssertFalse(read.runs(plan.targets, on: "two"))
-        XCTAssertTrue(read.runs([plan.targets[0]], on: "two"))
-        XCTAssertFalse(read.runs([], on: "three"))
+    /// The account can be the very reason: then the Mac has no plan for it either.
+    func testARefusalStandsWhenTheMacWillNotPlanEither() async {
+        answer { _ in (409, #"{"error":"signed_out"}"#) }
+        let outcome = await switched()
+        XCTAssertEqual(outcome, .refused(reason: "signed_out"))
     }
 
     func testASwitchNobodyCanConfirmIsUnknown() async {
-        answer { _ in throw URLError(.networkConnectionLost) }
-        let result = await client.commitSwitch(plan, to: "two", family: "agy", everyone: false, language: .en)
-        XCTAssertEqual(result.outcome, .unknown)
-        XCTAssertNil(result.usage)
+        for lost in [{ throw URLError(.networkConnectionLost) }, { (503, "{}") }] as [() throws -> (Int, String)] {
+            answer { _ in try lost() }
+            let outcome = await switched()
+            XCTAssertEqual(outcome, .unknown)
+        }
+        // Refused by the Mac, but whether an earlier try had gone through nobody can say.
+        answer { path in
+            guard path.hasSuffix("/commit") else { throw URLError(.networkConnectionLost) }
+            return (409, #"{"error":"Binding preview changed; please review it again"}"#)
+        }
+        let outcome = await switched()
+        XCTAssertEqual(outcome, .unknown)
+    }
+
+    /// A plan that moves nobody proves nothing about where the cats are.
+    func testNobodyToMoveIsNotDone() {
+        let there = AccountSwitchPlan(previewToken: "t", targets: [.init(catId: "a", name: "a", previousAccountRef: "two")], exceptions: [])
+        XCTAssertFalse(there.shows(there, movedTo: "two"))
+        XCTAssertFalse(there.shows(AccountSwitchPlan(previewToken: "t", targets: [], exceptions: []), movedTo: "two"))
     }
 
     func testCatsAlreadyThereAreNeitherMovingNorStaying() {
