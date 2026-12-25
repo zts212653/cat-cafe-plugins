@@ -83,8 +83,6 @@ public struct AccountUsage: Decodable, Hashable, Sendable {
     }
 
     public func account(_ id: String) -> Account? { families.lazy.flatMap(\.accounts).first { $0.id == id } }
-
-    public func family(of accountId: String) -> Family? { families.first { $0.accounts.contains { $0.id == accountId } } }
 }
 
 public extension [AccountUsage.Window] {
@@ -180,6 +178,13 @@ public struct AccountSwitchPlan: Decodable, Hashable, Sendable {
     /// The cats this changes for, less those already on `account`.
     public func moving(to account: String) -> [Cat] { targets.filter { $0.previousAccountRef != account } }
     public func staying(besides account: String) -> [Cat] { exceptions.filter { $0.previousAccountRef != account } }
+
+    /// Whether every cat an earlier plan was to move to `account` is on it by the time of this one.
+    public func shows(_ earlier: AccountSwitchPlan, movedTo account: String) -> Bool {
+        let there = Set((targets + exceptions).filter { $0.previousAccountRef == account }.map(\.catId))
+        let moving = earlier.moving(to: account)
+        return !moving.isEmpty && moving.allSatisfy { there.contains($0.catId) }
+    }
 }
 
 /// How a switch came out.
@@ -192,14 +197,6 @@ public enum AccountSwitchOutcome: Hashable, Sendable {
 }
 
 public extension AccountUsage {
-    /// Whether every one of these cats runs on the account now. Alone in use, it has the whole family.
-    func runs(_ cats: [AccountSwitchPlan.Cat], on accountId: String) -> Bool {
-        guard let family = family(of: accountId), let account = account(accountId), account.inUse else { return false }
-        if family.inUse.count == 1 { return true }
-        let there = Set(account.usedBy.map(\.id))
-        return cats.allSatisfy { there.contains($0.catId) }
-    }
-
     /// How long until a window fills up again, as the web's countdown: "5d 10h", "8h 59m", "47m" ("5 天 10 小时").
     static func untilReset(_ ms: EpochMs, language: ShellLanguage) -> String {
         let english = language == .en

@@ -45,7 +45,7 @@ final class AccountsStore {
     }
 
     /// Two reads can cross on the way; the later one stands.
-    func take(_ read: AccountUsage) {
+    private func take(_ read: AccountUsage) {
         trouble = nil
         if read.now >= usage?.now ?? 0 { usage = read }
     }

@@ -69,7 +69,7 @@ test('a switch is previewed and then confirmed, always for the whole family', as
     if (path === '/api/accounts/agy-next/agy/binding/preview') return { status: 200, body: preview };
     if (path === '/api/accounts/agy-next/agy/binding/commit')
       return body.previewToken === preview.previewToken
-        ? { status: 200, body: preview }
+        ? { status: 200, body: { ...preview, selection: { members: [{ id: 'demo', accountRef: 'agy-next' }] } } }
         : { status: 409, body: { error: 'Binding preview changed; please review it again' } };
     return undefined;
   });
@@ -80,7 +80,7 @@ test('a switch is previewed and then confirmed, always for the whole family', as
     assert.deepEqual(sent?.body, { scope: 'local', includeOverrides: false });
     assert.ok(sent?.csrf && sent.origin, 'a write carries the owner’s CSRF token and origin');
     const moved = await ask('POST', '/v1/accounts/agy-next/agy/switch/commit', { includeOverrides: true, previewToken: preview.previewToken });
-    assert.equal(moved.status, 200);
+    assert.deepEqual([moved.status, moved.body], [200, {}]);
     assert.deepEqual(g.upstream.todoCalls.at(-1)?.body, { scope: 'local', includeOverrides: true, previewToken: preview.previewToken });
     const stale = await ask('POST', '/v1/accounts/agy-next/agy/switch/commit', { includeOverrides: false, previewToken: 'b'.repeat(64) });
     assert.equal(stale.status, 409);

@@ -74,8 +74,7 @@ struct AccountSpareList<Move: View>: View {
         if let window = usable(account) {
             AccountBar(window: window, color: family.color, marked: false).frame(width: barWidth)
             AccountColumn(widest: ["100%"], text: "\(Int((window.left ?? 0).rounded()))%").foregroundStyle(Palette.ink)
-            AccountColumn(widest: resetWidths + [app.todo.t("quotaPinCopy.resetsIn")],
-                   text: window.resetsAt.map { AccountUsage.untilReset($0 - now, language: AppLanguage.shared.current) } ?? "")
+            AccountColumn(widest: resetWidths + [app.todo.t("quotaPinCopy.resetsIn")], text: untilReset(window))
                 .foregroundStyle(Palette.muted)
         } else {
             Text(insteadOfANumber(account)).foregroundStyle(Palette.muted)
@@ -90,7 +89,7 @@ struct AccountSpareList<Move: View>: View {
 
     private func insteadOfANumber(_ account: AccountUsage.Account) -> String {
         if account.needsSignIn { return app.todo.t("quotaPinCopy.signedOutShort") }
-        if let window = account.comparedWindow, window.elapsed, let reset = app.accountReset(window, now: now) { return reset }
+        if let window = account.comparedWindow, window.elapsed, let reset = app.accountReset(window, now: now) ?? window.resetsText { return reset }
         return app.todo.t("quotaPinCopy.noReading")
     }
 
@@ -98,8 +97,11 @@ struct AccountSpareList<Move: View>: View {
         family.comparedPool.map { app.todo.t("quotaPinCopy.leftIn", args: [.string($0)]) } ?? app.todo.t("quotaPinCopy.left")
     }
 
-    /// As wide as a countdown gets: of the accounts here, not of any there could be.
-    private var resetWidths: [String] {
-        family.spare.compactMap { usable($0)?.resetsAt }.map { AccountUsage.untilReset($0 - now, language: AppLanguage.shared.current) }
+    private func untilReset(_ window: AccountUsage.Window) -> String {
+        if window.notStarted { return app.todo.t("quotaCardCopy.notStarted") }
+        return window.resetsAt.map { AccountUsage.untilReset($0 - now, language: AppLanguage.shared.current) } ?? window.resetsText ?? ""
     }
+
+    /// As wide as this column gets: of the accounts here, not of any there could be.
+    private var resetWidths: [String] { family.spare.compactMap { usable($0).map(untilReset) } }
 }

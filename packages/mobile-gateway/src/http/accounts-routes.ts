@@ -30,6 +30,12 @@ export function createAccountsRoutes(s: RouteServices, guards: { readonly requir
     return `${name}=${value}`;
   }
 
+  /** That it worked, without what the host says about the account and its cats; a refusal keeps its reason. */
+  function sendDone(res: ServerResponse, answer: RawResponse): void {
+    if (answer.status >= 200 && answer.status < 300) sendJson(res, 200, {});
+    else sendUpstreamRaw(res, answer);
+  }
+
   const account = (rawId: string) => `/api/accounts/${encodeURIComponent(safeId(rawId, 'account id', 200))}`;
 
   /** `GET /v1/accounts/usage?language=`. */
@@ -47,9 +53,7 @@ export function createAccountsRoutes(s: RouteServices, guards: { readonly requir
   async function refresh(rawId: string, family: string, device: DeviceRecord, res: ServerResponse): Promise<void> {
     if (!READS.has(family)) throw new HttpError(404, 'not_found', 'No such account family');
     guards.requireNotRevoked(device);
-    const answer = await ask('POST', `${account(rawId)}/${family}/quota`, {});
-    if (answer.status >= 200 && answer.status < 300) return sendJson(res, 200, {});
-    sendUpstreamRaw(res, answer);
+    sendDone(res, await ask('POST', `${account(rawId)}/${family}/quota`, {}));
   }
 
   /**
@@ -63,14 +67,13 @@ export function createAccountsRoutes(s: RouteServices, guards: { readonly requir
     if (step === 'commit' && typeof previewToken !== 'string') throw new HttpError(400, 'bad_request', 'previewToken is required');
     // The body was read after the key check: a revoke may have landed meanwhile.
     guards.requireNotRevoked(device);
-    sendUpstreamRaw(
-      res,
-      await ask('POST', `${account(rawId)}/${family}/binding/${step}`, {
-        scope: 'local',
-        includeOverrides,
-        ...(step === 'commit' ? { previewToken } : {}),
-      }),
-    );
+    const answer = await ask('POST', `${account(rawId)}/${family}/binding/${step}`, {
+      scope: 'local',
+      includeOverrides,
+      ...(step === 'commit' ? { previewToken } : {}),
+    });
+    if (step === 'commit') sendDone(res, answer);
+    else sendUpstreamRaw(res, answer);
   }
 
   return { usage, trend, refresh, move };
