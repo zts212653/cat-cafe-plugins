@@ -33,6 +33,8 @@ export interface RelayOptions {
   onPresence?(deviceId: string, online: boolean): void;
   /** Something may have been said in a room: the relay told us so, or we were away until now. */
   onRooms?(): void;
+  /** The same for what homes leave for one that is away. */
+  onMail?(): void;
 }
 
 const CONNECT_TIMEOUT_MS = 12_000;
@@ -41,7 +43,7 @@ const MAX_BACKOFF_MS = 60_000;
 /** We were invited, someone said something, or someone came or left. */
 const ROOM_NEWS = new Set(['room_invite', 'room_msg', 'room_member']);
 
-/** One outbound socket to the relay. The relay routes sealed packets and never holds them. */
+/** One outbound socket to the relay. What goes through it is passed on at once and never held. */
 export class RelayClient {
   readonly #options: RelayOptions;
   readonly #waiting = new Map<string, { resolve(value: unknown): void; reject(error: Error): void }>();
@@ -149,6 +151,7 @@ export class RelayClient {
           this.refreshWatch();
           resolve();
           this.#options.onRooms?.();
+          this.#options.onMail?.();
         } else {
           fail(new Error(message.error ?? 'relay refused this home'));
         }
@@ -163,6 +166,7 @@ export class RelayClient {
       waiter?.reject(message.error === 'device_offline' && !message.fromDeviceId ? new FriendOfflineError('friend is offline') : new RefusedError(message.error));
     else if (message.op === 'peer_status' && message.deviceId) this.#options.onPresence?.(message.deviceId, message.online === true);
     else if (message.op === 'peer_recv') void this.#answer(message);
+    else if (message.op === 'peer_mailbox_notify') this.#options.onMail?.();
     else if (ROOM_NEWS.has(message.op)) this.#options.onRooms?.();
   }
 

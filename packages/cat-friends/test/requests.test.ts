@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { friendIdOf, openCard, readFriendId, signCard } from '../src/protocol/card.ts';
 import { Identity } from '../src/protocol/keys.ts';
 import type { Home } from './fake-home.ts';
-import { textOf } from './fake-home.ts';
+import { footOf, textOf } from './fake-home.ts';
 import { online, twoStrangers, until, write } from './two-friends.ts';
 
 const listed = (home: Home) => home.actions['catFriends.list']({});
@@ -78,6 +78,7 @@ test('saying yes to someone who took it back meanwhile makes no friend on either
   const { relay, ours, theirs, idOf } = await twoStrangers(t);
   await ours.actions['catFriends.add']({ code: await idOf(theirs) }, ours.says('work'));
   // The withdrawal gets lost on the way.
+  relay.mail.off = true;
   await theirs.stop();
   await online(relay, 1);
   const waiting = (await ours.settings['catFriends.settings.list']()).data.rows.find((r) => r.key.startsWith('request:'));
@@ -101,11 +102,98 @@ test('a yes given while the asking home was away reaches it when it comes back',
   assert.match(textOf((await ours.hourPasses())[1]), /同意了/);
 });
 
+test('a home that is away finds the request when it comes back, and its yes reaches us while we are away', async (t) => {
+  const { relay, ours, theirs, idOf } = await twoStrangers(t);
+  const theirId = await idOf(theirs);
+  const comeBack = async (home: Home) => {
+    await home.refresh();
+    await online(relay, 1);
+  };
+  await theirs.stop();
+  await online(relay, 1);
+  // He takes his word back when all that is left to do is to leave it there.
+  const recalled = ours.says('work');
+  let checks = 0;
+  const assertCurrent = async () => void (++checks > 6 && ours.messages.delete(recalled.originTriggerMessageId ?? ''));
+  await assert.rejects(ours.actions['catFriends.add']({ code: theirId }, { ...recalled, assertCurrent }), /铲屎官/);
+  assert.deepEqual([relay.mail.left, await ours.page.conversations()], [[], []]);
+  const asked = await ours.actions['catFriends.add']({ code: theirId, note: '我是河边那家' }, ours.says('work'));
+  assert.ok('requested' in asked && /留在中继上/.test(asked.next));
+  assert.equal((await ours.page.conversations())[0]?.mark, '等对方同意');
+  await ours.stop();
+  await online(relay, 0);
+
+  // Days later.
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 3 * 24 * 60 * 60_000 });
+  relay.mail.deaf = true;
+  await comeBack(theirs);
+  await until(() => theirs.letters.length === 1);
+  assert.equal(textOf(theirs.letters[0]), '我是河边那家');
+  // The relay still has it, and we do not take it for a second one.
+  await theirs.tick(Date.now());
+  assert.equal(theirs.letters.length, 1);
+  assert.deepEqual(await footOf(theirs, theirs.letters[0]), [undefined, 'accept', 'reject']);
+  relay.mail.deaf = false;
+  await theirs.tick(Date.now());
+  assert.deepEqual(relay.mail.left, []);
+
+  await settle(theirs, '河边的猫咖', true);
+  await theirs.stop();
+  await online(relay, 0);
+  await comeBack(ours);
+  await until(async () => (await names(ours)).length === 1);
+  assert.deepEqual([await names(ours), await names(theirs)], [['山上的猫咖'], ['河边的猫咖']]);
+  await until(() => relay.mail.left.length === 0);
+});
+
+test('what lies at the relay: a request taken back is gone, two that cross make friends, and nobody can slip in a letter', async (t) => {
+  const { relay, ours, theirs, idOf } = await twoStrangers(t);
+  const [ourId, theirId] = [await idOf(ours), await idOf(theirs)];
+  await theirs.stop();
+  await online(relay, 1);
+  await ours.page.press('add', '', theirId);
+  await ours.page.press('withdraw', Object.values((await ours.page.conversations())[0]?.letters ?? {})[0]?.acts?.[0]?.body.id);
+  assert.deepEqual(relay.mail.left.map((one) => one.kind), ['friend_cancel']);
+  await theirs.refresh();
+  await until(() => relay.mail.left.length === 0);
+  assert.deepEqual([(await listed(theirs)).requests, theirs.letters], [[], []]);
+
+  await theirs.stop();
+  await online(relay, 1);
+  await ours.page.press('add', '', theirId);
+  await ours.stop();
+  await online(relay, 0);
+  relay.mail.left = relay.mail.left.map((one) => ({ ...one, payload: { ...one.payload, kind: 'message' } }));
+  await theirs.refresh();
+  await until(() => relay.mail.left.length === 0);
+  assert.deepEqual([(await listed(theirs)).requests, theirs.letters], [[], []]);
+
+  // Each asks while the other is away. Whoever comes back first finds it, and the yes goes on by itself.
+  await theirs.page.press('add', '', ourId);
+  await theirs.stop();
+  await online(relay, 0);
+  await ours.refresh();
+  await until(() => relay.mail.left.some((one) => one.kind === 'friend_accept'));
+  assert.deepEqual(await names(ours), ['山上的猫咖']);
+  await ours.stop();
+  await online(relay, 0);
+  await theirs.refresh();
+  await until(async () => (await names(theirs)).length === 1);
+});
+
+test('one who asks twice has one letter, and a new one when he says something else', async (t) => {
+  const { ours, theirs, idOf } = await twoStrangers(t);
+  const ask = async (note: string) => ours.actions['catFriends.add']({ code: await idOf(theirs), note }, ours.says('work'));
+  for (const note of ['我是河边那家', '我是河边那家', '上次一起钓鱼的']) await ask(note);
+  assert.deepEqual(theirs.letters.map(textOf), ['我是河边那家', '上次一起钓鱼的']);
+  assert.deepEqual([await footOf(theirs, theirs.letters[0]), await footOf(theirs, theirs.letters[1])], [[undefined], [undefined, 'accept', 'reject']]);
+});
+
 test('with the door shut strangers learn nothing, and nobody stays on the relay for them', async (t) => {
   const { relay, ours, theirs, idOf } = await twoStrangers(t, {}, { openDoor: 'false' });
   const theirId = await idOf(theirs);
   await online(relay, 1);
-  await assert.rejects(ours.actions['catFriends.add']({ code: theirId }, ours.says('work')), /不在线/);
+  await assert.rejects(ours.actions['catFriends.add']({ code: theirId }, ours.says('work')), /没见过这个猫咖号/);
   await theirs.actions['catFriends.invite'](null, theirs.says('work'));
   await online(relay, 2);
   await assert.rejects(ours.actions['catFriends.add']({ code: theirId }, ours.says('work')), /没让查/);

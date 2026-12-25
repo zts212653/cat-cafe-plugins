@@ -6,6 +6,7 @@ import { defaultCat } from './faces.ts';
 import type { Home } from './home.ts';
 import type { PageRequest } from './host.ts';
 import { cut } from './names.ts';
+import { commentsOn, lookAround, type Plaza } from './plaza.ts';
 import { friendIdOf, readFriendId } from './protocol/card.ts';
 import { Refusal } from './refusal.ts';
 import { conversations } from './view.ts';
@@ -22,11 +23,11 @@ export type Shown =
   | { page: 'add'; problem: string | null; home: string; friendId: string | null }
   | { page: 'friend'; id: string; name: string; cat: string; online: boolean; friendId: string; note: string }
   | { page: 'group'; id: string; name: string; cat: string; left: number | null; asks: { id: string; who: string; text: string }[]; homes: { name: string; cats: string[] }[] }
+  | Plaza
   | { page: 'gone'; group?: true };
 
-
 /**
- * The small windows of this plugin, adding a friend, a friend's card and a group's, and what the owner can press in them
+ * The windows of this plugin, adding a friend, a friend's card, a group's and the plaza, and what the owner can press in them
  * and under a letter. No cat is involved, and nothing here asks for his word: he is the one pressing.
  */
 export class Page {
@@ -60,6 +61,10 @@ export class Page {
     return await this.#html(request, await this.#groupNow(text(request.query?.id)));
   }
 
+  async plaza(request: PageRequest) {
+    return await this.#html(request, await lookAround(this.#home));
+  }
+
   async #groupNow(id: string): Promise<Shown> {
     const group = (await this.#home.state.read()).groups.find((g) => g.id === id);
     if (!group) return { page: 'gone', group: true };
@@ -78,6 +83,9 @@ export class Page {
     const free = async () => {};
     const does: Record<string, () => Promise<unknown>> = {
       add: () => this.#add(value),
+      befriend: () => this.#add(friendIdOf(id), value),
+      plaza: () => lookAround(this.#home, id, value),
+      comments: async () => ({ comments: await commentsOn(this.#home, id) }),
       again: () => this.#add(friendIdOf(id)),
       accept: () => befriend.settle(id, true, free),
       reject: () => befriend.settle(id, false, free),
@@ -108,10 +116,10 @@ export class Page {
   }
 
   /** Whether they said yes at once or have yet to, there is a conversation with them now. */
-  async #add(code: string): Promise<{ threadId: string | undefined }> {
-    const done = await this.#friends.befriend.add(code, undefined);
+  async #add(code: string, calledThere?: string): Promise<{ threadId: string | undefined; friends: boolean }> {
+    const done = await this.#friends.befriend.add(code, undefined, undefined, calledThere);
     const deviceId = 'friendId' in done && readFriendId(done.friendId);
-    return { threadId: deviceId ? await existingConversation(this.#home, deviceId) : undefined };
+    return { threadId: deviceId ? await existingConversation(this.#home, deviceId) : undefined, friends: 'added' in done };
   }
 
   async #write(deviceId: string, words: string): Promise<unknown> {

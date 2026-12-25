@@ -2,7 +2,7 @@ import { createDecipheriv } from 'node:crypto';
 import { Readable } from 'node:stream';
 import type { ReadableStream } from 'node:stream/web';
 import { fromB64u, type Identity, sha256 } from './keys.ts';
-import { signedHeaders } from './rooms.ts';
+import { signedHeaders } from './signed.ts';
 
 /** A file sent along with a letter. The relay keeps it sealed for a week; the letter itself brought the key. */
 export interface SentFile {

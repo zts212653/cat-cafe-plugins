@@ -79,6 +79,7 @@ export function createCatFriendsPlugin() {
               'catFriends.page.add': ({ request }: PageCall) => friends.page.add(request),
               'catFriends.page.friend': ({ request }: PageCall) => friends.page.friend(request),
               'catFriends.page.group': ({ request }: PageCall) => friends.page.group(request),
+              'catFriends.page.plaza': ({ request }: PageCall) => friends.page.plaza(request),
               'catFriends.page.conversations': ({ request }: PageCall) => friends.page.conversations(request),
               'catFriends.page.act': ({ request }: PageCall) => friends.page.act(request),
             },

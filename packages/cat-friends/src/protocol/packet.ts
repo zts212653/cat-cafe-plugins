@@ -98,10 +98,14 @@ export function openHead(self: Identity, p: Head, transcript: () => string, expe
 export function openPacket(self: Identity, packet: unknown, expected: Uint8Array | null, maxAge?: number): OpenedPacket {
   const p = packet as WirePacket;
   const head = openHead(self, p, () => transcript(p), expected, maxAge);
-  const sealed = fromB64u(p.ct);
-  const key = packetKey(self.agree(fromB64u(p.ephPub)), p.fromDeviceId, p.toDeviceId, p.kind);
-  const decipher = createDecipheriv('aes-256-gcm', key, fromB64u(p.nonce)).setAAD(aad(p));
-  decipher.setAuthTag(sealed.subarray(-TAG_BYTES));
-  const text = Buffer.concat([decipher.update(sealed.subarray(0, -TAG_BYTES)), decipher.final()]).toString('utf8');
-  return { ...head, kind: p.kind, body: JSON.parse(text) };
+  try {
+    const sealed = fromB64u(p.ct);
+    const key = packetKey(self.agree(fromB64u(p.ephPub)), p.fromDeviceId, p.toDeviceId, p.kind);
+    const decipher = createDecipheriv('aes-256-gcm', key, fromB64u(p.nonce)).setAAD(aad(p));
+    decipher.setAuthTag(sealed.subarray(-TAG_BYTES));
+    const text = Buffer.concat([decipher.update(sealed.subarray(0, -TAG_BYTES)), decipher.final()]).toString('utf8');
+    return { ...head, kind: p.kind, body: JSON.parse(text) };
+  } catch {
+    throw new PacketError('what is inside does not open');
+  }
 }

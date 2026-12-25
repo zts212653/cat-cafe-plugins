@@ -4,15 +4,16 @@ import type { Friend, Group, RemoteCat } from './state.ts';
 /** Drawn for this plugin, so that nobody starts out as a grey circle. Friends' own pictures come with their letters. */
 const DRAWN = ['orange', 'tuxedo', 'calico', 'black', 'white', 'british', 'lihua', 'tortie', 'cream', 'golden', 'abyssinian', 'bengal'];
 const loaded = new Map<string, string>();
-const drawn = (index: number): string => load(DRAWN[index % DRAWN.length] ?? 'orange');
-function load(name: string): string {
+const nameAt = (index: number): string => DRAWN[index % DRAWN.length] ?? 'orange';
+const drawn = (index: number): string => pictureOf(nameAt(index));
+export function pictureOf(name: string): string {
   const face = loaded.get(name) ?? `data:image/webp;base64,${readFileSync(new URL(`../assets/faces/${name}.webp`, import.meta.url), 'base64')}`;
   loaded.set(name, face);
   return face;
 }
 
 /** Two of them, for a conversation with several homes. */
-export const groupFace = (): string => load('group');
+export const groupFace = (): string => pictureOf('group');
 
 const hash = (text: string) => [...text].reduce((sum, c) => (sum * 31 + (c.codePointAt(0) ?? 0)) >>> 0, 7);
 
@@ -27,14 +28,17 @@ export const defaultCat = (cats: RemoteCat[]): string => (cats.find((c) => c.isD
  * The cat each home is known by gets a face no other home has, as long as there are enough. The first to come chooses
  * first, so nobody's face changes when someone new arrives.
  */
-export function facesOf(homes: { deviceId: string; cats: RemoteCat[] }[]): Map<string, string> {
+export const facesOf = (homes: { deviceId: string }[]): Map<string, string> => new Map([...drawnFor(homes.map((h) => h.deviceId))].map(([id, cat]) => [id, pictureOf(cat)]));
+
+/** The same by the names of the drawn cats. */
+export function drawnFor(homes: string[]): Map<string, string> {
   const taken = new Set<number>();
   return new Map(
-    homes.map(({ deviceId }) => {
+    homes.map((deviceId) => {
       let index = hash(deviceId) % DRAWN.length;
       for (let i = 0; i < DRAWN.length && taken.has(index); i++) index = (index + 1) % DRAWN.length;
       taken.add(index);
-      return [deviceId, drawn(index)];
+      return [deviceId, nameAt(index)];
     }),
   );
 }
