@@ -82,8 +82,8 @@ export class CatFriends {
     await home.openMissing();
     await home.watch();
     // Others can only reach us while we are connected. With the door shut and nobody to hear from, stay off the relay.
-    const { invite } = await home.state.read();
-    if (home.settings.openDoor || home.watched.length > 0 || (invite && invite.expiresAt > Date.now())) home.relay.connect().catch(() => {});
+    const { invite, groups } = await home.state.read();
+    if (home.settings.openDoor || home.watched.length > 0 || groups.length > 0 || (invite && invite.expiresAt > Date.now())) home.relay.connect().catch(() => {});
   }
 
   stop(): void {

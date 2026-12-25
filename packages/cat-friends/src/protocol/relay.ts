@@ -38,6 +38,8 @@ export interface RelayOptions {
 const CONNECT_TIMEOUT_MS = 12_000;
 const REPLY_TIMEOUT_MS = 15_000;
 const MAX_BACKOFF_MS = 60_000;
+/** We were invited, someone said something, or someone came or left. */
+const ROOM_NEWS = new Set(['room_invite', 'room_msg', 'room_member']);
 
 /** One outbound socket to the relay. The relay routes sealed packets and never holds them. */
 export class RelayClient {
@@ -161,7 +163,7 @@ export class RelayClient {
       waiter?.reject(message.error === 'device_offline' && !message.fromDeviceId ? new FriendOfflineError('friend is offline') : new RefusedError(message.error));
     else if (message.op === 'peer_status' && message.deviceId) this.#options.onPresence?.(message.deviceId, message.online === true);
     else if (message.op === 'peer_recv') void this.#answer(message);
-    else if (message.op === 'room_invite' || message.op === 'room_msg') this.#options.onRooms?.();
+    else if (ROOM_NEWS.has(message.op)) this.#options.onRooms?.();
   }
 
   async #answer(message: Envelope): Promise<void> {
