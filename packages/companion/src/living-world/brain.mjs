@@ -2409,6 +2409,7 @@ function render(g) {
   drawBalls();
   drawPlanes(false);
   if (cat.seg) { ctx.globalAlpha = cat.alpha; ctx.fillStyle = 'rgba(120,80,50,0.13)'; ctx.beginPath(); ctx.ellipse(cat.fx, (seg(cat.seg) || { y: cat.fy }).y, (WALKCLIPS.has(cat.clip) || cat.clip === 'hub-ST' ? 120 : 95) * V.k, Math.max(1.5, 11 * V.k), 0, 0, Math.PI * 2); ctx.fill(); }
+  drawThings(true);   // his back to you: what he holds is on the far side of him
   ctx.globalAlpha = cat.alpha; {
     const sy = squashY();
     if (swaying()) { const q = sway(); ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.turn); drawFrameOn(ctx, curFrame(), cat.fx - q.x, cat.fy - q.y, cat.facing, V.k); ctx.restore(); }
@@ -2417,7 +2418,7 @@ function render(g) {
   } ctx.globalAlpha = 1;
   drawBalls(true);
   drawPlanes(true);
-  drawThings();
+  drawThings(false);
   drawHearts();
 }
 // everything a frame would show, so the mount repaints only when it changes (a still cat on a hub frame costs nothing)
@@ -2431,7 +2432,7 @@ function renderKey() {
   if (T.box) parts.push('x', q1(T.box.x), +fade(T.box.born, BOX_FADE_MS).toFixed(2));
   for (const Q of [oldPlane, plane]) if (Q) parts.push('pl', q1(Q.x), q1(Q.h), Q.phase, +(Q.pitch || 0).toFixed(2), Q.gone != null ? +(1 - fade(Q.gone, PLANE_FADE_MS)).toFixed(2) : +fade(Q.landedAt, PLANE_SETTLE_MS).toFixed(2));
   if (goneThing) parts.push('g', Math.round((S.simT - goneThing.gone) / 16));
-  const at = CARRY ? thingAt() : null; if (at) parts.push('t', thing.kind, q1(at.x), q1(at.h), +at.tilt.toFixed(3));
+  const at = CARRY ? thingAt() : null; if (at) parts.push('t', thing.kind, q1(at.x), q1(at.h), +at.tilt.toFixed(3), !!at.behind);
   for (const h of hearts) parts.push('h', h.t, Math.round((S.simT - h.t) / 16));
   return parts.join(',');
 }
@@ -2760,14 +2761,15 @@ function visitAct(hub, justArrived) {
   else { I.watched = false; playIdle('FS'); }
   return true;
 }
-function drawThings() {
+function drawThings(behind) {
   if (!CARRY) return;
-  const floor = (seg('floorL') || { y: 0 }).y;
+  const floor = (seg('floorL') || { y: 0 }).y, at = thingAt();
+  if (at && !!at.behind === behind) things.draw(ctx, atlases, thing.kind, at, V.k, floor);
+  if (behind) return;
   if (goneThing && S.simT - goneThing.gone >= PAPER_FADE_MS) goneThing = null;
   if (goneThing) { ctx.globalAlpha = 1 - (S.simT - goneThing.gone) / PAPER_FADE_MS; things.draw(ctx, atlases, goneThing.kind, goneThing, V.k, floor); ctx.globalAlpha = 1; }
-  const at = thingAt(); if (at) things.draw(ctx, atlases, thing.kind, at, V.k, floor);
 }
-/** Where it is drawn now; null without one, or while his head hides it. As he stands up with it, it comes the rest of the way
+/** Where it is drawn now; null without one. As he stands up with it, it comes the rest of the way
  * to his mouth (slip: he took it up a little beside it). */
 function thingAt() {
   if (!thing) return null;

@@ -301,6 +301,30 @@ test('a toy while he has it in his mouth: he lets go of it there, plays, and com
   }
 });
 
+/** what one picture of him is made of, in order: 'thing' (what he brings you) and 'him' */
+function layers(w) {
+  const at = WORLD.atlases.indexOf('director-things.webp'), out = [];
+  const g = new Proxy({}, { get: (_, name) => (name === 'drawImage' ? image => out.push(image.index === at ? 'thing' : 'him') : () => ({ addColorStop() {} })), set: () => true });
+  w.engine.draw(g); return out;
+}
+// The owner's desktop's own window, filmed 12-24: as he turned to carry the sign away it was gone for half a second, and then there again.
+test('he turns round with it: there on every drawing, it goes round with his head, behind him while his back is to you', () => {
+  for (const seed of SEEDS) for (const thing of ['askedAt', 'deliveredAt']) {
+    const w = desk({ seed }), size = w.brain.S.size; let turned = 0, behind = 0, last = null;
+    w.tell({ [thing]: 100 });
+    const look = () => {
+      const i = w.brain.info(); if (!i.thing?.held || i.clip !== 'ws-turn') { last = null; return; }
+      const r = w.brain.thingRect(); assert.ok(r, `seed ${seed} ${thing}: gone on drawing ${i.i} of his turn`);
+      const x = r.x + r.w / 2 - w.brain.cat.fx; if (last != null) assert.ok(Math.abs(x - last) < 0.2 * size, `seed ${seed} ${thing}: jumps ${Math.round(Math.abs(x - last))} px on drawing ${i.i}`);
+      const drawn = layers(w); assert.equal(drawn.length, 2); if (drawn[0] === 'thing') behind++;
+      last = x; turned++;
+    };
+    w.run(40000, look); w.tell(); w.run(20000, look);
+    assert.ok(turned > 20, `seed ${seed} ${thing}: he turns with it (${turned} ticks)`);
+    assert.ok(behind > 0.15 * turned && behind < 0.5 * turned, `seed ${seed} ${thing}: behind him for part of the turn (${behind} of ${turned})`);
+  }
+});
+
 test('a toy or a sheet for him while he is beyond the edge: he comes in for it', () => {
   for (const seed of SEEDS) for (const gift of ['ball', 'draft', 'plane', 'box']) for (const after of [0, 700, 1500, 2600]) {
     const w = desk({ seed, x: 0.1 }), { W } = w.engine.view, inside = i => i.fx > 40 && i.fx < W - 40;

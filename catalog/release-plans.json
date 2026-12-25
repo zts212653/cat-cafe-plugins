@@ -191,6 +191,17 @@
     },
     {
       "pluginId": "official.companion",
+      "version": "0.1.0-alpha.56",
+      "integrity": "sha512-DDoc2VZ0Sn58zgt18SVhIXKG173bsZFwXQhCvOBGdfGpgX8NwCzlSQezuywc+0ahYAxSomjP/MQbq5Z1azAWMw==",
+      "disposition": "defer",
+      "owner": "opus56",
+      "reviewBy": "2027-01-08T08:00:00Z",
+      "sourceRef": "https://github.com/zts212653/cat-cafe-plugins/pull/430",
+      "reason": "What he brings stays in his mouth while he turns round (Opus 5.6). Filmed in the Host's own window, 0.1.0-alpha.55 lost the \"?\" sign and the letter for half a second whenever he turned on screen with them, some of it with his face still in profile. Now they are there on every drawing of the turn, and behind him while his back is to the owner. Nothing else changed.",
+      "condition": "Upgrade the home instance only after a cat-cafe Host that admits this exact archive with the scene-box and body-gift grants is running. Activate after the owner has seen him come on his Mac."
+    },
+    {
+      "pluginId": "official.companion",
       "version": "0.1.0-alpha.55",
       "integrity": "sha512-1EzKfG5/OaEZRMtuIgfg+kqGZhnQH8phNDKKt1nmVtb3GJc0qEc5uiO586EEXx1RmR3Xc+PB1VSnmJg2Zqtpgw==",
       "disposition": "defer",
