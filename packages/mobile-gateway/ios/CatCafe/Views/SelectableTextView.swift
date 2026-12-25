@@ -13,14 +13,13 @@ struct SelectableTextView: UIViewRepresentable {
     var fill: Bool = true
     var onQuote: ((QuoteSelection) -> Void)?
     var markdown: String? = nil
-    var onOpenURL: ((URL) -> Void)?
     /// Maps a selected range to the quote, when the text is more than one block (`SelectableRun`).
     var resolve: ((NSRange) -> QuoteSelection?)? = nil
     /// False keeps each line whole (code): the view is as wide as its longest line and scrolls inside its parent.
     var wraps: Bool = true
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(quoteTitle: app.todo.t("messageActionsCopy.reply"), onQuote: onQuote, onOpenURL: onOpenURL)
+        Coordinator(quoteTitle: app.todo.t("messageActionsCopy.reply"), onQuote: onQuote)
     }
 
     func makeUIView(context: Context) -> QuoteTextView {
@@ -39,6 +38,7 @@ struct SelectableTextView: UIViewRepresentable {
             .underlineStyle: NSUnderlineStyle.single.rawValue,
         ]
         view.delegate = context.coordinator
+        context.coordinator.openURL = context.environment.openURL
         context.coordinator.markdown = markdown
         context.coordinator.resolve = resolve
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -53,7 +53,7 @@ struct SelectableTextView: UIViewRepresentable {
         context.coordinator.onQuote = onQuote
         context.coordinator.markdown = markdown
         context.coordinator.resolve = resolve
-        context.coordinator.onOpenURL = onOpenURL
+        context.coordinator.openURL = context.environment.openURL
         let priority: UILayoutPriority = fill ? .defaultLow : .required
         if uiView.contentHuggingPriority(for: .horizontal) != priority {
             uiView.setContentHuggingPriority(priority, for: .horizontal)
@@ -92,16 +92,16 @@ struct SelectableTextView: UIViewRepresentable {
 
     final class Coordinator: NSObject, UITextViewDelegate {
         var onQuote: ((QuoteSelection) -> Void)?
-        var onOpenURL: ((URL) -> Void)?
+        /// The environment's: the conversation screen routes in-app links there, which UIKit's default action skips.
+        var openURL: OpenURLAction?
 
         var markdown: String?
         var resolve: ((NSRange) -> QuoteSelection?)?
         var quoteTitle: String
 
-        init(quoteTitle: String, onQuote: ((QuoteSelection) -> Void)?, onOpenURL: ((URL) -> Void)?) {
+        init(quoteTitle: String, onQuote: ((QuoteSelection) -> Void)?) {
             self.quoteTitle = quoteTitle
             self.onQuote = onQuote
-            self.onOpenURL = onOpenURL
         }
 
         func textView(
@@ -132,8 +132,8 @@ struct SelectableTextView: UIViewRepresentable {
             primaryActionFor textItem: UITextItem,
             defaultAction: UIAction
         ) -> UIAction? {
-            if case .link(let url) = textItem.content, let onOpenURL {
-                return UIAction { _ in onOpenURL(url) }
+            if case .link(let url) = textItem.content, let openURL {
+                return UIAction { _ in openURL(url) }
             }
             return defaultAction
         }

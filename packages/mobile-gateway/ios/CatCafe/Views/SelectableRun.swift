@@ -6,7 +6,6 @@ import UIKit
 /// long-press selection can be dragged from one into the next, with 「引用回复」 first in the edit menu.
 /// Looks as the separate blocks did: the same fonts, line spacing, 9 pt between blocks, list markers hanging.
 struct SelectableRun: View {
-    @Environment(\.openURL) private var openURL
     let blocks: [MarkdownBlock.Located]
     let fontSize: CGFloat
     let heading: (Int) -> (size: CGFloat, weight: UIFont.Weight, color: Color)
@@ -20,7 +19,6 @@ struct SelectableRun: View {
             cacheKey: built.key,
             fill: fill,
             onQuote: onQuote,
-            onOpenURL: { openURL($0) },
             resolve: { built.run.select($0) }
         )
     }

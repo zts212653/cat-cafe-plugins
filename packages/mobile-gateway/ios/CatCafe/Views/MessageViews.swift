@@ -58,7 +58,6 @@ enum MessageText {
 /// Renders a message's Markdown as blocks. `caret` is set while a reply is streaming:
 /// a terracotta bar is drawn after the last word.
 struct MarkdownView: View {
-    @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var typeSize
     let text: String
     var size: ReadingText = .main
@@ -200,8 +199,7 @@ struct MarkdownView: View {
                 cacheKey: key,
                 fill: fillWidth,
                 onQuote: { selected in onQuote(selected.inBody(origin)) },
-                markdown: text,
-                onOpenURL: { url in openURL(url) }
+                markdown: text
             )
         } else {
             inlineText(text, last: last)
