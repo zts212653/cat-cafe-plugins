@@ -1,7 +1,7 @@
 import { Calls } from './calls.ts';
 import { conversationWith, existingConversation } from './conversation.ts';
 import { elementsOf, OWNER, PLUGIN } from './envelope.ts';
-import { faceKey } from './faces.ts';
+import { faceKey, PICTURED } from './faces.ts';
 import type { Home } from './home.ts';
 import { isWritten } from './inbox.ts';
 import { clean, cut, readCats } from './names.ts';
@@ -227,7 +227,7 @@ function learn(group: Group, { seq, senderDeviceId }: SealedWords, words: Words 
     const cats = readCats(words.senderCats);
     if (cats.length || words.kind === 'profile') home.cats = cats;
     const cat = words.senderKind === 'cat' && clean(words.catName, 48);
-    if (cat && !home.cats.some((one) => one.name === cat)) home.others = [...(home.others ?? []).filter((name) => name !== cat), cat].slice(-8);
+    if (cat && !home.cats.slice(0, PICTURED).some((one) => one.name === cat)) home.others = [...(home.others ?? []).filter((name) => name !== cat), cat].slice(-PICTURED);
   }
   if (words?.kind === 'rename') group.name = clean(words.groupName, 48) || group.name;
 }

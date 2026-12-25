@@ -39,6 +39,8 @@ export function facesOf(homes: { deviceId: string; cats: RemoteCat[] }[]): Map<s
   );
 }
 
+/** So many of the cats a home lists come with a picture, and so many of those it does not. */
+export const PICTURED = 8;
 /** By which the pictures of those who speak in a group are told apart: two homes can have a cat of the same name. */
 export const faceKey = (deviceId: string, name: string): string => `${deviceId}/${name}`;
 
@@ -48,7 +50,7 @@ export function facesIn(group: Group, friends: Friend[], known: Map<string, stri
     Object.entries(group.homes).flatMap(([deviceId, { cats, others = [] }]) => {
       const friend = friends.find((f) => f.deviceId === deviceId);
       const face = (name: string) => friend?.faces?.[name] ?? (name === defaultCat(friend?.cats ?? []) ? known.get(deviceId) : undefined) ?? drawn(hash(deviceId + name));
-      const names = [...cats.slice(0, 8).map((c) => c.name), ...others];
+      const names = [...cats.slice(0, PICTURED).map((c) => c.name), ...others];
       return [...names.map((name) => [faceKey(deviceId, name), face(name)]), ...(friend?.avatar ? [[faceKey(deviceId, owner), friend.avatar]] : [])];
     }),
   );
