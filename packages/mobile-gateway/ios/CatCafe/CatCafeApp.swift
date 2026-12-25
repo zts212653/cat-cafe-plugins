@@ -40,6 +40,7 @@ struct CatCafeApp: App {
                     Text("这台手机已经连着一台 Mac。重新配对会断开现在这台。")
                 }
                 .onChange(of: relinkOffer != nil) { _, shown in app.dialogShown = shown }
+                .environment(\.locale, AppLanguage.shared.locale)
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
             switch phase {
@@ -142,7 +143,7 @@ struct BottomTabBar: View {
                     .font(.title3.weight(.regular))
                     .foregroundStyle(active ? Palette.ink : Palette.faint)
             }
-            tabButton(.general, title: "总", id: "tabGeneral") { active in
+            tabButton(.general, title: String(ui: "总"), id: "tabGeneral") { active in
                 CatTabIcon(active: active)
             }
         }

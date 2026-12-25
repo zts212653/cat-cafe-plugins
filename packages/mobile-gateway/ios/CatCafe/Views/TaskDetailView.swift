@@ -104,7 +104,7 @@ struct ConversationTasksSheet: View {
         } catch {
             guard app.isCurrent(client) else { return }
             app.handle(error)
-            errorMessage = "没能读取任务列表：\(AppModel.describe(error))"
+            errorMessage = String(ui: "没能读取任务列表：\(AppModel.describe(error))")
         }
     }
 }
@@ -118,16 +118,20 @@ private struct TaskSummaryRow: View {
                 .padding(.top, 3)
 
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(task.title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
-                        .lines(2)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .layoutPriority(1) // two pills leave less room: it wraps rather than ends in "…"
-                    Spacer(minLength: 4)
-                    TaskStatusPill(status: task.status, label: task.statusLabel, needsMe: task.needsMe)
+                // Beside a title that fits on its line; under one that needs the width (two pills in English take most of it).
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        title.lineLimit(1)
+                        Spacer(minLength: 4)
+                        TaskStatusPill(status: task.status, needsMe: task.needsMe)
+                    }
+                    VStack(alignment: .leading, spacing: 5) {
+                        title
+                            .lines(2)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                        TaskStatusPill(status: task.status, needsMe: task.needsMe)
+                    }
                 }
 
                 if !task.plan.isEmpty {
@@ -153,6 +157,7 @@ private struct TaskSummaryRow: View {
                 .font(.footnote)
                 .foregroundStyle(Palette.faint)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             Image(systemName: "chevron.right")
                 .font(.footnote.weight(.semibold)).imageScale(.small)
@@ -166,6 +171,10 @@ private struct TaskSummaryRow: View {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(task.needsMe ? Palette.amberBorder : Palette.hairline)
         )
+    }
+
+    private var title: Text {
+        Text(task.title).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
     }
 }
 
@@ -268,7 +277,7 @@ struct TaskDetailView: View {
                             app.open(conversationId: task.targetThreadId, title: task.targetThreadTitle)
                         },
                         onSent: {
-                            toast = "已发给「\(task.targetThreadTitle.isEmpty ? "对话" : task.targetThreadTitle)」"
+                            toast = task.targetThreadTitle.isEmpty ? String(ui: "已发送") : String(ui: "已发给「\(task.targetThreadTitle)」")
                         },
                         onNotice: { notice in
                             toast = notice
@@ -315,7 +324,8 @@ struct TaskDetailView: View {
             )
         }
         .toast($toast)
-        .task(id: taskId) { await load() }
+        // Its steps are worded by the gateway, so the page is read again when the switch turns while it is open.
+        .task(id: [taskId, AppLanguage.shared.identifier]) { await load() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("taskDetail")
     }
@@ -329,15 +339,15 @@ struct TaskDetailView: View {
                 .foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
 
-            HStack(spacing: 8) {
-                TaskStatusPill(status: task.status, label: task.statusLabel, needsMe: task.needsMe)
-                if let cat = task.ownerCat {
-                    AvatarView(cat: cat, size: 18, ring: false)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    TaskStatusPill(status: task.status, needsMe: task.needsMe)
+                    doer(task)
                 }
-                Text(statusMetaLine(task))
-                    .font(.footnote)
-                    .foregroundStyle(Palette.muted)
-                    .lines(1)
+                VStack(alignment: .leading, spacing: 8) {
+                    TaskStatusPill(status: task.status, needsMe: task.needsMe)
+                    doer(task)
+                }
             }
 
             if !task.plan.isEmpty {
@@ -351,13 +361,25 @@ struct TaskDetailView: View {
         }
     }
 
+    private func doer(_ task: TaskDetail) -> some View {
+        HStack(spacing: 8) {
+            if let cat = task.ownerCat {
+                AvatarView(cat: cat, size: 18, ring: false)
+            }
+            Text(statusMetaLine(task))
+                .font(.footnote)
+                .foregroundStyle(Palette.muted)
+                .lines(1)
+        }
+    }
+
     private func statusMetaLine(_ task: TaskDetail) -> String {
         var parts: [String] = []
         if !task.targetThreadTitle.isEmpty {
-            parts.append(task.status == .doing ? "\(task.targetThreadTitle)在做" : task.targetThreadTitle)
+            parts.append(task.status == .doing ? String(ui: "\(task.targetThreadTitle)在做") : task.targetThreadTitle)
         }
         if task.updatedAt > 0 {
-            parts.append("\(TimeText.short(task.updatedAt))更新")
+            parts.append(String(ui: "\(TimeText.short(task.updatedAt))更新"))
         }
         return parts.joined(separator: " · ")
     }
@@ -582,7 +604,7 @@ struct TaskDetailView: View {
         Menu {
             if let task = detail {
                 if !task.targetThreadId.isEmpty {
-                    let targetName = task.targetThreadTitle.isEmpty ? "执行" : task.targetThreadTitle
+                    let targetName = task.targetThreadTitle.isEmpty ? String(ui: "执行") : task.targetThreadTitle
                     Button("看「\(targetName)」的对话", systemImage: "bubble.left.and.bubble.right") {
                         composerFocused = false
                         app.open(conversationId: task.targetThreadId, title: targetName)
@@ -632,9 +654,9 @@ struct TaskDetailView: View {
             guard app.isCurrent(client) else { return }
             app.handle(error)
             if detail == nil {
-                errorMessage = "没能读取任务详情：\(AppModel.describe(error))"
+                errorMessage = String(ui: "没能读取任务详情：\(AppModel.describe(error))")
             } else {
-                toast = "刷新失败：\(AppModel.describe(error))"
+                toast = String(ui: "刷新失败：\(AppModel.describe(error))")
             }
         }
     }
@@ -647,18 +669,18 @@ struct TaskDetailView: View {
             let updated = try await client.renameTask(taskId, title: title)
             guard app.isCurrent(client) else { return }
             detail = updated
-            toast = "已改名"
+            toast = String(ui: "已改名")
         } catch {
             guard app.isCurrent(client) else { return }
             app.handle(error)
-            toast = "没能改名：\(AppModel.describe(error))"
+            toast = String(ui: "没能改名：\(AppModel.describe(error))")
         }
     }
 
     private func performAccept() async {
         guard let client = app.client, !acting, let current = detail else { return }
         if current.isEntrusted && current.entrustedRevision == nil {
-            toast = "任务版本缺失，正在刷新…"
+            toast = String(ui: "任务版本缺失，正在刷新…")
             await load()
             return
         }
@@ -672,31 +694,31 @@ struct TaskDetailView: View {
             detail = updated
             acceptAttempt.reset()
             stopAttempt.reset()
-            toast = "已收下这件事"
+            toast = String(ui: "已收下这件事")
         } catch GatewayError.http(409, let code, _) {
             guard app.isCurrent(client) else { return }
             switch code {
             case "revision_conflict":
-                toast = "任务刚有更新，已刷新到最新版，请确认后再收下"
+                toast = String(ui: "任务刚有更新，已刷新到最新版，请确认后再收下")
             case "task_running":
-                toast = "猫猫还在忙这一步，等它跑完再收下"
+                toast = String(ui: "猫猫还在忙这一步，等它跑完再收下")
             case "already_closed":
-                toast = "这件事已经在别处结束了"
+                toast = String(ui: "这件事已经在别处结束了")
             default:
-                toast = "任务状态刚变化，已刷新，请确认后再试"
+                toast = String(ui: "任务状态刚变化，已刷新，请确认后再试")
             }
             await load()
         } catch {
             guard app.isCurrent(client) else { return }
             app.handle(error)
-            toast = "没能收下：\(AppModel.describe(error))"
+            toast = String(ui: "没能收下：\(AppModel.describe(error))")
         }
     }
 
     private func performStop() async {
         guard let client = app.client, !acting, let current = detail else { return }
         if current.isEntrusted && current.entrustedRevision == nil {
-            toast = "任务版本缺失，正在刷新…"
+            toast = String(ui: "任务版本缺失，正在刷新…")
             await load()
             return
         }
@@ -716,30 +738,30 @@ struct TaskDetailView: View {
             acceptAttempt.reset()
             stopAttempt.reset()
             if response.stopOutcome?.kind == "wait_cancelled" {
-                toast = "已取消当前等待"
+                toast = String(ui: "已取消当前等待")
             } else if response.stopOutcome?.executionStopState == .notStopped ||
                       response.stopOutcome?.executionStopState?.rawValue == "unknown" {
-                toast = "已取消托付，但正在执行的动作尚未确认停下，请留意执行线"
+                toast = String(ui: "已取消托付，但正在执行的动作尚未确认停下，请留意执行线")
             } else {
-                toast = "已停下这件事"
+                toast = String(ui: "已停下这件事")
             }
         } catch GatewayError.http(409, let code, _) {
             guard app.isCurrent(client) else { return }
             switch code {
             case "revision_conflict":
-                toast = "任务刚有更新，已刷新到最新版，请确认后再决定"
+                toast = String(ui: "任务刚有更新，已刷新到最新版，请确认后再决定")
             case "task_not_stoppable":
-                toast = "这项普通任务没有正在等待的操作，无法直接停下"
+                toast = String(ui: "这项普通任务没有正在等待的操作，无法直接停下")
             case "already_closed":
-                toast = "这件事已经在别处结束了"
+                toast = String(ui: "这件事已经在别处结束了")
             default:
-                toast = "任务状态刚变化，已刷新，请确认后再试"
+                toast = String(ui: "任务状态刚变化，已刷新，请确认后再试")
             }
             await load()
         } catch {
             guard app.isCurrent(client) else { return }
             app.handle(error)
-            toast = "没能停下：\(AppModel.describe(error))"
+            toast = String(ui: "没能停下：\(AppModel.describe(error))")
         }
     }
 }
@@ -821,7 +843,6 @@ private struct TaskStatusIndicator: View {
 private struct TaskStatusPill: View {
     @Environment(AppModel.self) private var app
     let status: TaskStatusKind
-    let label: String
     let needsMe: Bool
 
     var body: some View {
@@ -841,11 +862,12 @@ private struct TaskStatusPill: View {
             .background(background, in: Capsule())
     }
 
-    /// The desktop has no word for one he stopped, nor for a state newer than this app: the gateway's label then.
+    /// The desktop's words; it has none for one he stopped.
     private var words: String {
         switch status {
         case .todo, .doing, .blocked, .done: app.todo.t("scheduleCopy.status.\(status.rawValue)")
-        case .cancelled, .unknown: label.isEmpty ? status.rawValue : label
+        case .cancelled: String(ui: "已停下")
+        case .unknown: status.rawValue
         }
     }
 
@@ -902,7 +924,7 @@ private struct TaskBottomComposerStrip: View {
 
             ComposerBar(
                 text: Binding(get: { store.draft }, set: { store.editDraft($0) }),
-                placeholder: targetThreadTitle.isEmpty ? "跟做这件事的猫说一句…" : "跟\(targetThreadTitle)说一句…",
+                placeholder: targetThreadTitle.isEmpty ? String(ui: "跟做这件事的猫说一句…") : String(ui: "跟\(targetThreadTitle)说一句…"),
                 offline: app.connection.isOffline,
                 focused: focused,
                 routing: store.routing,

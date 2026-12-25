@@ -452,7 +452,7 @@ struct ComposerBar: View {
         let totalRoom = max(0, ComposerFile.maxTotalAttachments - pictures.count - files.count - preparing)
         let photoRoom = min(totalRoom, max(0, ComposerPicture.maxCount - pictures.count - preparing))
         guard photoRoom > 0 else {
-            onNotice?("一条最多附 \(ComposerPicture.maxCount) 张图（图片和文件合计最多 \(ComposerFile.maxTotalAttachments) 个）")
+            onNotice?(String(ui: "一条最多附 \(ComposerPicture.maxCount) 张图（图片和文件合计最多 \(ComposerFile.maxTotalAttachments) 个）"))
             return
         }
         pickerRoom = photoRoom
@@ -463,11 +463,11 @@ struct ComposerBar: View {
         let totalRoom = max(0, ComposerFile.maxTotalAttachments - pictures.count - files.count - preparing)
         let photoRoom = min(totalRoom, max(0, ComposerPicture.maxCount - pictures.count - preparing))
         guard photoRoom > 0 else {
-            onNotice?("一条最多附 \(ComposerPicture.maxCount) 张图（图片和文件合计最多 \(ComposerFile.maxTotalAttachments) 个）")
+            onNotice?(String(ui: "一条最多附 \(ComposerPicture.maxCount) 张图（图片和文件合计最多 \(ComposerFile.maxTotalAttachments) 个）"))
             return
         }
         guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
-            onNotice?("这台设备现在用不了相机")
+            onNotice?(String(ui: "这台设备现在用不了相机"))
             return
         }
         cameraOpen = true
@@ -477,11 +477,11 @@ struct ComposerBar: View {
         let fileRoom = max(0, ComposerFile.maxCount - files.count)
         let totalRoom = max(0, ComposerFile.maxTotalAttachments - pictures.count - files.count - preparing)
         guard fileRoom > 0 else {
-            onNotice?("一条最多附 \(ComposerFile.maxCount) 个文件")
+            onNotice?(String(ui: "一条最多附 \(ComposerFile.maxCount) 个文件"))
             return
         }
         guard totalRoom > 0 else {
-            onNotice?("一条最多附 \(ComposerFile.maxTotalAttachments) 个图片或文件")
+            onNotice?(String(ui: "一条最多附 \(ComposerFile.maxTotalAttachments) 个图片或文件"))
             return
         }
         fileImporterOpen = true
@@ -493,7 +493,7 @@ struct ComposerBar: View {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             guard let data = try? Data(contentsOf: url), !data.isEmpty else {
-                onNotice?("没能读取「\(url.lastPathComponent)」")
+                onNotice?(String(ui: "没能读取「\(url.lastPathComponent)」"))
                 continue
             }
             let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
@@ -609,9 +609,8 @@ struct ComposerBar: View {
     }
 
     private func previewLine(_ routing: RoutingPreview) -> some View {
-        let separator = app.todo.language == .en ? ", " : "、"
-        let names = routing.targets.map(\.name).joined(separator: separator)
-        let blocked = routing.unavailable.map(\.name).joined(separator: separator)
+        let names = routing.targets.map(\.name).listed
+        let blocked = routing.unavailable.map(\.name).listed
         let target = app.todo.t("composerRoutingCopy.sendTo") + " " + names
         let explanation = routing.reasonCopyKey.map { app.todo.t($0, args: [.string(names)]) }
         return HStack(alignment: .firstTextBaseline, spacing: 5) {

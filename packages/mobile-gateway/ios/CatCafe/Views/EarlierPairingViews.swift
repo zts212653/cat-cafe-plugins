@@ -21,7 +21,7 @@ private struct EarlierItem: Identifiable {
             case .pendingDraft:
                 guard let draft = try? decoder.decode(PendingDraft.self, from: data),
                       !draft.text.isEmpty || draft.quote != nil else { return [] }
-                let text = draft.text.isEmpty ? (draft.quote.map { "引用：\($0.text)" } ?? "") : draft.text
+                let text = draft.text.isEmpty ? (draft.quote.map { String(ui: "引用：\($0.text)") } ?? "") : draft.text
                 return [EarlierItem(id: name, kind: .draft, conversationId: conversation, text: text, images: [], fileNames: [])]
             case .legacyDraft:
                 let text = String(decoding: data, as: UTF8.self)
@@ -52,17 +52,17 @@ private struct EarlierItem: Identifiable {
 
     var label: String {
         switch kind {
-        case .draft: String(localized: "草稿")
-        case .unconfirmed: String(localized: "没确认送到")
-        case .pictures: String(localized: "没发的图")
-        case .files: String(localized: "没发的文件")
-        case .newConversation: String(localized: "新对话草稿")
+        case .draft: String(ui: "草稿")
+        case .unconfirmed: String(ui: "没确认送到")
+        case .pictures: String(ui: "没发的图")
+        case .files: String(ui: "没发的文件")
+        case .newConversation: String(ui: "新对话草稿")
         }
     }
 }
 
 private extension EarlierPairing {
-    var name: String { macName ?? String(localized: "之前那台 Mac") }
+    var name: String { macName ?? String(ui: "之前那台 Mac") }
 }
 
 /// In 「全部」: other pairings' folders that still hold his unsent words. Absent when there is none.
@@ -97,7 +97,7 @@ struct EarlierPairingSection: View {
                     .foregroundStyle(Palette.body)
                     .lines(1)
                 if let closedAt = pairing.closedAt {
-                    Text("\(closedAt.formatted(.relative(presentation: .named)))断开")
+                    Text("\(closedAt.formatted(.relative(presentation: .named).locale(AppLanguage.shared.locale)))断开")
                         .font(Fonts.meta)
                         .foregroundStyle(Palette.muted)
                 }
@@ -113,10 +113,10 @@ struct EarlierPairingSection: View {
 
     private func summary(words: Int, pictures: Int, files: Int) -> String {
         var parts: [String] = []
-        if words > 0 { parts.append(String(localized: "\(words) 段话")) }
-        if pictures > 0 { parts.append(String(localized: "\(pictures) 张图")) }
-        if files > 0 { parts.append(String(localized: "\(files) 个文件")) }
-        return parts.isEmpty ? String(localized: "未发内容") : parts.joined(separator: "、")
+        if words > 0 { parts.append(String(ui: "\(words) 段话")) }
+        if pictures > 0 { parts.append(String(ui: "\(pictures) 张图")) }
+        if files > 0 { parts.append(String(ui: "\(files) 个文件")) }
+        return parts.isEmpty ? String(ui: "未发内容") : parts.listed
     }
 }
 
@@ -143,7 +143,7 @@ struct EarlierPairingView: View {
                             if !item.text.isEmpty {
                                 Button("拷贝") {
                                     UIPasteboard.general.string = item.text
-                                    app.toast = String(localized: "已拷贝")
+                                    app.toast = String(ui: "已拷贝")
                                 }
                                 .font(.footnote.weight(.medium))
                                 .foregroundStyle(Palette.primaryActive)
@@ -156,7 +156,7 @@ struct EarlierPairingView: View {
                         if !item.fileNames.isEmpty {
                             HStack(spacing: 6) {
                                 Image(systemName: "doc").font(.footnote).foregroundStyle(Palette.muted)
-                                Text(item.fileNames.joined(separator: "、"))
+                                Text(item.fileNames.listed)
                                     .font(Fonts.meta)
                                     .foregroundStyle(Palette.body)
                                     .lines(2)

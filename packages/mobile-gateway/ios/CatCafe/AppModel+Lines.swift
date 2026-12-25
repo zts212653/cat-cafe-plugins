@@ -30,7 +30,7 @@ extension AppModel {
     /// What the relay line is called: the name the Mac gives it, else 「中转」.
     var relayName: String {
         let label = client?.relayRoute?.label ?? paired?.endpoint.relay?.label
-        return label.flatMap { $0.isEmpty ? nil : $0 } ?? "中转"
+        return label.flatMap { $0.isEmpty ? nil : $0 } ?? String(ui: "中转")
     }
 
     var hasRelay: Bool { client?.relayRoute != nil }

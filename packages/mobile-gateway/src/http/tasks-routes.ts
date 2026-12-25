@@ -12,6 +12,7 @@ import type {
   TaskSummary,
   WorkSummary,
 } from '../model/protocol.js';
+import { type TaskWords, taskWords } from '../model/task-words.js';
 import type { DeviceRecord } from '../pairing/devices.js';
 import type { GatewayStore } from '../state/store.js';
 import { query, UpstreamError } from '../upstream/http.js';
@@ -155,15 +156,6 @@ function catRefOf(store: GatewayStore, catId: string | null | undefined): CatRef
   };
 }
 
-/** The desktop's own words for a task's state (its schedule panel); `cancelled` is only listed on the phone. */
-const TASK_STATUS_LABEL: Record<TaskStatusKind, string> = {
-  todo: '未开始',
-  doing: '进行中',
-  blocked: '受阻',
-  done: '已完成',
-  cancelled: '已停下',
-};
-
 /** The task's own state as the desktop shows it: nothing is guessed from what is prepared or running. */
 function resolveTaskStatus(task: UpstreamTaskItem, ownerRead: UpstreamOwnerRead | null): TaskStatusKind {
   const closure = ownerRead?.terminal?.state ?? task.entrustedWork?.closure?.state;
@@ -192,24 +184,24 @@ function hasActiveCancelableWait(task: UpstreamTaskItem): boolean {
   );
 }
 
-function formatFieldChange(store: GatewayStore, change: UpstreamTaskFieldChange): string | null {
+function formatFieldChange(store: GatewayStore, words: TaskWords, change: UpstreamTaskFieldChange): string | null {
   const to = typeof change.to === 'string' ? change.to.trim() : '';
   switch (change.field) {
     case 'status':
-      if (to === 'doing') return '开始处理';
-      if (to === 'blocked') return TASK_STATUS_LABEL.blocked;
-      if (to === 'done') return '已完成';
-      if (to === 'todo') return '回到待开始';
-      return to ? `状态更新为 ${to}` : null;
+      if (to === 'doing') return words.started;
+      if (to === 'blocked') return words.blocked;
+      if (to === 'done') return words.done;
+      if (to === 'todo') return words.reopened;
+      return to ? words.status(to) : null;
     case 'ownerCatId':
-      if (!to) return '取消负责猫';
-      return `交由 ${store.cats.get(to)?.name ?? to} 处理`;
+      if (!to) return words.noOwner;
+      return words.owner(store.cats.get(to)?.name ?? to);
     case 'result':
       return to || null;
     case 'why':
       return to || null;
     case 'title':
-      return to ? `更新任务名：${to}` : null;
+      return to ? words.renamed(to) : null;
     default:
       return null;
   }
@@ -217,6 +209,7 @@ function formatFieldChange(store: GatewayStore, change: UpstreamTaskFieldChange)
 
 function projectTaskSteps(
   store: GatewayStore,
+  words: TaskWords,
   task: UpstreamTaskItem,
   ownerRead: UpstreamOwnerRead | null,
   { status, needsMe }: Pick<TaskSummary, 'status' | 'needsMe'>,
@@ -233,7 +226,7 @@ function projectTaskSteps(
   for (const entry of task.changeLog ?? []) {
     if (!Array.isArray(entry.changes) || entry.changes.length === 0) continue;
     const parts = entry.changes
-      .map((change) => formatFieldChange(store, change))
+      .map((change) => formatFieldChange(store, words, change))
       .filter((line): line is string => Boolean(line));
     if (parts.length === 0) continue;
     push({
@@ -260,7 +253,7 @@ function projectTaskSteps(
     push({
       title: progress.blockerReason.trim(),
       status: status === 'done' ? 'done' : 'doing',
-      ...(status === 'blocked' ? { note: TASK_STATUS_LABEL.blocked } : {}),
+      ...(status === 'blocked' ? { note: words.blocked } : {}),
     });
   }
 
@@ -323,6 +316,7 @@ function artifactAttributedToTask(
 
 function projectTaskSummary(
   store: GatewayStore,
+  words: TaskWords,
   task: UpstreamTaskItem,
   ownerRead: UpstreamOwnerRead | null,
 ): TaskSummary {
@@ -335,9 +329,9 @@ function projectTaskSummary(
     delegated?.targetTitle ??
     delegated?.workLabel ??
     store.threads.get(threadId)?.title ??
-    '对话';
+    words.conversation;
   const status = resolveTaskStatus(task, ownerRead);
-  const title = (task.title ?? ownerRead?.work?.title ?? '').trim() || '未命名任务';
+  const title = (task.title ?? ownerRead?.work?.title ?? '').trim() || words.untitled;
   const plan =
     (ownerRead?.brief?.outcome?.state === 'known' ? ownerRead.brief.outcome.value : undefined) ??
     task.entrustedWork?.intendedOutcome ??
@@ -354,7 +348,6 @@ function projectTaskSummary(
     title,
     plan: plan.trim(),
     status,
-    statusLabel: TASK_STATUS_LABEL[status],
     needsMe: status !== 'done' && status !== 'cancelled' && ownerRead?.brief?.needsMe?.state === 'needed',
     updatedAt: task.updatedAt ?? task.createdAt ?? 0,
     threadId,
@@ -426,11 +419,11 @@ export function createTasksRoutes(
     }
   }
 
-  async function buildTaskDetail(task: UpstreamTaskItem): Promise<TaskDetail> {
+  async function buildTaskDetail(task: UpstreamTaskItem, words: TaskWords): Promise<TaskDetail> {
     const id = task.id ?? '';
     const ownerRead = task.entrustedWork ? await readOwnerProjection(id) : null;
-    const summary = projectTaskSummary(s.store, task, ownerRead);
-    const steps = projectTaskSteps(s.store, task, ownerRead, summary);
+    const summary = projectTaskSummary(s.store, words, task, ownerRead);
+    const steps = projectTaskSteps(s.store, words, task, ownerRead, summary);
     const progress = ownerRead?.work?.progress ?? task.entrustedWork?.progress;
 
     let works: WorkSummary[] = [];
@@ -503,7 +496,8 @@ export function createTasksRoutes(
   }
 
   /** `GET /v1/conversations/:id/tasks` */
-  async function listConversationTasks(threadId: string, res: ServerResponse): Promise<void> {
+  async function listConversationTasks(threadId: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const words = taskWords(req);
     await deps.requireConversation(threadId);
     let rawTasks: UpstreamTaskItem[];
     try {
@@ -525,7 +519,7 @@ export function createTasksRoutes(
           const idx = cursor++;
           const task = rawTasks[idx]!;
           const ownerRead = task.entrustedWork && task.id ? await readOwnerProjection(task.id) : null;
-          summaries[idx] = projectTaskSummary(s.store, task, ownerRead);
+          summaries[idx] = projectTaskSummary(s.store, words, task, ownerRead);
         }
       }),
     );
@@ -534,9 +528,9 @@ export function createTasksRoutes(
   }
 
   /** `GET /v1/tasks/:taskId` */
-  async function taskDetail(taskId: string, res: ServerResponse): Promise<void> {
+  async function taskDetail(taskId: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
     const task = await fetchTask(taskId);
-    sendJson(res, 200, { task: await buildTaskDetail(task) });
+    sendJson(res, 200, { task: await buildTaskDetail(task, taskWords(req)) });
   }
 
   /** `PATCH /v1/tasks/:taskId` `{"title"}`: rename a task. */
@@ -553,7 +547,7 @@ export function createTasksRoutes(
       if (error instanceof UpstreamError && error.status === 409) throw new HttpError(409, 'task_conflict', 'Task changed; refresh and try again');
       throw upstreamFailure(error);
     }
-    sendJson(res, 200, { task: await buildTaskDetail(updated) });
+    sendJson(res, 200, { task: await buildTaskDetail(updated, taskWords(req)) });
   }
 
   /**
@@ -590,7 +584,7 @@ export function createTasksRoutes(
         throw new HttpError(502, 'upstream_error', `Cat Café answered ${answer.status}`);
       }
       const fresh = await fetchTask(taskId);
-      sendJson(res, 200, { task: await buildTaskDetail(fresh) });
+      sendJson(res, 200, { task: await buildTaskDetail(fresh, taskWords(req)) });
       return;
     }
 
@@ -600,7 +594,7 @@ export function createTasksRoutes(
     if (answer.status < 200 || answer.status >= 300) {
       throw new HttpError(502, 'upstream_error', `Cat Café answered ${answer.status}`);
     }
-    sendJson(res, 200, { task: await buildTaskDetail(answer.body as UpstreamTaskItem) });
+    sendJson(res, 200, { task: await buildTaskDetail(answer.body as UpstreamTaskItem, taskWords(req)) });
   }
 
   /**
@@ -652,7 +646,7 @@ export function createTasksRoutes(
         ...(executionStopReasonCode ? { executionStopReasonCode } : {}),
       };
       const fresh = await fetchTask(taskId);
-      sendJson(res, 200, { task: await buildTaskDetail(fresh), stopOutcome });
+      sendJson(res, 200, { task: await buildTaskDetail(fresh, taskWords(req)), stopOutcome });
       return;
     }
 
@@ -675,7 +669,7 @@ export function createTasksRoutes(
     }
     const fresh = await fetchTask(taskId);
     const stopOutcome: TaskStopOutcome = { kind: 'wait_cancelled' };
-    sendJson(res, 200, { task: await buildTaskDetail(fresh), stopOutcome });
+    sendJson(res, 200, { task: await buildTaskDetail(fresh, taskWords(req)), stopOutcome });
   }
 
   return { listConversationTasks, taskDetail, renameTask, acceptTask, stopTask };

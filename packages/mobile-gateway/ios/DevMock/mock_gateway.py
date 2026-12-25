@@ -789,7 +789,6 @@ v.addEventListener('webkitbeginfullscreen', function () {
                 "title": "手机端作品格与任务页（PR2）",
                 "plan": "补齐底栏作品格、全屏查看与划字批注、视频按需播放，以及对话里的任务页和重命名。",
                 "status": "doing",
-                "statusLabel": "进行中",
                 "needsMe": True,
                 "updatedAt": t - 90_000,
                 "threadId": "thread_demo_main",
@@ -814,7 +813,6 @@ v.addEventListener('webkitbeginfullscreen', function () {
                 "title": "网关唤醒后增量同步优化",
                 "plan": "合盖唤醒后只补拉有变动的线程，避免全量重扫。",
                 "status": "doing",
-                "statusLabel": "进行中",
                 "needsMe": False,
                 "updatedAt": t - 360_000,
                 "threadId": "thread_demo_main",
@@ -823,7 +821,7 @@ v.addEventListener('webkitbeginfullscreen', function () {
                 "ownerCat": XIAOTAIYANG,
                 "isEntrusted": True,
                 "steps": [
-                    {"title": "统计合盖唤醒后的请求分布", "status": "done"},
+                    {"title": "开始处理", "status": "done"},
                     {"title": "改按游标增量补拉最近活跃对话", "status": "doing"},
                     {"title": "跑断线重连回归套件", "status": "todo"},
                     {"title": "提交代码请独立审查", "status": "todo"},
@@ -2393,10 +2391,10 @@ v.addEventListener('webkitbeginfullscreen', function () {
 
         def go():
             time.sleep(0.6)
-            self.set_status(cid, {"kind": "thinking", "text": "在想…", "at": now_ms(), "cat": c,
+            self.set_status(cid, {"kind": "thinking", "key": "thinking", "text": "在想…", "at": now_ms(), "cat": c,
                                   "executionId": f"exec_{run}", "invocationId": f"inv_{run}"})
             time.sleep(3.0 if slow else 1.4)
-            self.set_status(cid, {"kind": "replying", "text": "在回你", "at": now_ms(), "cat": c,
+            self.set_status(cid, {"kind": "replying", "key": "replying", "text": "在回你", "at": now_ms(), "cat": c,
                                   "executionId": f"exec_{run}", "invocationId": f"inv_{run}"})
             earlier = ["我去推理优化和手机 App 两条线各看一眼。", "两边都看完了。"]
             answer = ("收到。我去看了一眼：\n\n"
@@ -2428,7 +2426,7 @@ v.addEventListener('webkitbeginfullscreen', function () {
             final = message(cid, f"msg_demo_reply_{run}", author(c), answer, now_ms(), blocks,
                             earlier=earlier if lead else None)
             self.add_message(final, replaces=stream_id)
-            self.set_status(cid, {"kind": "replied", "text": "刚回", "at": now_ms()})
+            self.set_status(cid, {"kind": "replied", "key": "replied", "text": "刚回", "at": now_ms()})
 
         threading.Thread(target=go, daemon=True).start()
 
@@ -3559,7 +3557,7 @@ class Handler(BaseHTTPRequestHandler):
             items = []
             for t in STATE.tasks.values():
                 if t["threadId"] == cid or t["targetThreadId"] == cid:
-                    items.append({k: t[k] for k in ("id", "title", "plan", "status", "statusLabel", "needsMe", "updatedAt",
+                    items.append({k: t[k] for k in ("id", "title", "plan", "status", "needsMe", "updatedAt",
                                                     "threadId", "targetThreadId", "targetThreadTitle", "ownerCat", "isEntrusted")})
             order = ("blocked", "doing", "todo", "done", "cancelled")
             items.sort(key=lambda x: (not x["needsMe"], order.index(x["status"]), -x["updatedAt"]))
@@ -3571,6 +3569,10 @@ class Handler(BaseHTTPRequestHandler):
             if not task:
                 return self.error(404, "task_not_found", "没有这个任务")
             out = copy.deepcopy(task)
+        # The gateway words a step of its own in the language the app asks for.
+        if (self.headers.get("Accept-Language") or "").startswith("en"):
+            for step in out["steps"]:
+                step["title"] = {"开始处理": "Started"}.get(step["title"], step["title"])
         self.send_json(200, {"task": out})
 
     def rename_task(self, tid, body):
@@ -3600,7 +3602,6 @@ class Handler(BaseHTTPRequestHandler):
             if not task.get("canAccept"):
                 return self.error(409, "task_running", "还在运行中，暂时不能收下")
             task["status"] = "done"
-            task["statusLabel"] = "已完成"
             task["needsMe"] = False
             task["canAccept"] = False
             task["canStop"] = False
@@ -3627,7 +3628,6 @@ class Handler(BaseHTTPRequestHandler):
             if not task.get("canStop"):
                 return self.error(409, "task_not_stoppable", "没有正在等待的操作，无法停下")
             task["status"] = "cancelled"
-            task["statusLabel"] = "已停下"
             task["needsMe"] = False
             task["canAccept"] = False
             task["canStop"] = False

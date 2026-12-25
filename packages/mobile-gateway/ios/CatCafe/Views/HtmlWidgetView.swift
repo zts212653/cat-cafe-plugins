@@ -67,7 +67,7 @@ struct HtmlWidgetView: View {
             content
             if case .ready = page, follow.followsTheBox {
                 rule
-                Text(String(localized: "内容高度依赖视口，无法确认完整内容可达。"))
+                Text(String(ui: "内容高度依赖视口，无法确认完整内容可达。"))
                     .font(.footnote)
                     .foregroundStyle(Palette.warningText)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -77,7 +77,7 @@ struct HtmlWidgetView: View {
             }
             if folds {
                 rule
-                Button(expanded ? String(localized: "收起完整内容") : String(localized: "展开完整内容")) { expanded.toggle() }
+                Button(expanded ? String(ui: "收起完整内容") : String(ui: "展开完整内容")) { expanded.toggle() }
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Palette.warningText)
                     .padding(.horizontal, 12)
@@ -100,7 +100,7 @@ struct HtmlWidgetView: View {
     @ViewBuilder private var content: some View {
         switch page {
         case .loading:
-            Text(String(localized: "正在准备完整内容…"))
+            Text(String(ui: "正在准备完整内容…"))
                 .font(.footnote)
                 .foregroundStyle(Palette.muted)
                 .frame(maxWidth: .infinity)
@@ -120,7 +120,7 @@ struct HtmlWidgetView: View {
                 }
                 .accessibilityIdentifier("widgetPage-\(widget.id)")
         case .unavailable:
-            Text(String(localized: "找不到这个 HTML 块，或你没有查看权限。"))
+            Text(String(ui: "找不到这个 HTML 块，或你没有查看权限。"))
                 .font(.footnote)
                 .foregroundStyle(Palette.muted)
                 .multilineTextAlignment(.center)
@@ -129,8 +129,8 @@ struct HtmlWidgetView: View {
                 .padding(.vertical, 24)
         case .failed:
             VStack(spacing: 10) {
-                Text(String(localized: "读取 HTML 正文失败。")).font(.footnote).foregroundStyle(Palette.criticalText)
-                Button(String(localized: "重试")) { attempt += 1 }
+                Text(String(ui: "读取 HTML 正文失败。")).font(.footnote).foregroundStyle(Palette.criticalText)
+                Button(String(ui: "重试")) { attempt += 1 }
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Palette.warningText)
                     .accessibilityIdentifier("widgetRetry-\(widget.id)")

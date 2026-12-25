@@ -123,9 +123,9 @@ struct CountBadge: View {
 
     private var label: String {
         switch style {
-        case .running: "\(count) 在跑"
-        case .needsYou: "等你 \(count) 件"
-        case .unread: "\(count) 未读"
+        case .running: String(ui: "\(count) 在跑")
+        case .needsYou: String(ui: "等你 \(count) 件")
+        case .unread: String(ui: "\(count) 未读")
         }
     }
 
@@ -199,10 +199,10 @@ struct OfflineBar: View {
 
     private static func lead(_ why: LineBreak) -> String {
         switch why {
-        case .mac: "Mac 没接上"
-        case .line: "线路不通"
-        case .phoneOffline: "手机没联网"
-        case .unknown: "连不上家里"
+        case .mac: String(ui: "Mac 没接上")
+        case .line: String(ui: "线路不通")
+        case .phoneOffline: String(ui: "手机没联网")
+        case .unknown: String(ui: "连不上家里")
         }
     }
 }

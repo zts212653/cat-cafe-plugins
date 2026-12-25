@@ -252,9 +252,9 @@ final class ConversationStore: TodoMentionReplySender {
         // the cached host draft may be one that was sent since.
         if let buffer = copies.screenDraft { draftSync.restore(buffer) }
         if !copies.unreadable.isEmpty {
-            toast = String(localized: "这段对话里有一份存在手机上的内容现在读不出来，没动它；这次新写的先只在屏幕上")
+            toast = String(ui: "这段对话里有一份存在手机上的内容现在读不出来，没动它；这次新写的先只在屏幕上")
         } else if !copies.setAside.isEmpty {
-            toast = String(localized: "这段对话里有一份存在手机上的内容读不出来，已原样挪到一边留着；新写的照常保存")
+            toast = String(ui: "这段对话里有一份存在手机上的内容读不出来，已原样挪到一边留着；新写的照常保存")
         }
     }
 
@@ -266,7 +266,7 @@ final class ConversationStore: TodoMentionReplySender {
             // Older builds saved uppercase ids; the gateway uses lowercase.
             message.clientId = Timeline.normalizedClientId(message.clientId)
             if case .failed = message.state { return message }
-            message.state = .failed("上次没送完")
+            message.state = .failed(String(ui: "上次没送完"))
             return message
         }
     }
@@ -633,7 +633,7 @@ final class ConversationStore: TodoMentionReplySender {
             draftRevision: draftSync.revision,
             expectTo: expectTo
         ) else {
-            toast = String(localized: "这条附件总大小超过单次发送上限（60 MB），先去掉部分附件再发")
+            toast = String(ui: "这条附件总大小超过单次发送上限（60 MB），先去掉部分附件再发")
             return false
         }
         // Into the outbox (on disk) first, then out of the composer: never without a copy kept. When the outbox
@@ -712,7 +712,7 @@ final class ConversationStore: TodoMentionReplySender {
                                      files: files.isEmpty ? nil : files,
                                      quote: quote)
         guard app != nil, copies?.add(toOutbox: pending + [message]) == true else {
-            toast = String(localized: "手机存储写不进去，这条没发：原话还在输入框里。空出一些空间后再发")
+            toast = String(ui: "手机存储写不进去，这条没发：原话还在输入框里。空出一些空间后再发")
             return false
         }
         pending.append(message)
@@ -794,7 +794,7 @@ final class ConversationStore: TodoMentionReplySender {
                                      files: files.isEmpty ? nil : files,
                                      quote: quote)
         guard app != nil, copies?.add(toOutbox: pending + [message]) == true else {
-            let reason = String(localized: "手机存储写不进去，这条没发：原话还在输入框里。空出一些空间后再发")
+            let reason = String(ui: "手机存储写不进去，这条没发：原话还在输入框里。空出一些空间后再发")
             if returnToComposerOnRefusal {
                 toast = reason
             }
@@ -836,7 +836,7 @@ final class ConversationStore: TodoMentionReplySender {
         guard let message = pending.first(where: { $0.clientId == clientId }) else { return .admitted }
         let retry = message.transmitted ?? true
         guard let client else {
-            let reason = "没有配对"
+            let reason = String(ui: "没有配对")
             if !returnToComposerOnRefusal && !retry {
                 dropPending(clientId)
                 return .refused(reason)
@@ -851,7 +851,7 @@ final class ConversationStore: TodoMentionReplySender {
             var updated = pending
             updated[index].transmitted = true
             guard app != nil, copies?.commitOutbox(updated) == true else {
-                let reason = String(localized: "手机存储写不进去，这条没发出去。空出一些空间后再点重试")
+                let reason = String(ui: "手机存储写不进去，这条没发出去。空出一些空间后再点重试")
                 pending[index].state = .failed(reason)
                 version += 1
                 if returnToComposerOnRefusal {
@@ -880,7 +880,7 @@ final class ConversationStore: TodoMentionReplySender {
                 // Whether a cat got it first the receipt does not say, so neither does the notice.
                 dropPending(clientId)
                 if returnToComposerOnRefusal {
-                    toast = String(localized: "这条在别处撤回或删掉了")
+                    toast = String(ui: "这条在别处撤回或删掉了")
                 }
                 return .removed
             case .canceled:
@@ -892,7 +892,7 @@ final class ConversationStore: TodoMentionReplySender {
                 } else {
                     dropPending(clientId)
                 }
-                return .canceled(String(localized: "这条在别处取消了，猫没收到"))
+                return .canceled(String(ui: "这条在别处取消了，猫没收到"))
             case .accepted, .delivered:
                 break
             }
@@ -921,8 +921,8 @@ final class ConversationStore: TodoMentionReplySender {
                 dropPending(clientId)
             }
             let fallback = code == "recipients_changed"
-                ? String(localized: "收件的猫变了")
-                : String(localized: "要发给的猫现在叫不到")
+                ? String(ui: "收件的猫变了")
+                : String(ui: "要发给的猫现在叫不到")
             return .refused((notice?.isEmpty == false ? notice : nil) ?? fallback)
         } catch let error as GatewayError {
             if !returnToComposerOnRefusal && !retry,
@@ -1003,7 +1003,7 @@ final class ConversationStore: TodoMentionReplySender {
         }
         guard !trimmed.isEmpty else { return }
         let authorName: String? = switch message.author.kind {
-        case .user: "你"
+        case .user: String(ui: "你")
         case .cat: message.author.name ?? message.author.catId
         case .guest: message.author.name
         default: nil
@@ -1018,15 +1018,15 @@ final class ConversationStore: TodoMentionReplySender {
 
     func attachFile(_ file: OutgoingFile) {
         guard file.data.count <= ComposerFile.maxBytes else {
-            toast = String(localized: "单个文件不能超过 10 MB")
+            toast = String(ui: "单个文件不能超过 10 MB")
             return
         }
         guard files.count < ComposerFile.maxCount else {
-            toast = String(localized: "一条最多附 \(ComposerFile.maxCount) 个文件")
+            toast = String(ui: "一条最多附 \(ComposerFile.maxCount) 个文件")
             return
         }
         guard pictures.count + files.count < ComposerFile.maxTotalAttachments else {
-            toast = String(localized: "一条最多附 \(ComposerFile.maxTotalAttachments) 个图片或文件")
+            toast = String(ui: "一条最多附 \(ComposerFile.maxTotalAttachments) 个图片或文件")
             return
         }
         let nextFiles = files.map(\.file) + [file]
@@ -1036,7 +1036,7 @@ final class ConversationStore: TodoMentionReplySender {
             files: nextFiles,
             quote: draftSync.quote?.outgoing
         ) else {
-            toast = String(localized: "这条附件总大小超过单次发送上限（60 MB），先去掉部分附件再添加")
+            toast = String(ui: "这条附件总大小超过单次发送上限（60 MB），先去掉部分附件再添加")
             return
         }
         files.append(ComposerFile(file: file))
@@ -1109,7 +1109,7 @@ final class ConversationStore: TodoMentionReplySender {
         let saved = change(&copies)
         self.copies = copies
         if !wasFailing, !copies.failing.isEmpty {
-            toast = String(localized: "手机存储写不进去：没发出去的字和图暂时只在屏幕上，先别关 App。空出一些空间后会再存")
+            toast = String(ui: "手机存储写不进去：没发出去的字和图暂时只在屏幕上，先别关 App。空出一些空间后会再存")
         }
         return saved
     }
@@ -1249,7 +1249,7 @@ final class ConversationStore: TodoMentionReplySender {
             } catch {
                 app?.handle(error)
                 if processView == view { processView = previous }
-                toast = "没切过去：\(AppModel.describe(error))"
+                toast = String(ui: "没切过去：\(AppModel.describe(error))")
             }
         }
     }

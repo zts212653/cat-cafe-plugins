@@ -118,7 +118,7 @@ struct MentionPanelCard: View {
                     if item.isStarred { Text("★").font(.footnote).foregroundStyle(Palette.primary) }
                     if item.isCloud {
                         Image(systemName: "cloud.fill").font(.footnote).imageScale(.small).foregroundStyle(Palette.info)
-                            .accessibilityLabel(item.providerLabel ?? "云端")
+                            .accessibilityLabel(item.providerLabel ?? String(ui: "云端"))
                     }
                 }
                 if !item.subtitle.isEmpty {
@@ -196,7 +196,7 @@ struct MentionPanelCard: View {
                         Text(item.subtitle).font(.footnote).foregroundStyle(Palette.muted).lineLimit(1)
                     }
                     if let badge = item.matchBadge { tag(badge) }
-                    if item.inThreadRank != nil { tag("本对话", accent: true) }
+                    if item.inThreadRank != nil { tag(String(ui: "本对话"), accent: true) }
                 }
                 if !item.desc.isEmpty {
                     Text(item.desc).font(.footnote).foregroundStyle(Palette.muted).lineLimit(1)

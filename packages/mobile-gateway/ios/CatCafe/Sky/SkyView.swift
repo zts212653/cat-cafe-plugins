@@ -167,7 +167,7 @@ struct SkyView: View {
         } else {
             let ago = TimeText.ago(kid.lastActiveAt, nowMs: app.nowMs)
             peek = Peek(cat: nil, title: kid.title, since: ago, mention: nil,
-                        latest: kid.running ? String(localized: "有猫在这里干活") : String(localized: "最近一次有动静：\(ago)"),
+                        latest: kid.running ? String(ui: "有猫在这里干活") : String(ui: "最近一次有动静：\(ago)"),
                         conversationId: kid.id, conversationTitle: kid.title, starId: starId)
         }
     }
@@ -205,7 +205,7 @@ struct SkyView: View {
                     Button { peekItem(item) } label: {
                         HStack(spacing: 7) {
                             if let cat = item.cat { AvatarView(cat: cat, size: 20, ring: false) }
-                            Text(item.cat?.name ?? String(localized: "猫")).font(.footnote.weight(.medium)).foregroundStyle(ink).lineLimit(1).fixedSize()
+                            Text(item.cat?.name ?? String(ui: "猫")).font(.footnote.weight(.medium)).foregroundStyle(ink).lineLimit(1).fixedSize()
                             Text(MarkdownBlock.plainLine(item.summary)).font(.footnote).foregroundStyle(soft).lineLimit(1)
                             Spacer(minLength: 4)
                             Text(TimeText.ago(item.at, nowMs: app.nowMs)).font(.footnote).foregroundStyle(soft).lineLimit(1).fixedSize()
@@ -322,11 +322,11 @@ struct SkyView: View {
     /// Why a star is here, in the words of the chips under its bubble.
     static func reason(_ why: HomeReason) -> String? {
         switch why {
-        case .visits(let d14, let d60): d14 > 0 ? String(localized: "近两周来过 \(d14) 天") : String(localized: "两个月里来过 \(d60) 天")
-        case .rhythm(let every, let due): due ? String(localized: "每 \(every) 天一次 · 到日子了") : String(localized: "每 \(every) 天一次")
-        case .galaxy(let kids): String(localized: "下面 \(kids) 条在动")
-        case .waiting: String(localized: "在等你")
-        case .pinned: String(localized: "已固定")
+        case .visits(let d14, let d60): d14 > 0 ? String(ui: "近两周来过 \(d14) 天") : String(ui: "两个月里来过 \(d60) 天")
+        case .rhythm(let every, let due): due ? String(ui: "每 \(every) 天一次 · 到日子了") : String(ui: "每 \(every) 天一次")
+        case .galaxy(let kids): String(ui: "下面 \(kids) 条在动")
+        case .waiting: String(ui: "在等你")
+        case .pinned: String(ui: "已固定")
         case .other: nil
         }
     }

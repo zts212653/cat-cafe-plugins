@@ -93,7 +93,7 @@ struct TodoPanelSheet: View {
                 Button {
                     todo.language = (todo.language == .zh) ? .en : .zh
                 } label: {
-                    Text(todo.language == .zh ? "EN" : "中文")
+                    Text(verbatim: todo.language == .zh ? "EN" : "中文")
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(Palette.body)
                         .padding(.horizontal, 10)
@@ -904,13 +904,7 @@ struct TodoPanelSheet: View {
 
     private func kindLabel(_ key: String) -> String {
         if key.hasPrefix("approval:") {
-            let pid = String(key.dropFirst("approval:".count))
-            if OriginalApprovalProducer(rawValue: pid) != nil { return todo.t("originalApprovalCopy.kind.\(pid)") }
-            if let entry = todo.manifest.first(where: { $0.id == pid }) {
-                let lbl = todo.language == .en ? (entry.badgeLabel ?? entry.label) : (entry.label ?? entry.badgeLabel)
-                if let lbl, !lbl.isEmpty { return lbl }
-            }
-            return pid
+            return todo.producerLabel(String(key.dropFirst("approval:".count)))
         }
         let copyKey = "mailboxV2Copy.nonApprovalKinds.\(key)"
         return todo.copyStore.hasKey(copyKey) ? todo.t(copyKey) : key

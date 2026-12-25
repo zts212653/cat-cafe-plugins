@@ -192,7 +192,7 @@ final class AppModel {
         newConversationCopies = NewConversationCopies(disk: disk)
         if let saved {
             paired = saved.gateway
-            client = GatewayClient(endpoint: saved.gateway.endpoint, deviceKey: saved.deviceKey)
+            client = GatewayClient(endpoint: saved.gateway.endpoint, deviceKey: saved.deviceKey, acceptLanguage: { AppLanguage.shared.identifier })
             phase = .paired
             if let data = disk.read(key: "home.json"), let cached = try? JSONDecoder().decode(HomeResponse.self, from: data) {
                 home = cached
@@ -242,7 +242,7 @@ final class AppModel {
         ledger = HomeLedger()
         lastEventId = nil
         paired = gateway
-        client = GatewayClient(endpoint: link.endpoint, deviceKey: response.deviceKey)
+        client = GatewayClient(endpoint: link.endpoint, deviceKey: response.deviceKey, acceptLanguage: { AppLanguage.shared.identifier })
         lineReadings = [:]
         lineFaster = nil
         applyLineChoice()
@@ -268,7 +268,7 @@ final class AppModel {
             WatchKeyAsks().clear()
             watchAsked = false
         } else {
-            toast = String(localized: "没连上手表：Mac 没回应，或手表不在身边。稍后再试")
+            toast = String(ui: "没连上手表：Mac 没回应，或手表不在身边。稍后再试")
         }
     }
 
@@ -279,7 +279,7 @@ final class AppModel {
         let saved = stores.values.map { $0.saveAll() }
         let newSaved = newConversationCopies.retry()
         guard saved.allSatisfy({ $0 }) && newSaved else {
-            toast = String(localized: "手机存储写不进去，还有没存下的字、图或文件，这次没断开。空出一些空间后再断开")
+            toast = String(ui: "手机存储写不进去，还有没存下的字、图或文件，这次没断开。空出一些空间后再断开")
             return false
         }
         unpair()
@@ -359,7 +359,7 @@ final class AppModel {
     /// Any call that got `401 device_unknown` ends up here.
     func handle(_ error: Error) {
         if let gateway = error as? GatewayError, gateway.isDeviceRevoked {
-            unpair(notice: "这台 Mac 不再认这台手机了，请重新扫码配对。")
+            unpair(notice: String(ui: "这台 Mac 不再认这台手机了，请重新扫码配对。"))
         } else if let gateway = error as? GatewayError, gateway.isUnreachable, connection == .online {
             // REST failed while the stream still looks alive: let the stream loop decide.
             retryNow()
@@ -642,7 +642,7 @@ final class AppModel {
                 return
             } catch GatewayError.http(503, "warming_up", _) where attempt < 7 {
                 // The gateway is still reading history after a start.
-                if home == nil { homeError = "家里的 Mac 刚启动，正在准备…" }
+                if home == nil { homeError = String(ui: "家里的 Mac 刚启动，正在准备…") }
                 try? await Task.sleep(for: .seconds(2))
             } catch {
                 handle(error)
@@ -747,7 +747,7 @@ final class AppModel {
             ledger.pinFailed(id, action: action)
             show(animated: true)
             saveSettled()
-            toast = (pinned ? String(localized: "没能置顶：") : String(localized: "没能取消置顶：")) + Self.describe(error)
+            toast = (pinned ? String(ui: "没能置顶：") : String(ui: "没能取消置顶：")) + Self.describe(error)
             return false
         }
         guard isCurrent(client) else { return false }
@@ -789,7 +789,7 @@ final class AppModel {
             ledger.generalFailed(action: action)
             show(animated: true)
             saveSettled()
-            toast = String(localized: "没能设为「总」：") + Self.describe(error)
+            toast = String(ui: "没能设为「总」：") + Self.describe(error)
             return false
         }
         guard isCurrent(client) else { return false }
@@ -799,7 +799,7 @@ final class AppModel {
         for (storeId, store) in stores {
             store.conversation?.isGeneral = (storeId == id)
         }
-        toast = String(localized: "已设为「总」")
+        toast = String(ui: "已设为「总」")
         return true
     }
 
@@ -935,13 +935,13 @@ final class AppModel {
                 }
             }
             Task { await refreshHome() }
-            toast = String(localized: "已改名")
+            toast = String(ui: "已改名")
             return true
         } catch _ where !isCurrent(client) {
             return false
         } catch {
             handle(error)
-            toast = String(localized: "没能改名：") + Self.describe(error)
+            toast = String(ui: "没能改名：") + Self.describe(error)
             return false
         }
     }
@@ -960,7 +960,7 @@ final class AppModel {
             if let known = knownConversation(id) { seed(known) }
             path.append(.conversation(id: id, focusMessageId: messageId))
         case .group(let id):
-            path.append(.group(id: id, name: knownGroupName(id) ?? "这件事"))
+            path.append(.group(id: id, name: knownGroupName(id) ?? String(ui: "这件事")))
         }
     }
 
@@ -1087,7 +1087,7 @@ final class AppModel {
         let conversation = store(for: target.conversationId)
         guard conversation.send(text) else {
             conversation.toast = nil
-            toast = String(localized: "手机存储写不进去，这条没发：原话还在输入框里。空出一些空间后再发")
+            toast = String(ui: "手机存储写不进去，这条没发：原话还在输入框里。空出一些空间后再发")
             return false
         }
         path.append(.conversation(id: target.conversationId, focusMessageId: nil))
@@ -1227,15 +1227,15 @@ final class AppModel {
 
     static func describe(_ error: Error) -> String {
         switch error {
-        case GatewayError.unreachable: String(localized: "连不上家里的 Mac")
-        case GatewayError.certificateMismatch: String(localized: "家里 Mac 的证书对不上，可能不是配对时那台")
-        case GatewayError.http(_, "upstream_unavailable", _): String(localized: "Mac 上的 Cat Café 现在没响应")
-        case GatewayError.http(_, "warming_up", _): String(localized: "家里的 Mac 刚启动，正在准备…")
-        case GatewayError.http(_, "send_unsettled", _): String(localized: "还没确认送到：这次没能发过去，之前那次可能还在路上。过一会儿再点重试")
+        case GatewayError.unreachable: String(ui: "连不上家里的 Mac")
+        case GatewayError.certificateMismatch: String(ui: "家里 Mac 的证书对不上，可能不是配对时那台")
+        case GatewayError.http(_, "upstream_unavailable", _): String(ui: "Mac 上的 Cat Café 现在没响应")
+        case GatewayError.http(_, "warming_up", _): String(ui: "家里的 Mac 刚启动，正在准备…")
+        case GatewayError.http(_, "send_unsettled", _): String(ui: "还没确认送到：这次没能发过去，之前那次可能还在路上。过一会儿再点重试")
         case GatewayError.http(_, _, let message?) where !message.isEmpty: message
-        case GatewayError.http(let status, let code, nil): String(localized: "出错了（\(status)\(code.map { " \($0)" } ?? "")）")
-        case GatewayError.decoding: String(localized: "家里传来的数据这一版看不懂")
-        default: String(localized: "出错了")
+        case GatewayError.http(let status, let code, nil): String(ui: "出错了（\(status)\(code.map { " \($0)" } ?? "")）")
+        case GatewayError.decoding: String(ui: "家里传来的数据这一版看不懂")
+        default: String(ui: "出错了")
         }
     }
 }

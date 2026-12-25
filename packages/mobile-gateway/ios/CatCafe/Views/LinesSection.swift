@@ -13,9 +13,9 @@ struct LinesSection: View {
                 .foregroundStyle(Palette.muted)
                 .padding(.horizontal, 4)
             VStack(spacing: 0) {
-                row(.auto, title: "自动", detail: autoDetail)
+                row(.auto, title: String(ui: "自动"), detail: autoDetail)
                 Divider().padding(.leading, 14)
-                row(.relay, title: app.relayName, detail: app.hasRelay ? reading(.relay) : "Mac 上没开")
+                row(.relay, title: app.relayName, detail: app.hasRelay ? reading(.relay) : String(ui: "Mac 上没开"))
                     .disabled(!app.hasRelay && app.lineChoice != .relay)
                 Divider().padding(.leading, 14)
                 row(.tunnel, title: "Cloudflare", detail: reading(.tunnel))
@@ -36,20 +36,20 @@ struct LinesSection: View {
 
     private var autoDetail: String {
         switch app.lineFaster {
-        case .relay: "现在走\(app.relayName)"
-        case .tunnel: "现在走 Cloudflare"
-        default: "哪条快走哪条"
+        case .relay: String(ui: "现在走\(app.relayName)")
+        case .tunnel: String(ui: "现在走 Cloudflare")
+        default: String(ui: "哪条快走哪条")
         }
     }
 
     private func reading(_ line: Line) -> String {
         switch app.lineReadings[line] {
-        case .measuring: "在测…"
+        case .measuring: String(ui: "在测…")
         case .ms(let ms): "\(ms) ms"
-        case .down(.mac): "Mac 没接上"
-        case .down(.line): "线路不通"
-        case .down(.phoneOffline): "手机没联网"
-        case .down(.unknown): "没回应"
+        case .down(.mac): String(ui: "Mac 没接上")
+        case .down(.line): String(ui: "线路不通")
+        case .down(.phoneOffline): String(ui: "手机没联网")
+        case .down(.unknown): String(ui: "没回应")
         case nil: ""
         }
     }

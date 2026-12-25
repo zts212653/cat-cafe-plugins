@@ -48,7 +48,7 @@ extension Peek {
         } else {
             let latest = star.note?.text ?? (conversation.cat.map { "\($0.name) · " } ?? "") + conversation.status.displayText
             self.init(cat: conversation.cat, title: star.name, since: TimeText.ago(star.lastActiveAt, nowMs: nowMs), mention: nil,
-                      latest: latest.isEmpty ? String(localized: "还没有近况") : latest, conversationId: star.id, conversationTitle: conversation.title,
+                      latest: latest.isEmpty ? String(ui: "还没有近况") : latest, conversationId: star.id, conversationTitle: conversation.title,
                       homePinned: star.homePinned, starId: star.id)
         }
     }
@@ -73,10 +73,10 @@ extension Peek {
     /// 「之后：N 条新消息 · 最近 …」: what others posted after the @; nil when the host does not say.
     static func afterLine(_ after: WaitingItem.After?, nowMs: EpochMs) -> String? {
         guard let after else { return nil }
-        guard after.messages > 0 else { return String(localized: "之后：没有新消息") }
-        guard let last = after.lastAt else { return String(localized: "之后：\(after.messages) 条新消息") }
-        if nowMs - last < 60_000 { return String(localized: "之后：\(after.messages) 条新消息 · 刚刚") }
-        return String(localized: "之后：\(after.messages) 条新消息 · 最近 \(TimeText.agoPhrase(last, nowMs: nowMs))")
+        guard after.messages > 0 else { return String(ui: "之后：没有新消息") }
+        guard let last = after.lastAt else { return String(ui: "之后：\(after.messages) 条新消息") }
+        if nowMs - last < 60_000 { return String(ui: "之后：\(after.messages) 条新消息 · 刚刚") }
+        return String(ui: "之后：\(after.messages) 条新消息 · 最近 \(TimeText.agoPhrase(last, nowMs: nowMs))")
     }
 
     /// The conversation's status line now, unless it says what the @ says.
@@ -334,7 +334,7 @@ struct PeekOverlay: View {
                 .opacity(dx > 0 ? a : 0)
             VStack {
                 HStack {
-                    stamp(String(localized: "打开"), color: Palette.primary).opacity(dx > 0 ? a : 0)
+                    stamp(String(ui: "打开"), color: Palette.primary).opacity(dx > 0 ? a : 0)
                     Spacer()
                     stamp(leftLabel, color: Palette.warning).opacity(dx < 0 ? a : 0)
                 }
