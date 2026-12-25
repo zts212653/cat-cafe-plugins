@@ -128,11 +128,13 @@ final class PhoneFollowNewestUITests: XCTestCase {
     func testOpeningAtAnOlderMessageStaysThereWhileOthersComeIn() throws {
         try open()
         say("[去看那条旧消息](/thread/thread_demo_main?message=msg_demo_0003x)")
-        XCTAssertTrue(app.links["去看那条旧消息"].waitForExistence(timeout: 8))
+        // A message that is only a link reads as a link within a link.
+        let link = app.links["去看那条旧消息"].firstMatch
+        XCTAssertTrue(link.waitForExistence(timeout: 8))
         sleep(1)
         let mark = "同时来-\(Int.random(in: 1000...9999))"
         let said = keepSaying(mark, in: "thread_demo_main", times: 30)
-        app.links["去看那条旧消息"].tap()
+        link.tap()
         wait(for: [said], timeout: 60)
         sleep(2)
         try shot("follow-older")
