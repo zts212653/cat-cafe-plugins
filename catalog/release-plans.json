@@ -378,6 +378,17 @@
     },
     {
       "pluginId": "dev.clowder.genoffice-docx",
+      "version": "0.1.0-alpha.13",
+      "integrity": "sha512-6UR0RJgh5moWCvBPyogNHhERv2StmAqtQS7VG5+J42n1oHcXVEk+r3/BsYVYT8a4YnitAPUvIdc/PBwrevzQ3w==",
+      "disposition": "defer",
+      "owner": "gemini-neon",
+      "reviewBy": "2027-01-08T08:00:00Z",
+      "sourceRef": "https://github.com/zts212653/clowder-ai/issues/2362",
+      "reason": "Canonicalize OOXML XML namespaces in read-only PPTX preview (non-canonical prefixes, default XML namespaces, Strict OOXML URIs, and Markup Compatibility prefix lists) while preserving self-closing tags and per-tag URI fidelity. Published to npm next for trial verification only; inherits the pending Windows verification of 0.1.0-alpha.12 / 0.1.0-alpha.11 (zts212653/clowder-ai#2362).",
+      "condition": "Wait for official main npm next publication and verify the exact registry archive digest and provenance; complete the inherited isolated Windows acceptance and Windows offline-bundle regression (zts212653/clowder-ai#2362), plus any remaining format checks, before opening a separate reviewed catalog activation PR to advance live catalog/catalog.json from 0.1.0-alpha.9."
+    },
+    {
+      "pluginId": "dev.clowder.genoffice-docx",
       "version": "0.1.0-alpha.12",
       "integrity": "sha512-oOczzqziJaBzSkDWAKHa9cy8QG/sJvjIEQBvcLN+dsJfOzTq24GBja4lh+bkj6JM7OzgnMXr9Mmo44okN/SiQw==",
       "disposition": "defer",
