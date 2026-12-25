@@ -426,6 +426,8 @@ export interface Message {
   readonly bubbles: readonly string[];
   /** The folded process card (cat replies with earlier parts or tool calls); null otherwise. */
   readonly process: MessageProcess | null;
+  /** The helpers the cat sent off for this reply; left out when it sent none (see subagents.ts). */
+  readonly subagents?: MessageSubagents;
   /** The turn a cat reply answers, for folding that turn's memory receipts under it (see reply-turn.ts). */
   readonly replyTurn?: ReplyTurn;
   /** Who a whisper was sent to; absent for ordinary messages. An answer to a choice in a whisper stays a whisper. */
@@ -454,6 +456,60 @@ export interface ProcessStep {
   readonly summary: string;
   readonly status: 'ok' | 'error' | 'running';
   readonly at: number;
+}
+
+/** The helpers of one reply, counted, ordered and folded by the host's rules (the desktop shows the same). */
+export interface MessageSubagents {
+  readonly total: number;
+  readonly running: number;
+  readonly failed: number;
+  readonly interrupted: number;
+  readonly completed: number;
+  /** The name of the batch they were sent off as. */
+  readonly title?: string;
+  /** One list per phase of a batch; one unnamed list for everything else. */
+  readonly phases: readonly SubagentPhase[];
+}
+
+export interface SubagentPhase {
+  readonly title?: string;
+  readonly finished: number;
+  readonly total: number;
+  readonly shown: readonly SubagentRow[];
+  /** The finished ones of a long list, behind one line. */
+  readonly folded: readonly SubagentRow[];
+}
+
+export interface SubagentRow {
+  /** Opaque; names the helper within its reply. */
+  readonly key: string;
+  /** What the cat called this piece of work; without it `taskId` is all there is. */
+  readonly title?: string;
+  readonly taskId: string;
+  readonly name?: string;
+  readonly status: 'running' | 'completed' | 'failed' | 'interrupted';
+  /** 0 for the cat's own helper, 1 for a helper's helper; it follows the one that sent it. */
+  readonly depth: number;
+  readonly startedAt?: number;
+  /** How long it took; null when the provider did not say. While it runs, count from `startedAt` instead. */
+  readonly durationMs: number | null;
+  /** While it runs: what it is on, in the desktop's words `replyLayersCopy.status.<kind>` (`other`: `calling` with the tool), and its calls so far. */
+  readonly action?: { readonly kind: string; readonly tool: string };
+  readonly toolUses?: number;
+  /** Why it failed or stopped, in the provider's words. */
+  readonly reason?: string;
+  /** How many reports it has to open. */
+  readonly reports: number;
+}
+
+export interface SubagentReport {
+  readonly id: string;
+  readonly at: number;
+  readonly phase: 'commentary' | 'final_answer' | 'unknown';
+  /** Markdown. */
+  readonly content: string;
+  /** Not the one to read first. A helper sent out again has only these until it reports anew. */
+  readonly earlier?: true;
 }
 
 export type ProcessView = 'brief' | 'detail';

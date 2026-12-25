@@ -19,6 +19,8 @@ export interface MessageIntakeOptions {
   readonly log: Logger;
   /** Newly final messages of a thread, in timeline order. */
   readonly fresh: (threadId: string, messages: readonly Message[]) => void;
+  /** A reply still being written, as the host has it now. */
+  readonly unfinished: (threadId: string, message: UpstreamMessage) => void;
 }
 
 /** A message as the host's history gives it: it has an id and a time. */
@@ -200,6 +202,7 @@ export class MessageIntake {
     await hydrateProposals(this.#o.upstream, this.#o.store, valid, this.#o.log);
     const fresh = this.#o.store.ingest(threadId, valid);
     if (fresh.length) this.#o.fresh(threadId, fresh);
+    for (const m of valid) if (isDraft(m)) this.#o.unfinished(threadId, m);
   }
 
   async #run(threadId: string, job: Job): Promise<void> {

@@ -1,5 +1,5 @@
 pluginId: official.cat-friends
-version: 0.1.0-alpha.11
+version: 0.1.0-alpha.13
 contractVersion: 0.1.0
 name: 猫猫好友
 description:
@@ -223,7 +223,8 @@ contributions:
     description: >-
       Make a picture the face of a friend's home, or of one of its cats: in the sidebar, in the title and on their
       letters. Use it when a friend sent a picture of his cat, or the owner showed you one. The picture lies in a message
-      of the friend's conversation or of this one. NOT for changing the faces of our own cats.
+      of the friend's conversation or of this one; put a file there with cat_cafe_publish_image first. NOT for changing
+      the faces of our own cats.
     inputSchema:
       type: object
       additionalProperties: false

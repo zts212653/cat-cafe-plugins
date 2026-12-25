@@ -45,6 +45,10 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
   turn) and a receipt with no reply to sit under; answers their ids. GET /v1/memory/matters/<id>/write-receipt reads them.
 - POST /dev/guest-letter {"conversationId"?}: a letter from a friend's cat, the reply our cat sent and what he says
   about it, a person writing from another chat app, and a notice; answers their message ids.
+- POST /dev/subagents {"scene", "step"?, "conversationId"?}: helpers cats sent off (`subagents_fixture.py`); answers their
+  message ids. "several": three cats answer one question, one helper failed. "live": a cat at work with two helpers,
+  one step per call: "start", "words" (it says something meanwhile), "done". "batch": twelve in two phases. "stopped": a
+  reply cut off before it said a word. "reset": none of them happened. GET …/messages/<id>/subagents/<key> reads a helper's reports.
 - POST /dev/dispatch-slip {"conversationId"?}: three approved open-thread cards with the slips of the conversations
   they opened (working with a saved work, waiting for the owner, quiet with a work its message carries); GET /v1/glance
   answers their last words and works. POST /dev/dispatch-slip-says {"conversationId"?, "text"?}: the cat on it says
@@ -67,6 +71,8 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
 - POST /dev/ask-edit {"id", "text"}: the cat edited what it asks; no home says so until the app reads one.
 - POST /dev/pin-delay {"ms"}: the next pin or unpin is written that late.
 - POST /dev/offline {"seconds"}: drops every connection for that long, like 断网.
+- POST /dev/no-mac {"seconds"}: for that long answers every request as Cloudflare does while the Mac's tunnel is
+  not connected (530, an HTML page), and ends the open event streams so the phone meets it at once.
 - POST /dev/home-delay {"ms"}: the next GET /v1/home takes the home as it is when the request
   comes and answers it ms later (an old read that answers late).
 - POST /dev/preview-delay {"ms"}: every routing preview answers that late (0 to stop).
@@ -102,6 +108,7 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
 
 import home_activity_fixture as home_activity
 import home_asks_fixture as home_asks
+import subagents_fixture
 import argparse
 import base64
 import copy
@@ -195,6 +202,17 @@ DEMO_DOC_REF = "entry:" + "dd44" * 16
 DEMO_HTML_REF = "work:" + "aa11" * 16
 DEMO_IMG_REF = "work:" + "bb22" * 16
 DEMO_VID_REF = "work:" + "cc33" * 16
+DEMO_PAGE_VID_REF = "work:" + "ee55" * 16
+# Colour bars, 320x180 H.264, so the players have something real to play and take full screen:
+#   ffmpeg -f lavfi -i "smptehdbars=size=320x180:rate=2" -t 40 -c:v libx264 -profile:v main -pix_fmt yuv420p \
+#          -crf 30 -g 80 -movflags +faststart -an test-pattern.mp4
+# The video work gets a 4-second cut (-t 4 -g 8, test-pattern-short.mp4): it has stopped by the time a test reaches
+# for the player's buttons, and a stopped player keeps them on screen instead of hiding them after a moment.
+def _read_beside(name):
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), name), "rb") as f:
+        return f.read()
+TEST_PATTERN_MP4 = _read_beside("test-pattern.mp4")
+TEST_PATTERN_SHORT_MP4 = _read_beside("test-pattern-short.mp4")
 DEMO_VID_COVER_PATH = f"/api/works/cover/image?contentRef={quote(DEMO_VID_REF, safe='')}&ownerRevision=1&coverRevision=1"
 DEMO_IMG_V1_PATH = f"/api/content-publications/{quote(DEMO_IMG_REF, safe='')}/media/1"
 DEMO_IMG_V2_PATH = f"/api/content-publications/{quote(DEMO_IMG_REF, safe='')}/media/2"
@@ -400,6 +418,7 @@ class State(home_asks.HomeAsks):
         self.fixture_played = False
         self.focus = None
         self.offline_until = 0.0
+        self.no_mac_until = 0.0
         self.failed_client_ids = set()
         self.conversations = {}       # id -> Conversation
         self.messages = {}            # id -> [Message], oldest first
@@ -625,6 +644,37 @@ h1{font-size:21px;margin:0 0 8px}h2{font-size:16px;margin:20px 0 8px;color:#8F47
 <div class="card"><h2>一、划字批注与红图钉</h2><p>在网页作品里长按选中任意一段文字，可以直接记下批注并在文末插上红色编号图钉，也可以把原句引用回原对话。</p></div>
 <div class="card"><h2>二、视频按需播放</h2><p>视频作品打开时先展示封面帧和播放按钮，点一下播放后才按字节区间流式加载，不浪费流量。</p></div></body></html>"""
 
+        # A cat's page with a video on it. The video is in the page (a blob), since pages get nothing over plain http;
+        # 「全屏看」 plays it, which on an iPhone opens it full screen. A moment later the page pauses it, so the player's
+        # buttons stay on screen for a test to press (a playing one hides them). 「全屏后换片」 plays it the same way, then
+        # swaps in a fresh video element while it is full screen, as a page does when it moves to an end card or the next
+        # clip: WebKit closes full screen and tells only the old element, which has left the page by then. The swap waits
+        # 7 s, long enough for a test to turn the phone and see the full screen sideways first.
+        page_with_video = """<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{font-family:-apple-system,sans-serif;background:#FCF7F0;color:#141413;margin:0;padding:22px 18px;line-height:1.7}
+h1{font-size:21px;margin:0 0 8px}video{display:block;width:100%;aspect-ratio:16/9;background:#000;border-radius:10px;margin-top:12px}
+button{font:inherit;font-size:17px;padding:10px 20px;border:0;border-radius:999px;background:#8F4730;color:#fff;margin-top:14px}</style></head>
+<body><h1>网页里的视频</h1><p>点「全屏看」，手机横过来就能横着看。</p>
+<video id="v" controls></video><button id="go">全屏看</button> <button id="swap">全屏后换片</button>
+<script>
+var bytes = atob('""" + base64.b64encode(TEST_PATTERN_MP4).decode("ascii") + """');
+var data = new Uint8Array(bytes.length);
+for (var i = 0; i < bytes.length; i++) data[i] = bytes.charCodeAt(i);
+var v = document.getElementById('v');
+v.src = URL.createObjectURL(new Blob([data], {type: 'video/mp4'}));
+var swapping = false;
+document.getElementById('go').addEventListener('click', function () { swapping = false; v.play(); });
+document.getElementById('swap').addEventListener('click', function () { swapping = true; v.play(); });
+v.addEventListener('webkitbeginfullscreen', function () {
+  if (!swapping) { setTimeout(function () { v.pause(); }, 1500); return; }
+  setTimeout(function () {
+    var next = v.cloneNode(false);
+    next.id = 'v2';
+    v.parentNode.replaceChild(next, v);
+  }, 7000);
+});
+</script></body></html>"""
+
         self.works = {
             DEMO_HTML_REF: {
                 "contentRef": DEMO_HTML_REF,
@@ -653,7 +703,21 @@ h1{font-size:21px;margin:0 0 8px}h2{font-size:16px;margin:20px 0 8px;color:#8F47
                 "updatedAt": t - 540_000,
                 "coverSrc": media_src(DEMO_VID_COVER_PATH),
                 "placed": False,
-                "contents": {1: ("video/mp4", b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 4096)},
+                "contents": {1: ("video/mp4", TEST_PATTERN_SHORT_MP4)},
+            },
+            DEMO_PAGE_VID_REF: {
+                "contentRef": DEMO_PAGE_VID_REF,
+                "title": "示例：网页里的视频",
+                "kind": "html",
+                "mime": "text/html",
+                "currentOwnerRevision": 1,
+                "revisions": [1],
+                "threadId": "thread_demo_phone",
+                "threadTitle": "手机 App 第一版",
+                "cat": NAIGAI,
+                "updatedAt": t - 1_500_000,
+                "placed": False,
+                "contents": {1: ("text/html; charset=utf-8", page_with_video.encode("utf-8"))},
             },
             DEMO_IMG_REF: {
                 "contentRef": DEMO_IMG_REF,
@@ -2407,6 +2471,14 @@ class Handler(BaseHTTPRequestHandler):
         return json.loads(raw or b"{}") if raw else {}
 
     def offline(self):
+        if time.time() < STATE.no_mac_until:
+            body = b"<html><body>error code: 1033</body></html>"
+            self.send_response(530)
+            self.send_header("Content-Type", "text/html; charset=UTF-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return True
         if time.time() < STATE.offline_until:
             self.close_connection = True
             try:
@@ -2690,6 +2762,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.older(cid, query)
             if len(parts) == 6 and parts[3] == "messages" and parts[5] == "process":
                 return self.process_detail(cid, parts[4])
+            if len(parts) == 7 and parts[3] == "messages" and parts[5] == "subagents":
+                reports = subagents_fixture.REPORTS.get((parts[4], parts[6]))
+                if reports is None:
+                    return self.error(404, "subagent_not_found", "没有这个帮手")
+                time.sleep(0.4)  # long enough to see the spinner
+                return self.send_json(200, {"messageId": parts[4], "key": parts[6], "reports": reports})
             if parts[3:] == ["children"]:
                 kids = STATE.children.get(cid, [])
                 return self.send_json(200, {"conversationId": cid, **children_counts(kids), "conversations": kids})
@@ -2778,6 +2856,11 @@ class Handler(BaseHTTPRequestHandler):
             with STATE.lock:
                 STATE.lock.notify_all()
             return self.send_json(200, {})
+        if parts == ["dev", "no-mac"]:
+            STATE.no_mac_until = time.time() + float(body.get("seconds", 25))
+            with STATE.lock:
+                STATE.lock.notify_all()
+            return self.send_json(200, {})
         if parts == ["dev", "home-delay"]:
             STATE.home_delay_ms = int(body.get("ms", 0))
             return self.send_json(200, {})
@@ -2811,6 +2894,10 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["dev", "memory-receipts"]:
             # A reply with its turn's memory receipts (one written, one failed) and a receipt with no reply to sit under.
             return self.send_json(200, STATE.seed_memory_receipts(body.get("conversationId") or "thread_demo_main"))
+        if parts == ["dev", "subagents"]:
+            return self.send_json(200, subagents_fixture.play(
+                STATE, message, author, OWNER, {"lead": XIANXIAN, "codex": XIAOXINGXING, "agy": NAIGAI},
+                body.get("conversationId") or "thread_demo_avatars", body.get("scene"), body.get("step"), now_ms()))
         if parts == ["dev", "guest-letter"]:
             return self.send_json(200, STATE.seed_guest_letter(body.get("conversationId") or "thread_demo_main"))
         if parts == ["dev", "choices"]:
@@ -3896,7 +3983,7 @@ class Handler(BaseHTTPRequestHandler):
                         STATE.lock.wait(timeout=1.0)
                     pending = STATE.events[cursor:]
                     cursor = len(STATE.events)
-                if time.time() < STATE.offline_until:
+                if time.time() < max(STATE.offline_until, STATE.no_mac_until):
                     return
                 for event_id, name, data in pending:
                     self.wfile.write(f"id: {event_id}\nevent: {name}\ndata: {data}\n\n".encode("utf-8"))

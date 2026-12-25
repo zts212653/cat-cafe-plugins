@@ -39,25 +39,33 @@ extension GatewayClient {
     }
 
     /// How long one small request takes on that line now (ms, the best of three on one connection, so the
-    /// handshake does not count), or nil when it does not answer. Always on that line, whatever the choice.
-    public func measure(_ line: Line, attempts: Int = 3) async -> Int? {
-        guard let base = base(of: line) else { return nil }
+    /// handshake does not count), or where the way broke when it does not answer. Always on that line, whatever the
+    /// choice.
+    public func measure(_ line: Line, attempts: Int = 3) async -> Result<Int, LineBreak> {
+        guard let base = base(of: line) else { return .failure(.unknown) }
         var best: Int?
         for _ in 0..<max(1, attempts) {
             let request = makeRequest("GET", base: base, path: ["v1", "routes"], query: [], body: nil, authorized: true, timeout: 6)
+            let probe = StageProbe()
             let clock = ContinuousClock()
             let started = clock.now
             do {
-                let (_, response) = try await session.data(for: request)
-                guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+                let (_, response) = try await session.data(for: request, delegate: probe)
+                let http = response as? HTTPURLResponse
+                if let broke = LineBreak.answered(status: http?.statusCode ?? 0, contentType: http?.value(forHTTPHeaderField: "Content-Type")) {
+                    return .failure(broke)
+                }
+                guard http?.statusCode == 200 else { return .failure(.unknown) }
+            } catch let error as URLError {
+                return .failure(LineBreak.failed(error, stage: probe.stage, lineEndsTLS: line == .tunnel))
             } catch {
-                return nil
+                return .failure(.unknown)
             }
             let elapsed = started.duration(to: clock.now)
             let ms = Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000)
             best = min(best ?? ms, ms)
         }
-        return best
+        return best.map { .success($0) } ?? .failure(.unknown)
     }
 
     /// The address of one line: the tunnel's hostname, or the relay's address once known.

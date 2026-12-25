@@ -20,7 +20,7 @@ test('every join is as close as two neighbouring frames', async () => {
   try {
     const page = await browser.newPage();
     const gaps = await page.evaluate(async ({ world, sources }) => {
-      const N = 60, z = N / 480, images = await Promise.all(sources.map(async src => { const im = new Image(); im.src = src; await im.decode(); return im; }));
+      const N = 60, z = N / 480, images = await Promise.all(sources.map(async src => { const im = new Image(); await new Promise((loaded, failed) => { im.onload = loaded; im.onerror = failed; im.src = src; }); return createImageBitmap(im); }));
       const canvas = Object.assign(document.createElement('canvas'), { width: N, height: N }), g = canvas.getContext('2d', { willReadFrequently: true });
       const pose = (name, i, mirrored = false) => {
         const [ax, ay, w, h, ox, oy, atlas] = world.frames[world.clips[name].frames[i]], s = world.scale;
@@ -68,7 +68,7 @@ test('along the bar he goes hand over hand: one paw stays where it holds while t
   try {
     const page = await browser.newPage();
     const paws = await page.evaluate(async ({ world, sources }) => {   // each drawing: the middle of what is just under the bar, left and right of him
-      const images = await Promise.all(sources.map(async src => { const im = new Image(); im.src = src; await im.decode(); return im; })), s = world.scale;
+      const images = await Promise.all(sources.map(async src => { const im = new Image(); await new Promise((loaded, failed) => { im.onload = loaded; im.onerror = failed; im.src = src; }); return createImageBitmap(im); })), s = world.scale;
       const g = Object.assign(document.createElement('canvas'), { width: 480, height: 480 }).getContext('2d', { willReadFrequently: true });
       return world.clips.shimmy.frames.map(id => {
         const [ax, ay, w, h, ox, oy, atlas] = world.frames[id]; g.clearRect(0, 0, 480, 480); g.drawImage(images[atlas || 0], ax, ay, w, h, ox, oy, w / s, h / s);

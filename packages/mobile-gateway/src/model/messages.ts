@@ -15,6 +15,7 @@ import { processOf, type UpstreamToolEvent } from './process.js';
 import type { ProposalResolutionLookup } from './proposals.js';
 import { splitReply, type ReplyPositions } from './reply-split.js';
 import { replyTurnOf } from './reply-turn.js';
+import { subagentsOf } from './subagents.js';
 import type { Message, MessageAuthor } from './protocol.js';
 
 export interface UpstreamFrom {
@@ -53,6 +54,8 @@ export interface UpstreamMessage {
   readonly visibility?: string;
   readonly whisperTo?: readonly string[];
   readonly replyTo?: string;
+  /** The helpers this reply sent off, as the host counts them (`include=subexecutions`). */
+  readonly subexecutions?: unknown;
   readonly replyPreview?: { readonly content?: string; readonly deleted?: boolean; readonly kind?: string };
 }
 
@@ -186,7 +189,8 @@ export function mapMessage(
     cls === 'owner' &&
     ((pictures && written.trim() === PICTURES_ONLY_TEXT) || (files && written.trim() === FILES_ONLY_TEXT));
   const text = placeholderOnly ? '' : written;
-  if (!text.trim() && !quote && !blocks.length && !split?.earlier.length) return null;
+  const subagents = cls === 'cat' ? subagentsOf(m.subexecutions) : undefined;
+  if (!text.trim() && !quote && !blocks.length && !split?.earlier.length && !subagents) return null;
   let author: MessageAuthor;
   if (cls === 'owner') author = { kind: 'user' };
   else if (cls === 'cat') {
@@ -214,6 +218,7 @@ export function mapMessage(
     ...(split ? { bodyPositions: positions } : {}),
     bubbles: cls === 'cat' ? splitBubbles(text) : [],
     process: cls === 'cat' ? processOf(earlier, m.toolEvents) : null,
+    ...(subagents ? { subagents } : {}),
     ...(replyTurn ? { replyTurn } : {}),
     ...(whisperTo.length ? { whisperTo } : {}),
   };

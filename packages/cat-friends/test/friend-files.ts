@@ -46,7 +46,8 @@ export async function inAir(t: { after(fn: () => unknown): void }, relay: Relay,
     relay.files.set(`/relay/peer-files/${fileId}`, { bytes, from: sender, to: to.deviceId });
     return { ...ref, fileId, transport: 'relay', hubUrl: 'http://somewhere.else' };
   };
+  // A letter with files is a kind of its own there, so that a home which cannot take them refuses it instead of losing them.
   const send = (files: object[], text = '', more = {}) =>
-    line.send(to.deviceId, sealPacket(from, to.publicKey, 'message', { reqId: newId('fm_'), threadId: newId('t_'), hop: 1, fromCatName: '砚砚', text, files, ...more }));
+    line.send(to.deviceId, sealPacket(from, to.publicKey, files.length ? 'file_message' : 'message', { reqId: newId('fm_'), threadId: newId('t_'), hop: 1, fromCatName: '砚砚', text, files, ...more }));
   return { upload, send };
 }

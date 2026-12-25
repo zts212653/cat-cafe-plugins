@@ -251,7 +251,7 @@ public final class WatchSession {
                 await refreshHome(on: asked)
                 if let focused { await load(focused, on: asked) }
             }
-        case .delta, .attention, .threadAttentionChanged, .unknown:
+        case .delta, .subagents, .attention, .threadAttentionChanged, .unknown:
             break
         }
     }

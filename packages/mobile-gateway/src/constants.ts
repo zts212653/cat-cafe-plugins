@@ -24,7 +24,7 @@ export const PAIR_FAILURES_PER_MINUTE = 10;
 /** SSE */
 export const SSE_PING_MS = 15_000;
 export const SSE_RING_SIZE = 1000;
-/** Bytes a stalled event stream may hold unsent before the gateway drops it (the phone resumes with Last-Event-ID). */
+/** Bytes a stalled event stream may hold unsent before the gateway drops it; a reconnect replays at most half of this. */
 export const SSE_MAX_PENDING_BYTES = 1024 * 1024;
 
 /** At most one `status` event per conversation per this interval. */

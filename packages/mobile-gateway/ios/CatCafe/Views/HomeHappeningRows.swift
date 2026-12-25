@@ -46,7 +46,7 @@ struct HomeWorkingLine: View {
     private var detail: String? {
         let count = entry.companionJobs
         let companions = count > 0 ? app.todo.t("happeningCopy.working.companionJobs", args: [.int(count)]) : nil
-        guard let activity = entry.liveness, activity.kind == "quiet" || activity.elapsedMs >= 180_000 else {
+        guard let activity = entry.liveness, activity.kind == "quiet" else {
             return companions
         }
         let words = app.todo.happening.silence(activity, stuck: entry.anomalous)
