@@ -382,15 +382,17 @@ final class PhoneLearningUITests: XCTestCase {
         element("star-thread_demo_main").tap()
         wait(element("composerField"))
         _ = try insertMessage("| 入口 | 状态 |\n| --- | --- |\n| [看 A 队](/thread/thread_demo_team_a) | 完成 |")
-        let link = app.links["看 A 队"]
-        wait(link)
+        // The cell's text view, all of whose words are the link, is a Link to accessibility as well, with the link
+        // itself inside it: tap the innermost (the last match). The outer view fills the cell, so its centre can miss the words.
+        let links = app.links.matching(NSPredicate(format: "label == %@", "看 A 队"))
+        wait(links.firstMatch)
         waitForQuiet()
-        let header = element("conversationHeader")
-        XCTAssertFalse(header.label.contains("小太阳"), "still in the main conversation")
-        link.tap()
         // Team A's conversation has 小太阳 at its head; the main one has 宪宪.
-        let opened = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "小太阳"), object: header)
-        XCTAssertEqual(XCTWaiter.wait(for: [opened], timeout: 10), .completed, "the cell's link opened team A's conversation")
+        let teamA = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "conversationHeader", "小太阳")).firstMatch
+        XCTAssertFalse(teamA.exists, "still in the main conversation")
+        links.element(boundBy: links.count - 1).tap()
+        XCTAssertTrue(teamA.waitForExistence(timeout: 10), "the cell's link opened team A's conversation")
         try shot("table-link-opened")
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
