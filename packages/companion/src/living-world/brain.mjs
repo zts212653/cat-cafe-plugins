@@ -706,9 +706,11 @@ function startIdle(opts = {}) {
   S.idle = { spot, arrived: false, relocateAt: Infinity, since: S.simT, napped: false };
   setGoal({ kind: 'idle' });
 }
+/** His other places; not the one he already sits at (a play had left him there: he stayed on). */
+const elsewhere = () => idleSpots().filter(sp => sp.key !== S.idle.spot.key && !atTarget(spotXY(sp)));
 function relocate() {
   if (CLIMB && rnd() < 1 / TRIP_EVERY) { const tr = makeTrip(); if (tr) return startTrip(tr); }
-  const I = S.idle, opts = idleSpots().filter(sp => sp.key !== I.spot.key && !atTarget(spotXY(sp)));   // not the one he already sits at (a play had left him there: he stayed on)
+  const I = S.idle, opts = elsewhere();
   const pick = opts[Math.floor(rnd() * opts.length)] || I.spot;
   S.idle = { ...I, spot: pick, arrived: false, relocateAt: Infinity, napped: false, trip: null };
   setGoal({ kind: 'idle' });
@@ -815,7 +817,8 @@ function idleAct(hub, from) {
   if (errand()) { I.relocateAt = Infinity; if (!I.giftDraft && visitAct(hub, justArrived)) return; }
   // a stay always ends: one that began where a play left him, on his way somewhere, had no end yet (he never moved on again)
   else if (S.behavior && I.relocateAt === Infinity) I.relocateAt = S.simT + rr(RELOCATE_MS[0], RELOCATE_MS[1]);
-  if (S.behavior && !onVisit() && cat.seg === 'floorL' && onLetter(cat.fx) && idleSpots().length) I.relocateAt = S.simT;   // a play or a hop down had left him on it
+  const free = S.behavior && !onVisit();
+  if (free && cat.seg === 'floorL' && onLetter(cat.fx) && elsewhere().length) I.relocateAt = S.simT;   // a play or a hop down had left him on it
   const fromLoop = from && C[from] && (C[from].kind === 'hub' || C[from].kind === 'idle');
   if (S.behavior && S.simT >= I.relocateAt && (hub === 'FS' || hub === 'SS')) { relocate(); return decide(hub, from); }
   const r = rnd(), long = fromLoop && S.sits === hub && satThrough(hub), draftDue = DRAFT && I.draft && !I.drafted;
@@ -838,7 +841,7 @@ function idleAct(hub, from) {
       if (I.ball && !I.balled && fromLoop && startBat()) return;   // a ball stint: he bats it, then goes after it
       // a grooming stint: after a side-sit loop he licks his paw and wipes his face (groomLoop GROOM_ROUNDS more times)
       if (groomDue && fromLoop) { I.groomed = true; return startExtra('ss-groom', GROOM_ROUNDS[0] + Math.floor(drnd() * (GROOM_ROUNDS[1] - GROOM_ROUNDS[0] + 1))); }
-      if (S.behavior && long && !I.napped && r < 0.6 && overBall()) { relocate(); return decide(hub, from); }   // he would lie down, but his ball is there: somewhere else
+      if (free && long && !I.napped && r < 0.6 && overBall() && elsewhere().length) { relocate(); return decide(hub, from); }   // he would lie down, but his ball is there: somewhere else
       if (long && !I.napped && r < 0.6 && !overBall()) { I.napped = true; return play('ss-to-loaf'); }
       if (long) return play('ss-to-fs');
       return playIdle('SS');
@@ -1241,7 +1244,7 @@ const SS_W = (() => { const f = WD.frames[C['hub-SS'].frames[0]]; return f[2] / 
 let ball = null, oldBall = null;   // { seg, x: its centre (page px), rot, v (px/s), a, dir, born } / the one fading out
 const ballR = () => BALL_D / 2 * V.k;
 /** Lying down here he would hide it: he is wider then than sitting. */
-const overBall = () => !!ball && !ball.held && !ball.ceil && Math.abs(ball.x - cat.fx) < 0.52 * S.size;
+const overBall = () => cat.seg === 'floorL' && !!ball && !ball.held && !ball.ceil && Math.abs(ball.x - cat.fx) < 0.52 * S.size;
 const kicked = () => !!(cat.play && cat.play.kick);   // a play asked him to leave what he is doing
 // how fast an idle loop runs to its exit: 2x; 3x when your hand waits or the lure starts; out of the crouch's wiggle 4x to
 // pounce at the lure, 1.5x when he gives up (at 3x the unwinding wiggle snapped into the stand-up: hydrogen 12-06)

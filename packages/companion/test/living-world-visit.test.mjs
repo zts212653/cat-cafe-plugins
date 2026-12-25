@@ -244,6 +244,28 @@ test('he does not lie down on his ball: lying he is wider than sitting, and it w
   assert.ok(lay > 100000, `he does lie down (${lay} ms)`);
 });
 
+test('his ball by him while he sits by the letter: he does not get up for that', () => {
+  // he would have lain down, set out for somewhere else instead and was called back at once (奶盖 12-25)
+  for (let seed = 1; seed <= 12; seed++) {
+    const w = desk({ seed }); w.engine.restoreScene(saved({ pose: { hub: 'SS', facing: 'right', x: 0.2 }, ball: { x: 0.03, h: 0, ceil: false }, paper: null })); w.engine.pointerMove(0.7 * w.engine.view.W, 300);
+    w.tell({ deliveredAt: 100 }); assert.ok(until(w, 40000, i => laid('paper')(i) && front(i)));
+    const { cat, S } = w.brain; w.brain.ballState().x = cat.fx - cat.facing * 0.48 * S.size; let up = 0, down = 0, was = null;
+    w.run(STAY_MS.paper - 5000, () => { const { clip } = w.brain.info(); if (clip !== was) { if (clip === 'ss-to-ws' || clip === 'fs-to-ws') up++; if (clip === 'hub-CROUCH') down++; } was = clip; });
+    assert.equal(up, down, `seed ${seed}: only to put his nose to it`); assert.equal(down, NUDGES.length);
+  }
+});
+
+test('a skin that does not climb, in a window too narrow to go anywhere else: he stays where he is', () => {
+  // he asked himself for another place for ever (奶盖 12-25)
+  const clips = Object.fromEntries(Object.entries(WORLD.clips).filter(([name]) => !['ws-to-climb', 'climb', 'shimmy', 'climb-to-hang', 'hang-drop'].includes(name)));
+  for (const at of [90, 120, 150]) for (const seed of SEEDS) {
+    const w = desk({ seed, px: null, data: { ...WORLD, clips } }); w.engine.layout(240, 860, 150); w.engine.pointerMove(60, 300); w.tell({ deliveredAt: 100 });
+    assert.ok(until(w, 40000, laid('paper'))); assert.ok(until(w, 150000, i => !i.visit)); assert.ok(until(w, 30000, i => i.settled));
+    const { cat, S, T } = w.brain, fl = T.list.find(q => q.id === 'floorL'); cat.fx = at; S.idle.spot = { key: 'here', seg: 'floorL', off: at - fl.x0 };   // a play left him on the letter
+    w.run(60000); assert.ok(w.brain.info().thing);
+  }
+});
+
 test('an unread letter and something begins to wait for you: at once, the letter goes first; settled, he brings it again', () => {
   for (const seed of SEEDS) {
     const w = unread({ seed }); w.run(20000);
