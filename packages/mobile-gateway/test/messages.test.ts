@@ -317,14 +317,21 @@ test('what a plugin says to the cat it wakes is one small line on the phone, as 
   assert.equal(classifyMessage({ ...note, from: { kind: 'external', connectorId: 'demo-chat', sender: { id: 'u1' } } }), 'guest');
 });
 
-test("a letter with a picture has the letter's words, not the host's stand-in for the picture", () => {
-  const content = '示例：给你看我家的猫\n[image: demo.png]';
+test("the host's line in place of a picture goes when the picture is shown; every other word stays", () => {
   const picture = { type: 'image', url: '/uploads/demo.png' };
-  const text = (contentBlocks: unknown[], over: Partial<UpstreamMessage> = {}) => mapMessage(guest({ content, contentBlocks, ...over }), MAIN, cats)?.text;
-  assert.equal(text([{ type: 'text', text: '示例：给你看我家的猫' }, picture]), '示例：给你看我家的猫');
-  assert.equal(text([picture], { content: '[image: demo.png]' }), '');
-  // A picture the phone cannot get: the stand-in is all that says there was one.
-  assert.equal(text([{ type: 'text', text: '示例：给你看我家的猫' }, { type: 'image', url: 'hmr:hmr_short' }]), content);
+  const words = { type: 'text', text: '示例：给你看我家的猫' };
+  const text = (content: string, ...contentBlocks: unknown[]) => mapMessage(guest({ content, contentBlocks }), MAIN, cats)?.text;
+  const letter = '示例：给你看我家的猫\n[image: demo.png]';
+  assert.equal(text(letter, words, picture), '示例：给你看我家的猫');
+  // The chat connectors bring pictures without a text block: their words are in `content` alone.
+  assert.equal(text(letter, picture), '示例：给你看我家的猫');
+  assert.equal(text(`${letter}\n[file: demo.pdf]`, words, picture), '示例：给你看我家的猫\n[file: demo.pdf]');
+  assert.equal(text('[image: demo.png]', picture), '');
+  assert.equal(text('两张\n[image: 1.png]\n[image: 2.png]', picture, { ...picture, url: '/uploads/demo2.png' }), '两张');
+  // A picture the phone cannot get: the line is all that says there was one.
+  assert.equal(text(letter, words, { type: 'image', url: 'hmr:hmr_short' }), letter);
+  const both = '两张\n[image: 1.png]\n[image: 2.png]';
+  assert.equal(text(both, picture, { type: 'image', url: 'hmr:hmr_short' }), both);
 });
 
 test('a person writing from another chat app reaches the phone under their own name', () => {

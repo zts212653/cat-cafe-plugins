@@ -237,7 +237,7 @@ test('「[图片]」, sent for pictures alone, is not shown on the phone; anywhe
 });
 
 test("a friend's letter shows the pictures that came with it; an address the host would not take is left out", () => {
-  // As the host keeps it: the words in a block of their own, and in `content` a line in place of each picture.
+  // As it arrives: the plugin puts the words in a block too, the host adds the picture and writes its line in `content`.
   const letter = (words: string, ...urls: string[]): UpstreamMessage => ({
     id: 'msg_demo_0303',
     type: 'connector',

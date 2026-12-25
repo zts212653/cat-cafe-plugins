@@ -118,14 +118,16 @@ function asideOf(m: UpstreamMessage): string | undefined {
   return typeof aside === 'string' && aside.trim() ? aside.slice(0, 100) : undefined;
 }
 
-/** The words of a message made of blocks, without its pictures. */
-function textOfBlocks(contentBlocks: readonly unknown[] | undefined): string {
-  return (contentBlocks ?? [])
-    .flatMap((raw) => {
-      const b = raw as { type?: unknown; text?: unknown } | null;
-      return b && typeof b === 'object' && b.type === 'text' && typeof b.text === 'string' ? [b.text] : [];
-    })
-    .join('\n\n');
+const PICTURE_LINE = /^\[image: .*\]$/;
+
+/**
+ * A plugin's `content` without the lines the host writes in place of its pictures (`[image: name]`), when each of
+ * them is shown. Any other count (a picture the phone cannot get, a line someone typed) leaves all as written.
+ */
+function withoutPictureLines(content: string, shown: number): string {
+  const lines = content.split('\n');
+  const rest = lines.filter((line) => !PICTURE_LINE.test(line));
+  return lines.length - rest.length === shown ? rest.join('\n') : content;
 }
 
 export function classifyMessage(m: UpstreamMessage): MessageClass {
@@ -224,8 +226,8 @@ export function mapMessage(
   // Markdown stays as written: the app resolves /thread/… and /group/… links itself.
   const positions: ReplyPositions = { final: [], earlier: [] };
   const split = cls === 'cat' ? splitReply(m, conversationId, positions) : null;
-  // In `content` the host writes a line in place of each picture a plugin brought (`[image: name]`).
-  const content = pictures && m.from?.kind === 'plugin' ? textOfBlocks(m.contentBlocks) : (m.content ?? '');
+  const shown = m.from?.kind === 'plugin' && pictures?.kind === 'images' ? pictures.items.length : 0;
+  const content = withoutPictureLines(m.content ?? '', shown);
   const written = split ? split.text : content.trim() ? content : (quoteAttachment(m)?.comment ?? '');
   // The words the gateway sent with pictures/files alone are not the owner's: the phone shows just the attachments.
   const placeholderOnly =
