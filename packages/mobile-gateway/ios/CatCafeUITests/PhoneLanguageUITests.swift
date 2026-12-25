@@ -13,7 +13,7 @@ final class PhoneLanguageUITests: XCTestCase {
     private struct Words {
         let general, newConversation, settings, taskTitle, accept, rename, cancel: String
         static let zh = Words(general: "总", newConversation: "新对话", settings: "设置", taskTitle: "任务", accept: "收下", rename: "重命名任务", cancel: "取消")
-        static let en = Words(general: "Main", newConversation: "New conversation", settings: "Settings", taskTitle: "Task", accept: "Accept", rename: "Rename the task", cancel: "Cancel")
+        static let en = Words(general: "Main", newConversation: "New conversation", settings: "Settings", taskTitle: "Task", accept: "Accept", rename: "Rename task", cancel: "Cancel")
     }
 
     func testTheInboxSwitchTurnsTheWholeApp() throws {
@@ -29,6 +29,24 @@ final class PhoneLanguageUITests: XCTestCase {
         says(app.buttons["tabGeneral"], Words.en.general)
         switchLanguage()
         says(app.buttons["tabGeneral"], Words.zh.general)
+    }
+
+    /// The gateway words a task's steps, so an open task has to be read again when the switch turns.
+    func testAnOpenTaskTurnsWithTheSwitch() throws {
+        try launch()
+        element("star-thread_demo_main").tap()
+        wait(element("composerField"))
+        app.buttons["conversationMore"].tap()
+        app.buttons["毛线球"].firstMatch.tap()
+        wait(element("taskRow-task_demo_doing"))
+        element("taskRow-task_demo_doing").tap()
+        wait(saying("开始处理"))
+        app.buttons["openTodoButton"].firstMatch.tap()
+        wait(app.buttons["todoLanguageToggle"])
+        app.buttons["todoLanguageToggle"].tap()
+        app.buttons["todoCloseButton"].tap()
+        wait(saying("Started"))
+        try shot("en-9-open-task")
     }
 
     private func tour(_ name: String, _ words: Words) throws {
@@ -63,7 +81,6 @@ final class PhoneLanguageUITests: XCTestCase {
         try shot("\(name)-8-rename")
         app.alerts.buttons[words.cancel].tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        app.buttons["tasksSheetDone"].tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
         wait(element("star-thread_demo_main"))
     }
@@ -91,6 +108,11 @@ final class PhoneLanguageUITests: XCTestCase {
 
     private func element(_ id: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    /// Whatever carries these words: a row may read its texts as one.
+    private func saying(_ words: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
     }
 
     private func wait(_ e: XCUIElement, seconds: TimeInterval = 12, file: StaticString = #filePath, line: UInt = #line) {

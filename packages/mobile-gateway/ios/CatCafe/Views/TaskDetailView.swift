@@ -315,7 +315,8 @@ struct TaskDetailView: View {
             )
         }
         .toast($toast)
-        .task(id: taskId) { await load() }
+        // Its steps are worded by the gateway, so the page is read again when the switch turns while it is open.
+        .task(id: [taskId, AppLanguage.shared.identifier]) { await load() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("taskDetail")
     }

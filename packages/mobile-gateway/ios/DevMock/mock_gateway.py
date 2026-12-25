@@ -821,7 +821,7 @@ v.addEventListener('webkitbeginfullscreen', function () {
                 "ownerCat": XIAOTAIYANG,
                 "isEntrusted": True,
                 "steps": [
-                    {"title": "统计合盖唤醒后的请求分布", "status": "done"},
+                    {"title": "开始处理", "status": "done"},
                     {"title": "改按游标增量补拉最近活跃对话", "status": "doing"},
                     {"title": "跑断线重连回归套件", "status": "todo"},
                     {"title": "提交代码请独立审查", "status": "todo"},
@@ -3569,6 +3569,10 @@ class Handler(BaseHTTPRequestHandler):
             if not task:
                 return self.error(404, "task_not_found", "没有这个任务")
             out = copy.deepcopy(task)
+        # The gateway words a step of its own in the language the app asks for.
+        if (self.headers.get("Accept-Language") or "").startswith("en"):
+            for step in out["steps"]:
+                step["title"] = {"开始处理": "Started"}.get(step["title"], step["title"])
         self.send_json(200, {"task": out})
 
     def rename_task(self, tid, body):

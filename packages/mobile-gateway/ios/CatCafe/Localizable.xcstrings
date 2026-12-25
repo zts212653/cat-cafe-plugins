@@ -1088,7 +1088,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "What came out of it"
+            "value": "Works"
           }
         }
       }
@@ -1138,7 +1138,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Close the sidebar"
+            "value": "Close sidebar"
           }
         }
       }
@@ -1288,7 +1288,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cancel the wait"
+            "value": "Cancel wait"
           }
         }
       }
@@ -1848,7 +1848,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open the sidebar"
+            "value": "Open sidebar"
           }
         }
       }
@@ -2540,7 +2540,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clear the search"
+            "value": "Clear search"
           }
         }
       }
@@ -2610,7 +2610,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Album"
+            "value": "Photos"
           }
         }
       }
@@ -2974,7 +2974,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This task"
+            "value": "Conversation group"
           }
         }
       }
@@ -3324,7 +3324,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rename the task"
+            "value": "Rename task"
           }
         }
       }
