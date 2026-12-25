@@ -82,9 +82,16 @@ test('a whisper names its recipients on the message; an ordinary message does no
     content: '示例：悄悄问一句',
     timestamp: 1795960000000,
   };
-  const cats = () => ({ name: '宪宪', model: 'Opus 5.5' });
-  assert.deepEqual(mapMessage({ ...base, visibility: 'whisper', whisperTo: ['opus55', 7 as never, ''] }, MAIN, cats)?.whisperTo, ['opus55']);
-  assert.equal(mapMessage({ ...base, whisperTo: ['opus55'] }, MAIN, cats)?.whisperTo, undefined);
+  const cats = (id: string) => (id === 'opus55' ? { name: '宪宪', model: 'Opus 5.5' } : { name: '示例猫', model: null });
+  const whisper = mapMessage({ ...base, visibility: 'whisper', whisperTo: ['opus55', 7 as never, '', 'demo-cat'] }, MAIN, cats);
+  assert.deepEqual(whisper?.whisperTo, ['opus55', 'demo-cat']);
+  // The label on the message says whom, by name, as the desktop's 「悄悄话 → 宪宪 · Opus 5.5」 does.
+  assert.deepEqual(whisper?.whisperCats, [{ id: 'opus55', name: '宪宪', model: 'Opus 5.5' }, { id: 'demo-cat', name: '示例猫' }]);
+  assert.equal(whisper?.whisperRevealed, undefined);
+  const revealed = mapMessage({ ...base, visibility: 'whisper', whisperTo: ['opus55'], revealedAt: 1795960100000 }, MAIN, cats);
+  assert.deepEqual([revealed?.whisperTo, revealed?.whisperRevealed], [['opus55'], true]);
+  const ordinary = mapMessage({ ...base, whisperTo: ['opus55'], revealedAt: 1795960100000 }, MAIN, cats);
+  assert.deepEqual([ordinary?.whisperTo, ordinary?.whisperCats, ordinary?.whisperRevealed], [undefined, undefined, undefined]);
 });
 
 test('an answer sent as a whisper reaches the host as one; whisperTo cannot go with expectTo or attachments', async (t) => {

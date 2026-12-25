@@ -334,11 +334,14 @@ test("the host's line in place of a picture goes when the picture is shown; ever
   assert.equal(text(both, picture, { type: 'image', url: 'hmr:hmr_short' }), both);
 });
 
-test('a person writing from another chat app reaches the phone under their own name', () => {
-  const said = (from: UpstreamMessage['from'], connector: string) =>
-    mapMessage(guest({ from, source: { connector, label: '示例聊天' } }), MAIN, cats)?.author ?? null;
-  assert.deepEqual(said({ kind: 'external', connectorId: 'demo-chat', sender: { id: 'u1', name: '小林' } }, 'demo-chat'), { kind: 'guest', name: '小林' });
-  assert.deepEqual(said({ kind: 'external', connectorId: 'demo-chat', sender: { id: 'u1' } }, 'demo-chat'), { kind: 'guest', name: '示例聊天' });
+test('a person writing from another chat app reaches the phone under their own name, with the app they wrote from', () => {
+  const said = (from: UpstreamMessage['from'], connector: string, label: string | null = '示例聊天') =>
+    mapMessage(guest({ from, source: { connector, ...(label ? { label } : {}) } }), MAIN, cats)?.author ?? null;
+  const person = { kind: 'external', connectorId: 'demo-chat', sender: { id: 'u1', name: '小林' } };
+  // The desktop puts `External · 示例聊天` after the name: the connector's label, else its id.
+  assert.deepEqual(said(person, 'demo-chat'), { kind: 'guest', name: '小林', via: '示例聊天' });
+  assert.deepEqual(said(person, 'demo-chat', null), { kind: 'guest', name: '小林', via: 'demo-chat' });
+  assert.deepEqual(said({ kind: 'external', connectorId: 'demo-chat', sender: { id: 'u1' } }, 'demo-chat'), { kind: 'guest', name: '示例聊天', via: '示例聊天' });
   assert.equal(said({ kind: 'external', connectorId: 'demo-chat' }, 'demo-chat'), null);
 });
 

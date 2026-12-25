@@ -193,7 +193,12 @@ export type MessageAuthor =
   | { readonly kind: 'user' }
   | { readonly kind: 'cat'; readonly catId: string; readonly name: string; readonly model?: string }
   /** Someone who is neither him nor a cat of this home: a friend's cat through a plugin, a person in another chat app. */
-  | { readonly kind: 'guest'; readonly name?: string }
+  | {
+      readonly kind: 'guest';
+      readonly name?: string;
+      /** The chat app a person wrote from (the desktop's `External · 飞书`); absent for a plugin. */
+      readonly via?: string;
+    }
   | { readonly kind: 'other'; readonly name?: string };
 
 export interface CardLink {
@@ -431,6 +436,16 @@ export interface Message {
   readonly replyTurn?: ReplyTurn;
   /** Who a whisper was sent to; absent for ordinary messages. An answer to a choice in a whisper stays a whisper. */
   readonly whisperTo?: readonly string[];
+  /** The same cats with the names the label on the message shows (`悄悄话 → 宪宪 · Opus 5.5`), in `whisperTo` order. */
+  readonly whisperCats?: readonly WhisperCat[];
+  /** The whisper was made public afterwards: the label says so instead of whom it went to. */
+  readonly whisperRevealed?: true;
+}
+
+export interface WhisperCat {
+  readonly id: string;
+  readonly name: string;
+  readonly model?: string;
 }
 
 export interface ReplyTurn {

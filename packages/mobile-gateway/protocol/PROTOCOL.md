@@ -277,7 +277,8 @@ What runs in a sub-thread is the host's call, the groups of Home's "Happening no
 - `author.kind` is `user` (the owner), `cat` (with `catId`, `name`, optional `model`, always
   the cat that wrote this message, not the conversation's lead cat), `guest` (someone who is
   neither: a friend's cat through a plugin, a person writing from another chat app; optional
-  `name`, the one the desktop shows), or `other` (a notice the gateway chose to keep, or the
+  `name`, the one the desktop shows, and for a person optional `via`, the chat app they wrote from as the desktop
+  words it after the name, `External · <via>`: the connector's label, else its id), or `other` (a notice the gateway chose to keep, or the
   line behind which the desktop folds what a plugin says to a cat; its `text` is all of it). The
   gateway drops watcher, hold-ball, schedule and GitHub notices, memory approval cards (they
   are in the approvals list), and the xiangqi and feedback plugins' requests to a cat; any
@@ -325,7 +326,10 @@ What runs in a sub-thread is the host's call, the groups of Home's "Happening no
   can carry the turn's folded memory receipts (a reply showing words with no card or choice of its own). Same rules as
   the web's `recallReplyInvocationId` and `canHostMemoryFold`; a cross-thread letter has none.
 - `whisperTo` (a whisper only; left out for ordinary messages) lists the cats the whisper was sent to, as the host
-  stores it. An answer to a choice asked in a whisper is sent as a whisper to its cat, as on the web.
+  stores it. An answer to a choice asked in a whisper is sent as a whisper to its cat, as on the web. `whisperCats`
+  comes with it: the same cats in the same order as `{"id", "name", "model"?}`, for the label the desktop puts on a
+  whisper (「悄悄话 → 宪宪 · Opus 5.5」). `whisperRevealed: true` says the whisper was made public afterwards; the desktop's
+  label then reads 「已揭秘」 instead of whom it went to.
 - `blocks` carries what is attached to the message: cards and pictures. A card is
   `{"kind": "card", "title", "body" (Markdown), "tone"?, "fields"?: [{"label", "value"}],
   "links"?: [{"label", "conversationId"?, "messageId"?, "groupId"?}], "actions"?: [{"label"}], "meta"?: {...}}`.

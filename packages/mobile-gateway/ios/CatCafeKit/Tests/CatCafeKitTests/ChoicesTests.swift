@@ -127,6 +127,22 @@ final class ChoicesTests: XCTestCase {
         XCTAssertNil(try JSONDecoder().decode(Message.self, from: Data(plain.utf8)).whisperTo)
     }
 
+    /// The label on a whisper names its cats as the desktop does, or says it was made public.
+    func testAWhisperCarriesItsCatsNamesAndWhetherItWasRevealed() throws {
+        let decode = { (json: String) in try JSONDecoder().decode(Message.self, from: Data(json.utf8)) }
+        let named = try decode(#"{"id":"m","conversationId":"t","author":{"kind":"cat","catId":"opus55"},"text":"悄悄","at":1,"whisperTo":["opus55"],"whisperCats":[{"id":"opus55","name":"宪宪","model":"Opus 5.5"}]}"#)
+        XCTAssertEqual(named.whisperCats?.map(\.nameWithModel), ["宪宪 · Opus 5.5"])
+        XCTAssertFalse(named.whisperRevealed)
+        XCTAssertEqual(try JSONDecoder().decode(Message.self, from: JSONEncoder().encode(named)), named)
+        let revealed = try decode(#"{"id":"m","conversationId":"t","author":{"kind":"cat","catId":"opus55"},"text":"悄悄","at":1,"whisperTo":["opus55"],"whisperRevealed":true}"#)
+        XCTAssertTrue(revealed.whisperRevealed)
+        XCTAssertNil(revealed.whisperCats, "an older gateway sends ids only")
+        // Not a whisper: nothing about one is kept, whatever else came.
+        let plain = try decode(#"{"id":"m","conversationId":"t","author":{"kind":"cat","catId":"opus55"},"text":"x","at":1,"whisperCats":[{"id":"opus55","name":"宪宪"}],"whisperRevealed":true}"#)
+        XCTAssertNil(plain.whisperCats)
+        XCTAssertFalse(plain.whisperRevealed)
+    }
+
     /// The web reads a title, description, template, option emoji or option description with JS truthiness: an empty
     /// one counts as none, in the words and on screen. A custom-input placeholder is read with `??`: an empty one stays.
     func testEmptyStringsCountAsNoneAsOnTheWeb() throws {
