@@ -2,7 +2,7 @@
 // alone you can tell that something waits for you or that something just came in, and he does not nag.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { AGAIN_MS, CALLS, NUDGES, STAY_MS } from '../src/living-world/visit.mjs';
+import { AGAIN_MS, BACK_MS, BACK_STAY_MS, CALLS, NUDGES, STAY_MS } from '../src/living-world/visit.mjs';
 import { saved, until, world, WORLD } from './living-world-fixture.mjs';
 
 const news = (over = {}) => ({ here: true, working: 0, askedAt: 0, deliveredAt: 0, ...over });
@@ -187,12 +187,109 @@ test('a letter not read yet: now and then he puts his nose to it, pushes it a li
     assert.ok(until(w, 40000, i => laid('paper')(i) && front(i)));
     let { x } = w.brain.info().thing, down = false;
     const watch = () => { const i = w.brain.info(); if (!laid('paper')(i)) return; if (i.thing.x !== x) { assert.equal(i.clip, 'hub-CROUCH', `seed ${seed}: his head is down on it`); assert.ok(Math.abs(i.thing.x - x) < 8); x = i.thing.x; } if (i.clip === 'hub-CROUCH' && !down) pushed.push(w.now()); down = i.clip === 'hub-CROUCH'; assert.notEqual(i.react, 'call'); };
-    w.run(STAY_MS.paper - 8000, watch);
+    const up = []; w.run(STAY_MS.paper - 8000, () => { watch(); if (pushed.length > up.length && front(w.brain.info())) up.push(w.now()); });
     assert.equal(pushed.length, NUDGES.length, `seed ${seed}`); assert.ok(pushed[2] - pushed[1] > pushed[1] - pushed[0], 'further and further apart');
-    assert.ok(until(w, 9000, front), 'to you');
+    pushed.forEach((t, i) => assert.ok(up[i] - t < 6000, `seed ${seed}: then he faces you (${up[i] - t} ms)`));
   }
   const w = desk(); w.tell({ deliveredAt: 100 }); assert.ok(until(w, 40000, i => laid('paper')(i) && front(i)));
   w.tell({ deliveredAt: 100, here: false }); w.run(120000, () => assert.notEqual(w.brain.info().clip, 'hub-CROUCH'));
+});
+
+/** He has brought the letter, sat by it for his STAY_MS and gone off; it lies there unread. */
+function unread(o = {}) {
+  const w = desk(o); w.tell({ deliveredAt: 100 });
+  assert.ok(until(w, 40000, laid('paper'))); assert.ok(until(w, STAY_MS.paper + 20000, i => !i.visit), 'he goes off');
+  return w;
+}
+// the owner mostly looks up in passing, and what lay there two minutes he had missed (real desktop 12-25: 「见我没动静又把信叼走」)
+test('a letter you have not seen stays: he goes off to his own life, comes back now and then to sit by it, further and further apart, and fetches it once you have seen it', () => {
+  for (const seed of SEEDS) {
+    const w = unread({ seed }), { x } = w.brain.info().thing, h = w.brain.S.size, back = []; let on = false, far = 0, drafts = 0, on2 = false, places = new Set(), gone = 0;
+    w.run(BACK_MS[0] + BACK_MS[1] + BACK_MS[2] + 3 * BACK_STAY_MS + 90000, () => {
+      const i = w.brain.info(); if (!laid('paper')(i) || Math.abs(i.thing.x - x) > 40) gone++;
+      if (i.visit && !on) back.push({ t: w.now(), sat: 0, down: 0 }); on = !!i.visit;
+      if (on && i.settled && Math.abs(i.fx - i.thing.x) < 1.1 * h) back.at(-1).sat += 16;
+      if (on && i.clip === 'hub-CROUCH') back.at(-1).down += 16;
+      if (!on) { if (Math.abs(i.fx - i.thing.x) > 1.5 * h) far += 16; if (i.draft && !on2) drafts++; on2 = i.draft; if (i.settled) places.add(Math.round(i.fx / 50)); }
+      assert.notEqual(i.react, 'call');
+    });
+    assert.equal(gone, 0, `seed ${seed}: it lies where he put it`);
+    assert.equal(back.length, 3, `seed ${seed}: he comes back`);
+    for (const b of back) { assert.ok(b.sat > 0.6 * BACK_STAY_MS && b.sat <= BACK_STAY_MS, `seed ${seed}: sits by it a while (${b.sat} ms)`); assert.ok(b.down > 100 && b.down < 1500, `seed ${seed}: his nose to it once (${b.down} ms)`); }
+    assert.ok(back[2].t - back[1].t > back[1].t - back[0].t + 60000, 'further and further apart');
+    assert.ok(far > 0.7 * (BACK_MS[0] + BACK_MS[1]) && drafts > 0 && places.size > 2, `seed ${seed}: between them he is about his own life (${Math.round(far / 1000)} s off, ${drafts} drafts, ${places.size} places)`);
+    w.tell(); let shown = false; const { W } = w.engine.view;
+    assert.ok(until(w, 40000, i => i.thing?.held), `seed ${seed}: seen, he fetches it`);
+    assert.ok(until(w, 40000, i => { shown ||= !i.thing && i.fx > 0 && i.fx < W; return !i.thing; }) && !shown, `seed ${seed}: and takes it out`);
+    w.run(BACK_MS[2] + 60000, () => assert.ok(!w.brain.info().visit && !w.brain.info().thing));
+  }
+});
+
+test('while an unread letter lies there he does not sit down on it', () => {
+  for (const seed of SEEDS) for (const px of [0.2, 0.35, 0.5, 0.65, 0.8]) {
+    const w = unread({ seed, px }); let on = 0;
+    w.run(BACK_MS[0] - 30000, () => { const i = w.brain.info(); if (i.settled && !i.play && !i.react && i.seg === 'floorL' && Math.abs(i.fx - i.thing.x) < 0.4 * w.brain.S.size) on += 16; });
+    assert.equal(on, 0, `seed ${seed}, your pointer at ${px}`);
+  }
+});
+
+test('he does not lie down on his ball: lying he is wider than sitting, and it was gone under him', () => {
+  // seen blind 12-25: 「小猫刚一趴下，纸团就瞬间不见了」
+  let lay = 0;
+  for (const seed of [...SEEDS, 7, 8, 9, 10]) {
+    const w = desk({ seed }); let on = 0;
+    for (let k = 0; k < 6; k++) { w.engine.give('ball'); w.run(60000, () => { const i = w.brain.info(), b = i.ball; if (!['LOAF', 'NAP'].includes(i.hub) || !i.settled) return; lay += 16; if (b && !b.held && !b.ceil && !b.v && Math.abs(b.x - i.fx) < 0.48 * w.brain.S.size) on += 16; }); }
+    assert.equal(on, 0, `seed ${seed}`);
+  }
+  assert.ok(lay > 100000, `he does lie down (${lay} ms)`);
+});
+
+test('an unread letter and something begins to wait for you: at once, the letter goes first; settled, he brings it again', () => {
+  for (const seed of SEEDS) {
+    const w = unread({ seed }); w.run(20000);
+    w.tell({ deliveredAt: 100, askedAt: 200 });
+    assert.ok(until(w, 70000, i => { assert.ok(!(i.thing?.kind === 'ask' && !i.thing.held) || laid('ask')(i)); return reaching(i); }), `seed ${seed}: he calls, no ten minutes later`);
+    assert.ok(laid('ask')(w.brain.info()));
+    w.tell({ deliveredAt: 100 });
+    assert.ok(until(w, 60000, i => laid('paper')(i) && front(i)), `seed ${seed}: the letter again`);
+  }
+});
+
+test('the next thing comes in while a letter lies there: the same letter does for both, and he is back by it sooner', () => {
+  for (const seed of SEEDS) {
+    const w = unread({ seed }); assert.ok(until(w, BACK_MS[0] + 20000, i => i.visit)); assert.ok(until(w, 2 * BACK_STAY_MS, i => !i.visit));
+    w.run(60000); w.tell({ deliveredAt: 150 }); const { x } = w.brain.info().thing;
+    let alone = 0; assert.ok(until(w, BACK_MS[0] + 20000, i => { assert.ok(laid('paper')(i) && i.thing.x === x); alone += 16; return i.visit; }), `seed ${seed}`);
+    assert.ok(alone > BACK_MS[0] - 90000, `seed ${seed}: he has not just been there (${alone} ms)`);
+  }
+});
+
+test('an unread letter: you are away, it waits; back, he comes to it at once', () => {
+  const w = unread(); w.tell({ deliveredAt: 100, here: false });
+  w.run(BACK_MS[0] + BACK_MS[1], () => { const i = w.brain.info(); assert.ok(!i.visit && laid('paper')(i)); });
+  w.tell({ deliveredAt: 100 }); assert.ok(until(w, 45000, i => i.visit && i.settled && Math.abs(i.fx - i.thing.x) < 1.1 * w.brain.S.size));
+});
+
+test('an unread letter: 自主活动 off, it goes, and he brings it again when that is on; put into another scene, likewise', () => {
+  const w = unread(); w.engine.setBehaviorEnabled(false); w.run(2000); assert.equal(w.brain.info().thing, null);
+  w.run(BACK_MS[0] + 60000, () => assert.ok(!w.brain.info().visit && !w.brain.info().thing));
+  w.engine.setBehaviorEnabled(true); assert.ok(until(w, 60000, laid('paper')));
+  const v = unread(); v.engine.restoreScene(saved({ pose: { hub: 'SS', facing: 'right', x: 0.2 }, ball: null, paper: null })); v.engine.pointerMove(900, 300);
+  assert.ok(until(v, 3000, i => !i.thing)); assert.ok(until(v, 60000, laid('paper')));
+});
+
+test('an unread letter stays on the floor and on screen: his window changes size, you play with him, motion is reduced', () => {
+  for (const seed of SEEDS) {
+    let still = false; const w = unread({ seed, reducedMotion: () => still });
+    for (const [width, size] of [[900, 150], [560, 94], [1440, 150]]) {
+      w.engine.layout(width, 800, size); w.run(3000); const r = w.brain.thingRect();
+      assert.ok(laid('paper')(w.brain.info()) && r.x >= 0 && r.x + r.w <= width, `seed ${seed}: ${width} wide`);
+    }
+    for (const gift of ['ball', 'plane', 'draft', 'box']) { w.engine.give(gift); w.run(25000); assert.ok(laid('paper')(w.brain.info()), `seed ${seed}: ${gift}`); }
+    still = true; w.run(2000); assert.ok(laid('paper')(w.brain.info()) && !w.brain.info().visit, `seed ${seed}: reduced motion`);
+    assert.ok(until(w, BACK_MS[0] + 5000, i => i.visit)); w.run(1000); { const i = w.brain.info(); assert.ok(Math.abs(i.fx - i.thing.x) < 1.1 * w.brain.S.size, `seed ${seed}: he is by it`); assert.equal(Math.sign(i.thing.x - i.fx), w.brain.cat.facing); }
+    w.tell(); w.run(1000); assert.equal(w.brain.info().thing, null, `seed ${seed}: seen, it is gone`);
+  }
 });
 
 test('his own sheet lay by him: it goes as he sets out, and is never what he brings', () => {
@@ -490,6 +587,13 @@ test('reduced motion: he is simply there, the letter or the 「?」 by him, and 
   }
 });
 
+test('reduced motion and a sheet from you he has not studied yet: that keeps him from nothing', () => {
+  // he studies it once there is motion again; till then he had come for nothing, or stayed for ever
+  const w = desk({ reducedMotion: () => true });
+  w.engine.give('draft'); w.run(1000); w.tell({ askedAt: 100 }); w.run(1000); assert.ok(laid('ask')(w.brain.info()));
+  w.run(STAY_MS.ask + 1000); assert.equal(w.brain.info().visit, null); assert.equal(w.brain.info().thing, null);
+});
+
 // 奶盖's review of #429: he was put down beyond the edge, or what he had in his mouth was not drawn and never done with, or it
 // hung in the air
 test('reduced motion set on the way: what he brings lies there by him at once, or is gone; he is on screen', () => {
@@ -503,7 +607,7 @@ test('reduced motion set on the way: what he brings lies there by him at once, o
     assert.ok(laid(kind)(w.brain.info()) && rests(w) && on(w), `${at} on his way with it: it lies there`);
     const { fx } = w.brain.cat; still = false; w.run(48); assert.ok(Math.abs(w.brain.cat.fx - fx) < 20 && rests(w), `${at}: moving again, he goes on from there`); still = true; w.run(16);
     w.run(STAY_MS[kind] + 2000);
-    assert.ok(!w.brain.info().thing && on(w), `${at}: he does not stay for ever`);
+    assert.ok(!w.brain.info().visit && on(w), `${at}: he does not stay for ever`); assert.equal(!!w.brain.info().thing, kind === 'paper', `${at}: the letter does`);
   }
   for (let after = 0; after <= 16000; after += 700) {
     let still = false; const w = desk({ reducedMotion: () => still });

@@ -191,6 +191,17 @@
     },
     {
       "pluginId": "official.companion",
+      "version": "0.1.0-alpha.57",
+      "integrity": "sha512-x",
+      "disposition": "defer",
+      "owner": "opus56",
+      "reviewBy": "2027-01-08T08:00:00Z",
+      "sourceRef": "https://github.com/zts212653/cat-cafe-plugins/pull/PRNO",
+      "reason": "The letter he brings stays till it has been seen (Opus 5.6). With 0.1.0-alpha.56 on the owner's Mac he took it away after two minutes, read or not. Now he leaves it there, goes about his own life and comes back to sit by it now and then; once his card has been open he fetches it. Lying down he no longer hides the ball at his paws.",
+      "condition": "Upgrade the home instance only after a cat-cafe Host that admits this exact archive with the scene-box and body-gift grants is running. The owner accepted 0.1.0-alpha.56 on his Mac on 2026-12-25; activate this one, which takes over from it, once it runs there."
+    },
+    {
+      "pluginId": "official.companion",
       "version": "0.1.0-alpha.56",
       "integrity": "sha512-DDoc2VZ0Sn58zgt18SVhIXKG173bsZFwXQhCvOBGdfGpgX8NwCzlSQezuywc+0ahYAxSomjP/MQbq5Z1azAWMw==",
       "disposition": "defer",
