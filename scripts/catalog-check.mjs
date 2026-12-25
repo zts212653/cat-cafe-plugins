@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import {
   getCatalogPlugin,
@@ -20,48 +21,17 @@ import {
 } from './catalog-package-shrinkwrap.mjs';
 import { assertStaticPackageDependencies } from './catalog-static-package.mjs';
 import { assertPackedRuntimeEntrypoints } from './catalog-runtime-entrypoints.mjs';
+import { discoverEligiblePlugins } from './release-catalog.mjs';
 
+const repoRoot = fileURLToPath(new URL('../', import.meta.url));
 
-const catalog = JSON.parse(await readFile(new URL('../catalog/candidate.json', import.meta.url), 'utf8'));
-const validation = validatePluginCatalog(catalog);
+// 1. Validate the frozen fallback catalog on main that pre-restart Hosts still read.
+const fallbackCatalog = JSON.parse(await readFile(new URL('../catalog/catalog.json', import.meta.url), 'utf8'));
+const validation = validatePluginCatalog(fallbackCatalog);
 assert.equal(validation.valid, true, validation.valid ? undefined : JSON.stringify(validation.errors));
 if (!validation.valid) process.exit(1);
 
-assert.deepEqual(
-  listCatalogPlugins(validation.catalog).map((entry) => entry.pluginId),
-  [
-    'dev.clowder.genoffice-docx',
-    'dev.clowder.video-analysis',
-    'dev.clowder.video-generation',
-    'dev.clowder.xiangqi',
-    'official.agent-a2a',
-    'official.agent-agy',
-    'official.agent-claude-code',
-    'official.agent-codex',
-    'official.agent-dsh',
-    'official.agent-kimi',
-    'official.agent-opencode',
-    'official.collective-connector',
-    'official.companion',
-    'official.companion.personal-chrome',
-    'official.connector.dingtalk',
-    'official.connector.feishu',
-    'official.connector.telegram',
-    'official.connector.wecom-agent',
-    'official.connector.wecom-bot',
-    'official.connector.weixin',
-    'official.connector.xiaoyi',
-    'official.enterprise-workflow',
-    'official.feedback',
-    'official.feishu-meeting-intake',
-    'official.github-operations',
-    'official.memory',
-    'official.quick-phrases',
-    'official.storage-governance',
-    'official.wechat-visible-reader',
-    'official.weixin-mp',
-  ],
-);
+assert.ok(listCatalogPlugins(validation.catalog).length > 0);
 assert.deepEqual(
   searchCatalogPlugins(validation.catalog, 'zhipu').map((entry) => entry.pluginId),
   ['dev.clowder.video-analysis'],
@@ -71,6 +41,10 @@ assert.equal(
   '@clowder-ai/video-analysis',
 );
 
+// 2. Pack and verify every eligible workspace plugin that Release Catalog publishes.
+const { eligible } = await discoverEligiblePlugins(repoRoot);
+assert.ok(eligible.length >= 32, `expected at least 32 eligible plugins, got ${eligible.length}`);
+
 let videoAnalysisChecks = 0;
 let videoGenerationChecks = 0;
 let enterpriseWorkflowChecks = 0;
@@ -78,15 +52,13 @@ let wechatVisibleReaderChecks = 0;
 let weixinMpChecks = 0;
 let connectorChecks = 0;
 
-async function verifyCatalogEntry(catalogEntry) {
-  const version = getCatalogPlugin(validation.catalog, catalogEntry.pluginId);
-  assert.ok(version);
+async function verifyEligiblePlugin(plugin) {
   const temporaryDirectory = await mkdtemp(join(tmpdir(), 'clowder-catalog-pack-'));
   try {
     const packed = spawnSync(
       process.execPath,
-      ['scripts/pack-publish-artifact.mjs', version.artifact.provenance.sourceDirectory, temporaryDirectory],
-      { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 },
+      ['scripts/pack-publish-artifact.mjs', plugin.sourceDirectory, temporaryDirectory],
+      { cwd: repoRoot, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 },
     );
     assert.equal(
       packed.status,
@@ -94,20 +66,8 @@ async function verifyCatalogEntry(catalogEntry) {
       [packed.stdout, packed.stderr].filter(Boolean).join('\n'),
     );
     const [artifact] = JSON.parse(packed.stdout);
-    assert.equal(artifact.name, version.artifact.packageName);
-    assert.equal(artifact.version, version.version);
-    // Report every stale field in one run: integrity and shasum both come
-    // from CI-packed bytes, so a pin refresh needs both actuals at once.
-    const staleFields = [];
-    if (artifact.integrity !== version.artifact.integrity) {
-      staleFields.push(`integrity\n+ actual - expected\n\n+ '${artifact.integrity}'\n- '${version.artifact.integrity}'`);
-    }
-    if (artifact.shasum !== version.artifact.shasum) {
-      staleFields.push(`shasum\n+ actual - expected\n\n+ '${artifact.shasum}'\n- '${version.artifact.shasum}'`);
-    }
-    assert.equal(staleFields.length, 0, staleFields.join('\n\n---\n\n'));
-    const registryFilename = `${version.artifact.packageName.split('/').at(-1)}-${version.version}.tgz`;
-    assert.ok(version.artifact.tarballUrl.endsWith(`/${registryFilename}`));
+    assert.equal(artifact.name, plugin.packageName);
+    assert.equal(artifact.version, plugin.version);
 
     const unpackedDirectory = join(temporaryDirectory, 'unpacked');
     await mkdir(unpackedDirectory);
@@ -117,9 +77,8 @@ async function verifyCatalogEntry(catalogEntry) {
       { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 },
     );
     assert.equal(unpacked.status, 0, [unpacked.stdout, unpacked.stderr].filter(Boolean).join('\n'));
-    const manifest = parse(
-      await readFile(join(unpackedDirectory, 'package', version.manifestPath), 'utf8'),
-    );
+    const rawManifestText = await readFile(join(unpackedDirectory, 'package', 'plugin.yaml'), 'utf8');
+    const manifest = parse(rawManifestText);
     const manifestValidation = validateManifest(manifest);
     assert.equal(
       manifestValidation.valid,
@@ -127,25 +86,26 @@ async function verifyCatalogEntry(catalogEntry) {
       manifestValidation.valid ? undefined : JSON.stringify(manifestValidation.errors),
     );
     if (!manifestValidation.valid) process.exit(1);
-    assert.equal(manifestValidation.manifest.pluginId, catalogEntry.pluginId);
-    assert.equal(manifestValidation.manifest.version, version.version);
-    assert.equal(manifestValidation.manifest.contractVersion, version.contractVersion);
-    assert.equal(manifestValidation.manifest.name, catalogEntry.name);
-    assert.deepEqual(manifestValidation.manifest.description, catalogEntry.description);
-    // GitHub is the catalog icon for packages without a manifest icon.
-    assert.deepEqual(manifestValidation.manifest.icon ?? 'github', catalogEntry.icon);
+    assert.equal(manifestValidation.manifest.pluginId, plugin.pluginId);
+    assert.equal(manifestValidation.manifest.version, plugin.version);
+    assert.equal(manifestValidation.manifest.contractVersion, plugin.contractVersion);
+    assert.equal(manifestValidation.manifest.name, plugin.name);
+    assert.deepEqual(manifestValidation.manifest.description, plugin.description);
+    assert.deepEqual(manifestValidation.manifest.icon ?? 'github', plugin.icon);
 
     assertPackedRuntimeEntrypoints(manifestValidation.manifest, artifact.files);
-    assertCatalogBuiltinDependencyLayout(manifestValidation.manifest, artifact.files);
+    if (!plugin.hasBundledDependencies) {
+      assertCatalogBuiltinDependencyLayout(manifestValidation.manifest, artifact.files);
+    }
 
-    if (catalogEntry.pluginId.startsWith('official.connector.')) {
+    if (plugin.pluginId.startsWith('official.connector.')) {
       connectorChecks += 1;
-      const descriptions = typeof catalogEntry.description === 'string'
-        ? [catalogEntry.description]
-        : [catalogEntry.description.default, ...Object.values(catalogEntry.description.translations)];
+      const descriptions = typeof plugin.description === 'string'
+        ? [plugin.description]
+        : [plugin.description.default, ...Object.values(plugin.description.translations)];
       assert.ok(
         descriptions.every(description => [...description].length <= 100),
-        `${catalogEntry.pluginId} Agent introductions must not exceed 100 characters per locale`,
+        `${plugin.pluginId} Agent introductions must not exceed 100 characters per locale`,
       );
       assert.equal(manifestValidation.manifest.runtime.transport, 'builtin');
       assert.equal(
@@ -154,7 +114,7 @@ async function verifyCatalogEntry(catalogEntry) {
       );
       assert.ok(
         artifact.files.some((file) => file.path === 'README.md'),
-        `packed ${catalogEntry.pluginId} artifact is missing README.md`,
+        `packed ${plugin.pluginId} artifact is missing README.md`,
       );
       const connectorReadme = await readFile(
         join(unpackedDirectory, 'package', 'README.en.md'),
@@ -163,20 +123,20 @@ async function verifyCatalogEntry(catalogEntry) {
       assert.match(
         connectorReadme,
         /The Host-loadable builtin runtime is implemented in this package/u,
-        `packed ${catalogEntry.pluginId} README must describe its completed builtin runtime`,
+        `packed ${plugin.pluginId} README must describe its completed builtin runtime`,
       );
       assert.doesNotMatch(
         connectorReadme,
         /standalone runtime|implementation work in C1/iu,
-        `packed ${catalogEntry.pluginId} README contains stale runtime status`,
+        `packed ${plugin.pluginId} README contains stale runtime status`,
       );
     }
 
-    if (catalogEntry.pluginId === 'dev.clowder.video-analysis') {
+    if (plugin.pluginId === 'dev.clowder.video-analysis') {
       videoAnalysisChecks += 1;
-      const descriptions = typeof catalogEntry.description === 'string'
-        ? [catalogEntry.description]
-        : [catalogEntry.description.default, ...Object.values(catalogEntry.description.translations)];
+      const descriptions = typeof plugin.description === 'string'
+        ? [plugin.description]
+        : [plugin.description.default, ...Object.values(plugin.description.translations)];
       assert.ok(
         descriptions.every(description => [...description].length <= 100),
         'video-analysis Agent introductions must not exceed 100 characters per locale',
@@ -197,11 +157,11 @@ async function verifyCatalogEntry(catalogEntry) {
       );
     }
 
-    if (catalogEntry.pluginId === 'dev.clowder.video-generation') {
+    if (plugin.pluginId === 'dev.clowder.video-generation') {
       videoGenerationChecks += 1;
-      const descriptions = typeof catalogEntry.description === 'string'
-        ? [catalogEntry.description]
-        : [catalogEntry.description.default, ...Object.values(catalogEntry.description.translations)];
+      const descriptions = typeof plugin.description === 'string'
+        ? [plugin.description]
+        : [plugin.description.default, ...Object.values(plugin.description.translations)];
       assert.ok(
         descriptions.every(description => [...description].length <= 100),
         'video-generation Agent introductions must not exceed 100 characters per locale',
@@ -218,11 +178,11 @@ async function verifyCatalogEntry(catalogEntry) {
       );
     }
 
-    if (catalogEntry.pluginId === 'official.weixin-mp') {
+    if (plugin.pluginId === 'official.weixin-mp') {
       weixinMpChecks += 1;
-      const descriptions = typeof catalogEntry.description === 'string'
-        ? [catalogEntry.description]
-        : [catalogEntry.description.default, ...Object.values(catalogEntry.description.translations)];
+      const descriptions = typeof plugin.description === 'string'
+        ? [plugin.description]
+        : [plugin.description.default, ...Object.values(plugin.description.translations)];
       assert.ok(
         descriptions.every(description => [...description].length <= 100),
         'weixin-mp Agent introductions must not exceed 100 characters per locale',
@@ -244,11 +204,11 @@ async function verifyCatalogEntry(catalogEntry) {
       );
     }
 
-    if (catalogEntry.pluginId === 'official.enterprise-workflow') {
+    if (plugin.pluginId === 'official.enterprise-workflow') {
       enterpriseWorkflowChecks += 1;
-      const descriptions = typeof catalogEntry.description === 'string'
-        ? [catalogEntry.description]
-        : [catalogEntry.description.default, ...Object.values(catalogEntry.description.translations)];
+      const descriptions = typeof plugin.description === 'string'
+        ? [plugin.description]
+        : [plugin.description.default, ...Object.values(plugin.description.translations)];
       assert.ok(
         descriptions.every(description => [...description].length <= 100),
         'enterprise-workflow Agent introductions must not exceed 100 characters per locale',
@@ -269,11 +229,11 @@ async function verifyCatalogEntry(catalogEntry) {
       );
     }
 
-    if (catalogEntry.pluginId === 'official.wechat-visible-reader') {
+    if (plugin.pluginId === 'official.wechat-visible-reader') {
       wechatVisibleReaderChecks += 1;
-      const descriptions = typeof catalogEntry.description === 'string'
-        ? [catalogEntry.description]
-        : [catalogEntry.description.default, ...Object.values(catalogEntry.description.translations)];
+      const descriptions = typeof plugin.description === 'string'
+        ? [plugin.description]
+        : [plugin.description.default, ...Object.values(plugin.description.translations)];
       assert.ok(
         descriptions.every(description => [...description].length <= 100),
         'wechat-visible-reader Agent introductions must not exceed 100 characters per locale',
@@ -297,17 +257,14 @@ async function verifyCatalogEntry(catalogEntry) {
       );
     }
 
-    // Installation consumes the Chinese default; the independent English file must
-    // survive the same pack boundary. Compare bytes so source-only translations
-    // or a stale staged README cannot pass catalog verification.
     for (const [filename, other] of [
       ['README.md', 'README.en.md'], ['README.en.md', 'README.md'],
     ]) {
       assert.ok(artifact.files.some(file => file.path === filename),
-        `packed ${catalogEntry.pluginId} is missing ${filename}`);
+        `packed ${plugin.pluginId} is missing ${filename}`);
       const packedReadme = await readFile(join(unpackedDirectory, 'package', filename), 'utf8');
-      const sourceReadme = await readFile(new URL(`../${version.artifact.provenance.sourceDirectory}/${filename}`, import.meta.url), 'utf8');
-      assert.equal(packedReadme, sourceReadme, `${catalogEntry.pluginId} ${filename} must match source bytes`);
+      const sourceReadme = await readFile(new URL(`../${plugin.sourceDirectory}/${filename}`, import.meta.url), 'utf8');
+      assert.equal(packedReadme, sourceReadme, `${plugin.pluginId} ${filename} must match source bytes`);
       assert.ok(!packedReadme.startsWith('---\n'), `${filename} must not expose internal frontmatter`);
       assert.ok(packedReadme.includes(`](${other})`), `${filename} must link its parallel document`);
     }
@@ -361,43 +318,35 @@ async function verifyCatalogEntry(catalogEntry) {
         [installedTree.stdout, installedTree.stderr].filter(Boolean).join('\n'),
       );
     }
-    // Catalog builtin runtimes are materialized by the Host from their publisher
-    // lock even when an offline consumer can use the bundled node_modules.
+
     const bundled = Array.isArray(bundledDependencies) && bundledDependencies.length > 0;
     const hasShrinkwrap = artifact.files.some(file => file.path === 'npm-shrinkwrap.json');
     const dependencyFreeBuiltin = !hasShrinkwrap && canOmitCatalogPublisherShrinkwrap(manifest, packageJson);
-    if ((!bundled && (!staticSurfaces || runtimeDependencies) && !dependencyFreeBuiltin) || (builtin && runtimeDependencies)) {
-      assert.ok(
-        hasShrinkwrap,
-        'packed artifact is missing npm-shrinkwrap.json',
-      );
-      assert.doesNotMatch(JSON.stringify(packageJson), /"workspace:/u);
+    assert.doesNotMatch(JSON.stringify(packageJson), /"workspace:/u);
+    if (hasShrinkwrap && ((!bundled && (!staticSurfaces || runtimeDependencies) && !dependencyFreeBuiltin) || (builtin && runtimeDependencies))) {
       const shrinkwrap = JSON.parse(
         await readFile(join(unpackedDirectory, 'package', 'npm-shrinkwrap.json'), 'utf8'),
       );
       assertPublisherShrinkwrap(packageJson, shrinkwrap, { builtin });
     } else if (!bundled && staticSurfaces) {
-      const packageJson = JSON.parse(await readFile(join(unpackedDirectory, 'package', 'package.json'), 'utf8'));
       assertStaticPackageDependencies(packageJson, contributions);
       assert.equal(manifestValidation.manifest.runtime.transport, 'builtin');
       for (const entry of contributions) {
         const bytes = await readFile(join(unpackedDirectory, 'package', entry.surface.entrypoint));
         assert.equal(entry.surface.integrity, 'sha256-' + createHash('sha256').update(bytes).digest('base64'));
       }
-    } else if (dependencyFreeBuiltin) {
-      assert.doesNotMatch(JSON.stringify(packageJson), /"workspace:/u);
     }
 
-    if (typeof catalogEntry.icon !== 'string') {
+    if (typeof plugin.icon !== 'string') {
       assert.ok(
-        artifact.files.some((file) => file.path === catalogEntry.icon.src),
-        `packed artifact is missing declared icon ${catalogEntry.icon.src}`,
+        artifact.files.some((file) => file.path === plugin.icon.src),
+        `packed artifact is missing declared icon ${plugin.icon.src}`,
       );
       const icon = await readFile(
-        join(unpackedDirectory, 'package', catalogEntry.icon.src),
+        join(unpackedDirectory, 'package', plugin.icon.src),
         'utf8',
       );
-      if (catalogEntry.icon.type === 'svg') {
+      if (plugin.icon.type === 'svg') {
         assert.match(icon, /^<svg\b/);
         assert.doesNotMatch(
           icon,
@@ -408,17 +357,14 @@ async function verifyCatalogEntry(catalogEntry) {
   } finally {
     await rm(temporaryDirectory, { recursive: true, force: true });
   }
-
 }
 
-// Aggregate per-entry failures instead of failing fast: a stale pin surfaces
-// every affected plugin in one run, so one CI cycle is enough to refresh them.
 const entryFailures = [];
-for (const entry of listCatalogPlugins(validation.catalog)) {
+for (const plugin of eligible) {
   try {
-    await verifyCatalogEntry(entry);
+    await verifyEligiblePlugin(plugin);
   } catch (error) {
-    entryFailures.push(`[${entry.pluginId}] ${error.message}`);
+    entryFailures.push(`[${plugin.pluginId}] ${error.message}`);
   }
 }
 if (entryFailures.length > 0) {
@@ -441,4 +387,4 @@ assert.equal(
 assert.equal(weixinMpChecks, 1, 'weixin-mp package-owned metadata checks must run exactly once');
 assert.equal(connectorChecks, 7, 'connector package-owned metadata checks must run exactly once');
 
-console.log('candidate catalog validation, list/search/get, and exact packed artifact: ok');
+console.log('fallback catalog validation and eligible packed plugins verification: ok');

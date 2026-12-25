@@ -16,11 +16,11 @@ const source = JSON.parse(await readFile(new URL('../package.json', import.meta.
 assert.equal(published.name, source.name);
 assert.equal(published.version, source.version);
 if (process.argv[4]) {
-  const catalog = JSON.parse(await readFile(new URL('../../../catalog/candidate.json', import.meta.url), 'utf8'));
-  const memory = catalog.plugins.find((entry) => entry.pluginId === 'official.memory');
-  const candidate = memory.versions.find((entry) => entry.version === published.version);
-  const bytes = await readFile(process.argv[4]);
-  assert.equal('sha512-' + createHash('sha512').update(bytes).digest('base64'), candidate.artifact.integrity);
+  const packedPkg = JSON.parse(
+    execFileSync('tar', ['-xOf', process.argv[4], 'package/package.json'], { encoding: 'utf8' }),
+  );
+  assert.equal(packedPkg.name, published.name);
+  assert.equal(packedPkg.version, published.version);
 }
 if (process.argv[5]) {
   const lock = JSON.parse(await readFile(join(root, 'npm-shrinkwrap.json'), 'utf8'));

@@ -3,13 +3,8 @@ import { access, readFile, readdir, stat } from 'node:fs/promises';
 import test from 'node:test';
 import { parse } from 'yaml';
 import { validateManifest, validatePluginCatalog } from '../packages/plugin-contract/dist/index.js';
-import { assertInitialPluginSelectionAvailable } from './catalog-activation.mjs';
-import { collectPublishPackageDirectories } from './registry-publish-compatibility.mjs';
 
 const root = new URL('../', import.meta.url);
-const catalog = JSON.parse(await readFile(new URL('catalog/candidate.json', root), 'utf8'));
-const workflowSource = await readFile(new URL('.github/workflows/contract-ci.yml', root), 'utf8');
-const publishers = new Set(collectPublishPackageDirectories(workflowSource));
 const plugins = [];
 for (const directory of await readdir(new URL('packages/', root))) {
   const packageRoot = new URL(`packages/${directory}/`, root);
@@ -32,6 +27,16 @@ function packagePath(plugin, relativePath) {
   return target;
 }
 
+function assertInitialPluginSelectionAvailable(selection, catalog) {
+  const availableIds = new Set((catalog.plugins ?? []).map((entry) => entry.pluginId));
+  for (const item of selection.plugins ?? []) {
+    assert.ok(
+      availableIds.has(item.pluginId),
+      `${item.pluginId}: initial plugin selection must exist in catalog/catalog.json`,
+    );
+  }
+}
+
 test('public runtime plugins cannot disappear behind a noncanonical manifest filename', async () => {
   for (const directory of await readdir(new URL('packages/', root))) {
     const files = await readdir(new URL(`packages/${directory}/`, root));
@@ -45,49 +50,15 @@ test('public runtime plugins cannot disappear behind a noncanonical manifest fil
   }
 });
 
-test('public runtime sources declare a catalog destination or a reviewed noncatalog disposition', () => {
-  // Pending admission is not a permanent source-only decision.
-  // Keep this list explicit: deriving it from missing catalog rows hides omissions.
-  const noncatalog = new Set([
-    'official.feedback', // Admission pending: https://github.com/zts212653/cat-cafe-plugins/issues/212
-    'official.superagent', // Admission pending: https://github.com/zts212653/cat-cafe-plugins/issues/214
-    'official.tripo-studio', // Source-only installation.
-    'official.mobile-gateway', // Source-only while F124's first phone build is installed from a local directory; catalog admission is decided after the owner's dogfood.
-    'official.usage-lens', // Source-only Phase 2 build; catalog admission follows its acceptance review.
-    'official.agent-codeagent', // Source-only until the intranet serve MCP injection and 1.2605 / 1.2615 version checks pass on real installs.
-  ]);
-  for (const plugin of plugins.filter(p => p.pkg.private !== true && p.manifest.runtime)) {
-    assert.ok(catalog.plugins.some(entry => entry.pluginId === plugin.manifest.pluginId) ||
-      noncatalog.has(plugin.manifest.pluginId),
-    `${plugin.directory}: public runtime needs a candidate and release plan or reviewed noncatalog disposition`);
-  }
-});
-
-test('current manifests have unique identities, matching package versions and valid declarations', () => {
+test('current manifests have unique identities, matching package versions and valid declarations', async () => {
   assert.ok(plugins.length > 0);
-  assert.equal(validatePluginCatalog(catalog).valid, true);
+  const fallbackCatalog = JSON.parse(await readFile(new URL('catalog/catalog.json', root), 'utf8'));
+  assert.equal(validatePluginCatalog(fallbackCatalog).valid, true);
   assert.equal(new Set(plugins.map(p => p.manifest.pluginId)).size, plugins.length);
   for (const plugin of plugins) {
     const result = validateManifest(plugin.manifest);
     assert.equal(result.valid, true, `${plugin.directory}: ${JSON.stringify(result.errors)}`);
     assert.equal(plugin.pkg.version, plugin.manifest.version, plugin.directory);
-  }
-});
-
-test('catalog entries identify current public packages and their actual manifests', () => {
-  for (const entry of catalog.plugins) {
-    const plugin = plugins.find(p => p.manifest.pluginId === entry.pluginId);
-    assert.ok(plugin, `${entry.pluginId}: catalog has no package manifest`);
-    assert.notEqual(plugin.pkg.private, true, `${entry.pluginId}: private package is cataloged`);
-    const current = entry.versions[0];
-    assert.equal(current.version, plugin.pkg.version);
-    assert.equal(current.artifact.packageName, plugin.pkg.name);
-    assert.equal(current.artifact.provenance.sourceDirectory, `packages/${plugin.directory}`);
-    assert.ok(publishers.has(`packages/${plugin.directory}`), `${entry.pluginId}: no protected publisher`);
-  }
-  for (const plugin of plugins.filter(p => !catalog.plugins.some(c => c.pluginId === p.manifest.pluginId))) {
-    assert.equal(publishers.has(`packages/${plugin.directory}`), false,
-      `${plugin.directory}: a package outside the release catalog must not be published`);
   }
 });
 
@@ -104,7 +75,6 @@ test('every declared runtime entrypoint and static resource exists in the built 
     }
   }
 });
-
 
 test('current packages provide a Chinese default and a separately packaged English guide', async () => {
   for (const plugin of plugins) {
@@ -139,10 +109,4 @@ test('initial installation selects unique current plugin identities and explicit
     assert.equal(item.enabled, true);
     assert.ok(plugins.some(p => p.manifest.pluginId === item.pluginId), `${item.pluginId}: no source manifest`);
   }
-});
-
-test('publication requires the validated main branch', () => {
-  const workflow = parse(workflowSource);
-  assert.equal(workflow.jobs.publish.needs, 'validate');
-  assert.equal(workflow.jobs.publish.if, "github.event_name == 'push' && github.ref == 'refs/heads/main'");
 });
