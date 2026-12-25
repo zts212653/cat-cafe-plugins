@@ -64,6 +64,17 @@ final class FollowNewestTests: XCTestCase {
         XCTAssertTrue(list.arrived(version: 3), "though it was long, and measured only then")
     }
 
+    /// A jump to a quoted message takes over from a drag that was still ending.
+    func testComingToRestElsewhereEndsTheDrag() {
+        var list = FollowNewest(version: 1)
+        list.grabbed(version: 1)
+        list.reached(bottom: false, version: 1)
+        list.rest(version: 1)
+        XCTAssertFalse(list.arrived(version: 2))
+        list.reached(bottom: true, version: 2)
+        XCTAssertTrue(list.arrived(version: 3), "back at the bottom, it follows again")
+    }
+
     func testWhatTheOwnerWritesIsFollowedFromAnywhereAndThoughItIsLong() {
         var list = FollowNewest(version: 1)
         list.reached(bottom: false, version: 1)

@@ -38,16 +38,16 @@ public struct FollowNewest: Equatable, Sendable {
 
     /// A finger takes the list: nothing scrolls it until `released`.
     public mutating func grabbed(version: Int) {
-        held = true
         rest(version: version)
+        held = true
     }
 
     /// The finger is off and the list has stopped. True: it is still at the bottom and something came meanwhile, so
     /// scroll to it, then `settled`.
     public mutating func released(version: Int) -> Bool {
         guard held else { return false }
-        held = false
         if nearBottom, version != seen {
+            held = false
             following = true
             return true
         }
@@ -57,6 +57,7 @@ public struct FollowNewest: Equatable, Sendable {
 
     /// Where the list is now is where the reader wants it.
     public mutating func rest(version: Int) {
+        held = false
         seen = version
         following = nearBottom
     }

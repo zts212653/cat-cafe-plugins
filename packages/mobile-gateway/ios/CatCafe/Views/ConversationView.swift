@@ -614,7 +614,9 @@ struct ConversationScreen: View {
                 try? await Task.sleep(for: .milliseconds(700))
                 guard !Task.isCancelled else { return }
                 viewport.pagingReady = true
-                // Only a short conversation that fits on screen pages right away.
+                // Only a short conversation that fits on screen pages right away. The list itself is asked: the last
+                // report can be from before it was at the newest message.
+                if let list = viewport.list { viewport.nearTop = list.above < ScrollEdges.topReach }
                 if viewport.follow.following { maybeLoadOlder(proxy) }
             }
         }
@@ -629,12 +631,12 @@ struct ConversationScreen: View {
     /// A long message is measured over several frames, more of them on a busy phone, and until then a scroll stops
     /// short of its end: scroll until the bottom stays in reach. Never under a finger: it waits for a tap to be over, and
     /// a drag cancels it.
-    private func bringToNewest(_ proxy: ScrollViewProxy) {
-        func scroll() {
+    private func bringToNewest(_ proxy: ScrollViewProxy, animated: Bool = true) {
+        func scroll(animated: Bool = true) {
             if viewport.touched { return }
-            withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("bottom", anchor: .bottom) }
+            withAnimation(animated ? .easeOut(duration: 0.2) : nil) { proxy.scrollTo("bottom", anchor: .bottom) }
         }
-        scroll()
+        scroll(animated: animated)
         viewport.settling?.cancel()
         viewport.settling = Task {
             var inReach = 0, tries = 0
@@ -643,7 +645,9 @@ struct ConversationScreen: View {
                 guard !Task.isCancelled else { return }
                 if viewport.touched { continue }
                 tries += 1
-                inReach = viewport.follow.nearBottom ? inReach + 1 : 0
+                let there = viewport.list.map { $0.below < ScrollEdges.bottomReach } ?? viewport.follow.nearBottom
+                if there { viewport.follow.reached(bottom: true, version: store.version) }
+                inReach = there ? inReach + 1 : 0
                 if inReach < 3 { scroll() }
             }
             viewport.follow.settled(version: store.version)
@@ -686,11 +690,20 @@ struct ConversationScreen: View {
         Task { await loadOlder(proxy) }
     }
 
-    /// Loads one older page and keeps the message that was on top where it was.
+    /// Loads one older page and leaves the reader where they were: at the newest message, when the conversation was short
+    /// enough to show both ends, or at the message on top.
     private func loadOlder(_ proxy: ScrollViewProxy) async {
-        let anchor = store.rows.first(where: { if case .message = $0 { true } else { false } })?.id
+        let oldest = store.messages.first?.id
         await store.loadOlder()
-        if let anchor { proxy.scrollTo(anchor, anchor: .top) }
+        guard store.messages.first?.id != oldest else { return }
+        let following = viewport.follow.following && !viewport.touched
+        let top = store.rows.first { row in
+            if case .message = row { viewport.visibleRows.contains(row.id) } else { false }
+        }?.id
+        // A scroll goes by the last layout. Without the new rows in it, it ends at the first of them, a page too far up;
+        // so they are laid out now, before anything is drawn.
+        viewport.list?.window?.layoutIfNeeded()
+        if following { bringToNewest(proxy, animated: false) } else if let top { proxy.scrollTo(top, anchor: .top) }
     }
 
     @ViewBuilder private var emptyState: some View {
@@ -890,6 +903,12 @@ struct ConversationScreen: View {
     }
 }
 
+private extension UIScrollView {
+    /// What there is to scroll above what is on screen, and below it.
+    var above: CGFloat { bounds.minY + adjustedContentInset.top }
+    var below: CGFloat { contentSize.height + adjustedContentInset.bottom - bounds.maxY }
+}
+
 /// Behind a scroll view's content: finds the scroll view it is in.
 private struct ListFinder: UIViewRepresentable {
     let found: (UIScrollView) -> Void
@@ -928,6 +947,10 @@ private struct ScrollEdges: ViewModifier {
         return false
     }
 
+    /// How close to the oldest loaded message, and to the end of the newest, counts as there.
+    static let topReach: CGFloat = 240
+    static let bottomReach: CGFloat = 120
+
     private struct Edges: Equatable {
         let top: Bool
         let bottom: Bool
@@ -939,8 +962,8 @@ private struct ScrollEdges: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 18.0, *) {
             content.onScrollGeometryChange(for: Edges.self) { geometry in
-                Edges(top: geometry.visibleRect.minY < 240,
-                      bottom: geometry.contentSize.height - geometry.visibleRect.maxY < 120)
+                Edges(top: geometry.visibleRect.minY < Self.topReach,
+                      bottom: geometry.contentSize.height - geometry.visibleRect.maxY < Self.bottomReach)
             } action: { _, edges in
                 onChange(edges.top, edges.bottom)
             }

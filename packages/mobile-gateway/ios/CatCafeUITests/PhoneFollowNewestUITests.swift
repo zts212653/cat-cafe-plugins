@@ -1,7 +1,7 @@
 import XCTest
 
-/// An open conversation resting at its newest message stays there as more arrive, however long; a reader who scrolled
-/// up is left where they are.
+/// A conversation opens at its newest message and stays there as more arrive, however long; a reader who scrolled up is
+/// left where they are, also as older messages load above.
 final class PhoneFollowNewestUITests: XCTestCase {
     private let app = XCUIApplication()
     private var mock: MockGateway!
@@ -31,6 +31,25 @@ final class PhoneFollowNewestUITests: XCTestCase {
         e.exists && e.frame.maxY > app.frame.minY + 60 && e.frame.maxY < element("composerField").frame.minY + 20
     }
 
+    /// The messages on screen that hold these words, from the top, and where each starts.
+    private func shown(_ holding: String) throws -> [(words: String, y: CGFloat)] {
+        let top = app.frame.minY + 120, bottom = element("composerField").frame.minY
+        var found: [(words: String, y: CGFloat)] = []
+        func look(_ e: XCUIElementSnapshot) {
+            if e.elementType == .textView, let words = e.value as? String, words.contains(holding),
+               e.frame.minY > top, e.frame.minY < bottom { found.append((words, e.frame.minY)) }
+            e.children.forEach(look)
+        }
+        look(try app.snapshot())
+        return found.sorted { $0.y < $1.y }
+    }
+
+    private func drag(from: CGFloat, to: CGFloat, hold: TimeInterval = 0) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: to)),
+                   withVelocity: .slow, thenHoldForDuration: hold)
+    }
+
     /// One short message after another, as a reply being written brings them, while the test goes on.
     private func keepSaying(_ mark: String, in conversation: String, times: Int) -> XCTestExpectation {
         let said = expectation(description: "said \(mark)")
@@ -54,9 +73,20 @@ final class PhoneFollowNewestUITests: XCTestCase {
         try XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent(label + ".png"))
     }
 
+    /// So many short messages, there before the conversation is opened.
+    private func seed(_ mark: String, _ count: Int) throws {
+        mock = try XCTUnwrap(MockGateway(link: try pairLink()))
+        for n in 1...count { say("\(mark) 第 \(n) 句") }
+    }
+
+    private func pairLink() throws -> String {
+        guard let link = env["CATCAFE_PAIR_LINK"] else { throw XCTSkip("Requires the local DevMock") }
+        return link
+    }
+
     private func open() throws {
         continueAfterFailure = false
-        guard let link = env["CATCAFE_PAIR_LINK"] else { throw XCTSkip("Requires the local DevMock") }
+        let link = try pairLink()
         mock = try XCTUnwrap(MockGateway(link: link))
         app.launchArguments = ["-AppleLanguages", "(zh-Hans,en)", "-AppleLocale", "zh_CN"]
         app.launchEnvironment["CATCAFE_UI_LANGUAGE"] = "zh"
@@ -73,6 +103,40 @@ final class PhoneFollowNewestUITests: XCTestCase {
         app.buttons["row-\(conversation)"].tap()
         XCTAssertTrue(element("composerField").waitForExistence(timeout: 12))
         sleep(2)
+    }
+
+    /// The second time, the list first shows what the phone kept of the conversation, and an older page is there to load.
+    func testItOpensAtTheNewestMessageEveryTime() throws {
+        for round in 1...4 {
+            let mark = "种\(round)-\(Int.random(in: 1000...9999))"
+            try seed(mark, 45)
+            try open()
+            try shot("follow-open-\(round)")
+            XCTAssertTrue(onScreen(words("\(mark) 第 45 句")), "round \(round): opened somewhere else")
+            let more = long("开\(round)-\(mark)")
+            say(more)
+            sleep(4)
+            XCTAssertTrue(endIsOnScreen(words("开\(round)-\(mark) 第 40 行")), "round \(round): what came next was not followed")
+            app.terminate()
+        }
+    }
+
+    func testScrollingUpThroughOlderPagesSkipsNothing() throws {
+        let mark = "页-\(Int.random(in: 1000...9999))"
+        try seed(mark, 90)
+        try open()
+        var reached = 91
+        for step in 1...30 where reached > 12 {
+            let numbers = try shown(mark).compactMap { Int($0.words.filter(\.isNumber).dropFirst(4)) }
+            let (first, last) = (try XCTUnwrap(numbers.min()), try XCTUnwrap(numbers.max()))
+            if last < reached - 1 { try shot("follow-pages-skipped") }
+            XCTAssertGreaterThanOrEqual(last, reached - 1, "step \(step): from \(reached) it went on at \(last)")
+            reached = min(reached, first)
+            drag(from: 0.32, to: 0.7, hold: 0.1)
+            sleep(1)
+        }
+        try shot("follow-pages")
+        XCTAssertLessThanOrEqual(reached, 12, "never got to the older pages")
     }
 
     func testALongMessageFromAnotherDeviceIsFollowedAndSoIsTheReplyToIt() throws {
@@ -114,15 +178,18 @@ final class PhoneFollowNewestUITests: XCTestCase {
         say(long(mark))
         sleep(4)
         XCTAssertTrue(endIsOnScreen(words("\(mark) 第 40 行")))
-        let said = keepSaying(mark + " 边写边来", in: conversation, times: 40)
+        let said = keepSaying(mark + " 边写边来", in: conversation, times: 60)
         Thread.sleep(forTimeInterval: 0.5)
-        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
-        from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75)),
-                   withVelocity: .slow, thenHoldForDuration: 0)
+        drag(from: 0.35, to: 0.75)
+        let letGo = try shown("边写边来")
+        try shot("follow-drag-let-go")
         wait(for: [said], timeout: 60)
         sleep(2)
+        let after = try shown("边写边来")
         try shot("follow-drag")
-        XCTAssertFalse(onScreen(words("\(mark) 边写边来 第 40 句")), "the reader was pulled down")
+        let one = try XCTUnwrap(letGo.first, "nothing to go by")
+        let same = try XCTUnwrap(after.first { $0.words == one.words }, "the reader was taken away from \(one.words)")
+        XCTAssertEqual(same.y, one.y, accuracy: 4, "\(one.words) moved")
     }
 
     func testOpeningAtAnOlderMessageStaysThereWhileOthersComeIn() throws {
