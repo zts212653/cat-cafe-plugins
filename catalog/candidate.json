@@ -1621,6 +1621,23 @@
       ],
       "versions": [
         {
+          "version": "0.1.0-alpha.55",
+          "contractVersion": "0.1.0",
+          "manifestPath": "plugin.yaml",
+          "artifact": {
+            "kind": "npm",
+            "packageName": "@clowder-ai/companion",
+            "version": "0.1.0-alpha.55",
+            "tarballUrl": "https://registry.npmjs.org/@clowder-ai/companion/-/companion-0.1.0-alpha.55.tgz",
+            "integrity": "sha512-1EzKfG5/OaEZRMtuIgfg+kqGZhnQH8phNDKKt1nmVtb3GJc0qEc5uiO586EEXx1RmR3Xc+PB1VSnmJg2Zqtpgw==",
+            "shasum": "0a24895babcac9314b4dd6b42214af572cf3a40f",
+            "provenance": {
+              "repository": "https://github.com/zts212653/cat-cafe-plugins",
+              "sourceDirectory": "packages/companion"
+            }
+          }
+        },
+        {
           "version": "0.1.0-alpha.54",
           "contractVersion": "0.1.0",
           "manifestPath": "plugin.yaml",

@@ -17,7 +17,7 @@ export async function body(reads, { waitForRead = true, sceneFields = ['box'], h
   class Image { /** @param {string} _url */ set src(_url) { if (holdAtlases) held.push(this); else queueMicrotask(() => this.onload()); } }   // every atlas loads (it is never drawn)
   const loadAtlases = () => { for (const image of held.splice(0)) image.onload(); };
   const view = {
-    document: doc, performance: { now: () => t }, Image,
+    document: doc, performance: { now: () => t }, Image, createImageBitmap: async image => ({ decoded: image }),
     devicePixelRatio: 1, innerWidth: AREA[0], innerHeight: AREA[1], console,
     requestAnimationFrame: callback => { frames.set(++nextFrame, callback); return nextFrame; },
     cancelAnimationFrame: id => frames.delete(id),

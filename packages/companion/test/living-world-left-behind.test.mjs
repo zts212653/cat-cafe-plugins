@@ -16,18 +16,31 @@ const settledAt = (x, extra = {}, options) => {
 const gap = (w, x0, x1) => { const { cat, S } = w.brain; return cat.seg !== 'floorL' ? Infinity : Math.max(0, x0 - cat.fx, cat.fx - x1) / S.size; };
 const FAR = 1.5;
 
-test('his sheet: he studies it, gets up and walks off; it is gone within a few seconds, and out of the kept scene', () => {
+/** the sheet's middle, from him on the side he faces, in his heights */
+const sheetAt = w => { const i = w.brain.info(); return i.sheet && ((i.sheet[0] + i.sheet[1]) / 2 - i.fx) * i.facing / i.size; };
+
+test('a sheet of his own comes out from under him and goes back there: never out of nothing beside him, and nothing is left', () => {
+  // it had faded in beside him, and lay there after he had looked up at you: read as something brought to you (80 of 100, 12-24)
+  let studied = 0;
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const w = settledAt(0.2, {}, { seed }); let was = null, out = 0, first = null, last = null;
+    for (let k = 0; k < 6; k++) { w.brain.draftNext(true); w.run(60000, () => {
+      const at = sheetAt(w);
+      if (at != null) { if (was == null) first = at; else assert.ok(Math.abs(at - was) < 0.2, `seed ${seed}: it goes with his paw`); out = Math.max(out, at); last = at; }
+      else if (was != null) { studied++; assert.ok(first < 0.05 && last < 0.05 && out > 0.5, `seed ${seed}: from under him (${first}), out before him (${out}), and back (${last})`); assert.equal(w.engine.snapshot().paper, null); out = 0; }
+      was = at;
+    }); }
+  }
+  assert.ok(studied > 6, `${studied}`);
+});
+
+test('the sheet you give him: he studies it, and puts it away under him', () => {
   for (const seed of [1, 2, 3, 4]) {
     const w = settledAt(0.2, {}, { seed });
     w.engine.give('draft');
     assert.ok(until(w, 15000, i => i.draft), 'he studies it');
-    assert.ok(until(w, 20000, i => !i.draft), 'and is done');
-    assert.ok(w.brain.info().sheet, 'it lies by him while he sits there');
-    w.brain.walkTo(w.engine.view.W * 0.75);
-    assert.ok(until(w, 20000, () => { const s = w.brain.info().sheet; return !s || gap(w, ...s) > FAR; }), 'he walks off');
-    w.run(4000);
-    assert.equal(w.brain.info().sheet, null, `seed ${seed}: the sheet is not left on the desktop`);
-    assert.equal(w.engine.snapshot().paper, null, 'nor kept in the scene');
+    let last = null; assert.ok(until(w, 20000, i => { last = sheetAt(w) ?? last; return !i.draft; }), 'and is done');
+    assert.equal(w.brain.info().sheet, null); assert.ok(last < 0.05, `seed ${seed}: ${last}`);
   }
 });
 
@@ -78,7 +91,7 @@ test('the ball: still there to throw a minute after he has gone, not for good; p
 });
 
 test('his own life for ten minutes with a toy now and then: nothing of his lies about without him', () => {
-  let sheets = 0, planes = 0;
+  let planes = 0;
   for (const seed of [1, 2, 3, 4, 5, 6]) {
     const w = settledAt(0.4, {}, { seed });
     const since = { sheet: null, plane: null };
@@ -91,11 +104,11 @@ test('his own life for ten minutes with a toy now and then: nothing of his lies 
         const left = { sheet: i.sheet && !waits && gap(w, ...i.sheet) > FAR, plane: idle && gap(w, i.plane.x, i.plane.x) > FAR };
         for (const key of ['sheet', 'plane']) {
           if (!left[key]) { since[key] = null; continue; }
-          if (since[key] == null) { since[key] = w.now(); if (key === 'sheet') sheets++; else planes++; }
+          if (since[key] == null) { since[key] = w.now(); planes += key === 'plane'; }
           assert.ok(w.now() - since[key] < 4000, `seed ${seed} at ${w.now()}: his ${key} lies there without him (${JSON.stringify(i)})`);
         }
       });
     }
   }
-  assert.ok(sheets >= 6 && planes >= 3, `he did leave some (${sheets} sheets, ${planes} planes)`);
+  assert.ok(planes >= 3, `he did leave some (${planes} planes)`);
 });

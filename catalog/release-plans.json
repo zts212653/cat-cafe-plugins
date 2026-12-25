@@ -191,6 +191,17 @@
     },
     {
       "pluginId": "official.companion",
+      "version": "0.1.0-alpha.55",
+      "integrity": "sha512-1EzKfG5/OaEZRMtuIgfg+kqGZhnQH8phNDKKt1nmVtb3GJc0qEc5uiO586EEXx1RmR3Xc+PB1VSnmJg2Zqtpgw==",
+      "disposition": "defer",
+      "owner": "opus56",
+      "reviewBy": "2027-01-08T08:00:00Z",
+      "sourceRef": "https://github.com/zts212653/cat-cafe-plugins/pull/429",
+      "reason": "What he brings can be told apart at a glance (Opus 5.6). On the owner's desktop 0.1.0-alpha.54 read as \"something was brought\" when something waited for a decision, and an own sheet of paper read as a delivery. Now he fetches a \"?\" sign for what waits and a letter for what came from beyond the screen's edge, and takes them away again; what he studies is his own sketchbook. He changes the way he sits 1.5 times a minute, not 4.3, with longer idles, a yawn, a stretch and a scratch. The atlases stay decoded: past 256 MB together every change of clip would have held him for 140-300 ms. Contract and bridge are unchanged.",
+      "condition": "Upgrade the home instance only after a cat-cafe Host that admits this exact archive with the scene-box and body-gift grants is running. Activate after the owner has seen him come on his Mac."
+    },
+    {
+      "pluginId": "official.companion",
       "version": "0.1.0-alpha.54",
       "integrity": "sha512-0RjqjMnU+qALuLt5116LBAK4zslh7KU+/LIiQA6A+VbNopRNYOGInmsl2dLCHfQ7Rd7QmiGI7Kg+M9hA3xS8og==",
       "disposition": "defer",
