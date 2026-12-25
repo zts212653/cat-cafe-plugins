@@ -312,6 +312,24 @@ test('a toy or a sheet for him while he is beyond the edge: he comes in for it',
   }
 });
 
+test('a toy or a sheet for him as he comes back from taking it away: not beyond the edge either', () => {
+  for (const seed of SEEDS) for (const gift of ['ball', 'draft', 'plane', 'box']) for (const after of [0, 400, 900, 1500]) {
+    const w = desk({ seed, x: 0.1 }), { W } = w.engine.view, inside = i => i.fx > 40 && i.fx < W - 40;
+    w.tell({ deliveredAt: 100 }); assert.ok(until(w, 40000, i => laid('paper')(i) && front(i)));
+    w.tell(); assert.ok(until(w, 40000, i => !i.thing)); w.run(after); w.engine.give(gift);
+    w.run(15000, () => { const i = w.brain.info(); assert.ok(inside(i) || !(i.draft || i.settled || i.play), `seed ${seed} ${gift} ${after}: ${i.clip} at ${Math.round(i.fx)}`); });
+  }
+});
+
+test('his sheet given out there and his box before he sits down to it: neither makes him forget the letter', () => {
+  for (const seed of SEEDS) for (const x of [0.1, 0.9]) for (const after of [0, 300, 900, 1500, 2100]) {
+    const w = desk({ seed, x, px: x }); w.engine.layout(560, 860, 150); w.tell({ deliveredAt: 100 });
+    assert.ok(until(w, 30000, i => i.fx < 20 || i.fx > 540)); w.engine.give('draft');
+    assert.ok(until(w, 30000, () => w.brain.S.idle.giftDraft)); w.run(after); w.engine.give('box');
+    assert.ok(until(w, 90000, i => laid('paper')(i) && i.settled), `seed ${seed}, at ${x}, ${after} ms`);
+  }
+});
+
 test('a press on what he brought is one on him: it opens his menu', () => {
   const w = desk();
   w.tell({ deliveredAt: 100 });
@@ -446,6 +464,37 @@ test('reduced motion: he is simply there, the letter or the 「?」 by him, and 
     assert.equal(w.brain.info().thing, null);
     assert.ok(w.brain.info().fx > 0 && w.brain.info().fx < w.engine.view.W);
   }
+});
+
+// 奶盖's review of #429: he was put down beyond the edge, or what he had in his mouth was not drawn and never done with, or it
+// hung in the air
+test('reduced motion set on the way: what he brings lies there by him at once, or is gone; he is on screen', () => {
+  const on = w => { const { fx } = w.brain.cat; return fx > 40 && fx < w.engine.view.W - 40; };
+  const rests = w => { const r = w.brain.thingRect(); return !!r && Math.abs(r.y + r.h - floor) < 1; };
+  let floor;
+  { const w = desk(); w.tell({ deliveredAt: 100 }); assert.ok(until(w, 40000, i => laid('paper')(i) && front(i))); const r = w.brain.thingRect(); floor = r.y + r.h; }
+  for (const [thing, kind] of [['askedAt', 'ask'], ['deliveredAt', 'paper']]) for (let after = 0; after <= 16000; after += 700) {
+    let still = false; const w = desk({ reducedMotion: () => still }), at = `${kind}, ${after} ms`;
+    w.tell({ [thing]: 100 }); w.run(after); still = true; w.run(500);
+    assert.ok(laid(kind)(w.brain.info()) && rests(w) && on(w), `${at} on his way with it: it lies there`);
+    const { fx } = w.brain.cat; still = false; w.run(48); assert.ok(Math.abs(w.brain.cat.fx - fx) < 20 && rests(w), `${at}: moving again, he goes on from there`); still = true; w.run(16);
+    w.run(STAY_MS[kind] + 2000);
+    assert.ok(!w.brain.info().thing && on(w), `${at}: he does not stay for ever`);
+  }
+  for (let after = 0; after <= 16000; after += 700) {
+    let still = false; const w = desk({ reducedMotion: () => still });
+    w.tell({ deliveredAt: 100 }); assert.ok(until(w, 40000, i => laid('paper')(i) && front(i)));
+    w.tell(); w.run(after); still = true; w.run(500);
+    assert.ok(!w.brain.info().thing && on(w), `${after} ms on his way out with it`);
+  }
+  for (const width of [420, 560, 700]) for (const x of [0.1, 0.5, 0.9]) {
+    const w = desk({ x, reducedMotion: () => true }); w.engine.layout(width, 860, 150); w.engine.give('box'); w.run(100); w.brain.T.box.x = width / 2; w.tell({ askedAt: 100 }); w.run(1000);
+    const r = w.brain.thingRect(); assert.ok(r && r.x >= 0 && r.x + r.w <= width, `a window ${width} wide, he at ${x}: all of it on screen`);
+  }
+  let still = false; const w = desk({ reducedMotion: () => still });
+  w.tell({ deliveredAt: 100 }); assert.ok(until(w, 40000, i => i.thing?.held && i.fx > 200 && i.fx < w.engine.view.W - 200));
+  w.engine.give('ball'); assert.ok(until(w, 3000, i => laid('paper')(i))); still = true; w.run(500);
+  assert.ok(rests(w), 'let go of as he goes for the ball: down, not in the air');
 });
 
 test('with cats at work he studies his draft more often than with nobody at work; an older Host changes nothing', () => {

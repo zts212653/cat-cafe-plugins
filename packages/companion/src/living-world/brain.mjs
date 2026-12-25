@@ -726,8 +726,9 @@ const tripPending = () => CLIMB && S.goal.kind === 'idle' && !!S.idle && !!S.idl
 // first pose he gets to: he stops there and giftStep takes it on the next frame; a walk is cut short for it. (He used to
 // finish them first: his walk, sitting down, turning to the front, or off up the wall)
 const toyWaits = () => !!gift && cat.seg === 'floorL' && !cat.wall && !pastEdge();
-// beyond the ends of the floor, on his way out for something or in with it (setOut); by the wall he climbs he is too, a little
-const pastEdge = () => { const fl = seg('floorL'); return cat.seg === 'floorL' && !!S.idle && ['out', 'visit', 'in'].includes(S.idle.spot.key) && (cat.fx < fl.x0 - 1 || cat.fx > fl.x1 + 1); };
+// beyond the ends of the floor, on his way out for something, in with it or back from there (setOut); by the wall he climbs
+// he is too, a little
+const pastEdge = () => { const fl = seg('floorL'); return cat.seg === 'floorL' && !cat.wall && !tripPending() && (cat.fx < fl.x0 - 1 || cat.fx > fl.x1 + 1); };
 // ---- the brain: called when a clip ends on a hub, when a held hub frame is over, and when an idle reaches its exit
 function decide(hub, from) {
   if (cat.wantReact) { const why = cat.wantReact, n = reactFor(why, hub); cat.wantReact = null; if (n) return startReact(n, why); }
@@ -2343,7 +2344,7 @@ function wakeFromStill() {
 }
 function reducedPose() {
   const t = targetOf(); if (t) { cat.seg = t.seg; cat.fx = t.x; }
-  cat.path = null; cat.walk = null; cat.fade = null; cat.hop = null; cat.bridge = null; cat.react = null; cat.wantReact = null; cat.wall = null; cat.rev = false; cat.draft = null; cat.xa = null; cat.play = null; cat.pounce = null; cat.run = null; cat.sq = null; cat.ease = null; cat.back = false; cat.alpha = 1; cat.goalVer = S.goalVer; cat.holdMs = 1e9;
+  cat.path = null; cat.walk = null; cat.fade = null; cat.hop = null; cat.bridge = null; cat.react = null; cat.wantReact = null; cat.wall = null; cat.rev = false; cat.draft = null; cat.xa = null; cat.play = null; cat.pounce = null; cat.run = null; cat.sq = null; cat.ease = null; cat.back = false; cat.glide = null; cat.alpha = 1; cat.goalVer = S.goalVer; cat.holdMs = 1e9;
   cat.act = 'idle'; cat.clip = 'hub-' + (S.restHub || 'FS');
   cat.i = 0; const s = seg(cat.seg); if (s) cat.fy = s.y;
 }
@@ -2608,8 +2609,8 @@ function onToy(x) {
   return !!r && on(r.x, r.x + r.w);
 }
 const reachPx = () => things.reach(C['ws-to-crouch']) * V.k;
-function visitSpot() {
-  const fl = seg('floorL'), b = boxGeom(), size = S.size, D = holding() ? reachPx() + things.size(thing.kind, V.k).w / 2 : 0;
+function visitSpot(kind = holding() && thing.kind) {
+  const fl = seg('floorL'), b = boxGeom(), size = S.size, D = kind && CARRY ? reachPx() + things.size(kind, V.k).w / 2 : 0;
   const you = S.ptr.x >= 0 ? clamp(S.ptr.x, 0.2 * V.W, 0.8 * V.W) : 0.5 * V.W, far = x => Math.abs(x - cat.fx);
   // room for him, and for what he brings on the side he comes facing
   const fits = x => { const d = Math.sign(x - cat.fx) || cat.facing, x0 = Math.min(x - 0.5 * size, x + d * D), x1 = Math.max(x + 0.5 * size, x + d * D);
@@ -2650,14 +2651,17 @@ function setOut() {
 }
 function visitStep(dt) {
   const you = withYou(), busy = you || cat.react || cat.wantReact || cat.wall || cat.hop || cat.fade || S.ptr.down || boxDrag;
-  const there = !CARRY || !!(thing && !thing.held);
+  const there = !CARRY || !!(thing && !thing.held && thing.kind === toSee());
   if (visits.step(S.simT, dt, { free: !busy, withYou: you, there, on: S.behavior }) === 'come') putAway();
   if (reduced()) return stillThing();
   if (holding() && you) letGo();
   // his own life is off: what lies there is not left lying
   if (thing && !holding() && !S.behavior && !gift && !cat.play) { goneThing = { ...thing, gone: S.simT }; thing = null; }
   // wanted while he is out there: in first (he sat down to a sheet you gave him with half of him off the screen)
-  if (you && pastEdge() && !cat.play && S.idle && S.idle.spot.key !== 'in') { const at = floorSpotNear(cat.fx); goIdleAt({ ...at, key: 'in', near: 0.1 }); }
+  if (you && pastEdge() && !cat.play && S.idle && S.idle.spot.key !== 'in') {
+    if (S.idle.giftDraft) { S.idle.giftDraft = false; gift ??= { kind: 'draft', t: S.simT }; }   // the sheet you gave him is laid once he is in
+    goIdleAt({ ...floorSpotNear(cat.fx), key: 'in', near: 0.1 });
+  }
   if (!you && S.idle && !cat.wall && !cat.hop && !cat.fade) setOut();
 }
 /** Each frame, once he has moved: what he holds goes with him, till he does something he has no mouth free for; let go of, it falls. */
@@ -2678,14 +2682,17 @@ function letGo() {
 }
 /** Held still: it is simply there beside him, and gone again. */
 function stillThing() {
-  const kind = toSee(), here = S.idle && S.idle.spot.key === 'visit';
-  if (thing && thing.kind !== kind) thing = null;
-  if (kind && !here) { goIdleAt(visitSpot()); cat.clip = 'hub-FS'; return; }   // there from the next frame on
-  if (!kind && here) goIdleAt(ownSpot());
+  const kind = toSee(), key = S.idle && S.idle.spot.key, here = key === 'visit';
+  if (thing && (thing.kind !== kind || thing.held)) thing = null;   // in his mouth: laid by him below
+  if (thing) Object.assign(thing, { h: things.down(V.k), v: 0, push: null });
+  if (kind && !here) { goIdleAt(visitSpot(kind)); cat.clip = 'hub-FS'; return; }   // there from the next frame on
+  if (!kind && (here || key === 'it' || key === 'out')) goIdleAt(ownSpot());
   if (!kind || thing || !CARRY) return;
+  const p = targetOf(); cat.seg = p.seg; cat.fx = p.x;   // he was still on his way there
   thing = { kind, held: false, x: 0, h: things.down(V.k), v: 0, slip: 0 };
-  if (!roomFor(cat.facing) && roomFor(-cat.facing)) cat.facing = -cat.facing;
-  thing.x = cat.fx + cat.facing * reachPx();
+  const sides = [cat.facing, -cat.facing], at = d => cat.fx + d * reachPx();
+  cat.facing = sides.find(roomFor) ?? sides.find(d => roomAt(at(d)) === at(d)) ?? cat.facing;   // on a toy rather than off the screen
+  thing.x = roomAt(at(cat.facing));
 }
 let goneThing = null;   // fading out (his own life was turned off while it lay there, or he let go of it at the edge)
 /** His own sheet goes as he sets out with something for you. */
@@ -2719,7 +2726,7 @@ function visitStand(from) {
   const E = errand();
   if (E === 'out' && S.idle.spot.key === 'out') thing = toSee() ? { kind: toSee(), held: true, x: cat.fx, h: 0, v: 0, slip: 0 } : null;   // out of sight: he leaves what is done with, and takes the next
   if (setOut()) return decide('ST', from);
-  if (E === 'it') return play(Math.sign(thing.x - cat.fx) === cat.facing ? 'ws-to-crouch' : 'ws-turn');
+  if (E === 'it') return play((Math.sign(thing.x - cat.fx) || cat.facing) === cat.facing ? 'ws-to-crouch' : 'ws-turn');
   if (holding() && E === 'visit') {
     if (roomFor(cat.facing)) return play('ws-to-crouch');
     if (roomFor(-cat.facing)) return play('ws-turn');
@@ -2728,7 +2735,7 @@ function visitStand(from) {
     return play('ws-to-crouch');   // nowhere at all
   }
   if (!visits.now) return play(DOWN);
-  if (S.idle.nudge) return play(Math.sign(thing.x - cat.fx) === cat.facing ? 'ws-to-crouch' : 'ws-turn');
+  if (S.idle.nudge) return play((Math.sign(thing.x - cat.fx) || cat.facing) === cat.facing ? 'ws-to-crouch' : 'ws-turn');
   const { ask } = visits.now;
   if (ask && WSET && yourSide() !== cat.facing) return play('ws-turn');
   if (ask && IDLES.ST && visits.stands()) return playIdle('ST');
