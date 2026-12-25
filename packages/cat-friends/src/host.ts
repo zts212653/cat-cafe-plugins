@@ -30,6 +30,8 @@ export interface CatFriendsHost {
       readonly deliveryStatus?: string;
       readonly from?: { readonly kind: string; readonly userId?: string };
       readonly contentBlocks?: readonly { readonly type: string; readonly url?: string }[];
+      /** Where the Host keeps what a cat put into the conversation, a picture of its own among it. */
+      readonly extra?: { readonly rich?: { readonly blocks?: readonly { readonly kind: string; readonly items?: readonly { readonly url?: string }[] }[] } };
     } | null>;
     send(input: {
       threadId: string;
