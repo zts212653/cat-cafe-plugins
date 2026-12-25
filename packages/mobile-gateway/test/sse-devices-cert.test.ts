@@ -95,8 +95,8 @@ class StalledResponse extends FakeResponse {
   }
 }
 
-test('a stalled stream is dropped past its unsent-bytes limit and the phone resumes where it stopped', () => {
-  const h = new SseHub({ startId: 100, pingMs: 60_000, maxPendingBytes: 200, focusOf: () => null });
+test('a stalled stream is dropped past its unsent-bytes limit, and the phone that returns is told to read again', () => {
+  const h = new SseHub({ startId: 100, pingMs: 60_000, maxPendingBytes: 400, focusOf: () => null });
   const stalled = new StalledResponse();
   h.attach(stalled as never, 'dev_a', undefined);
   const first = h.publish('status', { n: 1 });
@@ -104,10 +104,30 @@ test('a stalled stream is dropped past its unsent-bytes limit and the phone resu
   for (let n = 2; n <= 6; n += 1) h.publish('status', { n, pad: 'x'.repeat(40) });
   assert.equal(stalled.destroyed, true);
   assert.equal(h.clientCount, 0);
-  const again = new FakeResponse();
+  // What it missed is more than a stream may hold: replaying it would drop this stream too, and the next.
+  const again = new StalledResponse();
   h.attach(again as never, 'dev_a', String(first));
-  const resumed = parseSse(again.text).filter((e) => e.event === 'status');
-  assert.deepEqual(resumed.map((e) => e.data.n), [2, 3, 4, 5, 6]);
+  assert.equal(again.destroyed, false);
+  assert.equal(h.clientCount, 1);
+  const told = parseSse(again.text).filter((e) => e.event);
+  assert.deepEqual(told.map((e) => [e.event, Number(e.id)]), [['reset', h.lastId]]);
+  // From there on it hears everything, and a short gap is replayed as before.
+  again.emit('close');
+  h.publish('status', { n: 7 });
+  const later = new StalledResponse();
+  h.attach(later as never, 'dev_a', told[0]!.id);
+  assert.deepEqual(parseSse(later.text).filter((e) => e.event).map((e) => e.data.n), [7]);
+  h.close();
+});
+
+test('what a device would not be sent does not count towards what it missed', () => {
+  const h = new SseHub({ startId: 100, pingMs: 60_000, maxPendingBytes: 400, focusOf: () => 'T1' });
+  const first = h.publish('status', { n: 1 });
+  for (let n = 2; n <= 6; n += 1) h.publish('delta', { n, pad: 'x'.repeat(200) }, { focus: 'T2' });
+  h.publish('status', { n: 7 });
+  const phone = new StalledResponse();
+  h.attach(phone as never, 'dev_a', String(first));
+  assert.deepEqual(parseSse(phone.text).filter((e) => e.event).map((e) => e.data.n), [7]);
   h.close();
 });
 
