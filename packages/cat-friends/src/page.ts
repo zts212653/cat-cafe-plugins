@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { existingConversation } from './conversation.ts';
+import { treatOf } from './calls.ts';
 import type { CatFriends } from './friends.ts';
 import { defaultCat } from './faces.ts';
 import type { Home } from './home.ts';
@@ -20,11 +21,13 @@ const text = (value: unknown) => (typeof value === 'string' ? value : '');
 export type Shown =
   | { page: 'add'; problem: string | null; home: string; friendId: string | null }
   | { page: 'friend'; id: string; name: string; cat: string; online: boolean; friendId: string; note: string }
-  | { page: 'gone' };
+  | { page: 'group'; id: string; name: string; cat: string; left: number | null; asks: { id: string; who: string; text: string }[]; homes: { name: string; cats: string[] }[] }
+  | { page: 'gone'; group?: true };
+
 
 /**
- * The two small windows of this plugin, adding a friend and a friend's card, and what the owner can press in them and
- * under a letter. No cat is involved, and nothing here asks for his word: he is the one pressing.
+ * The small windows of this plugin, adding a friend, a friend's card and a group's, and what the owner can press in them
+ * and under a letter. No cat is involved, and nothing here asks for his word: he is the one pressing.
  */
 export class Page {
   readonly #friends: CatFriends;
@@ -53,13 +56,25 @@ export class Page {
     return await this.#html(request, { page: 'friend', id, name, cat: defaultCat(friend.cats), online: this.#home.online.has(id), friendId: friendIdOf(id), note });
   }
 
+  async group(request: PageRequest) {
+    return await this.#html(request, await this.#groupNow(text(request.query?.id)));
+  }
+
+  async #groupNow(id: string): Promise<Shown> {
+    const group = (await this.#home.state.read()).groups.find((g) => g.id === id);
+    if (!group) return { page: 'gone', group: true };
+    const cat = this.#home.settings ? await this.#home.catName(this.#home.settings.receptionCat) : '';
+    const homes = Object.values(group.homes).map(({ name, cats }) => ({ name, cats: cats.map((c) => c.name) }));
+    return { page: 'group', id, name: group.name, cat, left: treatOf(group), asks: group.asks.map((a) => ({ id: a.id, who: a.who, text: cut(a.text, 80) })), homes };
+  }
+
   async conversations({ headers }: PageRequest) {
     return json({ threads: await conversations(this.#home, headers?.['accept-language']) });
   }
 
   async act({ body }: PageRequest) {
     const { act, id = '', value = '', text = '' } = (body ?? {}) as Record<string, string | undefined>;
-    const { befriend, post } = this.#friends;
+    const { befriend, post, groups } = this.#friends;
     const free = async () => {};
     const does: Record<string, () => Promise<unknown>> = {
       add: () => this.#add(value),
@@ -73,6 +88,13 @@ export class Page {
       keep: () => post.drop(id),
       write: () => this.#write(id, text),
       visit: () => this.#friends.visit(id),
+      say: () => groups.calls.sayOwn(id, text),
+      answer: () => groups.calls.answer(id),
+      leave: () => groups.leave(id),
+      treat: async () => {
+        await groups.calls.treat(id, value === 'all' ? null : Math.min(Number(value) || 0, 100));
+        return await this.#groupNow(id);
+      },
     };
     const work = act && Object.hasOwn(does, act) ? does[act] : undefined;
     if (!work) return { ...json({ ok: false, reason: 'unknown act' }), status: 400 };

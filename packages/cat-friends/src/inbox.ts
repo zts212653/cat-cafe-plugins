@@ -3,7 +3,7 @@ import { elementsOf, type Envelope, IN_A_ROOM } from './envelope.ts';
 import type { Home } from './home.ts';
 import { keepExchange, MAX_HOPS } from './letters.ts';
 import { clean } from './names.ts';
-import { type Enclosed, hangUp, readEnclosed } from './pictures.ts';
+import { type Enclosed, hangUp, readEnclosed, withOthers } from './pictures.ts';
 import { NOT_A_FRIEND, PacketError } from './protocol/packet.ts';
 import type { Link } from './state.ts';
 
@@ -57,7 +57,7 @@ export class Inbox {
     const envelope: Envelope = { id: receipt, from, home: friend.name, at: Date.now(), ...(exchange.room ? { note: IN_A_ROOM } : {}) };
     await state.change((s) => keepExchange(s, { ...exchange, deviceId, at: Date.now() }));
     const { pictures, others } = enclosed;
-    const words = [text, others.length ? `（还寄来 ${others.length} 个文件，这边打不开：${others.join('、')}）` : ''].filter(Boolean).join('\n\n');
+    const words = withOthers(text, others);
     const { messageId } = await host.messaging.send({
       threadId,
       idempotencyKey: `cat-friends:${receipt}`,

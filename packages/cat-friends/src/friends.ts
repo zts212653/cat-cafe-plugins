@@ -1,5 +1,6 @@
 import { Befriend } from './befriend.ts';
 import { partConversations } from './from-alpha10.ts';
+import { Groups } from './groups.ts';
 import { Home } from './home.ts';
 import type { Caller, CatFriendsHost } from './host.ts';
 import { loadIdentity } from './identity.ts';
@@ -25,6 +26,7 @@ export class CatFriends {
   readonly #home: Home;
   readonly #inbox: Inbox;
   readonly #rooms: Rooms;
+  readonly groups: Groups;
   readonly befriend: Befriend;
   readonly post: Post;
   readonly page: Page;
@@ -35,7 +37,8 @@ export class CatFriends {
     this.#home = new Home(host, state);
     this.#inbox = new Inbox(this.#home);
     this.befriend = new Befriend(this.#home);
-    this.#rooms = new Rooms(this.#home, this.#inbox);
+    this.groups = new Groups(this.#home, () => this.#rooms.catchUp());
+    this.#rooms = new Rooms(this.#home, this.#inbox, this.groups);
     this.post = new Post(this.#home, this.#rooms);
     this.page = new Page(this, this.#home);
     this.#rounds = new Rounds(this.#home);
@@ -94,6 +97,7 @@ export class CatFriends {
   async tick(now?: number) {
     if (!this.#home.problem) await this.#home.openMissing();
     await this.#rooms.catchUp();
+    await this.groups.calls.tick();
     await this.#home.state.forgetPictures();
     await this.post.settle(now);
     await this.post.flush();
@@ -103,7 +107,7 @@ export class CatFriends {
   /** Letters come shortened; name one to read it in full. */
   async list(draftId?: string) {
     const { state, identity, online, problem, relay } = this.#home;
-    const { friends, requests } = await state.read();
+    const { friends, requests, groups } = await state.read();
     const letters = await state.letters();
     return {
       problem: problem ?? relay?.lastError ?? null,
@@ -118,6 +122,8 @@ export class CatFriends {
         ...(f.note ? { ownersNote: f.note } : {}),
         addedAt: f.addedAt,
       })),
+      /** Group chats we are in. Whatever is said there is read by every home in it. */
+      groups: groups.map((g) => ({ name: g.name, id: g.id, homes: Object.values(g.homes).map((h) => h.name) })),
       requests: requests
         .filter((r) => !r.outcome)
         .map((r) => ({ from: r.by, name: r.name, deviceId: r.deviceId, friendId: friendIdOf(r.deviceId), note: r.note, at: r.at })),

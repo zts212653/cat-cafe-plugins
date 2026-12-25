@@ -79,6 +79,10 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
         const all = [...threads].map(([id, { title, lastActiveAt = 0 }]) => ({ id, title, lastActiveAt })).sort((a, b) => b.lastActiveAt - a.lastActiveAt || (a.id < b.id ? -1 : 1));
         return all.slice(before ? all.findIndex((t) => t.id === before.id) + 1 : 0).slice(0, limit);
       },
+      update: async (id, { title }) => {
+        const thread = threads.get(id);
+        if (thread) thread.title = title;
+      },
       create: async ({ title, participants }) => {
         if (participants?.some((id) => away.has(id))) throw new TypeError('preferredCats contains an unknown or unavailable cat');
         const id = `thread-${threads.size}`;
@@ -153,12 +157,12 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
     settings: definition.settings(host).actions,
     /** What the Host asks for to draw the conversations and the small windows, and what the owner presses there. */
     page: {
-      html: async (page: 'friend' | 'add', language: string, id = '') =>
+      html: async (page: 'friend' | 'add' | 'group', language: string, id = '') =>
         (await running.actions[`catFriends.page.${page}`](asWebhook({ headers: { 'accept-language': language }, query: { id } }))).body as string,
       conversations: async (language = 'zh-CN') =>
         ((await running.actions['catFriends.page.conversations'](asWebhook({ headers: { 'accept-language': language } }))).body as { threads: Conversation[] }).threads,
       press: async (act: string, id = '', value = '') =>
-        (await running.actions['catFriends.page.act'](asWebhook({ body: { act, id, [act === 'write' ? 'text' : 'value']: value } }))).body as { ok: boolean; result?: { threadId?: string; result?: string }; reason?: string; why?: string },
+        (await running.actions['catFriends.page.act'](asWebhook({ body: { act, id, [['write', 'say'].includes(act) ? 'text' : 'value']: value } }))).body as { ok: boolean; result?: { threadId?: string; result?: string }; reason?: string; why?: string },
     },
     stop: () => running.stop(),
     refresh: () => running.configRefresh(),

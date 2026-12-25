@@ -60,6 +60,10 @@ export async function startRelay() {
     const room = rooms.get(roomId);
     if (!room) return [404, {}];
     if (!room.members.includes(self)) return [403, {}];
+    if (method === 'DELETE') {
+      room.members = room.members.filter((id) => id !== self);
+      return [200, {}];
+    }
     if (what !== 'messages') return [404, {}];
     if (method === 'GET') return [200, { messages: room.messages.filter((m) => m.seq > Number(query.get('afterSeq'))).slice(0, Number(query.get('limit'))) }];
     const { msgId, epoch, ct } = JSON.parse(body);
@@ -73,7 +77,7 @@ export async function startRelay() {
   const signedBy = (req: IncomingMessage, path: string, body: string): string | null => {
     const header = (name: string) => String(req.headers[`x-clowder-${name}`] ?? '');
     const key = fromB64u(header('pub'));
-    const hash = req.method === 'GET' ? '' : sha256(body).toString('hex');
+    const hash = body && sha256(body).toString('hex');
     const signed = `clowder-room-v1|${req.method}|${path}|${header('ts')}|${hash}`;
     return deviceIdOf(key) === header('device') && verifySignature(key, signed, header('sig')) ? header('device') : null;
   };

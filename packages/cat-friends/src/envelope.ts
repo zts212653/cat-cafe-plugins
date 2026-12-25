@@ -4,8 +4,8 @@ import type { Home } from './home.ts';
 import type { Fate, Letter, Request } from './state.ts';
 
 const MAX_ELEMENT_BYTES = 64 * 1024;
-const OWNER = 'owner';
-const PLUGIN = { id: 'cat-friends', name: '猫猫好友' };
+export const OWNER = 'owner';
+export const PLUGIN = { id: 'cat-friends', name: '猫猫好友' };
 
 /**
  * What the Host draws around a message that is a letter. The message itself is only its words, so a phone, a search and a

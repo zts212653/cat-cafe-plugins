@@ -1,15 +1,18 @@
 import { readFileSync } from 'node:fs';
-import type { Friend, RemoteCat } from './state.ts';
+import type { Friend, Group, RemoteCat } from './state.ts';
 
 /** Drawn for this plugin, so that nobody starts out as a grey circle. Friends' own pictures come with their letters. */
 const DRAWN = ['orange', 'tuxedo', 'calico', 'black', 'white', 'british', 'lihua', 'tortie', 'cream', 'golden', 'abyssinian', 'bengal'];
 const loaded = new Map<string, string>();
-function drawn(index: number): string {
-  const name = DRAWN[index % DRAWN.length] ?? 'orange';
+const drawn = (index: number): string => load(DRAWN[index % DRAWN.length] ?? 'orange');
+function load(name: string): string {
   const face = loaded.get(name) ?? `data:image/webp;base64,${readFileSync(new URL(`../assets/faces/${name}.webp`, import.meta.url), 'base64')}`;
   loaded.set(name, face);
   return face;
 }
+
+/** Two of them, for a conversation with several homes. */
+export const groupFace = (): string => load('group');
 
 const hash = (text: string) => [...text].reduce((sum, c) => (sum * 31 + (c.codePointAt(0) ?? 0)) >>> 0, 7);
 
@@ -32,6 +35,20 @@ export function facesOf(homes: { deviceId: string; cats: RemoteCat[] }[]): Map<s
       for (let i = 0; i < DRAWN.length && taken.has(index); i++) index = (index + 1) % DRAWN.length;
       taken.add(index);
       return [deviceId, drawn(index)];
+    }),
+  );
+}
+
+/** By which the pictures of those who speak in a group are told apart: two homes can have a cat of the same name. */
+export const faceKey = (deviceId: string, name: string): string => `${deviceId}/${name}`;
+
+/** Whoever may speak in a group. A friend and his cats look there as they do everywhere else. */
+export function facesIn(group: Group, friends: Friend[], known: Map<string, string>, owner: string): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(group.homes).flatMap(([deviceId, { cats }]) => {
+      const friend = friends.find((f) => f.deviceId === deviceId);
+      const face = (name: string) => friend?.faces?.[name] ?? (name === defaultCat(friend?.cats ?? []) ? known.get(deviceId) : undefined) ?? drawn(hash(deviceId + name));
+      return [...cats.slice(0, 8).map(({ name }) => [faceKey(deviceId, name), face(name)]), ...(friend?.avatar ? [[faceKey(deviceId, owner), friend.avatar]] : [])];
     }),
   );
 }

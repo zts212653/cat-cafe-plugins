@@ -1,6 +1,6 @@
 import { existingConversation } from './conversation.ts';
 import { requestId } from './envelope.ts';
-import { defaultCat, facesOf, othersOf } from './faces.ts';
+import { defaultCat, facesIn, facesOf, groupFace, othersOf } from './faces.ts';
 import type { Home } from './home.ts';
 import { isAnswered, statusOf } from './letters.ts';
 import { comesAt } from './rounds.ts';
@@ -19,7 +19,7 @@ interface News {
   quiet?: boolean;
   acts?: Act[];
 }
-/** One conversation with another home, for the sidebar, the title above it, and the letters in it. */
+/** One conversation with another home or a group, for the sidebar, the title above it, and the letters in it. */
 export interface Conversation {
   threadId: string;
   by: string;
@@ -73,7 +73,22 @@ export async function conversations(home: Home, language: unknown): Promise<Conv
       ];
     }),
   );
-  return all.flat();
+  const groups = state.groups.map(async (group): Promise<Conversation[]> => {
+    const threadId = await existingConversation(home, group.id);
+    if (!threadId) return [];
+    return [
+      {
+        threadId,
+        by: words.homes(Object.keys(group.homes).length + 1),
+        face: groupFace(),
+        card: `page/group?id=${group.id}`,
+        write: { to: words.toGroup, hint: words.ownWords(onDuty), path: 'page/act', body: { act: 'say', id: group.id } },
+        faces: facesIn(group, friends, faces, words.owner),
+        letters: Object.fromEntries(group.asks.map(({ id }) => [id, { note: words.dozes(onDuty), acts: [press(words.answerOnce, 'answer', id)] }])),
+      },
+    ];
+  });
+  return [...all, ...(await Promise.all(groups))].flat();
 }
 
 /** One line for all that wait, under the last of them. */
