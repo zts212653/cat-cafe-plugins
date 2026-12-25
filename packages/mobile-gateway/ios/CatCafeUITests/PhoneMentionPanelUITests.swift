@@ -163,7 +163,7 @@ final class PhoneMentionPanelUITests: XCTestCase {
         continueAfterFailure = false
         mock = try XCTUnwrap(MockGateway(link: link))
         app = XCUIApplication()
-        app.launchEnvironment.merge(environment) { _, new in new }
+        app.launchEnvironment = environment.merging(["CATCAFE_UI_LANGUAGE": "zh"]) { given, _ in given } // its words are asserted in Chinese
         app.launch()
         if element("pairLinkField").waitForExistence(timeout: 5) {
             let field = element("pairLinkField")

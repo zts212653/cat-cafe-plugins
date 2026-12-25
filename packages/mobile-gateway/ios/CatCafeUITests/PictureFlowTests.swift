@@ -529,7 +529,8 @@ final class PictureFlowTests: XCTestCase {
         continueAfterFailure = false
         mock = try XCTUnwrap(MockGateway(link: link), "the pair link names the mock")
         app = XCUIApplication()
-        app.launchEnvironment = environment
+        // The app's own words are asserted in Chinese. The phone's photo picker keeps the phone's language.
+        app.launchEnvironment = environment.merging(["CATCAFE_UI_LANGUAGE": "zh"]) { given, _ in given }
         app.launch()
         pairIfAsked(link)
         openMain()
