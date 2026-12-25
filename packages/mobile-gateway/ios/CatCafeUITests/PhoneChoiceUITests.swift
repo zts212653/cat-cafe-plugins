@@ -144,9 +144,12 @@ final class PhoneChoiceUITests: XCTestCase {
         XCTAssertFalse(element("choiceSubmit-choice_lunch").isEnabled, "nothing typed yet")
         field.tap()
         field.typeText("sushi")
-        // The keyboard can cover the button; return sends the same words (web: Enter in the custom input submits).
+        // The send rides on the text box's row. Focusing the box makes iOS scroll just the box into view; a button under
+        // it stayed behind the floating composer, where a tap reached the composer and nothing was sent (1163, 12-25).
         let submit = element("choiceSubmit-choice_lunch")
-        if submit.isHittable { submit.tap() } else { field.typeText("\n") }
+        XCTAssertLessThan(abs(submit.frame.midY - field.frame.midY), 4, "the send sits on the text box's row")
+        try shot("choices-custom-typed")
+        submit.tap()
         let custom = answer(of: alone, since: since, saves: 1)
         XCTAssertEqual(custom.send["text"] as? String, "示例：别的：sushi（示例：午饭）")
         XCTAssertEqual(custom.saves.first?["selectedIds"] as? [String], ["other"])
@@ -199,8 +202,7 @@ final class PhoneChoiceUITests: XCTestCase {
         reveal(field)
         field.tap()
         field.typeText("失败")
-        let submit = element("choiceSubmit-choice_lunch")
-        if submit.isHittable { submit.tap() } else { field.typeText("\n") }
+        element("choiceSubmit-choice_lunch").tap() // on the text box's row, never under the composer
 
         let messages = "/v1/conversations/thread_demo_main/messages"
         func sends() -> [[String: Any]] {

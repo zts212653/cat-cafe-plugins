@@ -196,16 +196,22 @@ struct ChoiceBlockView: View {
             case .select, .multiSelect: optionList(shown: shown, locked: locked)
             }
             if !locked, let option = customOption {
-                TextField(option.customInputPlaceholder ?? String(localized: "输入你的想法..."), text: $customText)
-                    .font(.subheadline)
-                    .padding(.horizontal, 12).padding(.vertical, 9)
-                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.warning, lineWidth: 1.5))
-                    .onChange(of: customText) { _, text in onPending?(pending, text) }
-                    // Return sends a lone choice (web: Enter submits); in a group it only keeps the pick, as on the web.
-                    .onSubmit { if onPending == nil, canSend { sendAlone() } }
-                    .accessibilityIdentifier("choiceCustom-\(choice.id)")
+                // A lone choice sends from the text box's own row. Focusing the box makes iOS scroll just the box into
+                // view, so a button under it could stay behind the floating composer and the keyboard (1163 recheck).
+                HStack(spacing: 8) {
+                    TextField(option.customInputPlaceholder ?? String(localized: "输入你的想法..."), text: $customText)
+                        .font(.subheadline)
+                        .padding(.horizontal, 12).padding(.vertical, 9)
+                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.warning, lineWidth: 1.5))
+                        .onChange(of: customText) { _, text in onPending?(pending, text) }
+                        // Return sends a lone choice (web: Enter submits); in a group it only keeps the pick, as on the web.
+                        .onSubmit { if onPending == nil, canSend { sendAlone() } }
+                        .submitLabel(onPending == nil ? .send : .return)
+                        .accessibilityIdentifier("choiceCustom-\(choice.id)")
+                    if onPending == nil { sendBesideText }
+                }
             }
-            if !locked, onPending == nil, choice.interactiveType != .confirm, !pending.isEmpty {
+            if !locked, onPending == nil, choice.interactiveType != .confirm, !pending.isEmpty, customOption == nil {
                 sendButton
             }
             if choice.runtimeDecision == true {
@@ -227,10 +233,13 @@ struct ChoiceBlockView: View {
         !pending.isEmpty && (customOption == nil || !customText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
+    private var sendLabel: String {
+        choice.interactiveType == .multiSelect ? String(localized: "确认选择 (\(pending.count))") : String(localized: "确认选择")
+    }
+
     private var sendButton: some View {
-        let label = choice.interactiveType == .multiSelect ? String(localized: "确认选择 (\(pending.count))") : String(localized: "确认选择")
-        return Button { sendAlone() } label: {
-            Label(label, systemImage: "checkmark")
+        Button { sendAlone() } label: {
+            Label(sendLabel, systemImage: "checkmark")
                 .font(.subheadline.weight(.semibold))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
@@ -239,6 +248,21 @@ struct ChoiceBlockView: View {
         .foregroundStyle(canSend ? Color.white : Palette.muted)
         .background(canSend ? Palette.warning : Palette.surface2, in: Capsule())
         .disabled(!canSend)
+        .accessibilityIdentifier("choiceSubmit-\(choice.id)")
+    }
+
+    /// The same send, as a round button at the end of a custom answer's text box (the composer's send, with this card's mark).
+    private var sendBesideText: some View {
+        Button { sendAlone() } label: {
+            Image(systemName: "checkmark")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(canSend ? Color.white : Palette.muted)
+                .frame(width: 36, height: 36)
+                .background(canSend ? Palette.warning : Palette.surface2, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!canSend)
+        .accessibilityLabel(sendLabel)
         .accessibilityIdentifier("choiceSubmit-\(choice.id)")
     }
 
