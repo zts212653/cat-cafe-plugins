@@ -502,7 +502,8 @@ final class FirstVersionFlowTests: XCTestCase {
         app.buttons["取消置顶"].tap()
         sleep(1)
         XCTAssertEqual(mock.requests(since: seqBeforePin).filter { $0.path == "/v1/conversations/thread_demo_reconnect/home" }.compactMap { $0.body?["onHome"] as? Bool }, [true, false])
-        app.buttons["drawerScrim"].tap()
+        // Beside the drawer: the middle of the scrim lies under one of its rows, which opens a conversation.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         XCTAssertTrue(waitForDisappearance(element("drawerOverlay"), timeout: 5))
 
         // 32e. Pin, then unpin while the pin is still being written: the Mac gets them in that order

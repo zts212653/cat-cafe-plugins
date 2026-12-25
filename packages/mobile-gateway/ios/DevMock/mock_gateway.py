@@ -2391,10 +2391,10 @@ v.addEventListener('webkitbeginfullscreen', function () {
 
         def go():
             time.sleep(0.6)
-            self.set_status(cid, {"kind": "thinking", "text": "在想…", "at": now_ms(), "cat": c,
+            self.set_status(cid, {"kind": "thinking", "key": "thinking", "text": "在想…", "at": now_ms(), "cat": c,
                                   "executionId": f"exec_{run}", "invocationId": f"inv_{run}"})
             time.sleep(3.0 if slow else 1.4)
-            self.set_status(cid, {"kind": "replying", "text": "在回你", "at": now_ms(), "cat": c,
+            self.set_status(cid, {"kind": "replying", "key": "replying", "text": "在回你", "at": now_ms(), "cat": c,
                                   "executionId": f"exec_{run}", "invocationId": f"inv_{run}"})
             earlier = ["我去推理优化和手机 App 两条线各看一眼。", "两边都看完了。"]
             answer = ("收到。我去看了一眼：\n\n"
@@ -2426,7 +2426,7 @@ v.addEventListener('webkitbeginfullscreen', function () {
             final = message(cid, f"msg_demo_reply_{run}", author(c), answer, now_ms(), blocks,
                             earlier=earlier if lead else None)
             self.add_message(final, replaces=stream_id)
-            self.set_status(cid, {"kind": "replied", "text": "刚回", "at": now_ms()})
+            self.set_status(cid, {"kind": "replied", "key": "replied", "text": "刚回", "at": now_ms()})
 
         threading.Thread(target=go, daemon=True).start()
 

@@ -70,7 +70,7 @@ struct DrawerOverlay: View {
                     }
                     let pinned = filteredPinned
                     if !pinned.isEmpty {
-                        sectionHeader(String(ui: "置顶"))
+                        sectionHeader(app.todo.t("homeConstellationCopy.pinned"))
                         ForEach(pinned) { conversation in
                             drawerRow(conversation, prefix: "drawerPinned")
                         }

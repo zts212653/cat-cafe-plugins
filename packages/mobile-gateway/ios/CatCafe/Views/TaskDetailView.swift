@@ -118,16 +118,20 @@ private struct TaskSummaryRow: View {
                 .padding(.top, 3)
 
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(task.title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
-                        .lines(2)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .layoutPriority(1) // two pills leave less room: it wraps rather than ends in "…"
-                    Spacer(minLength: 4)
-                    TaskStatusPill(status: task.status, needsMe: task.needsMe)
+                // Beside a title that fits on its line; under one that needs the width (two pills in English take most of it).
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        title.lineLimit(1)
+                        Spacer(minLength: 4)
+                        TaskStatusPill(status: task.status, needsMe: task.needsMe)
+                    }
+                    VStack(alignment: .leading, spacing: 5) {
+                        title
+                            .lines(2)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                        TaskStatusPill(status: task.status, needsMe: task.needsMe)
+                    }
                 }
 
                 if !task.plan.isEmpty {
@@ -166,6 +170,10 @@ private struct TaskSummaryRow: View {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(task.needsMe ? Palette.amberBorder : Palette.hairline)
         )
+    }
+
+    private var title: Text {
+        Text(task.title).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
     }
 }
 
@@ -330,15 +338,15 @@ struct TaskDetailView: View {
                 .foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
 
-            HStack(spacing: 8) {
-                TaskStatusPill(status: task.status, needsMe: task.needsMe)
-                if let cat = task.ownerCat {
-                    AvatarView(cat: cat, size: 18, ring: false)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    TaskStatusPill(status: task.status, needsMe: task.needsMe)
+                    doer(task)
                 }
-                Text(statusMetaLine(task))
-                    .font(.footnote)
-                    .foregroundStyle(Palette.muted)
-                    .lines(1)
+                VStack(alignment: .leading, spacing: 8) {
+                    TaskStatusPill(status: task.status, needsMe: task.needsMe)
+                    doer(task)
+                }
             }
 
             if !task.plan.isEmpty {
@@ -349,6 +357,18 @@ struct TaskDetailView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 2)
             }
+        }
+    }
+
+    private func doer(_ task: TaskDetail) -> some View {
+        HStack(spacing: 8) {
+            if let cat = task.ownerCat {
+                AvatarView(cat: cat, size: 18, ring: false)
+            }
+            Text(statusMetaLine(task))
+                .font(.footnote)
+                .foregroundStyle(Palette.muted)
+                .lines(1)
         }
     }
 
