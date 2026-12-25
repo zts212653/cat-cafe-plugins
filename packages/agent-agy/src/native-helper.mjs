@@ -1,11 +1,12 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, join } from 'node:path';
+import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { readNdjson } from '../../acp-runtime-utils/src/ndjson.mjs';
 import { inspectAgyAcp, readAgyAcpHistory, runAgyAcpHelper } from './native-acp-helper.mjs';
+import { AGY_OAUTH_FILES, agyOAuthFiles } from './native-cli/agy-account-data-view.ts';
 import { materializeAgyNativeAgentFile } from './native-cli/agy-native-agent-file.ts';
 import { prepareAgyNativeKeychain } from './native-cli/agy-native-keychain.ts';
 import { buildAgyNativePolicy, discoverAdmittedWorkspaceCustomizations, preflightAgyNativeWorkspace } from './native-cli/agy-native-policy.ts';
@@ -38,7 +39,8 @@ function hasBinding(profileHome, sessionId) {
 }
 
 function verifyLogin(directory) {
-  const file = join(directory, '.gemini', 'antigravity-cli', 'antigravity-oauth-token');
+  // Preferred (unified) first: a present but unusable credential fails closed instead of falling back.
+  const file = join(directory, '.gemini', 'antigravity-cli', agyOAuthFiles(directory)[0] ?? AGY_OAUTH_FILES.at(-1));
   const stat = lstatSync(file, { throwIfNoEntry: false });
   if (!stat?.isFile() || stat.isSymbolicLink() || (process.platform !== 'win32' && (stat.mode & 0o077) !== 0))
     throw new Error('Antigravity account login unavailable');
@@ -144,11 +146,76 @@ async function writeRecord(value) {
   if (!process.stdout.write(JSON.stringify(value) + '\n')) await once(process.stdout, 'drain');
 }
 
+/**
+ * Headless input is text only, so Host-verified image copies reach the model through the native file reader.
+ * The reader may read everything under an added directory, and the run home holds private launch material,
+ * so the copies are admitted only when they sit together in a directory that holds this turn's images and
+ * nothing else. That directory alone joins the workspace.
+ */
+function imageAttachments(paths) {
+  if (paths === undefined) return { files: [], directory: undefined };
+  if (
+    !Array.isArray(paths) ||
+    paths.some((path) => typeof path !== 'string' || !isAbsolute(path) || path.includes('\0'))
+  )
+    throw new Error('Antigravity image attachment is unavailable');
+  let directory;
+  const files = paths.map((path) => {
+    try {
+      if (!lstatSync(path).isFile()) throw new Error('linked or missing');
+      const parent = realpathSync(dirname(path));
+      if (directory !== undefined && directory !== parent) throw new Error('not one directory');
+      directory = parent;
+      return join(parent, basename(path));
+    } catch {
+      throw new Error('Antigravity image attachment is unavailable');
+    }
+  });
+  const names = new Set(files.map((file) => basename(file)));
+  if (directory && readdirSync(directory).some((name) => !names.has(name)))
+    throw new Error('Antigravity image attachment is unavailable');
+  return { files, directory };
+}
+
+function attachmentNotice(files) {
+  return files.length
+    ? '\n\n[User attachments — read their contents before answering]\n' + files.map((file) =>
+      `image file for read_file (view_file on older CLI): ${JSON.stringify(file)}`).join('\n')
+    : undefined;
+}
+
+/** Buffers stdin up to the first NDJSON record; the remaining bytes stream through untouched. */
+async function firstRecord(chunks) {
+  const parts = [];
+  for (;;) {
+    const { done, value } = await chunks.next();
+    if (done) return { line: Buffer.concat(parts), rest: undefined };
+    const newline = value.indexOf(10);
+    if (newline === -1) { parts.push(value); continue; }
+    parts.push(value.subarray(0, newline + 1));
+    return { line: Buffer.concat(parts), rest: value.subarray(newline + 1) };
+  }
+}
+
+function withAttachmentReferences(line, notice) {
+  const text = line.toString('utf8');
+  const newline = text.endsWith('\n') ? '\n' : '';
+  let record;
+  try { record = JSON.parse(newline ? text.slice(0, -1) : text); } catch { /* Rejected below. */ }
+  const block = Array.isArray(record?.message?.content)
+    ? record.message.content.find((part) => part?.type === 'text' && typeof part.text === 'string') : undefined;
+  if (!block) throw new Error('Antigravity frozen input is unavailable');
+  block.text += notice;
+  return Buffer.from(JSON.stringify(record) + newline, 'utf8');
+}
+
 async function runTurn(input, profile) {
   const { profileHome, runHome, hostHome, role, model, workspace, fileAccount, readOnly, nativeSessionId } = input;
   const { autoApprove, fields } = profile;
   if (nativeSessionId && !hasBinding(profileHome, nativeSessionId)) throw new Error('Antigravity conversation unavailable');
   if (!fileAccount) await prepareAgyNativeKeychain({ profileHome, hostHome });
+  const images = imageAttachments(input.messageImagePaths);
+  const notice = attachmentNotice(images.files);
   const { effectiveModel, effort } = modelAndEffort(model, input.reasoningEffortOverride, input.executionPreferences);
   const allowWrites = !readOnly && fields['agyProfile.allowWorkspaceWrites'] === true;
   const policy = buildAgyNativePolicy({
@@ -179,15 +246,18 @@ async function runTurn(input, profile) {
     includeWorkspaceAgentsSkills: defaultAgent,
   });
   const cwd = realpathSync('.');
+  // The appended attachment references travel with the prepared input, so the Host records what is sent.
   await writeRecord({
     event: 'launch_prepared', cwd, model: effectiveModel, permissionMode: policy.permissionMode,
     agentName: defaultAgent ? undefined : agent.agentName, nativeInstructions: agent.nativeInstructionBody,
+    ...(notice ? { promptSuffix: notice } : {}),
   });
   const env = { ...process.env };
   delete env.AGENT_ADAPTER_INPUT_FILE;
   const child = spawn(input.command, [
     ...input.args, '--gemini_dir=' + run.geminiDir, '--app_data_dir=' + run.appDataDir,
     ...(!defaultAgent ? [workspace, ...skillDirectories].flatMap((root) => ['--add-dir', root]) : []),
+    ...(images.directory ? ['--add-dir', images.directory] : []),
     ...policy.cliArgs, '--settings', settingsPath,
     ...(!defaultAgent ? ['--agent', agent.agentName] : []), '--model', effectiveModel,
     ...(effort ? ['--effort', effort] : []), '--input-format', 'stream-json', '--output-format', 'stream-json',
@@ -216,13 +286,14 @@ async function runTurn(input, profile) {
       // The Host releases its frozen input after the Worker verifies init and records F299.
       // Write the matching historical sidecar before forwarding that input to the native CLI.
       const chunks = process.stdin[Symbol.asyncIterator]();
-      const initial = await chunks.next();
-      if (!initial.done && !nativeSessionId) {
+      const { line, rest } = await firstRecord(chunks);
+      if (line.length && !nativeSessionId) {
         const { file, exists } = bindingPath(profileHome, record.conversation_id, true);
         if (exists) throw new Error('Antigravity replaced its fresh conversation');
         writeFileSync(file, agent.l0Hash, { flag: 'wx', mode: 0o600 });
       }
-      if (!initial.done) child.stdin.write(initial.value);
+      if (line.length) child.stdin.write(notice ? withAttachmentReferences(line, notice) : line);
+      if (rest?.length) child.stdin.write(rest);
       for await (const chunk of { [Symbol.asyncIterator]: () => chunks }) child.stdin.write(chunk);
       child.stdin.end();
     }
