@@ -15,13 +15,16 @@ const namespaces = new Set([
   'headerCountsCopy', 'homeConstellationCopy', 'humanDispositionCopy', 'listenModeCopy', 'mailboxEntryCopy', 'memoryGroupCopy',
   'mailboxRuntimeCopy', 'mailboxV2Copy', 'mailboxV2RoundCopy', 'messageActionsCopy', 'messageReadingCopy',
   'newConversationCopy', 'originalApprovalCopy', 'processTalkCopy', 'proposalCardCopy', 'proposalResultCopy',
-  'replyBodyCopy', 'replyLayersCopy', 'scheduleApprovalCopy', 'subexecutionCopy', 'threadActionsCopy', 'threadProposalCopy',
+  'quotaCardCopy', 'quotaPinCopy', 'replyBodyCopy', 'replyLayersCopy', 'scheduleApprovalCopy', 'subexecutionCopy', 'threadActionsCopy', 'threadProposalCopy',
   'workConversationCopy', 'worksPanelCopy', 'workspaceToolsCopy',
 ]);
 const individualKeys = new Set([
   // A task's state and whether it waits on him, as the desktop's schedule words them.
   'scheduleCopy.needsJudgment', 'scheduleCopy.status.blocked', 'scheduleCopy.status.doing', 'scheduleCopy.status.done',
   'scheduleCopy.status.todo',
+
+  // Account usage: the button that moves a family to another account.
+  'quotaCopy.switchTo',
 
   // Memory receipts in a conversation (Task 640 ②): the source lines of a matter write, as the desktop words them.
   'memoryMatterDetailCopy.by', 'memoryMatterDetailCopy.citation', 'memoryMatterDetailCopy.conversation',

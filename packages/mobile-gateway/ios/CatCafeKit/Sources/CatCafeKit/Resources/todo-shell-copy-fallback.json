@@ -24034,6 +24034,1411 @@
         "value": "Replaced by a new proposal"
       }
     },
+    "quotaCardCopy.allModels": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "全部模型"
+      },
+      "en": {
+        "op": "literal",
+        "value": "All models"
+      }
+    },
+    "quotaCardCopy.atThisRate": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "按这个速度"
+      },
+      "en": {
+        "op": "literal",
+        "value": "At this rate"
+      }
+    },
+    "quotaCardCopy.day": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "每天"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Daily"
+      }
+    },
+    "quotaCardCopy.days": {
+      "parameters": [
+        "count"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " 天"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " days"
+          }
+        ]
+      }
+    },
+    "quotaCardCopy.hours": {
+      "parameters": [
+        "count"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " 小时"
+          }
+        ]
+      },
+      "en": {
+        "op": "if",
+        "test": {
+          "op": "binary",
+          "kind": "===",
+          "left": {
+            "op": "arg",
+            "index": 0
+          },
+          "right": {
+            "op": "literal",
+            "value": 1
+          }
+        },
+        "yes": {
+          "op": "literal",
+          "value": "1 hour"
+        },
+        "no": {
+          "op": "concat",
+          "args": [
+            {
+              "op": "literal",
+              "value": ""
+            },
+            {
+              "op": "arg",
+              "index": 0
+            },
+            {
+              "op": "literal",
+              "value": " hours"
+            }
+          ]
+        }
+      }
+    },
+    "quotaCardCopy.lasts": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "能用到重置"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Lasts until reset"
+      }
+    },
+    "quotaCardCopy.left": {
+      "parameters": [
+        "percent"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "剩 "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": "%"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": "% left"
+          }
+        ]
+      }
+    },
+    "quotaCardCopy.markerTip": {
+      "parameters": [
+        "expected",
+        "left"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "匀速用到这时该剩 "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": "%，实际剩 "
+          },
+          {
+            "op": "arg",
+            "index": 1
+          },
+          {
+            "op": "literal",
+            "value": "%"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "At an even pace: "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": "% left by now. Actual: "
+          },
+          {
+            "op": "arg",
+            "index": 1
+          },
+          {
+            "op": "literal",
+            "value": "%."
+          }
+        ]
+      }
+    },
+    "quotaCardCopy.month": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "每月"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Monthly"
+      }
+    },
+    "quotaCardCopy.notStarted": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "还没用过"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Not used yet"
+      }
+    },
+    "quotaCardCopy.now": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "现在"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Now"
+      }
+    },
+    "quotaCardCopy.onPace": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "正好"
+      },
+      "en": {
+        "op": "literal",
+        "value": "On pace"
+      }
+    },
+    "quotaCardCopy.paidThrough": {
+      "parameters": [
+        "date"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "付费到 "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Paid until "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      }
+    },
+    "quotaCardCopy.resetAgo": {
+      "parameters": [
+        "time"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": "已重置"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Reset "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      }
+    },
+    "quotaCardCopy.resetsIn": {
+      "parameters": [
+        "duration"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": "后重置"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Resets in "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      }
+    },
+    "quotaCardCopy.retry": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "重试"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Retry"
+      }
+    },
+    "quotaCardCopy.runsOut": {
+      "parameters": [
+        "time"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " 用完"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Runs out "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      }
+    },
+    "quotaCardCopy.toSpare": {
+      "parameters": [
+        "points"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "富余 "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": "%"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": "% to spare"
+          }
+        ]
+      }
+    },
+    "quotaCardCopy.tooFast": {
+      "parameters": [
+        "points"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "快了 "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": "%"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": "% too fast"
+          }
+        ]
+      }
+    },
+    "quotaCardCopy.trend": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "走势"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Trend"
+      }
+    },
+    "quotaCardCopy.trendCollecting": {
+      "parameters": [
+        "time"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": "开始记录，读数还不够画线。"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Recording since "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ". Not enough readings to draw yet."
+          }
+        ]
+      }
+    },
+    "quotaCardCopy.trendFailed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "没有读到走势"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Could not load the trend"
+      }
+    },
+    "quotaCardCopy.trendLoading": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "正在读取…"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Loading…"
+      }
+    },
+    "quotaCardCopy.trendNone": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "还没有记录。下次读到余量时开始。"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Nothing recorded yet. Starts with the next reading."
+      }
+    },
+    "quotaCardCopy.trendRanges.24h": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "24 小时"
+      },
+      "en": {
+        "op": "literal",
+        "value": "24h"
+      }
+    },
+    "quotaCardCopy.trendRanges.30d": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "30 天"
+      },
+      "en": {
+        "op": "literal",
+        "value": "30d"
+      }
+    },
+    "quotaCardCopy.trendRanges.7d": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "7 天"
+      },
+      "en": {
+        "op": "literal",
+        "value": "7d"
+      }
+    },
+    "quotaCardCopy.trendRanges.cycle": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "本周期"
+      },
+      "en": {
+        "op": "literal",
+        "value": "This cycle"
+      }
+    },
+    "quotaCardCopy.updated": {
+      "parameters": [
+        "time"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": "更新"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Updated "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      }
+    },
+    "quotaCardCopy.usedUp": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "已用完"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Used up"
+      }
+    },
+    "quotaCardCopy.wasLeft": {
+      "parameters": [
+        "percent"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "重置前剩 "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": "%"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Was "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": "% left"
+          }
+        ]
+      }
+    },
+    "quotaCardCopy.week": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "每周"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Weekly"
+      }
+    },
+    "quotaCopy.switchTo": {
+      "parameters": [
+        "name"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "换成 "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Switch to "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      }
+    },
+    "quotaPinCopy.accountsPageBarTitle": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "在左侧栏显示额度"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Show usage in sidebar"
+      }
+    },
+    "quotaPinCopy.accountsPageSelectedCount": {
+      "parameters": [
+        "count"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "已选 "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " 个账号"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " accounts selected"
+          }
+        ]
+      }
+    },
+    "quotaPinCopy.chooseAccounts": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "显示哪些账号"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Shown accounts"
+      }
+    },
+    "quotaPinCopy.doneChoosing": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "完成"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Done"
+      }
+    },
+    "quotaPinCopy.familyGroupAgy": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "暹罗 · AGY"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Siamese · AGY"
+      }
+    },
+    "quotaPinCopy.familyGroupClaude": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "布偶 · Claude"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Ragdoll · Claude"
+      }
+    },
+    "quotaPinCopy.familyGroupCodex": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "缅因 · Codex"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Maine Coon · Codex"
+      }
+    },
+    "quotaPinCopy.familyGroupKimi": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "梵花 · Kimi"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Turkish Van · Kimi"
+      }
+    },
+    "quotaPinCopy.familyShortAgy": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "暹罗"
+      },
+      "en": {
+        "op": "literal",
+        "value": "AGY"
+      }
+    },
+    "quotaPinCopy.familyShortClaude": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "布偶"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Claude"
+      }
+    },
+    "quotaPinCopy.familyShortCodex": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "缅因"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Codex"
+      }
+    },
+    "quotaPinCopy.familyShortKimi": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "梵花"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Kimi"
+      }
+    },
+    "quotaPinCopy.inUse": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "正在用"
+      },
+      "en": {
+        "op": "literal",
+        "value": "In use"
+      }
+    },
+    "quotaPinCopy.left": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "还剩"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Left"
+      }
+    },
+    "quotaPinCopy.leftIn": {
+      "parameters": [
+        "pool"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " 还剩"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " left"
+          }
+        ]
+      }
+    },
+    "quotaPinCopy.manageAccounts": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "管理账号"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Manage accounts"
+      }
+    },
+    "quotaPinCopy.neverRead": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "这个账号还没有读过余量。"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Nothing read for this account yet."
+      }
+    },
+    "quotaPinCopy.noAccountsSelected": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "尚未勾选要显示的账号"
+      },
+      "en": {
+        "op": "literal",
+        "value": "No accounts selected"
+      }
+    },
+    "quotaPinCopy.noOauthAccounts": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "尚未添加账号"
+      },
+      "en": {
+        "op": "literal",
+        "value": "No accounts configured"
+      }
+    },
+    "quotaPinCopy.noReading": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "没有读数"
+      },
+      "en": {
+        "op": "literal",
+        "value": "No reading"
+      }
+    },
+    "quotaPinCopy.openUsage": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "查看用量"
+      },
+      "en": {
+        "op": "literal",
+        "value": "View usage"
+      }
+    },
+    "quotaPinCopy.otherAccounts": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "其他账号"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Other accounts"
+      }
+    },
+    "quotaPinCopy.railAccessible": {
+      "parameters": [
+        "detail"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "账号额度，"
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Account usage, "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      }
+    },
+    "quotaPinCopy.railNoReading": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "尚无读数"
+      },
+      "en": {
+        "op": "literal",
+        "value": "No reading yet"
+      }
+    },
+    "quotaPinCopy.railTip": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "账号额度"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Account usage"
+      }
+    },
+    "quotaPinCopy.readFailed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "没有读到新的余量。"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Couldn’t refresh these numbers."
+      }
+    },
+    "quotaPinCopy.readNow": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "读取"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Read now"
+      }
+    },
+    "quotaPinCopy.refresh": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "刷新"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Refresh"
+      }
+    },
+    "quotaPinCopy.refreshFailed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "部分账号未能刷新余量"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Some accounts could not be refreshed"
+      }
+    },
+    "quotaPinCopy.refreshHint": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "仅刷新当前勾选账号的余量"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Refresh only the selected accounts"
+      }
+    },
+    "quotaPinCopy.refreshing": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "刷新中…"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Refreshing…"
+      }
+    },
+    "quotaPinCopy.resetsIn": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "多久后重置"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Resets in"
+      }
+    },
+    "quotaPinCopy.saveFailed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "设置保存失败，请重试"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Could not save preference. Try again."
+      }
+    },
+    "quotaPinCopy.signIn": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "去登录"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Sign in"
+      }
+    },
+    "quotaPinCopy.signedOut": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "登录失效了，读不到余量。"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Signed out, so there is nothing to read."
+      }
+    },
+    "quotaPinCopy.signedOutShort": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "需要登录"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Signed out"
+      }
+    },
+    "quotaPinCopy.title": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "账号额度"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Account usage"
+      }
+    },
+    "quotaPinCopy.unpin": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "收起图标"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Hide icon"
+      }
+    },
+    "quotaPinCopy.usedBy": {
+      "parameters": [
+        "cat",
+        "others"
+      ],
+      "zh": {
+        "op": "if",
+        "test": {
+          "op": "arg",
+          "index": 1
+        },
+        "yes": {
+          "op": "concat",
+          "args": [
+            {
+              "op": "literal",
+              "value": ""
+            },
+            {
+              "op": "arg",
+              "index": 0
+            },
+            {
+              "op": "literal",
+              "value": "等 "
+            },
+            {
+              "op": "binary",
+              "kind": "+",
+              "left": {
+                "op": "arg",
+                "index": 1
+              },
+              "right": {
+                "op": "literal",
+                "value": 1
+              }
+            },
+            {
+              "op": "literal",
+              "value": " 只猫在用"
+            }
+          ]
+        },
+        "no": {
+          "op": "concat",
+          "args": [
+            {
+              "op": "literal",
+              "value": ""
+            },
+            {
+              "op": "arg",
+              "index": 0
+            },
+            {
+              "op": "literal",
+              "value": "在用"
+            }
+          ]
+        }
+      },
+      "en": {
+        "op": "if",
+        "test": {
+          "op": "arg",
+          "index": 1
+        },
+        "yes": {
+          "op": "concat",
+          "args": [
+            {
+              "op": "literal",
+              "value": "Used by "
+            },
+            {
+              "op": "arg",
+              "index": 0
+            },
+            {
+              "op": "literal",
+              "value": " +"
+            },
+            {
+              "op": "arg",
+              "index": 1
+            },
+            {
+              "op": "literal",
+              "value": ""
+            }
+          ]
+        },
+        "no": {
+          "op": "concat",
+          "args": [
+            {
+              "op": "literal",
+              "value": "Used by "
+            },
+            {
+              "op": "arg",
+              "index": 0
+            },
+            {
+              "op": "literal",
+              "value": ""
+            }
+          ]
+        }
+      }
+    },
     "replyBodyCopy.changedFileQuote": {
       "parameters": [],
       "zh": {

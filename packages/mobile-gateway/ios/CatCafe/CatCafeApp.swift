@@ -115,6 +115,9 @@ struct RootView: View {
                 .sheet(isPresented: $app.showTodo) {
                     TodoPanelSheet()
                 }
+                .sheet(isPresented: $app.showAccounts) {
+                    AccountUsageSheet()
+                }
 
                 if app.drawerOpen {
                     DrawerOverlay()
