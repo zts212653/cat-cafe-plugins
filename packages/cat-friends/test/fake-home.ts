@@ -48,7 +48,7 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
   const rounds: (Letter & { wake: { catId: string; exact: true } })[] = [];
   const config: Record<string, string> = { homeName, receptionCat, relayUrl, ...options };
   /** Things that go wrong in a real Host at the worst moment. */
-  const faults: { afterPlacing?: () => Promise<void>; beforeStoring?: (value: unknown) => void; afterOpening?: () => void; fetching?: () => Promise<void> } = {};
+  const faults: { afterPlacing?: () => Promise<void>; beforeStoring?: (value: unknown) => void; afterOpening?: () => void; fetching?: () => Promise<void>; waking?: () => Promise<void> } = {};
   let count = 0;
   /** Once a send went through, the Host answers a repeat with the same message, and wakes nobody. After a failure it goes on where it was. */
   const placed = new Map<string, { messageId: string; settled: boolean }>();
@@ -94,6 +94,7 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
     messaging: {
       get: async (id) => messages.get(id) ?? null,
       send: async (input) => {
+        if (input.wake) await faults.waking?.();
         if (input.wake && away.has(input.wake.catId)) throw new Error('explicit plugin recipient is unavailable');
         if (input.payload.elements.some((e) => Buffer.byteLength(JSON.stringify(e.payload)) > MAX_ELEMENT_BYTES)) throw new Error('element payload exceeds 65536 bytes');
         const before = placed.get(input.idempotencyKey);

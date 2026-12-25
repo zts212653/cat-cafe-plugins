@@ -70,18 +70,22 @@ export class Groups {
     const { friends, rooms } = await this.#home.state.read();
     const inviter = friends.find((f) => f.deviceId === inviterOf(sealedInvite));
     if (!inviter || this.#unopened.has(roomId)) return undefined;
+    // He may have taken someone else into the room where we were alone with him.
+    const before = rooms.find((r) => r.id === roomId);
     let invitation: Invitation;
     try {
       invitation = openInvitation(this.#home.running().identity, sealedInvite, fromB64u(inviter.publicKey), roomId);
     } catch (error) {
-      this.#unopened.add(roomId);
-      this.#home.host.log('warn', 'cat friends: could not open an invitation to a group', { from: inviter.deviceId, error: String(error) });
-      return undefined;
+      // An invitation is good for a month. We have been in there for longer, and have the key.
+      if (before) invitation = { key: { id: before.id, key: before.key, epoch: before.epoch }, name: '', members: null };
+      else {
+        this.#unopened.add(roomId);
+        this.#home.host.log('warn', 'cat friends: could not open an invitation to a group', { from: inviter.deviceId, error: String(error) });
+        return undefined;
+      }
     }
-    // He may have taken someone else into the room where we were alone with him.
-    const seq = rooms.find((r) => r.id === roomId)?.seq ?? 0;
     const homes = Object.fromEntries(others.map((id) => [id, memberIn(invitation.members, id, friends)]));
-    const group: Group = { ...invitation.key, name: clean(invitation.name, 48) || '猫猫群', seq, homes, asks: [] };
+    const group: Group = { ...invitation.key, name: clean(invitation.name, 48) || '猫猫群', seq: before?.seq ?? 0, homes, asks: [] };
     // He may have left while we were on the way.
     if (!(await introduce(this.#home, group))) return undefined;
     await this.#announce(group, inviter.name, sha256(sealedInvite).toString('hex').slice(0, 16));
@@ -163,8 +167,8 @@ export class Groups {
     const words = this.#open(group, sealed);
     const { identity } = this.#home.running();
     const ours = sealed.senderDeviceId === identity.deviceId;
-    // An ID comes from outside, and the Host takes only short ones.
-    const id = /^[\w-]{1,64}$/.test(sealed.msgId) ? sealed.msgId : sha256(sealed.msgId).toString('hex').slice(0, 32);
+    // An ID comes from outside, and the Host takes only short ones. The pictures of a message have names of their own.
+    const id = /^(?!picture-)[\w-]{1,64}$/.test(sealed.msgId) ? sealed.msgId : sha256(sealed.msgId).toString('hex').slice(0, 32);
     const { text, pictures, others } = heard(group, words);
     const said = words?.kind === 'chat' && isWritten(text, { pictures, others });
     const { from, home } = this.#speaker(group, sealed, words ?? {});

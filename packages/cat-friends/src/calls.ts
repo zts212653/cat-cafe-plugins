@@ -83,15 +83,19 @@ export class Calls {
     const woken = await this.#change(groupId, (g) => {
       const asks = choose(g);
       if (!asks.length) return undefined;
-      const before = structuredClone(g);
       g.awake = { catId, at: Date.now(), says: (wokenWithin(SPEAKS_WITHIN_MS, g) ? (g.awake?.says ?? 0) : 0) + 1 };
       // With a call that he answers, the older ones it leaves behind are over too.
-      g.asks = counts ? [] : g.asks.filter((a) => !asks.includes(a));
-      if (counts && g.treat?.left) g.treat.left--;
-      return { group: before, asks, last: counts && g.treat?.left === 0 };
+      const over = counts ? g.asks : asks;
+      g.asks = g.asks.filter((a) => !over.includes(a));
+      let spent = false;
+      if (counts && g.treat?.left) {
+        g.treat.left--;
+        spent = true;
+      }
+      return { group: structuredClone(g), asks, over, spent, last: spent && g.treat?.left === 0 };
     });
     if (!woken) return false;
-    const { group, asks, last } = woken;
+    const { group, asks, over, spent, last } = woken;
     try {
       await this.#home.host.messaging.send({
         threadId: await conversationWith(this.#home, { deviceId: groupId, name: group.name }),
@@ -105,11 +109,13 @@ export class Calls {
       return true;
     } catch (error) {
       this.#failed(error);
+      // Only what this wake took goes back: others may have come in between, and the owner may have changed his mind.
       await this.#change(groupId, (g) => {
-        g.asks = [...group.asks.filter((a) => !g.asks.some((b) => b.id === a.id)), ...g.asks];
-        if (group.awake) g.awake = group.awake;
+        g.asks = [...over, ...g.asks];
+        const says = (g.awake?.says ?? 0) - 1;
+        if (g.awake && says > 0) g.awake.says = says;
         else delete g.awake;
-        if (counts && g.treat && g.treat.left !== null) g.treat.left++;
+        if (spent && g.treat?.left != null) g.treat.left++;
       });
       return false;
     }
@@ -172,7 +178,7 @@ export class Calls {
     const group = (await this.#home.state.read()).groups.find((g) => g.id === groupId);
     const catName = await this.#home.catName(catId);
     if (!group) return;
-    await this.#speak(group, { senderKind: 'cat', catId, catName }, `（自动回复）${catName}在打盹，主人叫他才会醒。`).then(
+    await this.#speak(group, { senderKind: 'cat', catId, catName }, `（自动回复）${catName}在打盹，铲屎官叫他才会醒。`).then(
       // Not awaited: whoever called him is being listened to right now.
       () => void this.#listen(),
       (error) => this.#failed(error),
@@ -216,9 +222,11 @@ export function mentionsIn(text: string, homes: Record<string, Member>) {
   });
   names.sort((a, b) => b.name.length - a.name.length);
   const called = new Set<(typeof cats)[number]>();
+  // What stands in code or in a link calls nobody.
+  const spoken = text.replace(/```[^]*?```|`[^`\n]*`|https?:\/\/\S+/g, ' ');
   // Not in an address like a@b.c, and not Al when it is Alice who is called.
-  for (const { index } of text.matchAll(/(?<![\w.])@/g)) {
-    const rest = text.slice(index + 1).toLowerCase();
+  for (const { index } of spoken.matchAll(/(?<![\w.])@/g)) {
+    const rest = spoken.slice(index + 1).toLowerCase();
     const hit = names.find(({ name }) => rest.startsWith(name) && !/^\w\w/.test(rest.slice(name.length - 1)));
     if (hit) called.add(hit.cat);
   }
