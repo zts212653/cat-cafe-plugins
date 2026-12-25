@@ -387,9 +387,10 @@ final class PhoneLearningUITests: XCTestCase {
         let links = app.links.matching(NSPredicate(format: "label == %@", "看 A 队"))
         wait(links.firstMatch)
         waitForQuiet()
-        // Team A's conversation has 小太阳 at its head; the main one has 宪宪.
+        // Team A's own replies show only in its conversation. (Its head names whichever cat is working, and the main
+        // conversation's shelf can show the group's name, so neither tells the two apart.)
         let teamA = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "conversationHeader", "小太阳")).firstMatch
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "copyMessage-msg_demo_team_a_")).firstMatch
         XCTAssertFalse(teamA.exists, "still in the main conversation")
         links.element(boundBy: links.count - 1).tap()
         XCTAssertTrue(teamA.waitForExistence(timeout: 10), "the cell's link opened team A's conversation")
