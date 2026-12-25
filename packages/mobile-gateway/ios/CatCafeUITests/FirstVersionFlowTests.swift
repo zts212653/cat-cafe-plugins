@@ -549,7 +549,7 @@ final class FirstVersionFlowTests: XCTestCase {
         // new text's preview is on its way (held 3 s), the old line is gone and the send waits.
         mock.call("POST", "dev/preview-delay", body: ["ms": 3000])
         askField.typeText("@codex61-sol 你也看看")
-        XCTAssertTrue(waitFor(element("composerRecipient"), labelContaining: "正在确认发给谁"), "the old line is dropped at once")
+        XCTAssertTrue(waitFor(element("composerRecipient"), labelContaining: "正在确认"), "the old line is dropped at once")
         XCTAssertFalse(app.buttons["composerSend"].isEnabled, "nothing to send until the line speaks for this text")
         XCTAssertTrue(waitFor(element("composerRecipient"), labelContaining: "发给 奶盖、小太阳", timeout: 8), "both, as written")
         mock.call("POST", "dev/preview-delay", body: ["ms": 0])

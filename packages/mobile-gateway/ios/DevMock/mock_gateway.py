@@ -138,6 +138,13 @@ SHELL_COPY_FALLBACK = os.path.normpath(
 )
 ACTIVE = ("thinking", "working", "replying")
 RUN_KINDS = ("needsLook", "working", "jobs")
+# The gateway's own phrase for each kind. It sends them with their key, which the app words in its language.
+PHRASES = {"idle": "安静", "thinking": "在想…", "working": "在干活", "replying": "在回你", "replied": "刚回", "error": "出错了"}
+
+
+def keyed(status):
+    """The status as the gateway sends it; a cat's own words carry no key."""
+    return {**status, "key": status["kind"]} if PHRASES.get(status["kind"]) == status["text"] else status
 
 
 def children_counts(kids):
@@ -535,6 +542,8 @@ class State(home_asks.HomeAsks):
     def _add_conversation(self, convo):
         convo = {k: v for k, v in copy.deepcopy(convo).items() if k != "kind"}
         convo.setdefault("presentation", "plain")
+        if "status" in convo:
+            convo["status"] = keyed(convo["status"])
         self.conversations.setdefault(convo["id"], convo)
         return self.conversations[convo["id"]]
 
@@ -947,6 +956,7 @@ v.addEventListener('webkitbeginfullscreen', function () {
             self.lock.notify_all()
 
     def set_status(self, cid, status):
+        status = keyed(status)
         convo = self.conversations.get(cid)
         if convo:
             convo["status"] = status
