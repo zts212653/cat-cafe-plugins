@@ -381,7 +381,7 @@ export async function startFakeUpstream(state: FakeState): Promise<FakeUpstream>
     const token = tokenOf(req);
     if (!token || !valid.has(token)) return json(res, 401, { error: 'Identity required' });
     const pubMedia = /^\/api\/content-publications\/([^/]+)\/media\/[1-9]\d*$/.exec(path);
-    if (req.method === 'GET' && (path.startsWith('/uploads/') || path === '/api/workspace/file/raw' || path === '/api/works/cover/image' || Boolean(pubMedia))) {
+    if (req.method === 'GET' && (path.startsWith('/uploads/') || path === '/api/workspace/file/raw' || path === '/api/works/cover/image' || path.startsWith('/api/media/hmr/') || Boolean(pubMedia))) {
       mediaReads.push(req.url ?? '');
       if (pubMedia) {
         const ref = decodeURIComponent(pubMedia[1]!);
