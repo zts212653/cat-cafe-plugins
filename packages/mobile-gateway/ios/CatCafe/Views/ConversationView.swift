@@ -714,19 +714,20 @@ struct ConversationScreen: View {
     }
 
     /// A whisper carries the desktop's mark above it, on the message's side: whom it went to, or that it was made public.
-    @ViewBuilder private func messageView(_ message: Message, previous: ConversationRow?, named: Bool) -> some View {
+    /// A lead reply draws its own, under its name plate.
+    @ViewBuilder private func marked<Content: View>(_ message: Message, @ViewBuilder _ content: () -> Content) -> some View {
         if message.whisperTo != nil {
             VStack(alignment: message.author.kind == .user ? .trailing : .leading, spacing: 4) {
                 WhisperMark(message: message)
-                authoredView(message, previous: previous, named: named)
+                content()
             }
         } else {
-            authoredView(message, previous: previous, named: named)
+            content()
         }
     }
 
     /// `named`: other cats answer in the same turn, so the leading cat says its name too.
-    @ViewBuilder private func authoredView(_ message: Message, previous: ConversationRow?, named: Bool) -> some View {
+    @ViewBuilder private func messageView(_ message: Message, previous: ConversationRow?, named: Bool) -> some View {
         let highlighted = highlightId == message.id
         let quoteHandler: (QuoteSelection) -> Void = { excerpt in
             store.quoteMessage(message, excerpt: excerpt)
@@ -737,8 +738,10 @@ struct ConversationScreen: View {
         }
         switch message.author.kind {
         case .user:
-            OwnerBubble(text: message.text, quote: message.quote, meta: ownerMeta(message), highlighted: highlighted, fill: ownerFill,
-                        blocks: message.blocks, onQuote: quoteHandler)
+            marked(message) {
+                OwnerBubble(text: message.text, quote: message.quote, meta: ownerMeta(message), highlighted: highlighted, fill: ownerFill,
+                            blocks: message.blocks, onQuote: quoteHandler)
+            }
         case .cat:
             if presentation == .lead, let cat = Self.catRef(message.author) {
                 // Every cat's replies as bubbles, its name plate at the start of each run.
@@ -749,15 +752,21 @@ struct ConversationScreen: View {
                     composerFocused = true
                 }
             } else if let cat = Self.catRef(message.author), let lead = store.leadCatId, cat.id != lead {
-                OtherCatFold(message: message, cat: cat, highlighted: highlighted, onLink: app.open, onQuote: quoteHandler,
-                             onSubagents: subagentsHandler)
+                marked(message) {
+                    OtherCatFold(message: message, cat: cat, highlighted: highlighted, onLink: app.open, onQuote: quoteHandler,
+                                 onSubagents: subagentsHandler)
+                }
             } else {
                 let author = named ? Self.catRef(message.author) : nil
-                CatMessageView(message: message, author: Self.sameCat(previous, as: author?.id) ? nil : author, highlighted: highlighted,
-                               onLink: app.open, onQuote: quoteHandler, onSubagents: subagentsHandler)
+                marked(message) {
+                    CatMessageView(message: message, author: Self.sameCat(previous, as: author?.id) ? nil : author, highlighted: highlighted,
+                                   onLink: app.open, onQuote: quoteHandler, onSubagents: subagentsHandler)
+                }
             }
         case .guest:
-            GuestMessageView(message: message, highlighted: highlighted, onLink: app.open, onQuote: quoteHandler)
+            marked(message) {
+                GuestMessageView(message: message, highlighted: highlighted, onLink: app.open, onQuote: quoteHandler)
+            }
         case .other, .unknown:
             SystemNotice(text: message.text)
         }

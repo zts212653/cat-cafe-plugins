@@ -12,6 +12,9 @@ struct WhisperMark: View {
         Text(revealed ? app.todo.t("messageWhisperCopy.revealed") : app.todo.t("messageWhisperCopy.to", args: [.string(names)]))
             .font(Fonts.meta)
             .foregroundStyle(revealed ? Palette.muted : Palette.warningText)
+            // Several cats' names may wrap; they keep to the message's side.
+            .multilineTextAlignment(message.author.kind == .user ? .trailing : .leading)
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(revealed ? Palette.surface2 : Palette.warningSoft, in: RoundedRectangle(cornerRadius: 4))
@@ -21,7 +24,7 @@ struct WhisperMark: View {
     /// The gateway's names; an older gateway sends ids only, which the host's cat list names (never the id when it can).
     private var names: String {
         if let cats = message.whisperCats { return cats.map(\.nameWithModel).joined(separator: ", ") }
-        return (message.whisperTo ?? []).map { app.todo.catDisplayName($0, fallbackCats: []) }.joined(separator: ", ")
+        return (message.whisperTo ?? []).map { app.todo.catDisplayName($0, fallbackCats: app.mentionCats) }.joined(separator: ", ")
     }
 }
 
