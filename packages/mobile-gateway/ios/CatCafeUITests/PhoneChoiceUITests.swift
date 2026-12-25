@@ -118,6 +118,7 @@ final class PhoneChoiceUITests: XCTestCase {
         var since = lastSeq()
         let secret = element("choiceOption-choice_secret-yes")
         reveal(secret)
+        try shot("choices-whisper")
         // The desktop's mark on a whisper, by the cat's full name.
         let mark = element("whisperMark-\(whisper)")
         wait(mark)
