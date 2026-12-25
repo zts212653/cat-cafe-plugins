@@ -52,6 +52,7 @@ struct DrawerOverlay: View {
         .task(id: trimmedQuery) {
             await runSearch(for: trimmedQuery, reset: true)
         }
+        .task { await app.accounts.load(app.client) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("drawerOverlay")
     }
@@ -67,6 +68,7 @@ struct DrawerOverlay: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if trimmedQuery.isEmpty {
                         moreRow
+                        accountsRow
                     }
                     let pinned = filteredPinned
                     if !pinned.isEmpty {
@@ -196,6 +198,26 @@ struct DrawerOverlay: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("drawerMore")
+    }
+
+    private var accountsRow: some View {
+        Button {
+            closeDrawer()
+            app.showAccounts = true
+        } label: {
+            HStack(spacing: 10) {
+                AccountBarsIcon(families: app.accounts.usage?.families ?? [])
+                Text(app.todo.t("quotaPinCopy.title"))
+                    .font(.body)
+                    .foregroundStyle(Palette.ink)
+                Spacer(minLength: 6)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("drawerAccounts")
     }
 
     private func sectionHeader(_ title: String) -> some View {

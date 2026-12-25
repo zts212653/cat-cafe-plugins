@@ -3518,6 +3518,136 @@
           }
         }
       }
+    },
+    "%@登录要在 Mac 上做。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Sign in on your Mac."
+          }
+        }
+      }
+    },
+    "Mac 上的 Cat Café 还没有这一页要的东西。更新重启之后就能看。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cat Café on your Mac is too old for this page. Update and restart it, then look again."
+          }
+        }
+      }
+    },
+    "把 %@ 换成 %@？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch %1$@ to %2$@?"
+          }
+        }
+      }
+    },
+    "从 %@ 换来": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "from %@"
+          }
+        }
+      }
+    },
+    "留在 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "stays on %@"
+          }
+        }
+      }
+    },
+    "%@ 也一起换": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move %@ too"
+          }
+        }
+      }
+    },
+    "正在跑的回复会用原来的号跑完。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replies already running finish on the old account."
+          }
+        }
+      }
+    },
+    "换号": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch"
+          }
+        }
+      }
+    },
+    "正在换…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switching…"
+          }
+        }
+      }
+    },
+    "再看一眼": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check again"
+          }
+        }
+      }
+    },
+    "%@ 现在用 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ now runs on %2$@"
+          }
+        }
+      }
+    },
+    "没换成，什么都没变。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't switch. Nothing changed."
+          }
+        }
+      }
+    },
+    "和 Mac 断开了，不知道换成了没有。连上之后再看一眼。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection to your Mac dropped, so this may or may not have gone through. Check again once it's back."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
