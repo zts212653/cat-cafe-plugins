@@ -1,5 +1,6 @@
 import CatCafeKit
 import SwiftUI
+import UIKit
 
 /// One conversation. Its presentation comes from `conversation.presentation`: a lead
 /// conversation reads as bubbles with each reply's process folded into a card, and
@@ -43,6 +44,11 @@ struct ConversationScreen: View {
         var settling: Task<Void, Never>?
         /// Opened at an older message: until the list is there, what comes in must not take it to the bottom.
         var atFocus = false
+        /// The list's own scroll view, asked whether a finger has it. SwiftUI's phases cannot tell: a finger that lands
+        /// during a scroll of ours goes unreported until it moves, and a scroll begun under it reports the list at rest
+        /// when it ends, though the finger still drags.
+        weak var list: UIScrollView?
+        var touched: Bool { list.map { $0.isTracking || $0.isDragging || $0.isDecelerating } ?? false }
         var pagingReady = false
         var nearTop = false
     }
@@ -531,6 +537,7 @@ struct ConversationScreen: View {
                         .id("bottom")
                 }
                 .scrollTargetLayout()
+                .background(ListFinder { viewport.list = $0 })
                 .padding(.horizontal, 16)
                 .padding(.top, 14)
                 .padding(.bottom, 10)
@@ -550,8 +557,8 @@ struct ConversationScreen: View {
                 if held {
                     viewport.settling?.cancel()
                     viewport.follow.grabbed(version: store.version)
-                } else if viewport.follow.released(version: store.version) {
-                    if headedToAnOlderMessage { viewport.follow.rest(version: store.version) } else { bringToNewest(proxy) }
+                } else {
+                    letGo(proxy)
                 }
             })
             .defaultScrollAnchor(.bottom)
@@ -620,21 +627,39 @@ struct ConversationScreen: View {
     }
 
     /// A long message is measured over several frames, more of them on a busy phone, and until then a scroll stops
-    /// short of its end: scroll until the bottom stays in reach.
+    /// short of its end: scroll until the bottom stays in reach. Never under a finger: it waits for a tap to be over, and
+    /// a drag cancels it.
     private func bringToNewest(_ proxy: ScrollViewProxy) {
-        func scroll() { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("bottom", anchor: .bottom) } }
+        func scroll() {
+            if viewport.touched { return }
+            withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("bottom", anchor: .bottom) }
+        }
         scroll()
         viewport.settling?.cancel()
         viewport.settling = Task {
-            var inReach = 0
-            for _ in 0..<20 {
+            var inReach = 0, tries = 0
+            while inReach < 3, tries < 20 {
                 try? await Task.sleep(for: .milliseconds(150))
                 guard !Task.isCancelled else { return }
+                if viewport.touched { continue }
+                tries += 1
                 inReach = viewport.follow.nearBottom ? inReach + 1 : 0
-                if inReach == 3 { break }
-                scroll()
+                if inReach < 3 { scroll() }
             }
             viewport.follow.settled(version: store.version)
+        }
+    }
+
+    /// The list is reported at rest after a drag: once no finger has it, it goes on from where it is.
+    private func letGo(_ proxy: ScrollViewProxy) {
+        viewport.settling?.cancel()
+        viewport.settling = Task {
+            while viewport.touched {
+                try? await Task.sleep(for: .milliseconds(50))
+                guard !Task.isCancelled else { return }
+            }
+            guard viewport.follow.released(version: store.version) else { return }
+            if headedToAnOlderMessage { viewport.follow.rest(version: store.version) } else { bringToNewest(proxy) }
         }
     }
 
@@ -863,6 +888,31 @@ struct ConversationScreen: View {
         case .failed(let reason): .failed(reason, notSent: pending.transmitted == false)
         }
     }
+}
+
+/// Behind a scroll view's content: finds the scroll view it is in.
+private struct ListFinder: UIViewRepresentable {
+    let found: (UIScrollView) -> Void
+
+    final class Finder: UIView {
+        var found: ((UIScrollView) -> Void)?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            var above = window == nil ? nil : superview
+            while let view = above, !(view is UIScrollView) { above = view.superview }
+            if let list = above as? UIScrollView { found?(list) }
+        }
+    }
+
+    func makeUIView(context: Context) -> Finder {
+        let view = Finder()
+        view.isUserInteractionEnabled = false
+        view.found = found
+        return view
+    }
+
+    func updateUIView(_ view: Finder, context: Context) {}
 }
 
 /// A lazy stack revises its estimated height as native text cells are measured.
