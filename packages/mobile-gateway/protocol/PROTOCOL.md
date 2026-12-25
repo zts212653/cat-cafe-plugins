@@ -529,7 +529,7 @@ is sent every 15 seconds.
 | `home` | the same body as `GET /v1/home` | Anything in `GET /v1/home` changed |
 | `attention` | `{"snapshotVersion"?, "generatedAt"}` | Forwarded from host `owner_attention_changed`; clients refetch `GET /v1/todo` when `snapshotVersion` advances |
 | `thread_attention_changed` | `{}` | Forwarded from the host after preferences change. The phone rereads `GET /v1/config/thread-attention`, including when only the portrait version changes. |
-| `reset` | `{}` | The gateway lost track (for example the API restarted); refetch home and the open conversation |
+| `reset` | `{}` | The gateway lost track (for example the API restarted), or the reconnecting device missed more than half of what a stream may hold unsent (512 KB of 1 MB); refetch home and the open conversation |
 
 ---
 
