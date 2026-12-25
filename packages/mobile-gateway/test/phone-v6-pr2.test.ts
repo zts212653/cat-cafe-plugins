@@ -468,14 +468,14 @@ test('a task keeps the state the desktop shows, and only the host says whether i
     async ({ client, deviceKey }) => {
       const headers = { authorization: `Bearer ${deviceKey}` };
       const { tasks } = (await client.get('/v1/conversations/thread_demo_main/tasks', headers)).json;
-      assert.deepEqual(tasks.map((t: any) => [t.id, t.status, t.statusLabel, t.needsMe]), [
-        ['asks_him', 'blocked', '受阻', true],
-        ['waits_on_a_cat', 'blocked', '受阻', false],
-        ['plain_blocked', 'blocked', '受阻', false],
-        ['plain_doing', 'doing', '进行中', false],
-        ['something_ready', 'doing', '进行中', false],
-        ['plain_todo', 'todo', '未开始', false],
-        ['closed_after_asking', 'done', '已完成', false],
+      assert.deepEqual(tasks.map((t: any) => [t.id, t.status, t.needsMe]), [
+        ['asks_him', 'blocked', true],
+        ['waits_on_a_cat', 'blocked', false],
+        ['plain_blocked', 'blocked', false],
+        ['plain_doing', 'doing', false],
+        ['something_ready', 'doing', false],
+        ['plain_todo', 'todo', false],
+        ['closed_after_asking', 'done', false],
       ]);
       const read = async (id: string) => (await client.get(`/v1/tasks/${id}`, headers)).json.task;
       const waiting = await read('waits_on_a_cat');
@@ -486,6 +486,8 @@ test('a task keeps the state the desktop shows, and only the host says whether i
         ['数据还没到', 'doing', '受阻'],
       ]);
       assert.deepEqual((await read('plain_blocked')).steps.map((step: any) => step.title), ['受阻']);
+      const inEnglish = await client.get('/v1/tasks/plain_blocked', { ...headers, 'accept-language': 'en' });
+      assert.deepEqual(inEnglish.json.task.steps.map((step: any) => step.title), ['Blocked']);
     },
   );
 });

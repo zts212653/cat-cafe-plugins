@@ -164,20 +164,24 @@ final class PhoneV6PR1UITests: XCTestCase {
         sleep(1)
 
         // Select text inside a read-only UITextView message bubble -> native edit menu must include 「引用回复」.
-        let msgTextView = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", "今天推进了两件")).firstMatch
-        let fallbackTextView = app.textViews.firstMatch
-        let targetTV = msgTextView.waitForExistence(timeout: 5) ? msgTextView : fallbackTextView
-        must(targetTV, 5)
-        targetTV.doubleTap()
-        let quoteMenuItem = app.menuItems["引用回复"]
-        if !quoteMenuItem.waitForExistence(timeout: 4) {
-            // Fallback: long-press whole message context menu if doubleTap didn't open edit menu on this line.
-            targetTV.press(forDuration: 1.0)
+        // The reply itself, brought on screen (the light row under each reply makes the conversation taller); never
+        // whichever text view comes first, which can be the composer.
+        let targetTV = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", "今天推进了两件")).firstMatch
+        for _ in 0..<6 where !(targetTV.exists && targetTV.isHittable) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)))
         }
-        let quoteBtn = quoteMenuItem.exists ? quoteMenuItem : app.buttons["引用回复"]
-        must(quoteBtn, 5)
+        must(targetTV, 5)
+        // XCUIElement.doubleTap() can pick the first glyph as its hit point, which selects nothing (it failed here
+        // on main); press the middle of the words instead. A long-press selects the word under the finger and
+        // opens the edit menu, 「引用回复」 first.
+        targetTV.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.0)
+        let quoteMenuItem = app.menuItems["引用回复"]
+        must(quoteMenuItem, 6)
+        // The system's word selection, not a whole-message menu: its own 「拷贝」 sits beside 「引用回复」.
+        XCTAssertTrue(app.menuItems["拷贝"].exists, "the edit menu of a selection")
         shot("v6-05c-quote-menu")
-        quoteBtn.tap()
+        quoteMenuItem.tap()
 
         // Verify grey quote bar appears above composer.
         must(element("composerQuoteBar"), 5)

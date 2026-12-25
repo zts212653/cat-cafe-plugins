@@ -253,7 +253,7 @@ final class ApprovalCardContractTests: XCTestCase {
         XCTAssertNil(offline.revision)
     }
 
-    func testNonApprovalFullSummaryWorkDetailAndCatEffortOptions() throws {
+    func testNonApprovalFullSummaryAndWorkDetail() throws {
         let json = """
         {
           "decisionRef": "f309.content_review:rev-1",
@@ -286,46 +286,21 @@ final class ApprovalCardContractTests: XCTestCase {
         XCTAssertEqual(work.recommendation, "Approve after checking bilingual screenshots.")
         XCTAssertEqual(work.goal, "Full desktop parity")
         XCTAssertTrue(work.hasPreparedWork)
+    }
 
-        let catsJSON = """
+    /// A model that came after this build is offered as the host offers it.
+    func testAMembersEffortsAreTheHosts() throws {
+        let cats = try JSONDecoder().decode([HostCatMetadata].self, from: Data("""
         [
-          {"id":"opus55","clientId":"anthropic","defaultModel":"claude-opus-5-5","cli":{"effort":"max"}},
-          {"id":"codex63-astra","clientId":"openai","defaultModel":"gpt-6.3-astra","cli":{"effort":"medium"}},
-          {"id":"gemini-neon","clientId":"google","defaultModel":"gemini-4-neon-xhigh"},
-          {"id":"codex61-sol","clientId":"openai","defaultModel":"gpt-6.1-sol"},
-          {"id":"codex62-sol","clientId":"openai","defaultModel":"gpt-6.2-sol"},
-          {"id":"codex6-luna","clientId":"openai","defaultModel":"gpt-6-luna"},
-          {"id":"codex6-sol","clientId":"openai","defaultModel":"gpt-6-sol"},
-          {"id":"haiku55","clientId":"anthropic","defaultModel":"claude-haiku-5-5"},
-          {"id":"opus46","clientId":"anthropic","defaultModel":"claude-opus-4-6"},
-          {"id":"haiku45","clientId":"anthropic","defaultModel":"claude-haiku-4-5"},
-          {"id":"gemini-carbon","clientId":"google","defaultModel":"Gemini 4 Carbon (High)"},
-          {"id":"gemini-helium","clientId":"google","defaultModel":"gemini-helium-xhigh"},
-          {"id":"kimi-k3","clientId":"kimi","defaultModel":"kimi-code/k3-pro"},
-          {"id":"kimi-k2","clientId":"kimi","defaultModel":"kimi-for-coding"},
-          {"id":"deepseek","clientId":"deepseek","defaultModel":"deepseek-flash"}
+          {"id":"later","defaultModel":"a-model-of-tomorrow","effortOptions":["low","high","deepest"],"defaultEffort":"high"},
+          {"id":"native","defaultModel":"example","effortOptions":["low","medium"],"defaultEffort":null},
+          {"id":"plain","defaultModel":"example"}
         ]
-        """
-        let cats = try JSONDecoder().decode([HostCatMetadata].self, from: Data(catsJSON.utf8))
-        // Matches packages/shared/src/cli-effort.ts exact model ladders.
-        XCTAssertEqual(cats[0].effortOptions?.options, ["low", "medium", "high", "xhigh", "max"])
-        XCTAssertEqual(cats[0].effortOptions?.inherited, "max")
-        XCTAssertEqual(cats[1].effortOptions?.options, ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"])
-        XCTAssertEqual(cats[1].effortOptions?.inherited, "medium")
-        XCTAssertEqual(cats[2].effortOptions?.options, ["low", "medium", "high", "xhigh"])
-        XCTAssertEqual(cats[2].effortOptions?.inherited, "xhigh")
-        XCTAssertEqual(cats[3].effortOptions?.options, ["low", "medium", "high", "xhigh"])
-        XCTAssertEqual(cats[4].effortOptions?.options, ["low", "medium", "high", "xhigh"])
-        XCTAssertEqual(cats[5].effortOptions?.options, ["low", "medium", "high", "xhigh", "max"])
-        XCTAssertEqual(cats[6].effortOptions?.options, ["low", "medium", "high", "xhigh", "max", "ultra"])
-        XCTAssertEqual(cats[7].effortOptions?.options, ["low", "medium", "high", "xhigh", "max"])
-        XCTAssertEqual(cats[8].effortOptions?.options, ["low", "medium", "high", "max"])
-        XCTAssertEqual(cats[9].effortOptions?.options, ["low", "medium", "high", "max"])
-        XCTAssertEqual(cats[10].effortOptions?.options, ["low", "medium", "high"])
-        XCTAssertEqual(cats[10].effortOptions?.inherited, "high")
-        XCTAssertNil(cats[11].effortOptions)
-        XCTAssertEqual(cats[12].effortOptions?.options, ["low", "high", "max"])
-        XCTAssertNil(cats[13].effortOptions)
-        XCTAssertNil(cats[14].effortOptions)
+        """.utf8))
+        XCTAssertEqual(cats.map(\.efforts), [
+            CatEffortOptions(inherited: "high", options: ["low", "high", "deepest"]),
+            CatEffortOptions(inherited: "", options: ["low", "medium"]),
+            nil,
+        ])
     }
 }

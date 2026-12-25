@@ -56,11 +56,9 @@ test('a conversation has no last letter: it goes on past the limit of an exchang
   assert.equal(room.fromUs().at(-1)?.text, '答 8');
 });
 
-test('rooms of three, strangers and forged words stay out', async (t) => {
+test('strangers and forged words stay out', async (t) => {
   const { relay, ours, theirs } = await twoFriends(t);
   await ours.stop();
-  const crowd = await openRoom(relay, theirs, ours, { alsoIn: ['0123456789abcdef'] });
-  crowd.ownerSays('三个人的群');
   const swapped = await openRoom(relay, theirs, ours);
   const other = await openRoom(relay, theirs, ours);
   swapped.kept.invites = other.kept.invites;
@@ -73,7 +71,7 @@ test('rooms of three, strangers and forged words stay out', async (t) => {
   await until(() => ours.letters.length === 2);
   await ours.tick(Date.now());
   assert.deepEqual(ours.letters.map(textOf), ['会被改掉', '真的\n\n（还寄来 2 个文件，这边打不开：雪.png、脚印.png）']);
-  assert.equal(crowd.fromUs().length + swapped.fromUs().length, 0);
+  assert.equal(swapped.fromUs().length, 0);
 
   const { friends } = await ours.actions['catFriends.list']({});
   await ours.settings['catFriends.settings.remove']({ input: { deviceId: friends[0]?.deviceId } });

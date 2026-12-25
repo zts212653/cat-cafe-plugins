@@ -52,7 +52,7 @@ struct WorkViewerScreen: View {
         if let t = detail?.threadTitle, !t.isEmpty { return t }
         if let t = work.threadTitle, !t.isEmpty { return t }
         if let tid = effectiveThreadId, let known = app.knownConversation(tid) { return known.title }
-        return "来源对话"
+        return String(ui: "来源对话")
     }
     private var effectiveCat: CatRef? { detail?.cat ?? work.cat }
     private var revisions: [Int] {
@@ -357,11 +357,11 @@ struct WorkViewerScreen: View {
                 }
             }
         } else if contentLoading {
-            loadingView("正在打开网页作品…")
+            loadingView(String(ui: "正在打开网页作品…"))
         } else if let contentError {
             errorView(contentError)
         } else {
-            loadingView("准备中…")
+            loadingView(String(ui: "准备中…"))
         }
     }
 
@@ -372,11 +372,11 @@ struct WorkViewerScreen: View {
                 .accessibilityIdentifier("workImage")
                 .background(Palette.surface2)
         } else if contentLoading {
-            loadingView("正在加载图片…")
+            loadingView(String(ui: "正在加载图片…"))
         } else if let contentError {
             errorView(contentError)
         } else {
-            loadingView("准备中…")
+            loadingView(String(ui: "准备中…"))
         }
     }
 
@@ -628,14 +628,14 @@ struct WorkViewerScreen: View {
                 if let image = UIImage(data: data) {
                     imageContent = image
                 } else {
-                    contentError = "这张图片无法解码"
+                    contentError = String(ui: "这张图片无法解码")
                 }
             } catch is CancellationError {
                 return
             } catch {
                 guard app.isCurrent(client), gen == loadGeneration else { return }
                 app.handle(error)
-                contentError = "没能打开这张图片：\(AppModel.describe(error))"
+                contentError = String(ui: "没能打开这张图片：\(AppModel.describe(error))")
             }
 
         case .video:
@@ -663,12 +663,12 @@ struct WorkViewerScreen: View {
         )
         guard app.isCurrent(client) else { return }
         annotations = resp.annotations
-        toast = "已记下第 \(resp.annotation?.index ?? resp.annotations.count) 条批注"
+        toast = String(ui: "已记下第 \(resp.annotation?.index ?? resp.annotations.count) 条批注")
     }
 
     private func quoteIntoConversation(excerpt: String) {
         guard let tid = effectiveThreadId else {
-            toast = "这件作品没有关联的来源对话"
+            toast = String(ui: "这件作品没有关联的来源对话")
             return
         }
         let store = app.store(for: tid)
@@ -702,10 +702,10 @@ final class AnnotatableWKWebView: WKWebView {
         super.buildMenu(with: builder)
         // iOS text selection callout bar uses `.context` (WWDC22 10071).
         guard builder.system == .context else { return }
-        let annotate = UIAction(title: "批注", image: UIImage(systemName: "pin.fill")) { [weak self] _ in
+        let annotate = UIAction(title: String(ui: "批注"), image: UIImage(systemName: "pin.fill")) { [weak self] _ in
             self?.onAnnotateSelection?()
         }
-        let quote = UIAction(title: "引用到对话", image: UIImage(systemName: "quote.bubble")) { [weak self] _ in
+        let quote = UIAction(title: String(ui: "引用到对话"), image: UIImage(systemName: "quote.bubble")) { [weak self] _ in
             self?.onQuoteSelection?()
         }
         let menu = UIMenu(title: "", options: .displayInline, children: [annotate, quote])
@@ -1332,7 +1332,7 @@ private final class GatewayVideoResourceLoader: NSObject, AVAssetResourceLoaderD
             return
         } catch {
             loadingRequest.finishLoading(with: error)
-            onError("视频加载中断：\(error.localizedDescription)")
+            onError(String(ui: "视频加载中断：\(error.localizedDescription)"))
         }
     }
 
@@ -1541,10 +1541,10 @@ private struct AnnotationComposerSheet: View {
                 draft.finishFailure()
                 let current = draft.text
                 draft = AnnotationSubmissionDraft(text: current)
-                errorMessage = "批注内容已更新，请再点一次「存批注」保存。"
+                errorMessage = String(ui: "批注内容已更新，请再点一次「存批注」保存。")
             } catch {
                 draft.finishFailure()
-                errorMessage = "没能存下批注，文字还在，再点一次重试：\(AppModel.describe(error))"
+                errorMessage = String(ui: "没能存下批注，文字还在，再点一次重试：\(AppModel.describe(error))")
             }
         }
     }

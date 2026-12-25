@@ -251,7 +251,7 @@ struct ConversationScreen: View {
         if let names = ConversationPlaceholder.joinedNames(from: store.defaultRecipients, separator: separator) {
             return app.todo.t("composerRoutingCopy.sendTo") + " " + names + "…"
         }
-        return String(localized: "输入消息…")
+        return String(ui: "输入消息…")
     }
 
     // MARK: v6 Screen 3 top bar (embedded 「总」 tab) & `⋯` menu
@@ -323,9 +323,9 @@ struct ConversationScreen: View {
 
     private var generalHeaderTitle: String {
         if let name = store.headerCat?.name, !name.isEmpty {
-            return "总 · \(name)"
+            return String(ui: "总 · \(name)")
         }
-        return "总"
+        return String(ui: "总")
     }
 
     private var moreMenuButton: some View {
@@ -694,7 +694,7 @@ struct ConversationScreen: View {
         guard await store.ensureLoaded(messageId: messageId),
               let message = store.messages.first(where: { $0.id == messageId })
         else {
-            store.toast = "那条消息太早了，手机上翻不到"
+            store.toast = String(ui: "那条消息太早了，手机上翻不到")
             return
         }
         // A folded memory receipt is drawn under the row that carries it.

@@ -58,7 +58,6 @@ enum MessageText {
 /// Renders a message's Markdown as blocks. `caret` is set while a reply is streaming:
 /// a terracotta bar is drawn after the last word.
 struct MarkdownView: View {
-    @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var typeSize
     let text: String
     var size: ReadingText = .main
@@ -75,13 +74,38 @@ struct MarkdownView: View {
         let streaming = caret != nil
         let blocks = streaming ? MarkdownBlock.located(MarkdownBlock.trimDanglingInline(text)) : MessageText.blocks(text)
         VStack(alignment: .leading, spacing: 9) {
-            ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                blockView(block.block, origin: block.spans, last: index == blocks.count - 1)
+            if !streaming, let onQuote {
+                // Settled text: paragraphs, headings and list items in a row are one selectable text, so a
+                // selection runs across them; quotes, code and tables are selectable on their own.
+                ForEach(Array(Self.segments(blocks).enumerated()), id: \.offset) { _, segment in
+                    if segment.count > 1 || SelectableRun.joins(segment[0].block) {
+                        SelectableRun(blocks: segment, fontSize: fontSize, heading: heading, fill: fill, onQuote: onQuote)
+                    } else {
+                        blockView(segment[0].block, origin: segment[0].spans, last: false)
+                    }
+                }
+            } else {
+                ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
+                    blockView(block.block, origin: block.spans, last: index == blocks.count - 1)
+                }
             }
             if blocks.isEmpty, let caret { caretText(caret) }
         }
         .frame(maxWidth: fill ? .infinity : nil, alignment: .leading)
         .modifier(TextSelectionFallback(enabled: onQuote == nil || streaming))
+    }
+
+    /// Blocks in order, those that join a run (`SelectableRun.joins`) grouped with their neighbours.
+    static func segments(_ blocks: [MarkdownBlock.Located]) -> [[MarkdownBlock.Located]] {
+        var segments: [[MarkdownBlock.Located]] = []
+        for block in blocks {
+            if SelectableRun.joins(block.block), let last = segments.last?.last, SelectableRun.joins(last.block) {
+                segments[segments.count - 1].append(block)
+            } else {
+                segments.append([block])
+            }
+        }
+        return segments
     }
 
     @ViewBuilder private func blockView(_ block: MarkdownBlock, origin: [ReplyPositions.Span], last: Bool) -> some View {
@@ -108,22 +132,30 @@ struct MarkdownView: View {
                 selectableOrInline(text, origin: origin, fontSize: fontSize, lineSpacing: fontSize * 0.32, weight: .regular, color: Palette.ink, last: last, fillWidth: fill)
             }
             .padding(.leading, CGFloat(depth) * 16 + 2)
-        case .code(_, let code):
-            ScrollView(.horizontal, showsIndicators: false) {
-                (Text(code) + (last && caret != nil ? caretText(caret ?? true) : Text("")))
-                    .font(.system(.subheadline, design: .monospaced))
-                    .foregroundStyle(Palette.ink)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
+        case .code(let language, let code):
+            CodeBlockView(language: language, code: code) {
+                if caret == nil, let onQuote {
+                    let (attributed, key) = SelectableRunText.code(code, fontSize: ReadingText.beside.points(typeSize))
+                    SelectableTextView(attributedText: attributed, cacheKey: key, fill: false,
+                                       onQuote: { onQuote($0.inBody(origin)) }, markdown: code, wraps: false)
+                        .padding(.horizontal, 12)
+                        .padding(.top, 4)
+                        .padding(.bottom, 10)
+                } else {
+                    (Text(code) + (last && caret != nil ? caretText(caret ?? true) : Text("")))
+                        .font(.system(.subheadline, design: .monospaced))
+                        .foregroundStyle(Palette.ink)
+                        .padding(.horizontal, 12)
+                        .padding(.top, 4)
+                        .padding(.bottom, 10)
+                }
             }
-            .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.hairline))
         case .quote(let text):
             selectableOrInline(text, origin: origin, fontSize: fontSize - 1, lineSpacing: 4, weight: .regular, color: Palette.body, last: last, fillWidth: fill)
                 .padding(.leading, 12)
                 .overlay(alignment: .leading) { Rectangle().fill(Palette.hairlineStrong).frame(width: 3) }
         case .table(let table):
-            MarkdownTableView(table: table)
+            MarkdownTableView(table: table, onQuote: caret == nil ? onQuote : nil)
         case .rule:
             Rectangle().fill(Palette.hairline).frame(height: 1).padding(.vertical, 4)
         }
@@ -167,8 +199,7 @@ struct MarkdownView: View {
                 cacheKey: key,
                 fill: fillWidth,
                 onQuote: { selected in onQuote(selected.inBody(origin)) },
-                markdown: text,
-                onOpenURL: { url in openURL(url) }
+                markdown: text
             )
         } else {
             inlineText(text, last: last)
@@ -250,8 +281,12 @@ struct OwnerBubble: View {
                 FileBlockView(files: files, trailing: true)
             }
             if quote != nil || !text.isEmpty {
-                bubble
-                    .contextMenu { MessageTextActions(text: text, onQuote: onQuote) }
+                if onQuote == nil {
+                    bubble.contextMenu { MessageTextActions(text: text) }
+                } else {
+                    // A long-press selects the words, with 「引用回复」 first in the edit menu.
+                    bubble
+                }
             }
             metaLine
         }
@@ -342,23 +377,13 @@ struct OwnerBubble: View {
     }
 }
 
-/// Shared by the owner's bubble, plain replies, other-cat folds and grouped bubbles.
+/// The long-press menu of a bubble whose words are not selectable (a message still on its way): copy.
+/// Settled messages select words on a long-press instead; cat replies have `MessageActionRow` below them.
 struct MessageTextActions: View {
     @Environment(AppModel.self) private var app
     let text: String
-    let onQuote: ((QuoteSelection) -> Void)?
-    var message: Message? = nil
 
     var body: some View {
-        if let onQuote, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            Button(app.todo.t("messageActionsCopy.reply"), systemImage: "quote.opening") { onQuote(QuoteSelection(text: text)) }
-        }
-        if let message, !message.text.isEmpty {
-            Button(app.todo.t("worksPanelCopy.listen"), systemImage: "headphones") {
-                app.listening.read(message.text, as: message.author.catId,
-                                   title: message.author.name ?? app.todo.t("messageActionsCopy.read"), via: app.client)
-            }.accessibilityIdentifier("listenMessage")
-        }
         if !text.isEmpty {
             Button(app.todo.t("clipboardCopy.copyMessageBody"), systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
         }
@@ -421,6 +446,7 @@ struct CatMessageView: View {
             if let subagents = message.subagents {
                 SubagentsLine(subagents: subagents, messageId: message.id, ruled: message.saysSomething, open: onSubagents)
             }
+            MessageActionRow(message: message, onQuote: onQuote)
         }
         .padding(.vertical, 6)
         .padding(.horizontal, 10)
@@ -435,7 +461,6 @@ struct CatMessageView: View {
         }
         .padding(.horizontal, -10)
         .padding(.vertical, -6)
-        .contextMenu { MessageTextActions(text: message.text, onQuote: onQuote, message: message) }
     }
 }
 
@@ -464,6 +489,9 @@ struct GuestMessageView: View {
             .accessibilityIdentifier("guestName-\(message.id)")
             if let quote = message.quote { QuoteBlock(text: quote.text) }
             MessageContent(message: message, onLink: onLink, onQuote: onQuote)
+            // Like a cat reply: a long-press selects the letter's words, and the whole letter is copied, read aloud or
+            // quoted from the light row under it (a long-press menu here would take the press from the words).
+            MessageActionRow(message: message, onQuote: onQuote)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
@@ -473,7 +501,6 @@ struct GuestMessageView: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(highlighted ? Palette.warning : Palette.hairlineStrong, lineWidth: highlighted ? 1.5 : 1)
         }
-        .contextMenu { MessageTextActions(text: message.text, onQuote: onQuote, message: message) }
     }
 }
 
@@ -594,7 +621,11 @@ struct OtherCatFold: View {
             // Folded, it says so only while there is something to know: helpers at work, or one that failed.
             if let subagents = message.subagents, expanded || subagents.running + subagents.failed > 0 {
                 SubagentsLine(subagents: subagents, messageId: message.id, open: onSubagents)
-                    .padding(.bottom, -8)
+                    .padding(.bottom, expanded ? 0 : -8)
+            }
+            // The words' actions come last, under the helpers line, as on a cat's reply.
+            if expanded {
+                MessageActionRow(message: message, onQuote: onQuote)
             }
         }
         .padding(.horizontal, 10)
@@ -602,17 +633,16 @@ struct OtherCatFold: View {
         .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(highlighted ? Palette.warning : Palette.hairline, lineWidth: highlighted ? 1.5 : 1))
         .onAppear { if highlighted { expanded = true } }
-        .contextMenu { MessageTextActions(text: message.text, onQuote: onQuote, message: message) }
     }
 
     private static func blockTitle(_ block: MessageBlock) -> String {
         switch block {
         case .card(let card): card.title
         case .work(let work): work.title
-        case .images(let images): images.title ?? String(localized: "图片")
-        case .files(let files): files.items.first?.name ?? String(localized: "文件")
-        case .choice(let choice): choice.title ?? String(localized: "选择")
-        case .widget(let widget): widget.title ?? String(localized: "小工具")
+        case .images(let images): images.title ?? String(ui: "图片")
+        case .files(let files): files.items.first?.name ?? String(ui: "文件")
+        case .choice(let choice): choice.title ?? String(ui: "选择")
+        case .widget(let widget): widget.title ?? String(ui: "小工具")
         case .unsupported(let title): title ?? ""
         }
     }
@@ -672,13 +702,13 @@ struct BlockView: View {
             FileBlockView(files: files, conversationId: conversationId, sourceMessageId: sourceMessageId)
         case .choice(let choice):
             // Drawn with its message by MessageBlocksView, which answers it; a lone block has no message to answer.
-            UnsupportedLine(title: choice.title ?? String(localized: "选择"))
+            UnsupportedLine(title: choice.title ?? String(ui: "选择"))
         case .widget(let widget):
             if let conversationId, let sourceMessageId {
                 HtmlWidgetView(widget: widget, conversationId: conversationId, messageId: sourceMessageId)
             } else {
                 // Its page is read by message; without one there is nothing to read.
-                UnsupportedLine(title: widget.title ?? String(localized: "小工具"))
+                UnsupportedLine(title: widget.title ?? String(ui: "小工具"))
             }
         case .unsupported(let title):
             UnsupportedLine(title: title)

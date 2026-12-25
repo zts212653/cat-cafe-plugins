@@ -45,7 +45,7 @@ def play(state, message, author, owner, cats, cid, scene, step, now):
         for held, messages in state.messages.items():
             state.messages[held] = [m for m in messages if not m["id"].startswith("msg_demo_helpers_")]
         state.__dict__.pop("subagents_live_at", None)
-        state.set_status(cid, {"kind": "replied", "text": "刚回", "at": now})
+        state.set_status(cid, {"kind": "replied", "key": "replied", "text": "刚回", "at": now})
         return {}
 
     if scene == "several":
@@ -90,7 +90,7 @@ def play(state, message, author, owner, cats, cid, scene, step, now):
             said = message(cid, mid, author(cats["lead"]), "两个都回来了：钟快了 40 秒，换钥匙失败后也没再试。", now)
             said["subagents"] = view(mid, [(None, [back, done], [])])
             state.add_message(said, replaces=f"stream_{run}")
-            state.set_status(cid, {"kind": "replied", "text": "刚回", "at": now})
+            state.set_status(cid, {"kind": "replied", "key": "replied", "text": "刚回", "at": now})
         return {"live": mid}
 
     if scene == "batch":
@@ -128,6 +128,6 @@ def play(state, message, author, owner, cats, cid, scene, step, now):
             reply("running")
         else:
             reply("interrupted", took=14_000)
-            state.set_status(cid, {"kind": "replied", "text": "刚回", "at": now})
+            state.set_status(cid, {"kind": "replied", "key": "replied", "text": "刚回", "at": now})
         return {"unannounced": mid}
     return {}

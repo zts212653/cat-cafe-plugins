@@ -1,10 +1,11 @@
+import { callable } from './called.ts';
 import { existingConversation } from './conversation.ts';
 import { requestId } from './envelope.ts';
-import { defaultCat, facesOf, othersOf } from './faces.ts';
+import { defaultCat, faceKey, facesIn, facesOf, groupFace, othersOf } from './faces.ts';
 import type { Home } from './home.ts';
 import { isAnswered, statusOf } from './letters.ts';
 import { comesAt } from './rounds.ts';
-import type { Friend, Letter, Received, Request, State } from './state.ts';
+import type { Friend, Group, Letter, Received, Request, State } from './state.ts';
 import { wordsIn } from './words.ts';
 
 interface Act {
@@ -19,7 +20,14 @@ interface News {
   quiet?: boolean;
   acts?: Act[];
 }
-/** One conversation with another home, for the sidebar, the title above it, and the letters in it. */
+/** A cat out there he can call in what he writes, by `handle`. `face` says which of `faces` is his. */
+interface Call {
+  name: string;
+  home: string;
+  handle: string;
+  face: string;
+}
+/** One conversation with another home or a group, for the sidebar, the title above it, and the letters in it. */
 export interface Conversation {
   threadId: string;
   by: string;
@@ -29,7 +37,7 @@ export interface Conversation {
   quiet?: boolean;
   card?: string;
   /** For what he writes himself. */
-  write?: { to: string; hint: string; path: string; body: { act: string; id: string } };
+  write?: { to: string; hint: string; path: string; body: { act: string; id: string }; calls?: Call[] };
   faces: Record<string, string>;
   letters: Record<string, News>;
 }
@@ -73,8 +81,26 @@ export async function conversations(home: Home, language: unknown): Promise<Conv
       ];
     }),
   );
-  return all.flat();
+  const groups = state.groups.map(async (group): Promise<Conversation[]> => {
+    const threadId = await existingConversation(home, group.id);
+    if (!threadId) return [];
+    return [
+      {
+        threadId,
+        by: words.homes(Object.keys(group.homes).length + 1),
+        face: groupFace(),
+        card: `page/group?id=${group.id}`,
+        write: { to: words.toGroup, hint: words.ownWords(onDuty), path: 'page/act', body: { act: 'say', id: group.id }, calls: callsIn(group) },
+        faces: facesIn(group, friends, faces, words.owner),
+        letters: Object.fromEntries(group.asks.map(({ id }) => [id, { note: words.dozes(onDuty), acts: [press(words.answerOnce, 'answer', id)] }])),
+      },
+    ];
+  });
+  return [...all, ...(await Promise.all(groups))].flat();
 }
+
+const callsIn = ({ homes }: Group): Call[] =>
+  callable(homes).map(({ cat, handle }) => ({ name: cat.catName, home: cat.ownerName, handle, face: faceKey(cat.deviceId, cat.catName) }));
 
 /** One line for all that wait, under the last of them. */
 function visitOf({ settings }: Home, state: State, words: Words, cat: string): (friend: Friend) => News {

@@ -1,5 +1,5 @@
 pluginId: dev.clowder.genoffice-docx
-version: 0.1.0-alpha.12
+version: 0.1.0-alpha.13
 contractVersion: 0.1.0
 name: GenOffice
 icon:
@@ -44,7 +44,7 @@ contributions:
         mediaType: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
     surface:
       entrypoint: renderer/preview/index.html
-      integrity: sha256-vjUhAff+QJAuDgwy69RbDfewbD7dinZt0Intwh2/LOw=
+      integrity: sha256-2zRUn7sXCCyIhVxCXdc48S53mFsg7EFesY0b87ab6lU=
       sandbox: dedicated-origin-iframe
       navigationPolicy: navigation-api-deny
     bridgeVersion: 1.0.0

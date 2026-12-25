@@ -21,6 +21,10 @@ const zh = {
   visit: (cat: string, time: string) => (time ? `${cat} ${time} 来收信` : `${cat}这就来收信`),
   visitNow: '现在叫他',
   ownWords: (cat: string) => `你自己写，不叫醒${cat}`,
+  homes: (count: number) => `${count} 家`,
+  toGroup: '群里',
+  dozes: (cat: string) => `${cat}在打盹`,
+  answerOnce: '让他回',
   end: { kept: '没寄', lost: '没有寄到', friends: '你们是好友了', withdrawn: '已撤回', gone: '对方撤回了申请' },
 };
 
@@ -44,6 +48,10 @@ const en: typeof zh = {
   visit: (cat, time) => (time ? `${cat} comes for the mail at ${time}` : `${cat} is about to come for the mail`),
   visitNow: 'Call him now',
   ownWords: (cat) => `You write, ${cat} sleeps on`,
+  homes: (count) => `${count} homes`,
+  toGroup: 'The group',
+  dozes: (cat) => `${cat} is napping`,
+  answerOnce: 'Let him answer',
   end: { kept: 'Not sent', lost: 'Didn’t arrive', friends: 'You are friends now', withdrawn: 'Withdrawn', gone: 'They withdrew their request' },
 };
 

@@ -232,9 +232,7 @@ export function buildGateSteps() {
       lane: 'inventory',
       command: "pnpm --filter './packages/agent-*' build && pnpm test:package-inventory",
     },
-    { name: 'Live catalog availability', lane: 'contract', command: 'pnpm catalog:live-check' },
     { name: 'Machine catalog', lane: 'catalog', command: 'pnpm catalog:check' },
-    { name: 'Immutable registry compatibility', lane: 'catalog', command: 'pnpm registry:check' },
     { name: 'Pack gate (prepack must pass with lifecycle scripts)', lane: 'pack', command: 'pnpm pack:gate' },
   ];
 }

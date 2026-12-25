@@ -54,6 +54,7 @@ const { devDependencies } = JSON.parse(await readFile(join(packageRoot, 'package
 const previewDependencies = {
   jszip: devDependencies.jszip,
   'fast-xml-parser': devDependencies['fast-xml-parser'],
+  saxes: devDependencies.saxes,
   ...JSON.parse(await readFile(join(packageRoot, 'src', 'preview-xml-test-pins.json'), 'utf8')),
 };
 for (const [name, expected] of Object.entries(previewDependencies)) {
@@ -75,7 +76,9 @@ run(process.execPath, [
   join(sourceRoot, 'node_modules', 'typescript', 'bin', 'tsc'),
   '--noEmit', '--strict', '--skipLibCheck', '--target', 'ES2022', '--module', 'ESNext',
   '--moduleResolution', 'Bundler', '--jsx', 'react-jsx', '--lib', 'ES2022,DOM,DOM.Iterable',
-  join(appRoot, 'preview', 'main.ts'), join(appRoot, 'preview', 'vite.config.ts'),
+  join(appRoot, 'preview', 'main.ts'),
+  join(appRoot, 'preview', 'pptx-xml-canonicalize.ts'),
+  join(appRoot, 'preview', 'vite.config.ts'),
   join(sourceRoot, 'apps', 'docs', 'src', 'renderer', 'env.d.ts'),
   join(sourceRoot, 'packages', 'pptx-render', 'src', 'bidi-js.d.ts'),
 ], appRoot);

@@ -140,6 +140,13 @@ SHELL_COPY_FALLBACK = os.path.normpath(
 )
 ACTIVE = ("thinking", "working", "replying")
 RUN_KINDS = ("needsLook", "working", "jobs")
+# The gateway's own phrase for each kind. It sends them with their key, which the app words in its language.
+PHRASES = {"idle": "安静", "thinking": "在想…", "working": "在干活", "replying": "在回你", "replied": "刚回", "error": "出错了"}
+
+
+def keyed(status):
+    """The status as the gateway sends it; a cat's own words carry no key."""
+    return {**status, "key": status["kind"]} if PHRASES.get(status["kind"]) == status["text"] else status
 
 
 def children_counts(kids):
@@ -479,17 +486,17 @@ class State(home_asks.HomeAsks):
             {"id": "grp_demo_mobile", "name": "Mobile Parity"},
             {"id": "grp_demo_infra", "name": "Core Infra"},
         ]
-        # The host catalog as `/api/cats` sends it: To-do effort reads clientId/defaultModel/cli, the `@` panel the rest.
+        # The host catalog as `/api/cats` sends it: an approval card reads effortOptions/defaultEffort, the `@` panel the rest.
         self.todo_cats_meta = [
-            mention_meta({"id": "opus55", "nickname": "宪宪", "displayName": "布偶猫 Opus 5.5", "clientId": "anthropic", "defaultModel": "claude-opus-5-5", "cli": {"effort": "max"}},
+            mention_meta({"id": "opus55", "nickname": "宪宪", "displayName": "布偶猫 Opus 5.5", "defaultModel": "claude-opus-5-5", "effortOptions": ["low", "medium", "high", "xhigh", "max"], "defaultEffort": "max"},
                          "Opus 5.5", "ragdoll", "布偶猫", "#5B21B6", ["@opus55"], "总设计、导演", lead=True),
-            mention_meta({"id": "codex63-astra", "nickname": "小星星", "displayName": "缅因猫 Astra", "clientId": "openai", "defaultModel": "gpt-6.3-astra", "cli": {"effort": "xhigh"}},
+            mention_meta({"id": "codex63-astra", "nickname": "小星星", "displayName": "缅因猫 Astra", "defaultModel": "gpt-6.3-astra", "effortOptions": ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"], "defaultEffort": "xhigh"},
                          "GPT-6.3 Astra", "maine", "缅因猫", "#D4A72C", ["@codex63-astra", "@astra"], "难题与独审"),
-            mention_meta({"id": "gemini-neon", "nickname": "奶盖", "displayName": "暹罗猫 Neon", "clientId": "google", "defaultModel": "gemini-4-neon-xhigh", "cli": {"effort": "xhigh"}},
+            mention_meta({"id": "gemini-neon", "nickname": "奶盖", "displayName": "暹罗猫 Neon", "defaultModel": "gemini-4-neon-xhigh", "effortOptions": ["low", "medium", "high", "xhigh"], "defaultEffort": "xhigh"},
                          "Gemini 4 Neon", "siamese", "暹罗猫", "#0EA5E9", ["@gemini-neon", "@neon"], "全栈攻坚、前端审美"),
-            mention_meta({"id": "codex61-sol", "nickname": "小太阳", "displayName": "缅因猫 Sol", "clientId": "openai", "defaultModel": "gpt-6.1-sol", "cli": {"effort": "high"}},
+            mention_meta({"id": "codex61-sol", "nickname": "小太阳", "displayName": "缅因猫 Sol", "defaultModel": "gpt-6.1-sol", "effortOptions": ["low", "medium", "high", "xhigh"], "defaultEffort": "high"},
                          "GPT-6.1 Sol", "maine", "缅因猫", "#3F7D4E", ["@codex61-sol", "@sol"], "日常开发上线"),
-            mention_meta({"id": "gemini-carbon", "nickname": "碳碳", "displayName": "暹罗猫 Carbon", "clientId": "google", "defaultModel": "gemini-4-carbon-high", "cli": {"effort": "high"}},
+            mention_meta({"id": "gemini-carbon", "nickname": "碳碳", "displayName": "暹罗猫 Carbon", "defaultModel": "gemini-4-carbon-high", "effortOptions": ["low", "medium", "high"], "defaultEffort": "high"},
                          "Gemini 4 Carbon", "siamese", "暹罗猫", "#1E40AF", ["@gemini-carbon", "@carbon"], "建模、前端、破局"),
         ]
         self.cat_order = ["codex61-sol", "opus55", "codex63-astra", "gemini-carbon"]
@@ -537,6 +544,8 @@ class State(home_asks.HomeAsks):
     def _add_conversation(self, convo):
         convo = {k: v for k, v in copy.deepcopy(convo).items() if k != "kind"}
         convo.setdefault("presentation", "plain")
+        if "status" in convo:
+            convo["status"] = keyed(convo["status"])
         self.conversations.setdefault(convo["id"], convo)
         return self.conversations[convo["id"]]
 
@@ -791,7 +800,6 @@ v.addEventListener('webkitbeginfullscreen', function () {
                 "title": "手机端作品格与任务页（PR2）",
                 "plan": "补齐底栏作品格、全屏查看与划字批注、视频按需播放，以及对话里的任务页和重命名。",
                 "status": "doing",
-                "statusLabel": "进行中",
                 "needsMe": True,
                 "updatedAt": t - 90_000,
                 "threadId": "thread_demo_main",
@@ -816,7 +824,6 @@ v.addEventListener('webkitbeginfullscreen', function () {
                 "title": "网关唤醒后增量同步优化",
                 "plan": "合盖唤醒后只补拉有变动的线程，避免全量重扫。",
                 "status": "doing",
-                "statusLabel": "进行中",
                 "needsMe": False,
                 "updatedAt": t - 360_000,
                 "threadId": "thread_demo_main",
@@ -825,7 +832,7 @@ v.addEventListener('webkitbeginfullscreen', function () {
                 "ownerCat": XIAOTAIYANG,
                 "isEntrusted": True,
                 "steps": [
-                    {"title": "统计合盖唤醒后的请求分布", "status": "done"},
+                    {"title": "开始处理", "status": "done"},
                     {"title": "改按游标增量补拉最近活跃对话", "status": "doing"},
                     {"title": "跑断线重连回归套件", "status": "todo"},
                     {"title": "提交代码请独立审查", "status": "todo"},
@@ -951,6 +958,7 @@ v.addEventListener('webkitbeginfullscreen', function () {
             self.lock.notify_all()
 
     def set_status(self, cid, status):
+        status = keyed(status)
         convo = self.conversations.get(cid)
         if convo:
             convo["status"] = status
@@ -2395,10 +2403,10 @@ v.addEventListener('webkitbeginfullscreen', function () {
 
         def go():
             time.sleep(0.6)
-            self.set_status(cid, {"kind": "thinking", "text": "在想…", "at": now_ms(), "cat": c,
+            self.set_status(cid, {"kind": "thinking", "key": "thinking", "text": "在想…", "at": now_ms(), "cat": c,
                                   "executionId": f"exec_{run}", "invocationId": f"inv_{run}"})
             time.sleep(3.0 if slow else 1.4)
-            self.set_status(cid, {"kind": "replying", "text": "在回你", "at": now_ms(), "cat": c,
+            self.set_status(cid, {"kind": "replying", "key": "replying", "text": "在回你", "at": now_ms(), "cat": c,
                                   "executionId": f"exec_{run}", "invocationId": f"inv_{run}"})
             earlier = ["我去推理优化和手机 App 两条线各看一眼。", "两边都看完了。"]
             answer = ("收到。我去看了一眼：\n\n"
@@ -2430,7 +2438,7 @@ v.addEventListener('webkitbeginfullscreen', function () {
             final = message(cid, f"msg_demo_reply_{run}", author(c), answer, now_ms(), blocks,
                             earlier=earlier if lead else None)
             self.add_message(final, replaces=stream_id)
-            self.set_status(cid, {"kind": "replied", "text": "刚回", "at": now_ms()})
+            self.set_status(cid, {"kind": "replied", "key": "replied", "text": "刚回", "at": now_ms()})
 
         threading.Thread(target=go, daemon=True).start()
 
@@ -3565,7 +3573,7 @@ class Handler(BaseHTTPRequestHandler):
             items = []
             for t in STATE.tasks.values():
                 if t["threadId"] == cid or t["targetThreadId"] == cid:
-                    items.append({k: t[k] for k in ("id", "title", "plan", "status", "statusLabel", "needsMe", "updatedAt",
+                    items.append({k: t[k] for k in ("id", "title", "plan", "status", "needsMe", "updatedAt",
                                                     "threadId", "targetThreadId", "targetThreadTitle", "ownerCat", "isEntrusted")})
             order = ("blocked", "doing", "todo", "done", "cancelled")
             items.sort(key=lambda x: (not x["needsMe"], order.index(x["status"]), -x["updatedAt"]))
@@ -3577,6 +3585,10 @@ class Handler(BaseHTTPRequestHandler):
             if not task:
                 return self.error(404, "task_not_found", "没有这个任务")
             out = copy.deepcopy(task)
+        # The gateway words a step of its own in the language the app asks for.
+        if (self.headers.get("Accept-Language") or "").startswith("en"):
+            for step in out["steps"]:
+                step["title"] = {"开始处理": "Started"}.get(step["title"], step["title"])
         self.send_json(200, {"task": out})
 
     def rename_task(self, tid, body):
@@ -3606,7 +3618,6 @@ class Handler(BaseHTTPRequestHandler):
             if not task.get("canAccept"):
                 return self.error(409, "task_running", "还在运行中，暂时不能收下")
             task["status"] = "done"
-            task["statusLabel"] = "已完成"
             task["needsMe"] = False
             task["canAccept"] = False
             task["canStop"] = False
@@ -3633,7 +3644,6 @@ class Handler(BaseHTTPRequestHandler):
             if not task.get("canStop"):
                 return self.error(409, "task_not_stoppable", "没有正在等待的操作，无法停下")
             task["status"] = "cancelled"
-            task["statusLabel"] = "已停下"
             task["needsMe"] = False
             task["canAccept"] = False
             task["canStop"] = False

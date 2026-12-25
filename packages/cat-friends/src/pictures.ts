@@ -24,6 +24,10 @@ export function readEnclosed(raw: unknown, from: { deviceId: string } | { roomId
   return { pictures, others: files.filter((file) => !(pictures as unknown[]).includes(file)).map((file) => file.name) };
 }
 
+/** What we have no way to is at least named. */
+export const withOthers = (text: string, others: string[]): string =>
+  [text, others.length ? `（还寄来 ${others.length} 个文件，这边打不开：${others.join('、')}）` : ''].filter(Boolean).join('\n\n');
+
 /** Leaves each picture for the Host to fetch, which keeps its own copy and shows it with the letter. */
 export async function hangUp(home: Home, receipt: string, pictures: SentFile[]): Promise<Element[]> {
   const elements: Element[] = [];

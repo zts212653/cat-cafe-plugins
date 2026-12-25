@@ -116,16 +116,11 @@ enum TimeText {
         return f
     }()
 
-    private static let dayClock: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "zh_CN")
-        f.dateFormat = "M月d日 HH:mm"
-        return f
-    }()
-
+    /// "14:03" today, "12月24日 14:03" before ("Dec 24 14:03" in English).
     static func short(_ ms: EpochMs) -> String {
         let date = Date(epochMs: ms)
-        return Calendar.current.isDateInToday(date) ? clock.string(from: date) : dayClock.string(from: date)
+        let time = clock.string(from: date)
+        return Calendar.current.isDateInToday(date) ? time : "\(monthDay(date)) \(time)"
     }
 
     private static let decidedClock: DateFormatter = {
@@ -138,17 +133,6 @@ enum TimeText {
     /// "12/22 21:03": when an approval was decided, as desktop's result line writes it.
     static func decided(_ ms: EpochMs) -> String {
         decidedClock.string(from: Date(epochMs: ms))
-    }
-
-    /// "1 分", "2 小时", "3 天": how long a run has been going.
-    static func elapsed(fromMs start: EpochMs, nowMs: EpochMs) -> String {
-        let seconds = max(0, (nowMs - start) / 1000)
-        if seconds < 60 { return "刚开始" }
-        let minutes = seconds / 60
-        if minutes < 60 { return "\(minutes) 分" }
-        let hours = minutes / 60
-        if hours < 24 { return "\(hours) 小时" }
-        return "\(hours / 24) 天"
     }
 }
 
@@ -195,44 +179,31 @@ struct SkyTheme {
 }
 
 extension TimeText {
-    /// The language the app shows (English or Chinese), for dates written into its own words.
-    private static let appLocale = Locale(identifier: Bundle.main.preferredLocalizations.first ?? "zh-Hans")
-
-    private static let weekday: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = appLocale
-        f.setLocalizedDateFormatFromTemplate("EEE")
-        return f
-    }()
-
-    private static let monthDay: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = appLocale
-        f.setLocalizedDateFormatFromTemplate("MMMd")
-        return f
-    }()
+    private static func monthDay(_ date: Date) -> String {
+        date.formatted(.dateTime.month(.abbreviated).day().locale(AppLanguage.shared.locale))
+    }
 
     /// How long ago, counted, for judging how fresh something is (when a cat @-ed the owner, the last
     /// message since): "刚刚", "12 分钟前", "3 小时前", "9 天前".
     static func agoPhrase(_ ms: EpochMs, nowMs: EpochMs) -> String {
         let seconds = max(0, (nowMs - ms) / 1000)
-        if seconds < 60 { return String(localized: "刚刚") }
-        if seconds < 3600 { return String(localized: "\(seconds / 60) 分钟前") }
-        if seconds < 86_400 { return String(localized: "\(seconds / 3600) 小时前") }
-        return String(localized: "\(seconds / 86_400) 天前")
+        if seconds < 60 { return String(ui: "刚刚") }
+        if seconds < 3600 { return String(ui: "\(seconds / 60) 分钟前") }
+        if seconds < 86_400 { return String(ui: "\(seconds / 3600) 小时前") }
+        return String(ui: "\(seconds / 86_400) 天前")
     }
 
     /// How long ago, for home rows and cards: "刚刚", "12 分钟", "3 小时", "昨天", "周四", "11月28日"
     /// (in English "now", "12 min", "3 h", "Yesterday", "Thu", "Nov 28").
     static func ago(_ ms: EpochMs, nowMs: EpochMs) -> String {
         let seconds = max(0, (nowMs - ms) / 1000)
-        if seconds < 60 { return String(localized: "刚刚") }
-        if seconds < 3600 { return String(localized: "\(seconds / 60) 分钟") }
+        if seconds < 60 { return String(ui: "刚刚") }
+        if seconds < 3600 { return String(ui: "\(seconds / 60) 分钟") }
         let date = Date(epochMs: ms)
         let calendar = Calendar.current
-        if calendar.isDateInToday(date) { return String(localized: "\(seconds / 3600) 小时") }
-        if calendar.isDateInYesterday(date) { return String(localized: "昨天") }
-        if seconds < 6 * 86_400 { return weekday.string(from: date) }
-        return monthDay.string(from: date)
+        if calendar.isDateInToday(date) { return String(ui: "\(seconds / 3600) 小时") }
+        if calendar.isDateInYesterday(date) { return String(ui: "昨天") }
+        if seconds < 6 * 86_400 { return date.formatted(.dateTime.weekday(.abbreviated).locale(AppLanguage.shared.locale)) }
+        return monthDay(date)
     }
 }

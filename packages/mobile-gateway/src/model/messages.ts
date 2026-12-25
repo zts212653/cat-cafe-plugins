@@ -5,6 +5,8 @@
  * Cat messages: `from.kind == 'agent'`, minus watcher and scheduler notices.
  * Guests: what a plugin brings into the conversation (`from.kind == 'plugin'`, a letter from a friend's
  * cat) and people writing from another chat app (`external` with a `sender`), minus notices for the cats.
+ * What a plugin says to the cat it wakes is folded away on the desktop behind a line of its own
+ * (`source.meta.aside`); the phone shows that line, as `other`.
  * Everything else is dropped unless it is on the short keep list below (shown as `other`).
  */
 
@@ -47,7 +49,12 @@ export interface UpstreamMessage {
   readonly origin?: string;
   readonly toolEvents?: readonly UpstreamToolEvent[];
   readonly isDraft?: boolean;
-  readonly source?: { readonly connector?: string; readonly label?: string; readonly sender?: UpstreamSender };
+  readonly source?: {
+    readonly connector?: string;
+    readonly label?: string;
+    readonly sender?: UpstreamSender;
+    readonly meta?: Readonly<Record<string, unknown>>;
+  };
   readonly extra?: Readonly<Record<string, unknown>>;
   readonly lifecycle?: { readonly kind?: string; readonly status?: string; readonly invocationId?: string };
   readonly variant?: string;
@@ -105,6 +112,24 @@ export function isDraft(m: UpstreamMessage): boolean {
   return m.lifecycle?.status === 'processing' || m.isDraft === true;
 }
 
+/** The line the desktop folds a plugin's words to a cat behind, when the plugin gave one. */
+function asideOf(m: UpstreamMessage): string | undefined {
+  const aside = m.from?.kind === 'plugin' ? m.source?.meta?.aside : undefined;
+  return typeof aside === 'string' && aside.trim() ? aside.slice(0, 100) : undefined;
+}
+
+const PICTURE_LINE = /^\[image: .*\]$/;
+
+/**
+ * A plugin's `content` without the lines the host writes in place of its pictures (`[image: name]`), when each of
+ * them is shown. Any other count (a picture the phone cannot get, a line someone typed) leaves all as written.
+ */
+function withoutPictureLines(content: string, shown: number): string {
+  const lines = content.split('\n');
+  const rest = lines.filter((line) => !PICTURE_LINE.test(line));
+  return lines.length - rest.length === shown ? rest.join('\n') : content;
+}
+
 export function classifyMessage(m: UpstreamMessage): MessageClass {
   const extra = m.extra ?? {};
   if (extra.watcher || extra.scheduler) return 'drop';
@@ -118,6 +143,7 @@ export function classifyMessage(m: UpstreamMessage): MessageClass {
   }
   if (m.lifecycle?.kind === 'delivery_failure') return 'other';
   if (connector && KEPT_CONNECTORS.has(connector)) return 'other';
+  if (asideOf(m)) return 'other';
   if (kind === 'plugin' || (kind === 'external' && m.from?.sender?.id)) return 'guest';
   return 'drop';
 }
@@ -175,6 +201,23 @@ export function mapMessage(
 ): Message | null {
   const cls = classifyMessage(m);
   if (cls === 'drop') return null;
+  const aside = asideOf(m);
+  if (aside) {
+    const name = m.source?.label;
+    return {
+      id: m.id,
+      clientId: null,
+      conversationId,
+      author: { kind: 'other', ...(name ? { name } : {}) },
+      text: aside,
+      at: m.timestamp,
+      quote: null,
+      blocks: [],
+      earlier: [],
+      bubbles: [],
+      process: null,
+    };
+  }
   const quote = quoteOf(m);
   // Pictures and files attached to the message itself come first, before rich blocks.
   const pictures = picturesOf(m.contentBlocks);
@@ -183,7 +226,9 @@ export function mapMessage(
   // Markdown stays as written: the app resolves /thread/… and /group/… links itself.
   const positions: ReplyPositions = { final: [], earlier: [] };
   const split = cls === 'cat' ? splitReply(m, conversationId, positions) : null;
-  const written = split ? split.text : (m.content ?? '').trim() ? (m.content ?? '') : (quoteAttachment(m)?.comment ?? '');
+  const shown = m.from?.kind === 'plugin' && pictures?.kind === 'images' ? pictures.items.length : 0;
+  const content = withoutPictureLines(m.content ?? '', shown);
+  const written = split ? split.text : content.trim() ? content : (quoteAttachment(m)?.comment ?? '');
   // The words the gateway sent with pictures/files alone are not the owner's: the phone shows just the attachments.
   const placeholderOnly =
     cls === 'owner' &&

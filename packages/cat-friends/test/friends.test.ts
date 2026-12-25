@@ -23,28 +23,26 @@ test('an invite already given out still works after the home restarts, and so do
   const relay = await startRelay();
   const ours = await openHome('河边的猫咖', 'opus56', relay.url);
   const theirs = await openHome('山上的猫咖', 'yanyan', relay.url);
-  const online = async (count: number) => {
-    for (let i = 0; i < 200 && relay.online() !== count; i++) await new Promise((resolve) => setTimeout(resolve, 5));
-  };
   const running: { stop(): unknown }[] = [ours];
   t.after(async () => {
     for (const home of running) await home.stop();
     relay.close();
   });
-  const restart = async (home: { stop(): unknown }) => {
+  const restart = async (home: { stop(): unknown }, others: number) => {
     await home.stop();
-    await online(0);
+    await online(relay, others);
     const again = await createCatFriendsPlugin().create().start(theirs.host);
     running.push(again);
-    await online(1);
+    await online(relay, others + 1);
     return again;
   };
+  await online(relay, 2);
   const { code } = await theirs.actions['catFriends.invite'](null, theirs.says('work'));
-  const again = await restart(theirs);
+  const again = await restart(theirs, 1);
   const added = await ours.actions['catFriends.add']({ code }, ours.says('work'));
   assert.equal('added' in added && added.added, '山上的猫咖');
   await ours.stop();
-  await restart(again);
+  await restart(again, 0);
   await ours.refresh();
   assert.equal((await (await write(ours, '山上的猫咖', '重启完还在吗')).send()).result, 'delivered');
   assert.equal(theirs.letters.length, 1);

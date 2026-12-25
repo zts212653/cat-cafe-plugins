@@ -270,7 +270,7 @@ struct GroupView: View {
     }
 
     private var navigationTitle: String {
-        if case .loaded(let detail) = load { return "\(detail.group.name) · \(detail.group.conversationCount) 条" }
+        if case .loaded(let detail) = load { return String(ui: "\(detail.group.name) · \(detail.group.conversationCount) 条") }
         return name
     }
 

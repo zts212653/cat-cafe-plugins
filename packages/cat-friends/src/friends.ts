@@ -1,5 +1,6 @@
 import { Befriend } from './befriend.ts';
 import { partConversations } from './from-alpha10.ts';
+import { Groups } from './groups.ts';
 import { Home } from './home.ts';
 import type { Caller, CatFriendsHost } from './host.ts';
 import { loadIdentity } from './identity.ts';
@@ -10,8 +11,9 @@ import { fetchPicture, setFace } from './pictures.ts';
 import { Post } from './post.ts';
 import { friendIdOf } from './protocol/card.ts';
 import { fromB64u } from './protocol/keys.ts';
+import { discard, KEPT_SECONDS, leftForUs } from './protocol/mailbox.ts';
 import { NOT_A_FRIEND, openPacket, PacketError, sealPacket, type WirePacket } from './protocol/packet.ts';
-import { RelayClient } from './protocol/relay.ts';
+import { FriendOfflineError, RelayClient } from './protocol/relay.ts';
 import { Refusal } from './refusal.ts';
 import { Rooms } from './rooms.ts';
 import { Rounds } from './rounds.ts';
@@ -25,17 +27,20 @@ export class CatFriends {
   readonly #home: Home;
   readonly #inbox: Inbox;
   readonly #rooms: Rooms;
+  readonly groups: Groups;
   readonly befriend: Befriend;
   readonly post: Post;
   readonly page: Page;
   readonly #rounds: Rounds;
+  #collecting: Promise<void> = Promise.resolve();
 
   constructor(host: CatFriendsHost) {
     const state = new StateStore(host.storage);
     this.#home = new Home(host, state);
     this.#inbox = new Inbox(this.#home);
     this.befriend = new Befriend(this.#home);
-    this.#rooms = new Rooms(this.#home, this.#inbox);
+    this.groups = new Groups(this.#home, () => this.#rooms.catchUp());
+    this.#rooms = new Rooms(this.#home, this.#inbox, this.groups);
     this.post = new Post(this.#home, this.#rooms);
     this.page = new Page(this, this.#home);
     this.#rounds = new Rounds(this.#home);
@@ -73,14 +78,15 @@ export class CatFriends {
       receive: (payload) => this.#receive(payload),
       onPresence: (id, online) => this.#presence(id, online),
       onRooms: () => void this.#rooms.catchUp(),
+      onMail: () => void this.#collect(),
       log: (level, message, fields) => home.host.log(level, message, fields),
     });
     home.problem = null;
     await home.openMissing();
     await home.watch();
     // Others can only reach us while we are connected. With the door shut and nobody to hear from, stay off the relay.
-    const { invite } = await home.state.read();
-    if (home.settings.openDoor || home.watched.length > 0 || (invite && invite.expiresAt > Date.now())) home.relay.connect().catch(() => {});
+    const { invite, groups } = await home.state.read();
+    if (home.settings.openDoor || home.watched.length > 0 || groups.length > 0 || (invite && invite.expiresAt > Date.now())) home.relay.connect().catch(() => {});
   }
 
   stop(): void {
@@ -93,7 +99,9 @@ export class CatFriends {
   /** Runs every few minutes at no model cost: fetches and sends what was waiting, finds out about what nobody confirmed, and starts a round when one is due. */
   async tick(now?: number) {
     if (!this.#home.problem) await this.#home.openMissing();
+    await this.#collect();
     await this.#rooms.catchUp();
+    await this.groups.calls.tick();
     await this.#home.state.forgetPictures();
     await this.post.settle(now);
     await this.post.flush();
@@ -103,7 +111,7 @@ export class CatFriends {
   /** Letters come shortened; name one to read it in full. */
   async list(draftId?: string) {
     const { state, identity, online, problem, relay } = this.#home;
-    const { friends, requests } = await state.read();
+    const { friends, requests, groups } = await state.read();
     const letters = await state.letters();
     return {
       problem: problem ?? relay?.lastError ?? null,
@@ -118,6 +126,8 @@ export class CatFriends {
         ...(f.note ? { ownersNote: f.note } : {}),
         addedAt: f.addedAt,
       })),
+      /** Group chats we are in. Whatever is said there is read by every home in it. */
+      groups: groups.map((g) => ({ name: g.name, id: g.id, homes: Object.values(g.homes).map((h) => h.name) })),
       requests: requests
         .filter((r) => !r.outcome)
         .map((r) => ({ from: r.by, name: r.name, deviceId: r.deviceId, friendId: friendIdOf(r.deviceId), note: r.note, at: r.at })),
@@ -157,16 +167,48 @@ export class CatFriends {
     this.befriend.probe(deviceId).then(() => this.post.flush(deviceId)).catch(failed);
   }
 
-  async #receive(payload: unknown): Promise<unknown> {
+  /** Fetches what homes left for us about becoming friends, one time after the other. */
+  #collect(): Promise<void> {
+    const failed = (error: unknown) => {
+      if (error instanceof FriendOfflineError || error instanceof Refusal) return;
+      this.#home.host.log('error', 'cat friends: could not take in what was left for us', { error: String(error) });
+    };
+    this.#collecting = this.#collecting.then(async () => {
+      const { identity, settings } = this.#home.running();
+      const left = await leftForUs(settings.relayUrl, identity);
+      const done: string[] = [];
+      for (const { id, payload } of left) await this.#take(payload).then(() => done.push(id), failed);
+      if (done.length) await discard(settings.relayUrl, identity, done);
+    }).catch(failed);
+    return this.#collecting;
+  }
+
+  async #take(payload: unknown): Promise<void> {
+    try {
+      const { packet, friend, request } = await this.#open(payload, KEPT_SECONDS);
+      await this.befriend.receiveLate(packet, friend, request);
+    } catch (error) {
+      // One we do not believe, or no longer wait for, gets no better by lying there.
+      if (!(error instanceof PacketError)) throw error;
+    }
+  }
+
+  async #open(payload: unknown, maxAge?: number) {
     const { identity } = this.#home.running();
     const head = payload as WirePacket | null;
-    if ((head?.kind as string) === 'card_lookup') return await this.befriend.lookedUp(payload);
     const { friends, requests } = await this.#home.state.read();
-    let friend = friends.find((f) => f.deviceId === head?.fromDeviceId);
+    const friend = friends.find((f) => f.deviceId === head?.fromDeviceId);
     const request = requests.find((r) => r.deviceId === head?.fromDeviceId && !r.outcome);
     const known = friend ?? request;
     if (!known && head?.kind !== 'handshake' && head?.kind !== 'friend_request') throw new PacketError(NOT_A_FRIEND);
-    const packet = openPacket(identity, payload, known ? fromB64u(known.publicKey) : null);
+    return { packet: openPacket(identity, payload, known ? fromB64u(known.publicKey) : null, maxAge), friend, request };
+  }
+
+  async #receive(payload: unknown): Promise<unknown> {
+    const { identity } = this.#home.running();
+    if ((payload as { kind?: string } | null)?.kind === 'card_lookup') return await this.befriend.lookedUp(payload);
+    const { packet, request, ...known } = await this.#open(payload);
+    let { friend } = known;
     const answer = (body: Record<string, unknown>) => sealPacket(identity, packet.fromPublicKey, 'reply', { reqId: packet.body.reqId, ...body });
     const befriended = await this.befriend.receive(packet, friend, request);
     if (befriended) return answer(befriended);

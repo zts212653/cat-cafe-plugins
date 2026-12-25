@@ -1924,7 +1924,6 @@ public struct TaskSummary: Codable, Hashable, Sendable, Identifiable {
     public var title: String
     public var plan: String
     public var status: TaskStatusKind
-    public var statusLabel: String
     /// The host says it waits on him now. A blocked task may wait on a cat or on something outside instead.
     public var needsMe: Bool
     public var updatedAt: EpochMs
@@ -1934,14 +1933,13 @@ public struct TaskSummary: Codable, Hashable, Sendable, Identifiable {
     public var ownerCat: CatRef?
     public var isEntrusted: Bool
 
-    public init(id: String, title: String, plan: String = "", status: TaskStatusKind = .doing, statusLabel: String = "进行中", needsMe: Bool = false,
+    public init(id: String, title: String, plan: String = "", status: TaskStatusKind = .doing, needsMe: Bool = false,
                 updatedAt: EpochMs = 0, threadId: String, targetThreadId: String, targetThreadTitle: String = "",
                 ownerCat: CatRef? = nil, isEntrusted: Bool = false) {
         self.id = id
         self.title = title
         self.plan = plan
         self.status = status
-        self.statusLabel = statusLabel
         self.needsMe = needsMe
         self.updatedAt = updatedAt
         self.threadId = threadId
@@ -1952,7 +1950,7 @@ public struct TaskSummary: Codable, Hashable, Sendable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, plan, status, statusLabel, needsMe, updatedAt, threadId, targetThreadId, targetThreadTitle, ownerCat, isEntrusted
+        case id, title, plan, status, needsMe, updatedAt, threadId, targetThreadId, targetThreadTitle, ownerCat, isEntrusted
     }
 
     public init(from decoder: Decoder) throws {
@@ -1961,7 +1959,6 @@ public struct TaskSummary: Codable, Hashable, Sendable, Identifiable {
         title = try c.decodeIfPresent(String.self, forKey: .title) ?? "未命名任务"
         plan = try c.decodeIfPresent(String.self, forKey: .plan) ?? ""
         status = try c.decodeIfPresent(TaskStatusKind.self, forKey: .status) ?? .doing
-        statusLabel = try c.decodeIfPresent(String.self, forKey: .statusLabel) ?? ""
         needsMe = try c.decodeIfPresent(Bool.self, forKey: .needsMe) ?? false
         updatedAt = try c.decodeIfPresent(EpochMs.self, forKey: .updatedAt) ?? 0
         threadId = try c.decodeIfPresent(String.self, forKey: .threadId) ?? ""
@@ -2060,7 +2057,6 @@ public struct TaskDetail: Codable, Hashable, Sendable, Identifiable {
     public var title: String
     public var plan: String
     public var status: TaskStatusKind
-    public var statusLabel: String
     /// The host says it waits on him now. A blocked task may wait on a cat or on something outside instead.
     public var needsMe: Bool
     public var updatedAt: EpochMs
@@ -2080,7 +2076,7 @@ public struct TaskDetail: Codable, Hashable, Sendable, Identifiable {
     public var stopAction: TaskStopActionKind?
     public var entrustedRevision: Int?
 
-    public init(id: String, title: String, plan: String = "", status: TaskStatusKind = .doing, statusLabel: String = "进行中", needsMe: Bool = false,
+    public init(id: String, title: String, plan: String = "", status: TaskStatusKind = .doing, needsMe: Bool = false,
                 updatedAt: EpochMs = 0, threadId: String, targetThreadId: String, targetThreadTitle: String = "",
                 ownerCat: CatRef? = nil, isEntrusted: Bool = false, steps: [TaskStep] = [], works: [WorkSummary] = [],
                 threadWorks: [WorkSummary] = [], blocker: String? = nil, nextStep: String? = nil,
@@ -2090,7 +2086,6 @@ public struct TaskDetail: Codable, Hashable, Sendable, Identifiable {
         self.title = title
         self.plan = plan
         self.status = status
-        self.statusLabel = statusLabel
         self.needsMe = needsMe
         self.updatedAt = updatedAt
         self.threadId = threadId
@@ -2110,7 +2105,7 @@ public struct TaskDetail: Codable, Hashable, Sendable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, plan, status, statusLabel, needsMe, updatedAt, threadId, targetThreadId, targetThreadTitle, ownerCat, isEntrusted
+        case id, title, plan, status, needsMe, updatedAt, threadId, targetThreadId, targetThreadTitle, ownerCat, isEntrusted
         case steps, works, threadWorks, blocker, nextStep, canAccept, canStop, stopAction, entrustedRevision
     }
 
@@ -2120,7 +2115,6 @@ public struct TaskDetail: Codable, Hashable, Sendable, Identifiable {
         title = try c.decodeIfPresent(String.self, forKey: .title) ?? "未命名任务"
         plan = try c.decodeIfPresent(String.self, forKey: .plan) ?? ""
         status = try c.decodeIfPresent(TaskStatusKind.self, forKey: .status) ?? .doing
-        statusLabel = try c.decodeIfPresent(String.self, forKey: .statusLabel) ?? ""
         needsMe = try c.decodeIfPresent(Bool.self, forKey: .needsMe) ?? false
         updatedAt = try c.decodeIfPresent(EpochMs.self, forKey: .updatedAt) ?? 0
         threadId = try c.decodeIfPresent(String.self, forKey: .threadId) ?? ""

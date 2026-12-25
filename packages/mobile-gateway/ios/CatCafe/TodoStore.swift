@@ -100,9 +100,8 @@ final class TodoStore {
     private var runtimeCopyVersion: String?
 
     var language: ShellLanguage {
-        didSet {
-            UserDefaults.standard.set(language.rawValue, forKey: Self.languageDefaultsKey)
-        }
+        get { AppLanguage.shared.current }
+        set { AppLanguage.shared.current = newValue }
     }
 
     @ObservationIgnored private var arrivals = InboxArrivals()
@@ -203,20 +202,8 @@ final class TodoStore {
     private var activeClientKey: String?
     private var activeOwnerUserId: String?
     private var lastAppliedSnapshotVersion = -1
-    private static let languageDefaultsKey = "catcafe.shell.language"
-
     init(copyStore: ShellCopyStore = ShellCopyStore()) {
         self.copyStore = copyStore
-        if let envLang = ProcessInfo.processInfo.environment["CATCAFE_UI_LANGUAGE"],
-           let parsed = ShellLanguage(rawValue: envLang.lowercased()) {
-            self.language = parsed
-        } else if let saved = UserDefaults.standard.string(forKey: Self.languageDefaultsKey),
-                  let parsed = ShellLanguage(rawValue: saved) {
-            self.language = parsed
-        } else {
-            let preferred = Locale.preferredLanguages.first ?? "zh"
-            self.language = preferred.lowercased().hasPrefix("en") ? .en : .zh
-        }
     }
 
     // MARK: - Copy Helpers
@@ -229,6 +216,13 @@ final class TodoStore {
 
     func mobileText(_ key: String) -> String {
         MobileOnlyCopy.text(key, language: language)
+    }
+
+    /// What kind of approval it is, by the host's own names; one word for all of them while that list is not here.
+    func producerLabel(_ id: String) -> String {
+        if OriginalApprovalProducer(rawValue: id) != nil { return t("originalApprovalCopy.kind.\(id)") }
+        let entry = manifest.first { $0.id == id }
+        return (language == .en ? entry?.badgeLabel : entry?.label) ?? String(ui: "审批")
     }
 
     func catDisplayName(_ catId: String?, fallbackCats: [MentionCat]) -> String {
