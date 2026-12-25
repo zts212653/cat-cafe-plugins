@@ -636,6 +636,24 @@ All routes below are explicitly allowlisted (never a generic reverse proxy), req
 - Both original cards require manifest version 2, the matching published `decision.originalApprovalCard` and a verified pending producer record before a write. Read the attention item again to confirm the result.
 - **F221 Taste Proposals**: `GET /v1/taste-proposals/:id`, `GET /v1/taste-proposals/:id/decision-preview`, `POST /v1/taste-proposals/:id/approve`, `POST /v1/taste-proposals/:id/reject`.
 
+## Account usage (F051)
+
+What each account has left and which cats run on it, and moving a family's cats to another account. The host works out
+which accounts are in use, their order, pace and trend, so the phone and the desktop always agree; the phone draws.
+Emails, sign-ins and their folders (`GET /api/accounts`) are not served, and no route here adds or changes an account.
+A host that does not have these routes yet answers `404`.
+
+- `GET /v1/accounts/usage?language=zh|en` → `GET /api/accounts/usage`: `{"v": 1, "now", "families": [{"id": "claude" \| "codex" \| "agy" \| "kimi", "left": <percent> \| null, "low", "comparedPool"?, "accounts": [...]}]}`.
+  `left` is the tightest window the family's cats run on. Accounts in use come first, then the others, the one to move to
+  first. Each is `{"id", "name", "plan"?, "paidThrough"?, "inUse", "usedBy": [{"id", "name"}], "face"?: "<cat id>", "needsSignIn", "readFailed", "canRefresh", "canSwitch", "windows": [...], "compared"?: {"window": "<window id>", "name"?}}`.
+  `usedBy` is empty while one account feeds the whole family. `compared` is the window to hold against the other accounts,
+  with its name where that is not the week. A window is `{"id", "name", "pool"?, "left"?, "low", "exhausted", "elapsed", "notStarted", "resetsAt"?, "resetsText"?, "pace"?: {"expected", "points"}, "observedAt"}`;
+  `elapsed` means its reset has passed and `left` is from before it. Times are epoch ms, names are in `language`.
+- `GET /v1/accounts/:id/trend?range=cycle|24h|7d|30d&language=zh|en` → `GET /api/accounts/:id/usage-trend`: `{"v": 1, "now", "range", "from", "to", "since": <ms> \| null, "drawable", "lines": [{"id", "name", "points": [[<ms>, <percent>], …], "forecast"?: [<ms>, <percent>], "outlook": {"kind": "lasts" \| "usedUp" \| "notStarted" \| "unknown" \| "runsOut", "at"?}}]}`.
+- `POST /v1/accounts/:id/:family/refresh` → `POST /api/accounts/:id/:family/quota`: reads the account from its provider → `200 {}`; read the usage again for the numbers. A failure keeps the host's status.
+- `POST /v1/accounts/:id/:family/switch/preview` `{"includeOverrides"}` → `POST /api/accounts/:id/:family/binding/preview` with `scope: "local"` (family `claude`, `codex` or `agy`): `{"previewToken", "targets": [{"catId", "name", "previousAccountRef"}], "exceptions": [{"catId", "name", "previousAccountRef", "previousAccountName"?, "canSwitch"?, "reason"?}]}`. `exceptions` stay where they are; those with `canSwitch` other than `false` move too when `includeOverrides` is true.
+- `POST /v1/accounts/:id/:family/switch/commit` `{"includeOverrides", "previewToken"}` → `…/binding/commit`: moves them. `409` when what the preview said no longer holds, and nothing changed.
+
 ## Home settings and Happening now
 
 All paths below use the same paired-device Bearer authentication as `/v1/home`.

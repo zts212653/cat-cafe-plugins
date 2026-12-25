@@ -21,6 +21,7 @@ import { readDraft, writeDraftText, type HostDraft } from '../upstream/draft.js'
 import { UpstreamError, type UpstreamClient } from '../upstream/http.js';
 import { createThread, findMessage, previewRouting, readMessages, type MessagePage } from '../upstream/reads.js';
 import { readThreadInto, takeThreadAnswer } from '../state/thread-reads.js';
+import { createAccountsRoutes } from './accounts-routes.js';
 import { createAvatarRoute, type AvatarResizer } from './avatars.js';
 import { createHomeHappeningRoutes } from './home-happening-routes.js';
 import { createHomeRoutes } from './home-routes.js';
@@ -707,6 +708,7 @@ export function createRoutes(s: RouteServices) {
     sendJson(res, 200, { conversation: s.sync.presenter().conversation(threadId) });
   }
 
+  const accounts = createAccountsRoutes(s, { requireNotRevoked });
   const avatar = createAvatarRoute(s);
   const home = createHomeRoutes(s, { requireNotRevoked, requireConversation });
   const homeHappening = createHomeHappeningRoutes(s, { requireNotRevoked, requireConversation });
@@ -773,6 +775,22 @@ export function createRoutes(s: RouteServices) {
     }
     const avatarMatch = path.match(/^\/v1\/avatars\/([^/]+)$/);
     if (method === 'GET' && avatarMatch) return avatar(decodeSegment(avatarMatch[1]!), res);
+    if (path === '/v1/accounts/usage') {
+      if (method !== 'GET') throw new HttpError(405, 'method_not_allowed', 'Method not allowed');
+      return accounts.usage(url, res);
+    }
+    const accountTrend = path.match(/^\/v1\/accounts\/([^/]+)\/trend$/);
+    if (accountTrend) {
+      if (method !== 'GET') throw new HttpError(405, 'method_not_allowed', 'Method not allowed');
+      return accounts.trend(decodeSegment(accountTrend[1]!), url, res);
+    }
+    const accountAction = path.match(/^\/v1\/accounts\/([^/]+)\/([a-z]+)\/(refresh|switch\/(preview|commit))$/);
+    if (accountAction) {
+      if (method !== 'POST') throw new HttpError(405, 'method_not_allowed', 'Method not allowed');
+      const id = decodeSegment(accountAction[1]!);
+      const step = accountAction[4] as 'preview' | 'commit' | undefined;
+      return step ? accounts.move(id, accountAction[2]!, step, device, req, res) : accounts.refresh(id, accountAction[2]!, device, res);
+    }
     if (path === '/v1/home/happening-now') {
       if (method !== 'GET') throw new HttpError(405, 'method_not_allowed', 'Method not allowed');
       if (url.search) throw new HttpError(400, 'bad_request', 'Unsupported Happening now query parameter');
