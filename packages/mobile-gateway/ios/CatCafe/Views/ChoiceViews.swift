@@ -258,9 +258,10 @@ struct ChoiceBlockView: View {
                 .font(.body.weight(.semibold))
                 .foregroundStyle(canSend ? Color.white : Palette.muted)
                 .frame(width: 36, height: 36)
-                .background(canSend ? Palette.warning : Palette.surface2, in: Circle())
+                .background(canSend ? Palette.warning : Palette.surface3, in: Circle())
         }
         .buttonStyle(.plain)
+        .barTextSize()
         .disabled(!canSend)
         .accessibilityLabel(sendLabel)
         .accessibilityIdentifier("choiceSubmit-\(choice.id)")

@@ -147,7 +147,11 @@ final class PhoneChoiceUITests: XCTestCase {
         // The send rides on the text box's row. Focusing the box makes iOS scroll just the box into view; a button under
         // it stayed behind the floating composer, where a tap reached the composer and nothing was sent (1163, 12-25).
         let submit = element("choiceSubmit-choice_lunch")
+        XCTAssertTrue(submit.isEnabled)
         XCTAssertLessThan(abs(submit.frame.midY - field.frame.midY), 4, "the send sits on the text box's row")
+        XCTAssertGreaterThanOrEqual(submit.frame.minX, field.frame.maxX, "after the box, not over it")
+        XCTAssertLessThanOrEqual(submit.frame.maxX, app.frame.maxX + 0.5, "on screen")
+        XCTAssertLessThan(submit.frame.maxY, element("composerSend").frame.minY, "above the floating composer")
         try shot("choices-custom-typed")
         submit.tap()
         let custom = answer(of: alone, since: since, saves: 1)
