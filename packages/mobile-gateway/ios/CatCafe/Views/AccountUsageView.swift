@@ -15,7 +15,7 @@ struct AccountUsageSheet: View {
         NavigationStack {
             ScrollViewReader { page in
                 ScrollView {
-                    if let usage = store.usage { families(usage) } else { nothingYet }
+                    if let usage = store.usage { families(usage) } else { nothingYet.padding(.horizontal, 32) }
                 }
                 .sheet(item: $move) { move in
                     AccountSwitchSheet(move: move) {

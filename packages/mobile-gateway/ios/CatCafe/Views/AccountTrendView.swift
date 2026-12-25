@@ -12,6 +12,8 @@ struct AccountTrendView: View {
     @State private var failed = false
     @State private var tries = 0
     @State private var touched: Date?
+    /// What the lowest number hangs below the lines, to keep the dates clear of it.
+    @ScaledMetric(relativeTo: .footnote) private var overhang = 9
 
     private struct Read: Hashable {
         let range: AccountTrendRange
@@ -66,7 +68,7 @@ struct AccountTrendView: View {
     private func chart(_ trend: AccountTrend) -> some View {
         let lines = Array(trend.lines.enumerated())
         let at = touched?.epochMs
-        return VStack(spacing: 4) {
+        return VStack(spacing: overhang) {
             Chart {
                 if trend.to > trend.now {
                     RuleMark(x: .value("", Date(epochMs: trend.now)))

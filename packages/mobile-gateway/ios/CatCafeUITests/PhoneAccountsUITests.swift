@@ -38,6 +38,7 @@ final class PhoneAccountsUITests: XCTestCase {
         try shot("\(language)-5-confirm")
         element("accountSwitchConfirm").tap()
         wait(app.staticTexts[english ? "AGY now runs on 主号" : "暹罗 现在用 主号"])
+        try shot("\(language)-6-said", settle: 0)
         wait(element("accountInUse-agy-main"))
         XCTAssertFalse(element("accountInUse-agy-3").exists)
         try shot("\(language)-6-done")
@@ -188,9 +189,9 @@ final class PhoneAccountsUITests: XCTestCase {
         XCTFail("Did not find \(id)", file: file, line: line)
     }
 
-    private func shot(_ label: String) throws {
+    private func shot(_ label: String, settle: UInt32 = 1) throws {
         guard let directory = env["CATCAFE_SCREENSHOT_DIR"] else { return }
-        sleep(1)
+        sleep(settle)
         try XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent(label + ".png"))
     }
 }
