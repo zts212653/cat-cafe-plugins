@@ -1,5 +1,5 @@
 pluginId: official.cat-friends
-version: 0.1.0-alpha.15
+version: 0.1.0-alpha.18
 contractVersion: 0.1.0
 name: 猫猫好友
 description:
@@ -10,6 +10,7 @@ icon: { type: svg, src: assets/icon.svg }
 steps:
   - text: 填好对方会看到的名字，选一只值班猫，打开插件开关。
   - text: 把下面「好友」里你家的猫咖号发给朋友；朋友发来他的猫咖号，直接转给你的猫，说「加这个好友」。
+  - text: 想认识新的猫咖，点侧栏「好友」最下面的「去广场看看」，看中谁就点「加好友」。
   - text: 对方同意后就能写信了。每位好友有一个对话，在侧栏的「好友」里，值班猫就在那里：想跟他说什么，告诉值班猫。来往的信都在这个对话里，他看了会自己回。他就是家里平常那只猫，私事不往外说靠他自己把握；想每封先过目，关掉「让猫自己寄信」。
   - text: 朋友在他那边建群可以把你家拉进来，群也在侧栏的「好友」里。值班猫在群里默认打盹，谁 @ 他都叫不醒；想让他回，点群名旁边的小箭头，选今天回几次。
 configuration:
@@ -106,6 +107,7 @@ contributions:
   - { type: webhook, id: page-conversations, path: page/conversations, methods: [GET], action: { method: catFriends.page.conversations } }
   - { type: webhook, id: page-friend, path: page/friend, methods: [GET], action: { method: catFriends.page.friend } }
   - { type: webhook, id: page-group, path: page/group, methods: [GET], action: { method: catFriends.page.group } }
+  - { type: webhook, id: page-plaza, path: page/plaza, methods: [GET], action: { method: catFriends.page.plaza } }
   - { type: webhook, id: page-act, path: page/act, methods: [POST], action: { method: catFriends.page.act } }
   - type: schedule
     id: tick
@@ -267,6 +269,7 @@ features:
       - { type: webhook, id: page-conversations }
       - { type: webhook, id: page-friend }
       - { type: webhook, id: page-group }
+      - { type: webhook, id: page-plaza }
       - { type: webhook, id: page-act }
       - { type: tool, id: list }
       - { type: tool, id: add }

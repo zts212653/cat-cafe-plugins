@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { Envelope } from '../src/envelope.ts';
 import type { Caller, CatFriendsHost, PageRequest } from '../src/host.ts';
 import { createCatFriendsPlugin } from '../src/index.ts';
+import type { Comment, Plaza } from '../src/plaza.ts';
 import type { Conversation } from '../src/view.ts';
 
 type Letter = Parameters<CatFriendsHost['messaging']['send']>[0] & { messageId: string };
@@ -158,12 +159,12 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
     settings: definition.settings(host).actions,
     /** What the Host asks for to draw the conversations and the small windows, and what the owner presses there. */
     page: {
-      html: async (page: 'friend' | 'add' | 'group', language: string, id = '') =>
+      html: async (page: 'friend' | 'add' | 'group' | 'plaza', language: string, id = '') =>
         (await running.actions[`catFriends.page.${page}`](asWebhook({ headers: { 'accept-language': language }, query: { id } }))).body as string,
       conversations: async (language = 'zh-CN') =>
         ((await running.actions['catFriends.page.conversations'](asWebhook({ headers: { 'accept-language': language } }))).body as { threads: Conversation[] }).threads,
       press: async (act: string, id = '', value = '') =>
-        (await running.actions['catFriends.page.act'](asWebhook({ body: { act, id, [['write', 'say'].includes(act) ? 'text' : 'value']: value } }))).body as { ok: boolean; result?: { threadId?: string; result?: string }; reason?: string; why?: string },
+        (await running.actions['catFriends.page.act'](asWebhook({ body: { act, id, [['write', 'say'].includes(act) ? 'text' : 'value']: value } }))).body as { ok: boolean; result?: { threadId?: string; result?: string; friends?: boolean } & Partial<Plaza> & { comments?: Comment[] }; reason?: string; why?: string },
     },
     stop: () => running.stop(),
     refresh: () => running.configRefresh(),

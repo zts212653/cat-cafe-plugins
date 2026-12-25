@@ -1,8 +1,8 @@
 /**
  * The one human line under a conversation ("what is its cat doing right now"). Composed only here.
  * Each line that is the gateway's own phrase also carries a stable `key` (the kind for STATUS_TEXT, the
- * `tool.*` key of a TOOL_TEXT row), so the phone can show it in its own language; the Chinese `text`
- * stays as the fallback and is what the watch shows. The cat's own words carry no key.
+ * `tool.*` key of a TOOL_TEXT row): the phone and the watch have its English by that key, and show the
+ * Chinese `text` as it is. The cat's own words carry no key.
  *
  * Priority: the upstream `status` progress text → the tool name in plain Chinese →
  * "在回你" while text streams → "在想…" → "刚回" after done; an error shows "出错了".

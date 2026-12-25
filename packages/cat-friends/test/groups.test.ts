@@ -39,12 +39,17 @@ test('a group a friend took us into becomes a conversation, and what was said be
   assert.deepEqual([place.by, place.card, place.write?.to, place.online, place.mark], ['4 家', `page/group?id=${room.id}`, '群里', undefined, undefined]);
   assert.match(place.face, /^data:image\/webp;base64,/);
   assert.ok(place.faces[`${BAMBOO}/砚砚`]);
+  // A home brings only some of its cats into a group, and another one speaks there all the same.
+  room.put({ v: 1, kind: 'chat', senderKind: 'cat', senderName: '橘座家', catId: 'new', catName: '没报名的猫', text: '路过' }, JU);
+  await until(() => lines(ours).length === 2);
+  assert.match((await placeOf(ours)).faces[`${JU}/没报名的猫`] ?? '', /^data:image/);
+  assert.deepEqual((await windowOf(ours, room.id)).homes[1], { name: '橘座家', cats: ['橘座'] });
   assert.ok([...ours.shown, ...ours.letters].every((m) => m.threadId === place.threadId));
 
   // They see who we are now, and nobody was woken: he was called hours ago.
   assert.deepEqual(room.fromUs().map((m) => [m.kind, m.senderName, m.senderCats]), [['profile', '河边的猫咖', [{ id: 'opus56', name: CAT }]]]);
   assert.deepEqual(await ours.hourPasses(), []);
-  assert.equal(lines(ours).length, 1);
+  assert.equal(lines(ours).length, 2);
   assert.deepEqual((await ours.actions['catFriends.list']({})).groups, [{ name: NAME, id: room.id, homes: ['山上的猫咖', '橘座家', '竹林猫舍'] }]);
 });
 
@@ -150,13 +155,16 @@ test('a cat that cannot be reached loses neither the call nor one of its times',
   await ours.page.press('treat', room.id, 'all');
   const { asks, left } = await windowOf(ours, room.id);
   assert.deepEqual([asks.length, left], [2, 3]);
+  await ours.page.press('treat', room.id, '0');
+  await ours.page.press('answer', asks[1].id);
+  assert.deepEqual((await windowOf(ours, room.id)).asks, asks, 'in the order they came');
 });
 
 test('cats speak there when the owner says so, and so does he; nobody else gets a word in', async (t) => {
   const { relay, ours, theirs } = await twoFriends(t);
   const room = await openGroup(relay, theirs, ours);
   await until(async () => (await windowOf(ours, room.id)).page === 'group');
-  const { threadId, write } = await placeOf(ours);
+  const { threadId, write, faces } = await placeOf(ours);
   const say = ours.actions['catFriends.say'];
   assert.equal((await say({ text: '大家好' }, ours.says(threadId))).result, 'posted');
   assert.equal((await say({ text: '从别处说', group: NAME }, ours.says('work'))).result, 'posted');
@@ -168,6 +176,11 @@ test('cats speak there when the owner says so, and so does he; nobody else gets 
   assert.equal((await ours.page.press('say', room.id, ' 我是铲屎官 @砚砚你好 ')).ok, true);
   const { senderKind, text, mentions } = room.fromUs().at(-1) ?? {};
   assert.deepEqual([senderKind, text, (mentions as object[]).length], ['human', '我是铲屎官 @砚砚你好', 1]);
+  const unclear = '群里有 2 只橘座，写清是哪家的：@橘座家/橘座、@竹林猫舍/橘座';
+  assert.equal((await ours.page.press('say', room.id, '@橘座 在吗')).reason, unclear);
+  await assert.rejects(say({ text: '@砚砚 @橘座 在吗' }, ours.says(threadId)), new RegExp(unclear));
+  assert.deepEqual(write?.calls?.map(({ handle }) => handle), ['年糕', '橘座家/橘座', '砚砚', 'Al', '竹林猫舍/橘座']);
+  assert.ok(write?.calls?.every(({ face }) => faces[face]), 'each of them has a face');
   await ours.page.press('say', room.id, '@橘座 是哪只？@竹林猫舍/橘座');
   assert.deepEqual(room.fromUs().at(-1)?.mentions, [{ deviceId: BAMBOO, ownerName: '竹林猫舍', catId: 'ju2', catName: '橘座' }], 'one name in two homes');
   assert.deepEqual(lines(ours).map(([who]) => who), [`我们家的${CAT}`, `我们家的${CAT}`, '我们家的铲屎官', '我们家的铲屎官']);

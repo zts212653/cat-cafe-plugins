@@ -38,7 +38,7 @@ struct TodoDecisionCardView: View {
     private func fallbackCard(approval: ApprovalHubItem, derivation: ApprovalCardDerivation) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             headerRow(
-                badge: producerBadgeLabel(approval.sourceFeatureId),
+                badge: todo.producerLabel(approval.sourceFeatureId),
                 catId: approval.requesterCatId,
                 title: derivation.content?["titleKey"]?.stringValue.map { todo.t($0) } ?? derivation.title,
                 threadId: OriginalApprovalProducer(rawValue: approval.sourceFeatureId) == nil
@@ -117,7 +117,7 @@ struct TodoDecisionCardView: View {
     private func nativeCard(approval: ApprovalHubItem, derivation: ApprovalCardDerivation) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             headerRow(
-                badge: producerBadgeLabel(approval.sourceFeatureId),
+                badge: todo.producerLabel(approval.sourceFeatureId),
                 catId: approval.requesterCatId,
                 title: derivation.content?["titleKey"]?.stringValue.map { todo.t($0) } ?? derivation.title,
                 threadId: OriginalApprovalProducer(rawValue: approval.sourceFeatureId) == nil
@@ -557,27 +557,6 @@ struct TodoDecisionCardView: View {
         .background(isError ? Palette.criticalSoft : Palette.surface2, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 
-    private func producerBadgeLabel(_ producerId: String) -> String {
-        if OriginalApprovalProducer(rawValue: producerId) != nil {
-            return todo.t("originalApprovalCopy.kind.\(producerId)")
-        }
-        if let entry = todo.manifest.first(where: { $0.id == producerId }) {
-            let label = todo.language == .en ? (entry.badgeLabel ?? entry.label) : (entry.label ?? entry.badgeLabel)
-            if let label, !label.isEmpty { return label }
-        }
-        switch producerId {
-        case "F128": return todo.language == .en ? "Thread" : "线程"
-        case "F139": return todo.language == .en ? "Schedule" : "定时"
-        case "F221": return todo.language == .en ? "Taste" : "品味"
-        case "F260": return todo.language == .en ? "Entity" : "实体"
-        case "F266": return todo.language == .en ? "Eval Repair" : "修复"
-        case "F276": return todo.language == .en ? "People" : "人物"
-        case "F306": return todo.language == .en ? "Runtime" : "运行"
-        case "F321": return todo.language == .en ? "Memory correction" : "记忆更正"
-        default: return producerId
-        }
-    }
-
     @ViewBuilder private func fallbackField(_ label: String, _ value: JSONValue) -> some View {
         let text = formatFallbackValue(value)
         if !text.isEmpty {
@@ -865,7 +844,7 @@ struct TodoRoundCardView: View {
             case "preferredCats":
                 let added = (change["added"]?.arrayValue ?? []).compactMap(\.stringValue).map { todo.catDisplayName($0, fallbackCats: app.mentionCats) }
                 if !added.isEmpty {
-                    parts.append(todo.t("mailboxV2RoundCopy.changeCats") + added.joined(separator: todo.language == .en ? ", " : "、"))
+                    parts.append(todo.t("mailboxV2RoundCopy.changeCats") + added.listed)
                 } else {
                     parts.append(todo.t("mailboxV2RoundCopy.changeCats"))
                 }

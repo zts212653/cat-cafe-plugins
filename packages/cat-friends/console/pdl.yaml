@@ -16,6 +16,14 @@ inserts:
       icon: users
       threads: $.conversations.threads
       sources: { conversations: conversations }
+  - id: plaza
+    anchor: sidebar.view.foot
+    at: inside
+    node:
+      title: t:catFriends.plaza
+      icon: compass
+      open: { request: plaza, width: 560 }
 requests:
   add: { path: page/add }
+  plaza: { path: page/plaza }
   conversations: { path: page/conversations, refreshMs: 60000 }

@@ -356,7 +356,6 @@ export interface TaskSummary {
   readonly title: string;
   readonly plan: string;
   readonly status: TaskStatusKind;
-  readonly statusLabel: string;
   /** The host says it waits on the owner now. A blocked task may wait on a cat or on something outside instead. */
   readonly needsMe: boolean;
   readonly updatedAt: number;

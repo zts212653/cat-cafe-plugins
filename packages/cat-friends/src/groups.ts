@@ -1,7 +1,7 @@
 import { Calls } from './calls.ts';
 import { conversationWith, existingConversation } from './conversation.ts';
 import { elementsOf, OWNER, PLUGIN } from './envelope.ts';
-import { faceKey } from './faces.ts';
+import { faceKey, PICTURED } from './faces.ts';
 import type { Home } from './home.ts';
 import { isWritten } from './inbox.ts';
 import { clean, cut, readCats } from './names.ts';
@@ -167,8 +167,8 @@ export class Groups {
     const words = this.#open(group, sealed);
     const { identity } = this.#home.running();
     const ours = sealed.senderDeviceId === identity.deviceId;
-    // An ID comes from outside, and the Host takes only short ones. The pictures of a message have names of their own.
-    const id = /^(?!picture-)[\w-]{1,64}$/.test(sealed.msgId) ? sealed.msgId : sha256(sealed.msgId).toString('hex').slice(0, 32);
+    // An ID comes from outside, and the Host takes only short ones.
+    const id = /^[\w-]{1,64}$/.test(sealed.msgId) ? sealed.msgId : sha256(sealed.msgId).toString('hex').slice(0, 32);
     const { text, pictures, others } = heard(group, words);
     const said = words?.kind === 'chat' && isWritten(text, { pictures, others });
     const { from, home } = this.#speaker(group, sealed, words ?? {});
@@ -226,6 +226,8 @@ function learn(group: Group, { seq, senderDeviceId }: SealedWords, words: Words 
     home.name = clean(words.senderName, 48) || home.name;
     const cats = readCats(words.senderCats);
     if (cats.length || words.kind === 'profile') home.cats = cats;
+    const cat = words.senderKind === 'cat' && clean(words.catName, 48);
+    if (cat && !home.cats.slice(0, PICTURED).some((one) => one.name === cat)) home.others = [...(home.others ?? []).filter((name) => name !== cat), cat].slice(-PICTURED);
   }
   if (words?.kind === 'rename') group.name = clean(words.groupName, 48) || group.name;
 }

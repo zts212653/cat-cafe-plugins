@@ -92,7 +92,7 @@ struct ApprovalEffortWords: View {
     private var chosen: Bool { if case .chosen = effort { true } else { false } }
 
     private var words: String? {
-        let options = app.todo.catsMetadata.first { $0.id == catId }?.effortOptions
+        let options = app.todo.catsMetadata.first { $0.id == catId }?.efforts
         return switch effort {
         case .unread: app.todo.t("scheduleApprovalCopy.effortUnread")
         case .chosen(let value):
@@ -113,7 +113,7 @@ struct ApprovalEffortMenu: View {
     var onChange: (String?) -> Void
 
     var body: some View {
-        let settings = app.todo.catsMetadata.first { $0.id == catId }?.effortOptions
+        let settings = app.todo.catsMetadata.first { $0.id == catId }?.efforts
         if let settings {
             Menu {
                 Picker(app.todo.t("effortCopy.label", args: [.string(name)]), selection: Binding(get: { choice ?? "" }, set: { onChange($0.isEmpty ? nil : $0) })) {

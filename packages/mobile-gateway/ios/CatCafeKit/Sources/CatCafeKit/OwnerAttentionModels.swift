@@ -674,11 +674,10 @@ public struct HostCatMetadata: Codable, Sendable, Hashable, Identifiable {
     public let nickname: String?
     public let variantLabel: String?
     public let defaultModel: String?
-    public let clientId: String?
     public let mentionPatterns: [String]?
-    public let cli: JSONValue?
-    public let agyProfile: JSONValue?
-    public let configurationSource: String?
+    /// The efforts his model takes and the one he uses when nobody asks, as the host worked them out. The phone keeps no table of models.
+    public let effortOptions: [String]?
+    public let defaultEffort: String?
     /// The cat a message or a scheduled task that names none goes to.
     public let isDefaultResponder: Bool?
     // Read by the `@` panel, as the desktop's picker reads them (`MentionPanelCatalog`).
@@ -697,137 +696,9 @@ public struct HostCatMetadata: Codable, Sendable, Hashable, Identifiable {
         return id
     }
 
-    /// Mirrors `effortOptions(cat)` in desktop `member-effort.ts` + `packages/shared/src/cli-effort.ts`.
-    public var effortOptions: CatEffortOptions? {
-        guard let provider = clientId?.lowercased() else { return nil }
-        let model: String? = {
-            if agyProfile?["carrier"]?.stringValue == "native",
-               let m = agyProfile?["model"]?.stringValue, !m.isEmpty {
-                return m
-            }
-            return defaultModel
-        }()
-        let slug = Self.normalizeModelSlug(model)
-        let options: [String]? = {
-            switch provider {
-            case "anthropic":
-                return Self.anthropicModelPredatesXhigh(slug)
-                    ? ["low", "medium", "high", "max"]
-                    : ["low", "medium", "high", "xhigh", "max"]
-            case "openai":
-                if slug == "gpt-6.3-astra" {
-                    return ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"]
-                }
-                if let slug, Self.openAiMaxUltraModels.contains(slug) {
-                    return ["low", "medium", "high", "xhigh", "max", "ultra"]
-                }
-                if let slug, Self.openAiMaxModels.contains(slug) {
-                    return ["low", "medium", "high", "xhigh", "max"]
-                }
-                return ["low", "medium", "high", "xhigh"]
-            case "kimi":
-                return Self.isKimiEffortCapableModel(slug) ? ["low", "high", "max"] : nil
-            case "google", "antigravity":
-                return Self.googleEffortOptions(for: slug)
-            default:
-                return nil
-            }
-        }()
-        guard let options else { return nil }
-        let cliEffort = cli?["effort"]?.stringValue
-        let inferredGoogle = (provider == "google") ? Self.inferGoogleEffort(slug: slug, options: options) : nil
-        let providerDefault: String = {
-            if configurationSource == "native_tool" { return "" }
-            switch provider {
-            case "anthropic": return "max"
-            case "openai": return "xhigh"
-            case "kimi", "google", "antigravity": return "high"
-            default: return ""
-            }
-        }()
-        let inherited = (cliEffort?.isEmpty == false ? cliEffort! : nil) ?? inferredGoogle ?? providerDefault
-        return CatEffortOptions(inherited: inherited, options: options)
-    }
-
-    private static let openAiMaxModels: Set<String> = ["gpt-5.6-luna", "gpt-6-luna"]
-    private static let openAiMaxUltraModels: Set<String> = [
-        "gpt-5.6", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-6-astra", "gpt-6-sol",
-    ]
-
-    private static func normalizeModelSlug(_ model: String?) -> String? {
-        guard let model else { return nil }
-        let parts = model.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().split(separator: "/").filter { !$0.isEmpty }
-        guard let last = parts.last else { return nil }
-        let raw = String(last)
-        if let regex = try? NSRegularExpression(pattern: #"^(gemini\s+[0-9.]+(?:\s+[a-z0-9]+)+?)(?:\s*\((low|medium|high|xhigh|max)\))?$"#),
-           let match = regex.firstMatch(in: raw, range: NSRange(raw.startIndex..., in: raw)),
-           let nameRange = Range(match.range(at: 1), in: raw) {
-            let slug = raw[nameRange]
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-                .replacingOccurrences(of: #"\s+"#, with: "-", options: .regularExpression)
-            if let tierRange = Range(match.range(at: 2), in: raw) {
-                return "\(slug)-\(raw[tierRange])"
-            }
-            return slug
-        }
-        return raw
-    }
-
-    /// Mirrors `anthropicModelPredatesXhigh` in `packages/shared/src/cli-effort.ts`:
-    /// Opus < 4.7 and Sonnet/Haiku < 5 stop at low/medium/high/max; Sonnet/Haiku 5+, Opus 4.7+, Fable/Mythos include xhigh.
-    private static func anthropicModelPredatesXhigh(_ slug: String?) -> Bool {
-        guard let slug,
-              let regex = try? NSRegularExpression(pattern: #"^claude-(opus|sonnet|haiku)-(\d+)(?:-(\d{1,2})(?!\d))?"#),
-              let match = regex.firstMatch(in: slug, range: NSRange(slug.startIndex..., in: slug)),
-              let familyRange = Range(match.range(at: 1), in: slug),
-              let majorRange = Range(match.range(at: 2), in: slug),
-              let major = Int(slug[majorRange])
-        else { return false }
-        let minor: Int = {
-            if let minorRange = Range(match.range(at: 3), in: slug), let v = Int(slug[minorRange]) {
-                return v
-            }
-            return 0
-        }()
-        if slug[familyRange] == "opus" {
-            return major < 4 || (major == 4 && minor < 7)
-        }
-        return major < 5
-    }
-
-    private static func isKimiEffortCapableModel(_ slug: String?) -> Bool {
-        guard let slug else { return false }
-        return slug.range(of: #"^k3(?:-|$)"#, options: .regularExpression) != nil
-    }
-
-    private static func googleEffortOptions(for slug: String?) -> [String]? {
-        guard let slug else { return ["low", "medium", "high"] }
-        let suffixes = ["-low", "-medium", "-high", "-xhigh", "-max"]
-        var base = slug
-        for s in suffixes where base.hasSuffix(s) {
-            base = String(base.dropLast(s.count))
-            break
-        }
-        if base.hasPrefix("gemini-4-hydrogen") || base.hasPrefix("gemini-4-neon") {
-            return ["low", "medium", "high", "xhigh"]
-        }
-        if base.hasPrefix("gemini-3.1-pro") {
-            return ["low", "high"]
-        }
-        if base.hasPrefix("gemini-4-carbon")
-            || base.hasPrefix("gemini-4-argon")
-            || base.range(of: #"^gemini-3\.(?:5|6|7|8)-flash(?:-|$)"#, options: .regularExpression) != nil {
-            return ["low", "medium", "high"]
-        }
-        return nil
-    }
-
-    private static func inferGoogleEffort(slug: String?, options: [String]) -> String? {
-        guard let slug else { return nil }
-        for tier in ["low", "medium", "high", "xhigh", "max"] where slug.hasSuffix("-\(tier)") {
-            return options.contains(tier) ? tier : nil
-        }
-        return nil
+    /// Nil for a cat whose model takes no effort.
+    public var efforts: CatEffortOptions? {
+        effortOptions.map { CatEffortOptions(inherited: defaultEffort ?? "", options: $0) }
     }
 }
 

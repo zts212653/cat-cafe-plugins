@@ -598,6 +598,7 @@ Body `{ "title": string }` (1–200 non-blank characters). Renames the conversat
 - `GET /v1/conversations/:id/tasks`: lists work tasks for the conversation, enriched with entrusted-work owner reads (`status`: `todo | doing | blocked | done | cancelled`, the task's own state as the desktop shows it; `needsMe`: whether the host says it waits on the owner now). What waits on him comes first, then blocked, doing, todo, done, cancelled, newest first within each.
 - `GET /v1/tasks/:taskId`: returns `{ "task": TaskDetail }` with plan, chronological steps (parsed from host `TaskChangeEntry.changes` + entrusted progress), task-attributed `works`, separate `threadWorks` (unattributed works on the execution thread), delegated `targetThreadId`, `canAccept`, `canStop`, `stopAction` (`cancel_entrusted | cancel_wait`), and `entrustedRevision`.
 - `PATCH /v1/tasks/:taskId`: renames a task (`{ "title" }`).
+- The few lines the gateway words itself (a step such as 「开始处理」, 「受阻」, an untitled task) follow the request's `Accept-Language`: English for `en`, Chinese otherwise. The app names the states itself, by `status`.
 - `POST /v1/tasks/:taskId/accept`: marks the task accepted («收下»). Entrusted tasks require `{ "expectedRevision", "decisionId"? }` bound to the version the human viewed and forward them to `human-terminal` (`satisfied`), returning `409 revision_conflict | task_running | already_closed` when stale or running. Plain tasks patch `status: "done"`.
 - `POST /v1/tasks/:taskId/stop`: cancels entrusted work via `human-terminal` (`cancelled`, bound to `{ "reason"?, "expectedRevision", "decisionId"? }`, returning `stopOutcome` with real `executionStopState`), or cancels an active wait on an ordinary task via `POST /api/tasks/:id/cancel-wait` (never marking an ordinary task `done`; returns `409 task_not_stoppable` when no wait is active).
 
@@ -620,7 +621,7 @@ All routes below are explicitly allowlisted (never a generic reverse proxy), req
 - `GET /v1/todo/history/mentions` (`personalView`, `mentionPeriod`, `offset`, `limit`) → read-only `GET /api/concierge/work/decisions?view=unified&includeUserMentions=true&...`.
 - `POST /v1/todo/history/mentions/restore` → `POST /api/concierge/work/mentions/restore` (put a handled `@` back on To-do).
 - `GET /v1/config/thread-attention` → `GET /api/config/thread-attention` (attention groups for F128 group picker).
-- `GET /v1/cats/metadata` → `GET /api/cats` (full cat metadata for F128 effort & provider options).
+- `GET /v1/cats/metadata` → `GET /api/cats` (the host's cat catalog: names, models, and `effortOptions` / `defaultEffort`, the efforts an approval card offers for a cat; a host that sends neither gets no effort menu).
 - `GET /v1/config/cat-order` → `GET /api/config/cat-order` (`{"catOrder": ["<cat id>"]}`): the order the desktop sorts `/api/cats` by (listed ids first, then the rest as the host lists them), which the phone's `@` picker applies the same way.
 - `GET /v1/plugins/mention-targets` → `GET /api/plugin-manager/addressed-targets` (`{"targets", "knownTargets"}`): the plugins the desktop's `@` picker offers under 快捷 (`targets`). The phone's picker builds from these and `/v1/cats/metadata`, the same two sources the desktop's `buildMentionPickerView` reads.
 - `GET /v1/conversations/:id/draft` → `GET /api/threads/:id/composer-draft` (full draft text for the To-do Drafts group).

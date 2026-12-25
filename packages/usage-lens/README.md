@@ -44,10 +44,7 @@ SDK 提交 `bc2d700` 定义）。本包是零依赖的 builtin 模块，直接�
 
 ## 发布状态
 
-本包当前标记为 `private`：`main` 的 publication-readiness 门禁要求新增公开包在合并前
-已有 registry 首次发布与 Trusted Publisher 记录，而本轮 Phase 2 不做 npm 发布。
-包仍可作为 Host builtin 从仓库目录安装；首次发布（bootstrap + 信任记录）由后续
-发布步骤单独完成，届时移除 `private` 并在 `catalog/publication-readiness.json` 登记。
+本包保持 `private: true`（不发布到公共 npm registry），由 `Release Catalog` 工作流直接打包自包含归档发布至 GitHub Releases，并自动更新 `catalog` 分支的 `catalog/catalog.json` 供宿主发现与一键升级；也可从本地归档或仓库目录安装。
 
 ## 接口
 

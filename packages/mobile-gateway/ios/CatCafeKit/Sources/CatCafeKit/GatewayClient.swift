@@ -41,6 +41,7 @@ public enum GatewayError: Error, Equatable, Sendable {
 public final class GatewayClient: @unchecked Sendable {
     public let endpoint: GatewayEndpoint
     private let deviceKey: String?
+    private let acceptLanguage: (@Sendable () -> String)?
     let trust: PinnedTrustDelegate
     let session: URLSession
     private let streamSession: URLSession
@@ -65,14 +66,16 @@ public final class GatewayClient: @unchecked Sendable {
         case over
     }
 
-    public convenience init(endpoint: GatewayEndpoint, deviceKey: String?) {
-        self.init(endpoint: endpoint, deviceKey: deviceKey, protocolClasses: nil)
+    /// `acceptLanguage`: the language the app is in now, for the few lines the gateway words itself.
+    public convenience init(endpoint: GatewayEndpoint, deviceKey: String?, acceptLanguage: (@Sendable () -> String)? = nil) {
+        self.init(endpoint: endpoint, deviceKey: deviceKey, acceptLanguage: acceptLanguage, protocolClasses: nil)
     }
 
     /// `protocolClasses` lets tests answer the REST calls without a network.
-    init(endpoint: GatewayEndpoint, deviceKey: String?, protocolClasses: [AnyClass]?) {
+    init(endpoint: GatewayEndpoint, deviceKey: String?, acceptLanguage: (@Sendable () -> String)? = nil, protocolClasses: [AnyClass]?) {
         self.endpoint = endpoint
         self.deviceKey = deviceKey
+        self.acceptLanguage = acceptLanguage
         trust = PinnedTrustDelegate(expectedFingerprint: endpoint.fingerprint, systemTrustedHost: endpoint.tunnelHost)
 
         let config = URLSessionConfiguration.ephemeral
@@ -599,6 +602,7 @@ public final class GatewayClient: @unchecked Sendable {
         if !query.isEmpty { components.queryItems = query }
         var request = URLRequest(url: components.url!, timeoutInterval: timeout)
         request.httpMethod = method
+        if let acceptLanguage { request.setValue(acceptLanguage(), forHTTPHeaderField: "Accept-Language") }
         for (field, value) in headers {
             request.setValue(value, forHTTPHeaderField: field)
         }

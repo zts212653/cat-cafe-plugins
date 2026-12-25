@@ -88,7 +88,7 @@ struct ChoiceAnswering {
                 if attempt < 2 { try? await Task.sleep(for: .milliseconds(200 * (attempt + 1))) }
             }
         }
-        store.toast = String(localized: "选择状态保存失败：操作已提交，但选择状态未能保存。请勿重复提交。")
+        store.toast = String(ui: "选择状态保存失败：操作已提交，但选择状态未能保存。请勿重复提交。")
     }
 }
 
@@ -137,7 +137,7 @@ struct ChoiceGroupView: View {
             }
             if !done {
                 Button { submit() } label: {
-                    Label(String(localized: "全部提交"), systemImage: "checkmark")
+                    Label(String(ui: "全部提交"), systemImage: "checkmark")
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 10)
@@ -196,20 +196,26 @@ struct ChoiceBlockView: View {
             case .select, .multiSelect: optionList(shown: shown, locked: locked)
             }
             if !locked, let option = customOption {
-                TextField(option.customInputPlaceholder ?? String(localized: "输入你的想法..."), text: $customText)
-                    .font(.subheadline)
-                    .padding(.horizontal, 12).padding(.vertical, 9)
-                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.warning, lineWidth: 1.5))
-                    .onChange(of: customText) { _, text in onPending?(pending, text) }
-                    // Return sends a lone choice (web: Enter submits); in a group it only keeps the pick, as on the web.
-                    .onSubmit { if onPending == nil, canSend { sendAlone() } }
-                    .accessibilityIdentifier("choiceCustom-\(choice.id)")
+                // A lone choice sends from the text box's own row. Focusing the box makes iOS scroll just the box into
+                // view, so a button under it could stay behind the floating composer and the keyboard (1163 recheck).
+                HStack(spacing: 8) {
+                    TextField(option.customInputPlaceholder ?? String(ui: "输入你的想法..."), text: $customText)
+                        .font(.subheadline)
+                        .padding(.horizontal, 12).padding(.vertical, 9)
+                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.warning, lineWidth: 1.5))
+                        .onChange(of: customText) { _, text in onPending?(pending, text) }
+                        // Return sends a lone choice (web: Enter submits); in a group it only keeps the pick, as on the web.
+                        .onSubmit { if onPending == nil, canSend { sendAlone() } }
+                        .submitLabel(onPending == nil ? .send : .return)
+                        .accessibilityIdentifier("choiceCustom-\(choice.id)")
+                    if onPending == nil { sendBesideText }
+                }
             }
-            if !locked, onPending == nil, choice.interactiveType != .confirm, !pending.isEmpty {
+            if !locked, onPending == nil, choice.interactiveType != .confirm, !pending.isEmpty, customOption == nil {
                 sendButton
             }
             if choice.runtimeDecision == true {
-                Text(String(localized: "这个选择要在电脑上回答")).font(.footnote).foregroundStyle(Palette.muted)
+                Text(String(ui: "这个选择要在电脑上回答")).font(.footnote).foregroundStyle(Palette.muted)
             }
         }
         .padding(14)
@@ -227,10 +233,13 @@ struct ChoiceBlockView: View {
         !pending.isEmpty && (customOption == nil || !customText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
+    private var sendLabel: String {
+        choice.interactiveType == .multiSelect ? String(ui: "确认选择 (\(pending.count))") : String(ui: "确认选择")
+    }
+
     private var sendButton: some View {
-        let label = choice.interactiveType == .multiSelect ? String(localized: "确认选择 (\(pending.count))") : String(localized: "确认选择")
-        return Button { sendAlone() } label: {
-            Label(label, systemImage: "checkmark")
+        Button { sendAlone() } label: {
+            Label(sendLabel, systemImage: "checkmark")
                 .font(.subheadline.weight(.semibold))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
@@ -239,6 +248,22 @@ struct ChoiceBlockView: View {
         .foregroundStyle(canSend ? Color.white : Palette.muted)
         .background(canSend ? Palette.warning : Palette.surface2, in: Capsule())
         .disabled(!canSend)
+        .accessibilityIdentifier("choiceSubmit-\(choice.id)")
+    }
+
+    /// The same send, as a round button at the end of a custom answer's text box (the composer's send, with this card's mark).
+    private var sendBesideText: some View {
+        Button { sendAlone() } label: {
+            Image(systemName: "checkmark")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(canSend ? Color.white : Palette.muted)
+                .frame(width: 36, height: 36)
+                .background(canSend ? Palette.warning : Palette.surface3, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .barTextSize()
+        .disabled(!canSend)
+        .accessibilityLabel(sendLabel)
         .accessibilityIdentifier("choiceSubmit-\(choice.id)")
     }
 
@@ -340,7 +365,7 @@ struct ChoiceBlockView: View {
             }
             if !locked, choice.allowRandom == true {
                 Button { shuffle() } label: {
-                    Label(String(localized: "随机抽"), systemImage: "shuffle").font(.subheadline.weight(.medium))
+                    Label(String(ui: "随机抽"), systemImage: "shuffle").font(.subheadline.weight(.medium))
                 }
                 .buttonStyle(.bordered)
                 .disabled(shuffling != nil)
@@ -367,8 +392,8 @@ struct ChoiceBlockView: View {
     // MARK: Confirm
 
     private func confirmRow(shown: [String], locked: Bool) -> some View {
-        let confirm = choice.options.first { $0.id == "__confirm__" } ?? choice.options.first ?? Option(id: "__confirm__", label: "确认")
-        let cancel = choice.options.first { $0.id == "__cancel__" } ?? choice.options.first { $0.id != confirm.id } ?? Option(id: "__cancel__", label: "取消")
+        let confirm = choice.options.first { $0.id == "__confirm__" } ?? choice.options.first ?? Option(id: "__confirm__", label: String(ui: "确认"))
+        let cancel = choice.options.first { $0.id == "__cancel__" } ?? choice.options.first { $0.id != confirm.id } ?? Option(id: "__cancel__", label: String(ui: "取消"))
         return HStack(spacing: 10) {
             confirmButton(cancel, primary: false, on: shown.contains(cancel.id), locked: locked)
             confirmButton(confirm, primary: true, on: shown.contains(confirm.id), locked: locked)

@@ -6,7 +6,7 @@ struct HomeHeader: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
-            HeaderCircleButton(systemName: "line.3.horizontal", accessibilityLabel: "打开抽屉", identifier: "drawerButton") {
+            HeaderCircleButton(systemName: "line.3.horizontal", accessibilityLabel: String(ui: "打开抽屉"), identifier: "drawerButton") {
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
                     app.drawerOpen = true
                 }
@@ -18,7 +18,7 @@ struct HomeHeader: View {
             Spacer()
             InboxButton()
 
-            HeaderCircleButton(systemName: "square.and.pencil", accessibilityLabel: "新对话", identifier: "newConversationButton") {
+            HeaderCircleButton(systemName: "square.and.pencil", accessibilityLabel: String(ui: "新对话"), identifier: "newConversationButton") {
                 app.openNewConversation()
             }
         }

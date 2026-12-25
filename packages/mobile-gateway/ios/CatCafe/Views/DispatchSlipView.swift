@@ -157,22 +157,22 @@ struct DispatchSlipView: View {
     private var title: String {
         if let known = app.knownConversation(conversationId)?.title, !known.isEmpty { return known }
         if let fallbackTitle, !fallbackTitle.isEmpty { return fallbackTitle }
-        return "这条对话"
+        return String(ui: "这条对话")
     }
 
     /// 「最新」, with when it was said unless the status already says it.
     private func latestLabel(_ tone: DispatchSlip.Tone, when: String?) -> String {
-        guard tone != .quiet, let when else { return "最新" }
-        return "最新 · \(when)"
+        guard tone != .quiet, let when else { return String(ui: "最新") }
+        return String(ui: "最新 · \(when)")
     }
 
     /// A command or a silent turn is told as the list of sub-threads tells it.
     private func status(_ facts: DispatchSlip.Facts, when: String?) -> String {
         switch facts.tone {
-        case .waiting: "等你"
-        case .running: "在做"
+        case .waiting: String(ui: "等你")
+        case .running: String(ui: "在做")
         case .look, .job: facts.run.map { app.todo.happening.line($0, now: app.nowMs) } ?? ""
-        case .quiet: when ?? "没在做"
+        case .quiet: when ?? String(ui: "没在做")
         }
     }
 
