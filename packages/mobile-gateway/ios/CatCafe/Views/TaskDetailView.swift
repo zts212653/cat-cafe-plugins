@@ -157,6 +157,7 @@ private struct TaskSummaryRow: View {
                 .font(.footnote)
                 .foregroundStyle(Palette.faint)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             Image(systemName: "chevron.right")
                 .font(.footnote.weight(.semibold)).imageScale(.small)
