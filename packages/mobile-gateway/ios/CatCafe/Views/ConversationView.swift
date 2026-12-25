@@ -41,6 +41,8 @@ struct ConversationScreen: View {
         var visibleRows: Set<String> = []
         var follow = FollowNewest()
         var settling: Task<Void, Never>?
+        /// Opened at an older message: until the list is there, what comes in must not take it to the bottom.
+        var atFocus = false
         var pagingReady = false
         var nearTop = false
     }
@@ -211,6 +213,7 @@ struct ConversationScreen: View {
             if app.mentionCats.isEmpty || app.mentionPanelCats.isEmpty { Task { await app.refreshCats() } }
         }
         .onDisappear {
+            viewport.settling?.cancel()
             store.leftEnd()
             if !embeddedAsGeneral && !embeddedInWorkSheet {
                 app.didClose(store.id)
@@ -549,9 +552,13 @@ struct ConversationScreen: View {
                 viewport.nearTop = top
                 viewport.follow.reached(bottom: bottom, version: store.version)
                 maybeLoadOlder(proxy)
-            } onMoved: {
-                viewport.settling?.cancel()
-                viewport.follow.moved(version: store.version)
+            } onHeld: { held in
+                if held {
+                    viewport.settling?.cancel()
+                    viewport.follow.grabbed(version: store.version)
+                } else if viewport.follow.released(version: store.version) {
+                    bringToNewest(proxy)
+                }
             })
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
@@ -563,21 +570,24 @@ struct ConversationScreen: View {
                 }
             )
             .onChange(of: store.version) {
-                guard highlightId == nil, viewport.follow.arrived(version: store.version) else { return }
+                guard focusMessageId == nil || viewport.atFocus, highlightId == nil,
+                      viewport.follow.arrived(version: store.version) else { return }
                 bringToNewest(proxy)
             }
             .onChange(of: store.pending.count) { old, new in
                 // The owner just sent: always follow to the bottom.
                 if new > old {
-                    viewport.follow.landed(version: store.version)
+                    viewport.follow.wrote()
                     bringToNewest(proxy)
                 }
             }
             .task {
                 if let target = focusMessageId {
+                    viewport.atFocus = false
                     await store.loadIfNeeded()
                     guard !Task.isCancelled else { return }
                     await scroll(to: target, proxy: proxy)
+                    viewport.atFocus = true
                 } else {
                     // The first layout passes of a long list settle over a few frames; a single
                     // scroll before them is lost, so land on the newest message across them.
@@ -610,19 +620,21 @@ struct ConversationScreen: View {
         }
     }
 
-    /// A long message is measured over a few frames, so one scroll can stop short of its end.
+    /// A long message is measured over several frames, more of them on a busy phone, and until then a scroll stops
+    /// short of its end: scroll until the bottom stays in reach.
     private func bringToNewest(_ proxy: ScrollViewProxy) {
         func scroll() { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("bottom", anchor: .bottom) } }
         scroll()
         viewport.settling?.cancel()
         viewport.settling = Task {
-            for delay in [80, 250] {
-                try? await Task.sleep(for: .milliseconds(delay))
+            var inReach = 0
+            for _ in 0..<20 {
+                try? await Task.sleep(for: .milliseconds(150))
                 guard !Task.isCancelled else { return }
+                inReach = viewport.follow.nearBottom ? inReach + 1 : 0
+                if inReach == 3 { break }
                 scroll()
             }
-            try? await Task.sleep(for: .milliseconds(250))
-            guard !Task.isCancelled else { return }
             viewport.follow.settled(version: store.version)
         }
     }
@@ -683,11 +695,12 @@ struct ConversationScreen: View {
         // A folded memory receipt is drawn under the row that carries it.
         let carrier = store.carrierId(of: messageId)
         let target = store.messages.first { $0.id == carrier } ?? message
+        viewport.settling?.cancel()
         highlightId = target.id
         try? await Task.sleep(for: .milliseconds(150))
         withAnimation { proxy.scrollTo(ConversationRow.message(target).id, anchor: .center) }
         try? await Task.sleep(for: .seconds(4))
-        viewport.follow.moved(version: store.version)
+        viewport.follow.rest(version: store.version)
         withAnimation(.easeOut(duration: 0.6)) { highlightId = nil }
     }
 
@@ -858,8 +871,8 @@ struct ConversationScreen: View {
 /// iOS 18 can observe the scroll position; on iOS 17 nothing is reported (paging is a button).
 private struct ScrollEdges: ViewModifier {
     var onChange: (_ nearTop: Bool, _ nearBottom: Bool) -> Void
-    /// A finger starts to move the list.
-    var onMoved: () -> Void
+    /// A finger takes the list (true); it is off and the list has stopped gliding (false).
+    var onHeld: (Bool) -> Void
 
     static var observable: Bool {
         if #available(iOS 18.0, *) { return true }
@@ -871,6 +884,9 @@ private struct ScrollEdges: ViewModifier {
         let bottom: Bool
     }
 
+    @available(iOS 18.0, *)
+    private static func held(_ phase: ScrollPhase) -> Bool { phase == .interacting || phase == .decelerating }
+
     func body(content: Content) -> some View {
         if #available(iOS 18.0, *) {
             content.onScrollGeometryChange(for: Edges.self) { geometry in
@@ -879,8 +895,9 @@ private struct ScrollEdges: ViewModifier {
             } action: { _, edges in
                 onChange(edges.top, edges.bottom)
             }
-            .onScrollPhaseChange { _, phase in
-                if phase == .interacting { onMoved() }
+            .onScrollPhaseChange { old, new in
+                let held = Self.held(new)
+                if held != Self.held(old) { onHeld(held) }
             }
         } else {
             content

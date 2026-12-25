@@ -2,13 +2,17 @@
 ///
 /// Being near the bottom is not enough to go by. One long message puts the bottom a screen away in a single step,
 /// which looks the same as the reader having left; and a long reply the reader opened there also pushes the bottom
-/// away, and must not be scrolled past. What tells them apart is whether something new had just come in.
+/// away, and must not be scrolled past. What tells them apart is whether something new had just come in, and whether
+/// the reader's finger has the list.
 public struct FollowNewest: Equatable, Sendable {
     /// The reader is at the newest message: what comes next is scrolled to.
     public private(set) var following = true
-    private var nearBottom = true
+    /// The end of the newest message is in reach.
+    public private(set) var nearBottom = true
     /// The last content the list has been brought to, or that the reader was away for.
     private var seen: Int
+    /// A finger has the list, or threw it and it still glides.
+    private var held = false
 
     public init(version: Int = 0) { seen = version }
 
@@ -17,13 +21,14 @@ public struct FollowNewest: Equatable, Sendable {
         nearBottom = bottom
         if bottom {
             following = true
-        } else if version == seen {
+        } else if held || version == seen {
             following = false
         }
     }
 
     /// New content. True: scroll to it, then `settled`.
     public mutating func arrived(version: Int) -> Bool {
+        if held { return false }
         if !following { seen = version }
         return following
     }
@@ -31,15 +36,38 @@ public struct FollowNewest: Equatable, Sendable {
     /// The list has been brought to the newest message, as measured by then.
     public mutating func settled(version: Int) { seen = version }
 
-    /// A finger moves the list: where it is now is where the reader wants it.
-    public mutating func moved(version: Int) {
+    /// A finger takes the list: nothing scrolls it until `released`.
+    public mutating func grabbed(version: Int) {
+        held = true
+        rest(version: version)
+    }
+
+    /// The finger is off and the list has stopped. True: it is still at the bottom and something came meanwhile, so
+    /// scroll to it.
+    public mutating func released(version: Int) -> Bool {
+        guard held else { return false }
+        held = false
+        let news = version != seen
+        rest(version: version)
+        return following && news
+    }
+
+    /// Where the list is now is where the reader wants it.
+    public mutating func rest(version: Int) {
         seen = version
         following = nearBottom
     }
 
-    /// The list was sent to the newest message on purpose: opened there, or the owner just wrote.
+    /// The conversation was opened at its newest message.
     public mutating func landed(version: Int) {
+        held = false
         seen = version
+        following = true
+    }
+
+    /// The owner just wrote: go to it from wherever the list was. It counts as new until `settled`, as it can be long.
+    public mutating func wrote() {
+        held = false
         following = true
     }
 }

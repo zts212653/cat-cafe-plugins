@@ -36,10 +36,44 @@ final class FollowNewestTests: XCTestCase {
         var list = FollowNewest(version: 1)
         XCTAssertTrue(list.arrived(version: 2))
         list.reached(bottom: false, version: 2)
-        list.moved(version: 2)
+        list.grabbed(version: 2)
         XCTAssertFalse(list.following)
+        XCTAssertFalse(list.released(version: 2))
         XCTAssertFalse(list.arrived(version: 3))
-        list.landed(version: 3)
-        XCTAssertTrue(list.arrived(version: 4), "what the owner sends is always followed")
+    }
+
+    /// A drag starts within reach of the bottom, and a reply is still being written.
+    func testADragAwayFromTheBottomIsNotPulledBackByWhatComesInDuringIt() {
+        var list = FollowNewest(version: 1)
+        list.grabbed(version: 1)
+        XCTAssertFalse(list.arrived(version: 2), "the finger has the list")
+        list.reached(bottom: false, version: 2)
+        XCTAssertFalse(list.arrived(version: 3), "and it still glides")
+        XCTAssertFalse(list.released(version: 3))
+        XCTAssertFalse(list.arrived(version: 4))
+    }
+
+    func testAFingerThatLetsGoAtTheBottomGoesOnFollowing() {
+        var list = FollowNewest(version: 1)
+        list.grabbed(version: 1)
+        XCTAssertFalse(list.released(version: 1), "nothing came")
+        list.grabbed(version: 1)
+        XCTAssertFalse(list.arrived(version: 2))
+        XCTAssertTrue(list.released(version: 2), "what came meanwhile")
+        XCTAssertTrue(list.arrived(version: 3))
+    }
+
+    func testWhatTheOwnerWritesIsFollowedFromAnywhereAndThoughItIsLong() {
+        var list = FollowNewest(version: 1)
+        list.reached(bottom: false, version: 1)
+        XCTAssertFalse(list.arrived(version: 2))
+        list.grabbed(version: 2)
+        list.wrote()
+        XCTAssertTrue(list.arrived(version: 3))
+        list.reached(bottom: true, version: 3)
+        list.reached(bottom: false, version: 3)
+        XCTAssertTrue(list.arrived(version: 4))
+        XCTAssertFalse(list.released(version: 4), "the glide ended when it was sent to the bottom")
+        XCTAssertTrue(list.following)
     }
 }
