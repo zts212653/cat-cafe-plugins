@@ -1114,7 +1114,7 @@ v.addEventListener('webkitbeginfullscreen', function () {
             "sent": ({"kind": "guest", "name": "猫猫好友"},
                      "宪宪给山上的猫咖家山上的猫的回信，已寄到：\n\n没下，我们这里晒得肚皮发烫。那只脚暖和过来了吗？"),
             "cat": (author(XIANXIAN), "回好了，他家下雪，我们家晒太阳。"),
-            "person": ({"kind": "guest", "name": "小林"}, "周五那顿饭改到六点，可以吗？"),
+            "person": ({"kind": "guest", "name": "小林", "via": "示例聊天"}, "周五那顿饭改到六点，可以吗？"),
             "notice": ({"kind": "other", "name": "系统提示"}, "示例：这条是系统提示"),
         }
         ids = {}
@@ -1279,6 +1279,7 @@ v.addEventListener('webkitbeginfullscreen', function () {
             "kind": "interactive", "id": "choice_secret", "interactiveType": "select",
             "options": [{"id": "yes", "label": "示例：好"}, {"id": "no", "label": "示例：不好"}]}])
         whisper["whisperTo"] = ["opus55"]
+        whisper["whisperCats"] = [{"id": XIANXIAN["id"], "name": XIANXIAN["name"], "model": XIANXIAN["model"]}]
         grid = message(cid, "msg_demo_choice_grid_%d" % now, author(XIANXIAN), "示例：抽一张今天的任务卡", now - 2_000, blocks=[{
             "kind": "interactive", "id": "choice_cards", "interactiveType": "card-grid", "allowRandom": True,
             "options": [{"id": "read", "label": "示例：读一篇", "emoji": "📖", "group": "示例：轻松"},

@@ -476,14 +476,18 @@ struct GuestMessageView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                if let name = message.author.name {
+                // A person who gave no name goes by the chat app's, which the role after it already says.
+                if let name = message.author.name, name != message.author.via {
                     Text(name)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Palette.body)
                 }
+                // A person from another chat app: which one, as the desktop's sender role does. A plugin's guest has none.
+                if let via = message.author.via { ChatAppRole(via: via) }
                 Text(TimeText.short(message.at))
                     .font(.footnote)
                     .foregroundStyle(Palette.muted)
+                    .fixedSize()
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("guestName-\(message.id)")

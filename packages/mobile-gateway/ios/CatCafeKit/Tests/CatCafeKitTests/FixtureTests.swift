@@ -189,6 +189,11 @@ final class FixtureTests: XCTestCase {
         XCTAssertEqual(try decoder.decode(Author.self, from: JSONEncoder().encode(m.author)), m.author)
         let later = try decoder.decode(Author.self, from: Data(#"{"kind":"someone-new"}"#.utf8))
         XCTAssertEqual(later.kind, .unknown("someone-new"))
+        // A person from another chat app keeps the app it came through (the desktop's `External · 示例聊天`).
+        let person = #"{"id":"p","conversationId":"c","author":{"kind":"guest","name":"小林","via":"示例聊天"},"text":"改到六点","at":1}"#
+        let p = try decoder.decode(Message.self, from: Data(person.utf8))
+        XCTAssertEqual(p.author, Author(kind: .guest, name: "小林", via: "示例聊天"))
+        XCTAssertEqual(try decoder.decode(Author.self, from: JSONEncoder().encode(p.author)), p.author)
     }
 
     func testOlderEventsWithoutLeadFieldsStillDecode() throws {

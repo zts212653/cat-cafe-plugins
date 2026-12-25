@@ -726,12 +726,15 @@ public struct Author: Codable, Hashable, Sendable {
     public var catId: String?
     public var name: String?
     public var model: String?
+    /// A person writing from another chat app: the app, as the desktop words it after the name (`External · 飞书`).
+    public var via: String?
 
-    public init(kind: Kind, catId: String? = nil, name: String? = nil, model: String? = nil) {
+    public init(kind: Kind, catId: String? = nil, name: String? = nil, model: String? = nil, via: String? = nil) {
         self.kind = kind
         self.catId = catId
         self.name = name
         self.model = model
+        self.via = via
     }
 
     public static let owner = Author(kind: .user)
@@ -1020,11 +1023,16 @@ public struct Message: Codable, Hashable, Sendable, Identifiable {
     public var replyTurn: ReplyTurn?
     /// A whisper's recipients (`nil` for ordinary messages): an answer to a choice in a whisper stays a whisper.
     public var whisperTo: [String]?
+    /// The same cats with their names, for the label on a whisper; `nil` on older gateways.
+    public var whisperCats: [CatRef]?
+    /// The whisper was made public afterwards: its label says so instead of whom it went to.
+    public var whisperRevealed: Bool
 
     public init(id: String, clientId: String? = nil, conversationId: String, author: Author, text: String,
                 at: EpochMs, quote: Quote? = nil, blocks: [MessageBlock] = [], earlier: [EarlierPart] = [],
                 bubbles: [String] = [], process: ProcessSummary? = nil, subagents: ReplySubagents? = nil,
-                replyTurn: ReplyTurn? = nil, whisperTo: [String]? = nil) {
+                replyTurn: ReplyTurn? = nil, whisperTo: [String]? = nil, whisperCats: [CatRef]? = nil,
+                whisperRevealed: Bool = false) {
         self.id = id
         self.clientId = clientId
         self.conversationId = conversationId
@@ -1039,10 +1047,13 @@ public struct Message: Codable, Hashable, Sendable, Identifiable {
         self.subagents = subagents
         self.replyTurn = replyTurn
         self.whisperTo = whisperTo
+        self.whisperCats = whisperCats
+        self.whisperRevealed = whisperRevealed
     }
 
     enum CodingKeys: String, CodingKey {
         case id, clientId, conversationId, author, text, at, quote, blocks, earlier, bubbles, process, subagents, bodyPositions, replyTurn, whisperTo
+        case whisperCats, whisperRevealed
     }
 
     public init(from decoder: Decoder) throws {
@@ -1063,6 +1074,9 @@ public struct Message: Codable, Hashable, Sendable, Identifiable {
         replyTurn = try? c.decodeIfPresent(ReplyTurn.self, forKey: .replyTurn)
         let whispered: [String]? = (try? c.decodeIfPresent([String].self, forKey: .whisperTo)) ?? nil
         whisperTo = whispered?.isEmpty == false ? whispered : nil
+        let named: [CatRef]? = whisperTo == nil ? nil : ((try? c.decodeIfPresent([CatRef].self, forKey: .whisperCats)) ?? nil)
+        whisperCats = named?.isEmpty == false ? named : nil
+        whisperRevealed = whisperTo != nil && ((try? c.decodeIfPresent(Bool.self, forKey: .whisperRevealed)) ?? nil) == true
     }
 }
 

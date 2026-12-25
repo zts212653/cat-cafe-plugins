@@ -32713,6 +32713,95 @@
         "op": "literal",
         "value": "Works are unavailable"
       }
+    },
+    "connectorSenderCopy.external": {
+      "parameters": [
+        "platform"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "External · "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "External · "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      }
+    },
+    "messageWhisperCopy.revealed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "已揭秘"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Revealed"
+      }
+    },
+    "messageWhisperCopy.to": {
+      "parameters": [
+        "names"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "悄悄话 → "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Whisper → "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      }
     }
   }
 }
