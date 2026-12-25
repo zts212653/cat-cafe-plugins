@@ -89,11 +89,6 @@ struct ConversationScreen: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
                     VStack(spacing: 0) {
-                        if store.draftSync.conflict != nil {
-                            DraftConflictBar(onUseHost: store.useHostDraft, onUseLocal: store.useLocalDraft)
-                                .padding(.top, 8)
-                                .transition(.move(edge: .bottom).combined(with: .opacity))
-                        }
                         if store.replacedDraft != nil {
                             UndoDraftChip { store.undoReplacedDraft() }
                                 .padding(.top, 8)
@@ -101,7 +96,7 @@ struct ConversationScreen: View {
                         }
                     }
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barsAboveComposer = $0 }
-                    // The host's draft: typing is saved there, so the desktop composer shows it too.
+                    // What he types here stays on this phone; the desktop composer keeps its own.
                     ComposerBar(
                         text: Binding(get: { store.draft }, set: { store.editDraft($0) }),
                         placeholder: composerPlaceholder,
@@ -131,7 +126,6 @@ struct ConversationScreen: View {
                 .onChange(of: store.draft) { _, _ in store.refreshRouting() }
                 .onChange(of: app.connection.isOffline) { _, offline in if !offline { store.refreshRouting(after: .zero) } }
                 .task { store.refreshRouting(after: .zero) }
-                .animation(.easeOut(duration: 0.2), value: store.draftSync.conflict)
                 .background(ComposerBackdrop())
             }
         }
