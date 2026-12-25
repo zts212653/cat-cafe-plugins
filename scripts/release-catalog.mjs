@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import {
   copyFile,
   lstat,
@@ -36,6 +36,7 @@ export const DEFAULT_REPOSITORY_SLUG = 'zts212653/cat-cafe-plugins';
 export const DEFAULT_MIN_HOST_CONTRACT_VERSION = '0.1.0-beta.13';
 export const DEFAULT_MAX_HOST_CONTRACT_VERSION = '0.4.0-candidate.2';
 export const DEFAULT_CATALOG_BRANCH = 'catalog';
+export const DEFAULT_MAX_ARCHIVE_BYTES = 32 * 1024 * 1024;
 
 const SEMVER_PATTERN =
   /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-((?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/u;
@@ -176,7 +177,7 @@ function isValidGithubReleaseUrl(urlValue, allowedRepositorySlugs) {
 
 export function validateReleaseCatalog(
   value,
-  { allowedRepositories = [DEFAULT_REPOSITORY_SLUG, 'zts212653/clowder-ai-plugins'] } = {},
+  { allowedRepositories = [DEFAULT_REPOSITORY_SLUG] } = {},
 ) {
   const fail = (instancePath, message) => ({
     valid: false,
@@ -547,7 +548,7 @@ export function mergeReleasedArtifactsIntoCatalog(
   }
 
   const validation = validateReleaseCatalog(next, {
-    allowedRepositories: [repositorySlug, DEFAULT_REPOSITORY_SLUG, 'zts212653/clowder-ai-plugins'],
+    allowedRepositories: [repositorySlug],
   });
   assert.equal(validation.valid, true, `Merged catalog failed validation: ${JSON.stringify(validation.errors)}`);
   return next;
@@ -582,9 +583,11 @@ export async function prepareLocalWorkspacePacks(repoRoot, destination) {
 async function copyPublishPackageFiles(packageRoot, targetRoot, cache) {
   let members = cache.get(packageRoot);
   if (!members) {
-    members = (await ownPublishMembers(packageRoot)).filter((member) =>
-      isContained(packageRoot, resolve(packageRoot, member)),
-    );
+    members = (
+      await ownPublishMembers(packageRoot, {
+        runNpm: (args, cwd) => run('npm', args, cwd),
+      })
+    ).filter((member) => isContained(packageRoot, resolve(packageRoot, member)));
     cache.set(packageRoot, members);
   }
   for (const member of members) {
@@ -607,6 +610,7 @@ export async function buildSelfContainedPluginArchive(
     skipBuild = false,
     platform = process.platform,
     arch = process.arch,
+    maxArchiveBytes = DEFAULT_MAX_ARCHIVE_BYTES,
   },
 ) {
   await mkdir(outputDirectory, { recursive: true });
@@ -634,7 +638,9 @@ export async function buildSelfContainedPluginArchive(
         destination: stagedPackage,
         copyPublishPackage: (src, dest) => copyPublishPackageFiles(src, dest, memberCache),
       });
-      await projectRuntimeDependencies(stagedPackage);
+      if (existsSync(join(stagedPackage, 'node_modules'))) {
+        await projectRuntimeDependencies(stagedPackage);
+      }
       await createDeterministicArchive(stageRoot, destinationArchive);
       assertPackageArchiveLayout(destinationArchive);
     } else {
@@ -651,7 +657,9 @@ export async function buildSelfContainedPluginArchive(
       run('tar', ['-xzf', canonicalArchive, '-C', stageRoot], tempRoot);
 
       if (plugin.hasBundledDependencies) {
-        await projectRuntimeDependencies(stagedPackage);
+        if (existsSync(join(stagedPackage, 'node_modules'))) {
+          await projectRuntimeDependencies(stagedPackage);
+        }
         await createDeterministicArchive(stageRoot, destinationArchive);
         assertPackageArchiveLayout(destinationArchive);
       } else if (plugin.hasRuntimeDependencies) {
@@ -667,7 +675,9 @@ export async function buildSelfContainedPluginArchive(
           localPacks: filteredPacks,
         });
         await rm(join(stagedPackage, 'node_modules/.package-lock.json'), { force: true });
-        await projectRuntimeDependencies(stagedPackage);
+        if (existsSync(join(stagedPackage, 'node_modules'))) {
+          await projectRuntimeDependencies(stagedPackage);
+        }
         await createDeterministicArchive(stageRoot, destinationArchive);
         await verifySelfContainedArchive(destinationArchive);
       } else {
@@ -677,6 +687,10 @@ export async function buildSelfContainedPluginArchive(
     }
 
     const bytes = await readFile(destinationArchive);
+    assert.ok(
+      bytes.byteLength <= maxArchiveBytes,
+      `${plugin.packageName}@${plugin.version}: archive size ${bytes.byteLength} exceeds Host limit (${maxArchiveBytes} bytes)`,
+    );
     const integrity = `sha512-${createHash('sha512').update(bytes).digest('base64')}`;
     const shasum = createHash('sha1').update(bytes).digest('hex');
 
@@ -706,6 +720,7 @@ function ensureGitHubReleaseAsset({
   repositorySlug,
   targetSha,
   cwd,
+  maxArchiveBytes = DEFAULT_MAX_ARCHIVE_BYTES,
 }) {
   const tag = releaseTagForPlugin(plugin.dir, plugin.version);
   const expectedUrl = releaseDownloadUrl(repositorySlug, tag, packed.assetFilename);
@@ -737,6 +752,7 @@ function ensureGitHubReleaseAsset({
       tarballUrl: expectedUrl,
       integrity: packed.integrity,
       shasum: packed.shasum,
+      size: packed.size,
       reusedExistingAsset: false,
     };
   }
@@ -750,6 +766,7 @@ function ensureGitHubReleaseAsset({
       tarballUrl: expectedUrl,
       integrity: packed.integrity,
       shasum: packed.shasum,
+      size: packed.size,
       reusedExistingAsset: false,
     };
   }
@@ -770,19 +787,24 @@ function ensureGitHubReleaseAsset({
     assert.equal(existingPkg.name, plugin.packageName);
     assert.equal(existingPkg.version, plugin.version);
     const existingBytes = readFileSync(existingPath);
+    assert.ok(
+      existingBytes.byteLength <= maxArchiveBytes,
+      `${plugin.packageName}@${plugin.version}: existing release asset size ${existingBytes.byteLength} exceeds Host limit (${maxArchiveBytes} bytes)`,
+    );
     return {
       tag,
       tarballUrl: expectedUrl,
       integrity: `sha512-${createHash('sha512').update(existingBytes).digest('base64')}`,
       shasum: createHash('sha1').update(existingBytes).digest('hex'),
+      size: existingBytes.byteLength,
       reusedExistingAsset: true,
     };
   } finally {
-    spawnSync('rm', ['-rf', downloadedDir]);
+    rmSync(downloadedDir, { recursive: true, force: true });
   }
 }
 
-async function readBaselineCatalog(repoRoot, { catalogBranch, remoteName, baselinePath }) {
+export async function readBaselineCatalog(repoRoot, { catalogBranch, remoteName, baselinePath }) {
   if (baselinePath) {
     return {
       catalog: JSON.parse(await readFile(resolve(baselinePath), 'utf8')),
@@ -790,29 +812,44 @@ async function readBaselineCatalog(repoRoot, { catalogBranch, remoteName, baseli
       source: baselinePath,
     };
   }
-  const fetchResult = spawnSync('git', ['fetch', '--quiet', remoteName, catalogBranch], {
-    cwd: repoRoot,
-    encoding: 'utf8',
-  });
-  if (fetchResult.status === 0) {
-    const parentSha = run('git', ['rev-parse', 'FETCH_HEAD'], repoRoot).trim();
-    const showResult = spawnSync('git', ['show', `${parentSha}:catalog/catalog.json`], {
+  const lsRemote = spawnSync(
+    'git',
+    ['ls-remote', '--exit-code', '--heads', remoteName, catalogBranch],
+    {
       cwd: repoRoot,
       encoding: 'utf8',
-      maxBuffer: 16 * 1024 * 1024,
-    });
-    if (showResult.status === 0) {
-      return {
-        catalog: JSON.parse(showResult.stdout),
-        parentCommitSha: parentSha,
-        source: `${remoteName}/${catalogBranch}`,
-      };
-    }
+    },
+  );
+  if (lsRemote.status === 2) {
+    // Exit code 2 from `git ls-remote --exit-code --heads` means the remote
+    // responded cleanly and no matching branch head exists yet (first bootstrap).
+    return {
+      catalog: JSON.parse(await readFile(join(repoRoot, 'catalog/catalog.json'), 'utf8')),
+      parentCommitSha: null,
+      source: 'local:catalog/catalog.json',
+    };
   }
+  if (lsRemote.status !== 0) {
+    throw new Error(
+      [
+        `Failed to query ${remoteName}/${catalogBranch} (exit ${lsRemote.status ?? 'signal'})`,
+        lsRemote.stdout,
+        lsRemote.stderr,
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    );
+  }
+
+  run('git', ['fetch', '--quiet', remoteName, catalogBranch], repoRoot);
+  const parentSha = run('git', ['rev-parse', 'FETCH_HEAD'], repoRoot).trim();
+  const catalogJson = run('git', ['show', `${parentSha}:catalog/catalog.json`], repoRoot, {
+    maxBuffer: 16 * 1024 * 1024,
+  });
   return {
-    catalog: JSON.parse(await readFile(join(repoRoot, 'catalog/catalog.json'), 'utf8')),
-    parentCommitSha: null,
-    source: 'local:catalog/catalog.json',
+    catalog: JSON.parse(catalogJson),
+    parentCommitSha: parentSha,
+    source: `${remoteName}/${catalogBranch}`,
   };
 }
 
@@ -952,7 +989,7 @@ async function main() {
           tarballUrl: uploaded.tarballUrl,
           integrity: uploaded.integrity,
           shasum: uploaded.shasum,
-          size: packed.size,
+          size: uploaded.size,
           reusedExistingAsset: uploaded.reusedExistingAsset,
         });
       } else {

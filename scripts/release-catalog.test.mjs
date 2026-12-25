@@ -15,6 +15,7 @@ import {
   isSupportedHostContractVersion,
   mergeReleasedArtifactsIntoCatalog,
   normalizeCatalogKeywords,
+  readBaselineCatalog,
   releaseAssetFilename,
   releaseDownloadUrl,
   releaseTagForPlugin,
@@ -112,6 +113,13 @@ test('validateReleaseCatalog accepts mixed github-release and historical npm art
   untrustedRepo.plugins[0].versions[0].artifact.tarballUrl =
     'https://github.com/evil-org/cat-cafe-plugins/releases/download/v1/pkg.tgz';
   assert.equal(validateReleaseCatalog(untrustedRepo).valid, false);
+
+  // Community-writable zts212653/clowder-ai-plugins must not be accepted as a github-release download source,
+  // while historical npm entries retaining provenance.repository there remain valid.
+  const communityReleaseUrl = structuredClone(validCatalog);
+  communityReleaseUrl.plugins[0].versions[0].artifact.tarballUrl =
+    'https://github.com/zts212653/clowder-ai-plugins/releases/download/plugin-cat-friends-v0.1.0-alpha.17/clowder-ai-cat-friends-0.1.0-alpha.17-darwin-arm64.tgz';
+  assert.equal(validateReleaseCatalog(communityReleaseUrl).valid, false);
 
   const wrongOrder = structuredClone(validCatalog);
   wrongOrder.plugins[0].versions.reverse();
@@ -318,11 +326,237 @@ test('commitAndPushCatalogBranch creates a clean catalog commit without touching
   // Working tree on main remains untouched.
   assert.equal(git(workDir, 'rev-parse', 'HEAD'), mainHeadBefore);
   assert.equal(await readFile(join(workDir, 'catalog/catalog.json'), 'utf8'), '{"schemaVersion":"1","plugins":[]}\n');
-  assert.equal(
-    git(remoteDir, 'show', 'refs/heads/catalog:catalog/catalog.json'),
-    '{"schemaVersion":"1","plugins":[{"pluginId":"official.demo","v":2}]}',
-  );
+  assert.equal(git(remoteDir, 'show', 'refs/heads/catalog:catalog/catalog.json'), '{"schemaVersion":"1","plugins":[{"pluginId":"official.demo","v":2}]}');
   assert.equal(git(remoteDir, 'rev-parse', 'refs/heads/catalog^'), firstSha);
+});
+
+test('readBaselineCatalog distinguishes missing remote branch bootstrap from existing branch and fails closed on remote errors', async (t) => {
+  const tempRoot = await mkdtemp(join(tmpdir(), 'release-catalog-baseline-'));
+  t.after(() => rm(tempRoot, { recursive: true, force: true }));
+
+  const remoteDir = join(tempRoot, 'remote.git');
+  const workDir = join(tempRoot, 'work');
+  await mkdir(remoteDir);
+  await mkdir(workDir);
+
+  const gitEnv = {
+    ...process.env,
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_AUTHOR_NAME: 'test-bot',
+    GIT_AUTHOR_EMAIL: 'test-bot@example.invalid',
+    GIT_COMMITTER_NAME: 'test-bot',
+    GIT_COMMITTER_EMAIL: 'test-bot@example.invalid',
+  };
+  const git = (cwd, ...args) => {
+    const res = spawnSync('git', args, { cwd, env: gitEnv, encoding: 'utf8' });
+    assert.equal(res.status, 0, res.stderr);
+    return res.stdout.trim();
+  };
+
+  git(remoteDir, 'init', '--bare', '--quiet');
+  git(workDir, 'init', '--quiet', '--initial-branch', 'main');
+  git(workDir, 'remote', 'add', 'origin', remoteDir);
+  await mkdir(join(workDir, 'catalog'), { recursive: true });
+  await writeFile(join(workDir, 'catalog/catalog.json'), '{"schemaVersion":"1","plugins":[{"from":"local-main"}]}\n');
+  git(workDir, 'add', '-A');
+  git(workDir, 'commit', '--quiet', '-m', 'init main');
+
+  // State 1: remote exists and has no `catalog` branch yet -> bootstrap from local catalog.json.
+  const bootstrap = await readBaselineCatalog(workDir, {
+    catalogBranch: 'catalog',
+    remoteName: 'origin',
+  });
+  assert.equal(bootstrap.source, 'local:catalog/catalog.json');
+  assert.equal(bootstrap.parentCommitSha, null);
+  assert.deepEqual(bootstrap.catalog.plugins, [{ from: 'local-main' }]);
+
+  // State 2: remote `catalog` branch exists -> read remote branch head and parentCommitSha.
+  const catalogSha = commitAndPushCatalogBranch(
+    workDir,
+    '{"schemaVersion":"1","plugins":[{"from":"remote-catalog"}]}\n',
+    {
+      parentCommitSha: null,
+      remoteName: 'origin',
+      catalogBranch: 'catalog',
+      commitMessage: 'chore(catalog): seed remote catalog',
+      push: true,
+    },
+  );
+  const fromRemote = await readBaselineCatalog(workDir, {
+    catalogBranch: 'catalog',
+    remoteName: 'origin',
+  });
+  assert.equal(fromRemote.source, 'origin/catalog');
+  assert.equal(fromRemote.parentCommitSha, catalogSha);
+  assert.deepEqual(fromRemote.catalog.plugins, [{ from: 'remote-catalog' }]);
+
+  // State 3: remote query fails (missing/broken remote) -> fail closed, never fall back to local catalog.json.
+  await assert.rejects(
+    readBaselineCatalog(workDir, {
+      catalogBranch: 'catalog',
+      remoteName: 'nonexistent-remote',
+    }),
+    /Failed to query nonexistent-remote\/catalog/u,
+  );
+});
+
+test('buildSelfContainedPluginArchive packs shrinkwrap-less workspace dependency closure (Branch 1) and enforces maxArchiveBytes', async (t) => {
+  const wsRoot = await mkdtemp(join(tmpdir(), 'release-catalog-branch1-'));
+  const outDir = await mkdtemp(join(tmpdir(), 'release-catalog-branch1-out-'));
+  t.after(async () => {
+    await rm(wsRoot, { recursive: true, force: true });
+    await rm(outDir, { recursive: true, force: true });
+  });
+
+  // Minimal pnpm-locked workspace fixture for Branch 1 (dependencies without npm-shrinkwrap.json).
+  const helperRoot = join(wsRoot, 'packages', 'helper-lib');
+  const pluginRoot = join(wsRoot, 'packages', 'home-no-shrinkwrap');
+  const optOnlyRoot = join(wsRoot, 'packages', 'home-optional-only');
+  await mkdir(join(helperRoot, 'dist'), { recursive: true });
+  await mkdir(join(pluginRoot, 'dist'), { recursive: true });
+  await mkdir(join(optOnlyRoot, 'dist'), { recursive: true });
+
+  await writeFile(
+    join(helperRoot, 'package.json'),
+    JSON.stringify({ name: '@clowder-ai/helper-lib', version: '1.0.0', files: ['dist'] }, null, 2),
+  );
+  await writeFile(join(helperRoot, 'dist/index.js'), 'export const answer = 42;\n');
+  await writeFile(join(helperRoot, 'dist/index.d.ts'), 'export declare const answer: number;\n');
+
+  await writeFile(
+    join(pluginRoot, 'package.json'),
+    JSON.stringify(
+      {
+        name: '@clowder-ai/home-no-shrinkwrap',
+        version: '0.1.0-alpha.1',
+        private: true,
+        type: 'module',
+        main: './dist/index.js',
+        files: ['dist', 'plugin.yaml'],
+        dependencies: {
+          '@clowder-ai/helper-lib': '1.0.0',
+        },
+      },
+      null,
+      2,
+    ),
+  );
+  await writeFile(
+    join(pluginRoot, 'plugin.yaml'),
+    'pluginId: official.home-no-shrinkwrap\nversion: 0.1.0-alpha.1\ncontractVersion: 0.1.0\nname: Home No Shrinkwrap\ndescription: Branch 1 fixture\nicon: github\nruntime:\n  transport: builtin\n  entrypoint: dist/index.js\n',
+  );
+  await writeFile(join(pluginRoot, 'dist/index.js'), 'export default { create() {} };\n');
+
+  // Installed node_modules symlink inside workspace pointing to packages/helper-lib
+  const nmScopeDir = join(pluginRoot, 'node_modules', '@clowder-ai');
+  await mkdir(nmScopeDir, { recursive: true });
+  spawnSync('ln', ['-s', '../../../helper-lib', join(nmScopeDir, 'helper-lib')]);
+
+  await writeFile(
+    join(optOnlyRoot, 'package.json'),
+    JSON.stringify(
+      {
+        name: '@clowder-ai/home-optional-only',
+        version: '0.1.0-alpha.1',
+        private: true,
+        type: 'module',
+        main: './dist/index.js',
+        files: ['dist', 'plugin.yaml'],
+        optionalDependencies: {
+          '@clowder-ai/skipped-platform-dep': '1.0.0',
+        },
+      },
+      null,
+      2,
+    ),
+  );
+  await writeFile(
+    join(optOnlyRoot, 'plugin.yaml'),
+    'pluginId: official.home-optional-only\nversion: 0.1.0-alpha.1\ncontractVersion: 0.1.0\nname: Home Optional Only\ndescription: Optional dep skipped\nicon: github\nruntime:\n  transport: builtin\n  entrypoint: dist/index.js\n',
+  );
+  await writeFile(join(optOnlyRoot, 'dist/index.js'), 'export default { create() {} };\n');
+
+  await writeFile(
+    join(wsRoot, 'pnpm-lock.yaml'),
+    [
+      "lockfileVersion: '9.0'",
+      'importers:',
+      '  packages/helper-lib: {}',
+      '  packages/home-no-shrinkwrap:',
+      '    dependencies:',
+      "      '@clowder-ai/helper-lib':",
+      '        specifier: 1.0.0',
+      '        version: link:../helper-lib',
+      '  packages/home-optional-only:',
+      '    optionalDependencies:',
+      "      '@clowder-ai/skipped-platform-dep':",
+      '        specifier: 1.0.0',
+      '        version: 1.0.0',
+      'snapshots: {}',
+      '',
+    ].join('\n'),
+  );
+
+  const branch1Descriptor = {
+    dir: 'home-no-shrinkwrap',
+    sourceDirectory: 'packages/home-no-shrinkwrap',
+    pluginId: 'official.home-no-shrinkwrap',
+    version: '0.1.0-alpha.1',
+    contractVersion: '0.1.0',
+    name: 'Home No Shrinkwrap',
+    description: 'Branch 1 fixture',
+    icon: 'github',
+    packageName: '@clowder-ai/home-no-shrinkwrap',
+    hasRuntimeDependencies: true,
+    hasBundledDependencies: false,
+    hasShrinkwrap: false,
+    buildScript: null,
+  };
+
+  const packed = await buildSelfContainedPluginArchive(branch1Descriptor, {
+    repoRoot: wsRoot,
+    outputDirectory: outDir,
+    skipBuild: true,
+    platform: 'darwin',
+    arch: 'arm64',
+  });
+  const tarList = spawnSync('tar', ['-tzf', packed.archivePath], { encoding: 'utf8' }).stdout.split('\n');
+  assert.ok(tarList.includes('package/node_modules/@clowder-ai/helper-lib/dist/index.js'));
+  assert.ok(!tarList.includes('package/node_modules/@clowder-ai/helper-lib/dist/index.d.ts'));
+
+  // Exceeding maxArchiveBytes fails closed before any upload.
+  await assert.rejects(
+    buildSelfContainedPluginArchive(branch1Descriptor, {
+      repoRoot: wsRoot,
+      outputDirectory: outDir,
+      skipBuild: true,
+      platform: 'darwin',
+      arch: 'arm64',
+      maxArchiveBytes: 64,
+    }),
+    /exceeds Host limit/u,
+  );
+
+  // Skipped optionalDependencies (no node_modules directory created) also pack cleanly without ENOENT.
+  const optPacked = await buildSelfContainedPluginArchive(
+    {
+      ...branch1Descriptor,
+      dir: 'home-optional-only',
+      sourceDirectory: 'packages/home-optional-only',
+      pluginId: 'official.home-optional-only',
+      name: 'Home Optional Only',
+      packageName: '@clowder-ai/home-optional-only',
+    },
+    {
+      repoRoot: wsRoot,
+      outputDirectory: outDir,
+      skipBuild: true,
+      platform: 'darwin',
+      arch: 'arm64',
+    },
+  );
+  assert.ok(optPacked.size > 0);
 });
 
 test('buildSelfContainedPluginArchive produces deterministic archive bytes across runs', async (t) => {
