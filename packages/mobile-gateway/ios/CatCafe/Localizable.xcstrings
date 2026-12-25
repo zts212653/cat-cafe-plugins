@@ -933,16 +933,6 @@
         }
       }
     },
-    "不通": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No connection"
-          }
-        }
-      }
-    },
     "中转": {
       "localizations": {
         "en": {
@@ -3229,26 +3219,6 @@
         }
       }
     },
-    "连不上家里，正在重连": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Can't reach your Mac, reconnecting"
-          }
-        }
-      }
-    },
-    "连不上家里，正在重连（%lld 秒后重试）": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Can't reach your Mac, reconnecting (next try in %lld s)"
-          }
-        }
-      }
-    },
     "连到的不是配对码里那台 Mac（证书对不上），没有继续。": {
       "localizations": {
         "en": {
@@ -3455,6 +3425,96 @@
           "stringUnit": {
             "state": "translated",
             "value": "Approval"
+          }
+        }
+      }
+    },
+    "%@，正在重连（%lld 秒后重试）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@. Reconnecting, next try in %lld s"
+          }
+        }
+      }
+    },
+    "%@，正在重连": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@. Reconnecting"
+          }
+        }
+      }
+    },
+    "Mac 可能睡着了、网关没在跑，或 Mac 那边断网了": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac may be asleep, its gateway stopped, or its network down"
+          }
+        }
+      }
+    },
+    "Mac 没接上": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac not answering"
+          }
+        }
+      }
+    },
+    "线路不通": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Line down"
+          }
+        }
+      }
+    },
+    "手机没联网": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phone offline"
+          }
+        }
+      }
+    },
+    "连不上家里": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't reach home"
+          }
+        }
+      }
+    },
+    "没回应": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No answer"
+          }
+        }
+      }
+    },
+    "「Mac 没接上」：线路是通的，Mac 那头没有应答。Mac 可能睡着了、网关没在跑，或 Mac 那边断网了。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Mac not answering”: the line works, but nothing answers on the Mac. It may be asleep, its gateway stopped, or its network down."
           }
         }
       }

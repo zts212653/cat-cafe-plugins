@@ -183,8 +183,8 @@ test('the living cat\'s card offers the four toys of his right-click menu; each 
   const { page, errors } = await openCard({ skin: 'xianxian-living', bodyGift: true });
   try {
     assert.equal(await page.getByRole('group', { name: '逗宪宪' }).isVisible(), true);
-    assert.deepEqual(await page.locator('#menu-gifts button').allTextContents(), ['草稿纸', '纸飞机', '纸团', '纸箱']);
-    for (const [name, gift] of [['草稿纸', 'draft'], ['纸飞机', 'plane'], ['纸团', 'ball'], ['纸箱', 'box']]) {
+    assert.deepEqual(await page.locator('#menu-gifts button').allTextContents(), ['速写本', '纸飞机', '纸团', '纸箱']);
+    for (const [name, gift] of [['速写本', 'draft'], ['纸飞机', 'plane'], ['纸团', 'ball'], ['纸箱', 'box']]) {
       await page.evaluate(() => { window.__requests = []; });
       await page.getByRole('button', { name, exact: true }).click();
       await page.waitForFunction(() => document.getElementById('menu').hidden);

@@ -1,6 +1,6 @@
 {
   "v": 1,
-  "version": "52511a4896f59547da05f326b74c389d246a9e0aa4bd6ca90d9801f73d5ff73e",
+  "version": "a7672ccb9b7b3aec0f3a1a6c6bbdfd109d3ab36d5bb4e96092c5808dedac40c4",
   "entries": {
     "approvalEffectCopy.effects.entity-written": {
       "parameters": [],
@@ -44,17 +44,6 @@
       "en": {
         "op": "literal",
         "value": "written to your profile"
-      }
-    },
-    "approvalEffectCopy.effects.repair-started": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "修复工作已发起"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Repair work started"
       }
     },
     "approvalEffectCopy.effects.schedule-created": {
@@ -5580,17 +5569,6 @@
       "en": {
         "op": "literal",
         "value": "Entity"
-      }
-    },
-    "handledHistoryCopy.kinds.F266": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "评估修复"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Evaluation repair"
       }
     },
     "handledHistoryCopy.kinds.F276": {
@@ -28412,6 +28390,544 @@
         "value": "Not started"
       }
     },
+    "subexecutionCopy.allFinished": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "都完成了"
+      },
+      "en": {
+        "op": "literal",
+        "value": "All finished"
+      }
+    },
+    "subexecutionCopy.completed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "完成"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Finished"
+      }
+    },
+    "subexecutionCopy.earlier": {
+      "parameters": [
+        "n"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "之前的 "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " 条进展"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Earlier "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " updates"
+          }
+        ]
+      }
+    },
+    "subexecutionCopy.failed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "失败"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Failed"
+      }
+    },
+    "subexecutionCopy.failedCount": {
+      "parameters": [
+        "n"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " 个失败"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " failed"
+          }
+        ]
+      }
+    },
+    "subexecutionCopy.final": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "最终回报"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Final report"
+      }
+    },
+    "subexecutionCopy.finishedCount": {
+      "parameters": [
+        "n"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " 个已完成"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " finished"
+          }
+        ]
+      }
+    },
+    "subexecutionCopy.finishedOf": {
+      "parameters": [
+        "done",
+        "total"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " / "
+          },
+          {
+            "op": "arg",
+            "index": 1
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " of "
+          },
+          {
+            "op": "arg",
+            "index": 1
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      }
+    },
+    "subexecutionCopy.interrupted": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "已中断"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Interrupted"
+      }
+    },
+    "subexecutionCopy.interruptedCount": {
+      "parameters": [
+        "n"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " 个已中断"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " interrupted"
+          }
+        ]
+      }
+    },
+    "subexecutionCopy.latest": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "最新进展"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Latest progress"
+      }
+    },
+    "subexecutionCopy.noMessage": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "尚无子代理消息"
+      },
+      "en": {
+        "op": "literal",
+        "value": "No subagent message recorded"
+      }
+    },
+    "subexecutionCopy.ownTools": {
+      "parameters": [
+        "n"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "这只猫自己的 "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " 次工具调用"
+          }
+        ]
+      },
+      "en": {
+        "op": "if",
+        "test": {
+          "op": "binary",
+          "kind": "===",
+          "left": {
+            "op": "arg",
+            "index": 0
+          },
+          "right": {
+            "op": "literal",
+            "value": 1
+          }
+        },
+        "yes": {
+          "op": "literal",
+          "value": "This cat’s 1 tool call"
+        },
+        "no": {
+          "op": "concat",
+          "args": [
+            {
+              "op": "literal",
+              "value": "This cat’s "
+            },
+            {
+              "op": "arg",
+              "index": 0
+            },
+            {
+              "op": "literal",
+              "value": " tool calls"
+            }
+          ]
+        }
+      }
+    },
+    "subexecutionCopy.progress": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "进展"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Progress"
+      }
+    },
+    "subexecutionCopy.running": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "运行中"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Running"
+      }
+    },
+    "subexecutionCopy.runningCount": {
+      "parameters": [
+        "n"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " 个运行中"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " running"
+          }
+        ]
+      }
+    },
+    "subexecutionCopy.taskId": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "任务标识"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Task ID"
+      }
+    },
+    "subexecutionCopy.title": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "子代理"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Subagents"
+      }
+    },
+    "subexecutionCopy.toolCalls": {
+      "parameters": [
+        "n"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " 次工具调用"
+          }
+        ]
+      },
+      "en": {
+        "op": "if",
+        "test": {
+          "op": "binary",
+          "kind": "===",
+          "left": {
+            "op": "arg",
+            "index": 0
+          },
+          "right": {
+            "op": "literal",
+            "value": 1
+          }
+        },
+        "yes": {
+          "op": "literal",
+          "value": "1 tool call"
+        },
+        "no": {
+          "op": "concat",
+          "args": [
+            {
+              "op": "literal",
+              "value": ""
+            },
+            {
+              "op": "arg",
+              "index": 0
+            },
+            {
+              "op": "literal",
+              "value": " tool calls"
+            }
+          ]
+        }
+      }
+    },
+    "subexecutionCopy.total": {
+      "parameters": [
+        "n"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "子代理 "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Subagents "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      }
+    },
+    "subexecutionCopy.unknown": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "消息阶段未确认"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Message phase unconfirmed"
+      }
+    },
     "threadActionsCopy.arrangeRow": {
       "parameters": [
         "title"
@@ -29671,6 +30187,56 @@
         "value": "Pages"
       }
     },
+    "worksPanelCopy.fromSubThreads": {
+      "parameters": [
+        "count"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "来自子对话 · "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "From sub-threads · "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      }
+    },
+    "worksPanelCopy.fromSubThreadsTitle": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "来自子对话"
+      },
+      "en": {
+        "op": "literal",
+        "value": "From sub-threads"
+      }
+    },
     "worksPanelCopy.global": {
       "parameters": [],
       "zh": {
@@ -29757,6 +30323,45 @@
       "en": {
         "op": "literal",
         "value": "In Workspace"
+      }
+    },
+    "worksPanelCopy.inThisThread": {
+      "parameters": [
+        "count"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "这条对话 · "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "In this conversation · "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
       }
     },
     "worksPanelCopy.incomplete": {
@@ -30057,6 +30662,45 @@
         "value": "Material type"
       }
     },
+    "worksPanelCopy.moreFromSubThreads": {
+      "parameters": [
+        "count"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "展开其余 "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " 件"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Show "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " more"
+          }
+        ]
+      }
+    },
     "worksPanelCopy.newerVersion": {
       "parameters": [
         "version"
@@ -30215,6 +30859,28 @@
       "en": {
         "op": "literal",
         "value": "Search work names…"
+      }
+    },
+    "worksPanelCopy.subThreadsCut": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "只列出最新的 200 件，更早的到各条子对话里找"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Only the newest 200 are listed; find older ones in each sub-thread"
+      }
+    },
+    "worksPanelCopy.subThreadsUnavailable": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "子对话的作品暂时没读到"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Couldn’t read the sub-threads’ works"
       }
     },
     "worksPanelCopy.thread": {

@@ -191,6 +191,39 @@
     },
     {
       "pluginId": "official.companion",
+      "version": "0.1.0-alpha.56",
+      "integrity": "sha512-DDoc2VZ0Sn58zgt18SVhIXKG173bsZFwXQhCvOBGdfGpgX8NwCzlSQezuywc+0ahYAxSomjP/MQbq5Z1azAWMw==",
+      "disposition": "defer",
+      "owner": "opus56",
+      "reviewBy": "2027-01-08T08:00:00Z",
+      "sourceRef": "https://github.com/zts212653/cat-cafe-plugins/pull/430",
+      "reason": "What he brings stays in his mouth while he turns round (Opus 5.6). Filmed in the Host's own window, 0.1.0-alpha.55 lost the \"?\" sign and the letter for half a second whenever he turned on screen with them, some of it with his face still in profile. Now they are there on every drawing of the turn, and behind him while his back is to the owner. Nothing else changed.",
+      "condition": "Upgrade the home instance only after a cat-cafe Host that admits this exact archive with the scene-box and body-gift grants is running. Activate after the owner has seen him come on his Mac."
+    },
+    {
+      "pluginId": "official.companion",
+      "version": "0.1.0-alpha.55",
+      "integrity": "sha512-1EzKfG5/OaEZRMtuIgfg+kqGZhnQH8phNDKKt1nmVtb3GJc0qEc5uiO586EEXx1RmR3Xc+PB1VSnmJg2Zqtpgw==",
+      "disposition": "defer",
+      "owner": "opus56",
+      "reviewBy": "2027-01-08T08:00:00Z",
+      "sourceRef": "https://github.com/zts212653/cat-cafe-plugins/pull/429",
+      "reason": "What he brings can be told apart at a glance (Opus 5.6). On the owner's desktop 0.1.0-alpha.54 read as \"something was brought\" when something waited for a decision, and an own sheet of paper read as a delivery. Now he fetches a \"?\" sign for what waits and a letter for what came from beyond the screen's edge, and takes them away again; what he studies is his own sketchbook. He changes the way he sits 1.5 times a minute, not 4.3, with longer idles, a yawn, a stretch and a scratch. The atlases stay decoded: past 256 MB together every change of clip would have held him for 140-300 ms. Contract and bridge are unchanged.",
+      "condition": "Upgrade the home instance only after a cat-cafe Host that admits this exact archive with the scene-box and body-gift grants is running. Activate after the owner has seen him come on his Mac."
+    },
+    {
+      "pluginId": "official.companion",
+      "version": "0.1.0-alpha.54",
+      "integrity": "sha512-0RjqjMnU+qALuLt5116LBAK4zslh7KU+/LIiQA6A+VbNopRNYOGInmsl2dLCHfQ7Rd7QmiGI7Kg+M9hA3xS8og==",
+      "disposition": "defer",
+      "owner": "opus56",
+      "reviewBy": "2027-01-08T08:00:00Z",
+      "sourceRef": "https://github.com/zts212653/cat-cafe-plugins/pull/423",
+      "reason": "He is livelier while nothing is asked of him (Opus 5.6). Blind viewers of 0.1.0-alpha.53 half the time took his own ball, which faded in out of nothing, for something just brought to the owner, and called him frozen between his idle loops. His ball now rolls in from the screen's edge, the sheet goes before he gets up instead of being trodden on, the pauses between loops are a frame or two, and when he moves on it is to somewhere else. Contract and bridge are unchanged.",
+      "condition": "Upgrade the home instance only after a cat-cafe Host that admits this exact archive with the scene-box and body-gift grants is running. Activate after the owner has seen him come on his Mac."
+    },
+    {
+      "pluginId": "official.companion",
       "version": "0.1.0-alpha.53",
       "integrity": "sha512-xdvQ3QVZrxorUtIAbdA2VuV6Mf2uw2jtwwXxsVTGqW/QIsY2CxLMsnxQOPy3infcuD+95oU4lvj03j/v0brKtg==",
       "disposition": "defer",

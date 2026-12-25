@@ -1,11 +1,18 @@
 import CatCafeKit
 import Foundation
 
-/// The last timing of one line in 设置 → 线路.
+/// The last timing of one line in 设置 → 线路, or where the way broke on it.
 enum LineReading: Equatable {
     case measuring
     case ms(Int)
-    case down
+    case down(LineBreak)
+
+    init(_ result: Result<Int, LineBreak>) {
+        switch result {
+        case .success(let ms): self = .ms(ms)
+        case .failure(let broke): self = .down(broke)
+        }
+    }
 }
 
 /// 设置 → 线路 for a Mac behind a tunnel: the tunnel and, when the Mac has one, its relay line (protocol "Relay
@@ -56,10 +63,12 @@ extension AppModel {
         async let relayMs = client.measure(.relay)
         let (t, r) = await (tunnelMs, relayMs)
         guard self.client === client else { return }
-        var readings: [Line: LineReading] = [.tunnel: t.map(LineReading.ms) ?? .down]
-        if client.relayRoute != nil { readings[.relay] = r.map(LineReading.ms) ?? .down }
+        var readings: [Line: LineReading] = [.tunnel: LineReading(t)]
+        if client.relayRoute != nil { readings[.relay] = LineReading(r) }
         lineReadings = readings
-        lineFaster = LinePlan.faster(tunnelMs: t, relayMs: client.relayRoute != nil ? r : nil)
+        let tunnelTook = try? t.get()
+        let relayTook = client.relayRoute != nil ? (try? r.get()) : nil
+        lineFaster = LinePlan.faster(tunnelMs: tunnelTook, relayMs: relayTook)
         client.setFaster(lineFaster)
     }
 }

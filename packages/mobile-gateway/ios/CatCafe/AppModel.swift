@@ -36,8 +36,8 @@ enum ConnectionState: Equatable {
     /// First attempt, or a quiet retry after the server closed the stream.
     case connecting
     case online
-    /// The last attempt failed; the next one is scheduled.
-    case offline(retryAt: Date)
+    /// The last attempt failed; the next one is scheduled. `why`: where the way broke, as far as the phone can tell.
+    case offline(retryAt: Date, why: LineBreak)
 
     var isOffline: Bool {
         if case .offline = self { return true }
@@ -1107,7 +1107,7 @@ final class AppModel {
         var backoff: Double = 1
         while !Task.isCancelled {
             guard let client else { return }
-            var failed = false
+            var failed: LineBreak?
             do {
                 for try await item in client.events(lastEventId: lastEventId) {
                     switch item {
@@ -1131,12 +1131,12 @@ final class AppModel {
                     handle(error)
                     return
                 }
-                failed = true
+                failed = (error as? GatewayError)?.lineBreak ?? .unknown
             }
             if Task.isCancelled { return }
-            let delay = failed ? backoff * Double.random(in: 0.85...1.15) : 0.5
-            if failed {
-                connection = .offline(retryAt: Date().addingTimeInterval(delay))
+            let delay = failed != nil ? backoff * Double.random(in: 0.85...1.15) : 0.5
+            if let failed {
+                connection = .offline(retryAt: Date().addingTimeInterval(delay), why: failed)
                 backoff = min(backoff * 2, 30)
             } else {
                 connection = .connecting
@@ -1187,6 +1187,8 @@ final class AppModel {
             stores[s.conversationId]?.apply(status: s.status)
         case .delta(let d):
             stores[d.conversationId]?.apply(delta: d)
+        case .subagents(let s):
+            stores[s.conversationId]?.apply(subagents: s)
         case .message(let m):
             stores[m.conversationId]?.apply(message: m)
         case .attention(let ev):

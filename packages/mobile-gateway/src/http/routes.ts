@@ -6,9 +6,10 @@ import {
   PAIR_FAILURES_PER_MINUTE,
   SEND_BODY_MAX_BYTES,
 } from '../constants.js';
-import { cursorFor, mapMessage } from '../model/messages.js';
+import { cursorFor, mapMessage, type UpstreamMessage } from '../model/messages.js';
 import { bubbleCliOf, processSteps, processViewOf } from '../model/process.js';
 import type { CatRef, ConversationDraft, Message } from '../model/protocol.js';
+import { subagentReports } from '../model/subagents.js';
 import { PairingRejected, WatchPairingRejected, type DeviceRecord, type DeviceRegistry } from '../pairing/devices.js';
 import type { SseHub } from '../sse/hub.js';
 import type { LabelKeeper } from '../state/label-keeper.js';
@@ -206,7 +207,8 @@ export function createRoutes(s: RouteServices) {
     await hydrateProposals(s.upstream, s.store, upstream, s.log);
     s.store.ingest(threadId, upstream);
     const messages = upstream
-      .filter((m) => m.lifecycle?.status !== 'processing' || (m.content ?? '').trim())
+      // A reply still being written shows once it has words, or helpers at work for it.
+      .filter((m) => m.lifecycle?.status !== 'processing' || (m.content ?? '').trim() || m.subexecutions)
       .map((m) => mapMessage(m, threadId, s.store.catNames, s.store.resolveProposal))
       .filter((m): m is Message => m !== null);
     return { messages, hasMore: Boolean(res.hasMore) };
@@ -614,8 +616,7 @@ export function createRoutes(s: RouteServices) {
     sendJson(res, 201, { conversation: s.sync.presenter().conversation(created.id) });
   }
 
-  /** `GET .../messages/:messageId/process`: the reply's tool calls, never their arguments. */
-  async function processDetail(threadId: string, messageId: string, res: ServerResponse): Promise<void> {
+  async function requireMessage(threadId: string, messageId: string): Promise<UpstreamMessage> {
     await requireConversation(threadId);
     const cursor = s.store.cursorOf(threadId, messageId) ?? cursorFor(messageId);
     let message;
@@ -625,7 +626,19 @@ export function createRoutes(s: RouteServices) {
       throw upstreamFailure(error);
     }
     if (!message) throw new HttpError(404, 'message_not_found', 'No such message in this conversation');
-    sendJson(res, 200, { messageId, ...processSteps(message.toolEvents) });
+    return message;
+  }
+
+  /** `GET .../messages/:messageId/process`: the reply's tool calls, never their arguments. */
+  async function processDetail(threadId: string, messageId: string, res: ServerResponse): Promise<void> {
+    sendJson(res, 200, { messageId, ...processSteps((await requireMessage(threadId, messageId)).toolEvents) });
+  }
+
+  /** `GET .../messages/:messageId/subagents/:key`: what one helper of the reply reported. */
+  async function subagentDetail(threadId: string, messageId: string, key: string, res: ServerResponse): Promise<void> {
+    const reports = subagentReports((await requireMessage(threadId, messageId)).subexecutions, key);
+    if (!reports) throw new HttpError(404, 'subagent_not_found', 'No such helper in this reply');
+    sendJson(res, 200, { messageId, key, reports });
   }
 
   /** `PUT .../process-view` `{"view"}`: stored on the host thread as `bubbleCli`, shared with the desktop. */
@@ -928,6 +941,11 @@ export function createRoutes(s: RouteServices) {
     if (processMatch) {
       if (method !== 'GET') throw new HttpError(405, 'method_not_allowed', 'Method not allowed');
       return processDetail(decodeURIComponent(processMatch[1]!), decodeURIComponent(processMatch[2]!), res);
+    }
+    const subagentMatch = path.match(/^\/v1\/conversations\/([^/]+)\/messages\/([^/]+)\/subagents\/([^/]+)$/);
+    if (subagentMatch) {
+      if (method !== 'GET') throw new HttpError(405, 'method_not_allowed', 'Method not allowed');
+      return subagentDetail(decodeSegment(subagentMatch[1]!), decodeSegment(subagentMatch[2]!), decodeSegment(subagentMatch[3]!), res);
     }
     const conv = path.match(/^\/v1\/conversations\/([^/]+)(\/(messages|stop|children|home|home-face|general|process-view|draft|efforts|routing-preview|read|tasks))?$/);
     if (!conv) throw new HttpError(404, 'not_found', 'No such endpoint');

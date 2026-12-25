@@ -60,7 +60,7 @@ export function createDirectorEngine({ data, now = () => performance.now(), stan
    * whole box when it fits the room his largest frame leaves in the budget, else a band along its top, at least GRIP_MIN. */
   function boxGrip() {
     const b = brain.boxGeom(); if (!b || !brain.ready() || !(e.saveBox && e.sceneKept())) return null;
-    const b2 = ballWindowRect(), spare = HIT_SHARE_BUDGET * view.W * view.H - largestHit * view.k * view.k - (b2 ? b2.width * b2.height : 0);
+    const spare = [ballWindowRect(), thingWindowRect()].reduce((room, q) => room - (q ? q.width * q.height : 0), HIT_SHARE_BUDGET * view.W * view.H - largestHit * view.k * view.k);
     const lid = 0.07 * brain.S.size, whole = windowRect({ x: b.x0, y: b.top - lid, w: b.w, h: b.h + lid });
     if (!whole || !brain.boxHit(b.x0 + b.w / 2, b.top)) return null;
     if (whole.width * whole.height <= spare) return whole;
@@ -69,8 +69,10 @@ export function createDirectorEngine({ data, now = () => performance.now(), stan
   }
   /** His paper ball, to take and throw (the owner 12-15): a little more than its size. */
   function ballWindowRect() { return brain.ready() ? windowRect(brain.ballRect()) : null; }
+  /** What he brings you (bring.mjs): a press on it is a call, as one on him. */
+  function thingWindowRect() { return brain.ready() ? windowRect(brain.thingRect()) : null; }
   /** Where a press is his: his frame's box (the press itself is tested on his drawn pixels), the box's grip and his ball. */
-  function hitRects() { return [catWindowRect(), boxGrip(), ballWindowRect()].filter(Boolean); }
+  function hitRects() { return [catWindowRect(), boxGrip(), ballWindowRect(), thingWindowRect()].filter(Boolean); }
   function anchorRect() { return catWindowRect(); }
   function menuHit(x, y) { return brain.ready() && brain.catHit(x, y); }
 

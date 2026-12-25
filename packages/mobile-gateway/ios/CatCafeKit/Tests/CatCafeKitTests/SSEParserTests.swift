@@ -16,8 +16,8 @@ final class SSEParserTests: XCTestCase {
         XCTAssertEqual(comments, ["ping"], "the `: ping` line is a comment, not an event")
 
         let events = outputs.compactMap { if case .event(let e) = $0 { e } else { nil } }
-        XCTAssertEqual(events.map(\.id), (1...6).map { "179596000000000\($0)" }, "resume ids")
-        XCTAssertEqual(events.map(\.event), ["status", "delta", "delta", "message", "status", "reset"])
+        XCTAssertEqual(events.map(\.id), (1...7).map { "179596000000000\($0)" }, "resume ids")
+        XCTAssertEqual(events.map(\.event), ["status", "delta", "delta", "subagents", "message", "status", "reset"])
 
         let typed = try events.map(GatewayEvent.init)
         guard case .status(let replying) = typed[0] else { return XCTFail("status") }
@@ -27,15 +27,19 @@ final class SSEParserTests: XCTestCase {
         XCTAssertEqual(d1.mode, .append)
         XCTAssertEqual(d1.streamId, "stream_demo_9_1")
         XCTAssertEqual(d1.text + d2.text, "好，我去看一下。")
-        guard case .message(let final) = typed[3] else { return XCTFail("message") }
+        guard case .subagents(let helpers) = typed[3] else { return XCTFail("subagents") }
+        XCTAssertEqual([helpers.messageId, helpers.catId], ["msg_demo_0204", "opus55"])
+        XCTAssertEqual(helpers.subagents.summary, [.total(2), .running(2)])
+        XCTAssertEqual(helpers.subagents.phases[0].shown.map(\.action), [.init(kind: "search", tool: "Grep"), nil])
+        guard case .message(let final) = typed[4] else { return XCTFail("message") }
         XCTAssertEqual(final.replacesStreamId, "stream_demo_9_1")
         XCTAssertEqual(final.message.text, "好，我去看一下。")
         XCTAssertEqual(final.message.author.name, "宪宪")
         XCTAssertEqual(final.message.earlier, [])
-        guard case .status(let replied) = typed[4] else { return XCTFail("status") }
+        guard case .status(let replied) = typed[5] else { return XCTFail("status") }
         XCTAssertEqual(replied.status.kind, .replied)
         XCTAssertNil(replied.status.stoppableRun)
-        XCTAssertEqual(typed[5], .reset)
+        XCTAssertEqual(typed[6], .reset)
     }
 
     func testResumeIdPersistsAcrossEventsWithoutId() {

@@ -42,6 +42,8 @@ enum Palette {
     static func catColor(_ catId: String?) -> Color {
         switch catId {
         case "opus55", "opus": Color(hex: 0x5B21B6)
+        case "opus56": Color(hex: 0x4C1D95)
+        case "codex63-astra": Color(hex: 0xB8860B)
         case "gemini-neon": Color(hex: 0x0EA5E9)
         case "gemini-carbon": Color(hex: 0x1E40AF)
         case "gemini-argon": Color(hex: 0x2563EB)

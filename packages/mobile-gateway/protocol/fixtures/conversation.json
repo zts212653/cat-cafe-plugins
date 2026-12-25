@@ -192,6 +192,45 @@
           "我去推理优化那条线看一下最新的对照。"
         ]
       },
+      "subagents": {
+        "total": 2,
+        "running": 0,
+        "failed": 1,
+        "interrupted": 0,
+        "completed": 1,
+        "phases": [
+          {
+            "finished": 1,
+            "total": 2,
+            "shown": [
+              {
+                "key": "[\"[\\\"exec_demo\\\",\\\"turn_demo\\\"]\",\"a\"]",
+                "title": "查 A 队的对照",
+                "taskId": "a",
+                "name": "Explore",
+                "status": "completed",
+                "depth": 0,
+                "startedAt": 1795959850000,
+                "durationMs": 31000,
+                "reports": 1
+              },
+              {
+                "key": "[\"[\\\"exec_demo\\\",\\\"turn_demo\\\"]\",\"b\"]",
+                "title": "翻 B 队的旧记录",
+                "taskId": "b",
+                "name": "general-purpose",
+                "status": "failed",
+                "depth": 0,
+                "startedAt": 1795959850400,
+                "durationMs": 11600,
+                "reason": "示例：没找到那份记录",
+                "reports": 0
+              }
+            ],
+            "folded": []
+          }
+        ]
+      },
       "replyTurn": {
         "invocationId": "inv_demo_0203",
         "response": true,
@@ -205,8 +244,12 @@
     "revision": 0
   },
   "phoneFocused": false,
-  "inThreadCatIds": ["opus55"],
-  "preferredCats": ["opus55"],
+  "inThreadCatIds": [
+    "opus55"
+  ],
+  "preferredCats": [
+    "opus55"
+  ],
   "defaultRecipients": [
     {
       "id": "opus55",

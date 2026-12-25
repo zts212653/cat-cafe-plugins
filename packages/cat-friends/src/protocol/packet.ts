@@ -2,6 +2,8 @@ import { createCipheriv, createDecipheriv, createECDH, hkdfSync, randomBytes } f
 import { b64u, deviceIdOf, fromB64u, type Identity, sha256, verifySignature } from './keys.ts';
 
 export type PacketKind =
+  /** A letter with files. */
+  | 'file_message'
   | 'friend_accept'
   | 'friend_cancel'
   | 'friend_reject'

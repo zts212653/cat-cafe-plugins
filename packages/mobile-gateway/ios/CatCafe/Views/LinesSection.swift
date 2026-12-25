@@ -2,7 +2,7 @@ import CatCafeKit
 import SwiftUI
 
 /// 设置 → 线路: which way the phone reaches a Mac behind a tunnel. Each line shows how long a request took on it
-/// just now, or 「不通」; the checkmark is the owner's choice.
+/// just now, or which stretch broke (LineBreak); the checkmark is the owner's choice.
 struct LinesSection: View {
     @Environment(AppModel.self) private var app
 
@@ -22,6 +22,14 @@ struct LinesSection: View {
             }
             .background(Palette.canvas, in: RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.hairline))
+            if app.lineReadings.values.contains(.down(.mac)) {
+                Text("「Mac 没接上」：线路是通的，Mac 那头没有应答。Mac 可能睡着了、网关没在跑，或 Mac 那边断网了。")
+                    .font(.footnote)
+                    .foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
+                    .accessibilityIdentifier("lines.macNote")
+            }
         }
         .task { await app.refreshLines() }
     }
@@ -38,14 +46,21 @@ struct LinesSection: View {
         switch app.lineReadings[line] {
         case .measuring: String(ui: "在测…")
         case .ms(let ms): "\(ms) ms"
-        case .down: String(ui: "不通")
+        case .down(.mac): String(ui: "Mac 没接上")
+        case .down(.line): String(ui: "线路不通")
+        case .down(.phoneOffline): String(ui: "手机没联网")
+        case .down(.unknown): String(ui: "没回应")
         case nil: ""
         }
     }
 
+    private func isDown(_ line: Line) -> Bool {
+        if case .down = app.lineReadings[line] { return true }
+        return false
+    }
+
     private func row(_ line: Line, title: String, detail: String) -> some View {
-        let down = app.lineReadings[line] == .down
-        return Button {
+        Button {
             app.chooseLine(line)
         } label: {
             HStack(spacing: 10) {
@@ -56,7 +71,7 @@ struct LinesSection: View {
                 Spacer()
                 Text(detail)
                     .font(.footnote.monospacedDigit())
-                    .foregroundStyle(down ? Palette.warningText : Palette.faint)
+                    .foregroundStyle(isDown(line) ? Palette.warningText : Palette.faint)
                     .lines(1)
                 Image(systemName: "checkmark")
                     .font(.footnote.weight(.semibold))

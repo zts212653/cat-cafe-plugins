@@ -168,6 +168,7 @@ unless switched on in the plugin settings (`relayEnabled`; `relayAddress` as `ho
 | `POST /v1/conversations/:id/stop` | `{"executionId", "invocationId"}` (both required) → `200 {}` once the host took the stop (its 200, or its 202 while the cat winds down; the `status` event tells when the run is over), with `"stopIntentPersistence": "unconfirmed"` when the host could not confirm it recorded the stop, or `409 {"code": "execution_replaced" \| "execution_not_active"}`. The app says nothing on a 409, as the desktop does, and reads the conversation again |
 | `PUT /v1/conversations/:id/home` | `{"onHome": true \| false}`: pin the conversation to home or unpin it (add or remove the 「首页」 label) → `200 {"conversationId", "onHome", "run", "version"}`; every home built after this write in that run has a higher `version`; a `home` event follows once the host ranked it again. The gateway asks the host to do it by the label's name in one step (`PATCH /api/threads/:id` with `labelByName`, the host's per-owner label lock): pinning adds the first 「首页」 only when none is there (creating it when the owner has none), unpinning takes off every 「首页」; other labels, including ones added meanwhile from another device, stay. Needs a host with that write (cat-cafe #7880) |
 | `GET /v1/conversations/:id/messages/:messageId/process` | The detail of one reply's process card, fetched when the card is shown in detail → `{"messageId", "steps": [{"tool", "summary", "status": "ok" \| "error" \| "running", "at"}], "more": <n>}`; at most 80 steps, `more` counts the rest |
+| `GET /v1/conversations/:id/messages/:messageId/subagents/:key` | What one helper of a reply reported (`:key` is the helper's `key`, percent-encoded), fetched when it is opened → `{"messageId", "key", "reports": [{"id", "at", "phase": "final_answer" \| "commentary" \| "unknown", "content" (Markdown), "earlier"?: true}]}`: the one to read first at the front, then the `earlier` ones from the newest back. A helper sent out again has only `earlier` ones until it reports anew; `404 subagent_not_found` |
 | `PUT /v1/conversations/:id/process-view` | `{"view": "brief" \| "detail"}` → `200 {"conversationId", "processView"}`. Stored on the host thread (`bubbleCli`: brief = `collapsed`, detail = `expanded`) |
 | `PUT /v1/conversations/:id/draft` | `{"text", "expectedRevision"}` → `200 {"text", "revision"}`, or `409 {"code": "draft_changed", "draft": {"text", "revision"}}` when the host draft changed since (another device typed). The host draft also holds attachments and a reply target; the gateway keeps them and only replaces the text. An empty `text` clears the text |
 | `GET /v1/conversations/:id/children` | Everything opened from this conversation, all the way down → `{"conversationId", "total", "running", "runs"?, "conversations": [...]}`; each conversation may carry `run` (see "What runs in a sub-thread"). What to look at first, then cats at work, then commands on their own, then the rest, newest first within each |
@@ -305,6 +306,18 @@ What runs in a sub-thread is the host's call, the groups of Home's "Happening no
   entries. Built-in labels use desktop copy keys. The detail steps may carry the same `toolCopyKey`.
   Clients keep authored lines and unrecognized tool names verbatim. On a prior gateway they display `brief` as supplied.
   The detail is fetched separately (`.../process`) so opening a conversation stays fast.
+- `subagents` (cat replies only; left out when the cat sent nobody off, and by a host that does not count them) is
+  the helpers it sent off for this reply: `{"total", "running", "failed", "interrupted", "completed", "title"?,
+  "phases": [{"title"?, "finished", "total", "shown": [row], "folded": [row]}]}`. The host counts, orders and folds
+  them (cat-cafe `viewReplySubexecutions`), so the app says what the desktop says and decides nothing. `title` names a
+  batch; a batch has one phase per step, everything else one unnamed phase. `folded` are the finished ones of a long
+  list, shown behind one line. A row is `{"key", "title"?, "taskId", "name"?, "status": "running" | "completed" |
+  "failed" | "interrupted", "depth", "startedAt"?, "durationMs", "action"?: {"kind", "tool"}, "toolUses"?, "reason"?,
+  "reports"}`: `title` is what the cat called the work (else show `taskId`), `depth` 1 is a helper's helper and follows
+  the one that sent it, a running row's time counts from `startedAt`, and `reports` is how many reports there are to
+  open (they can run to thousands of characters each, so they are fetched one helper at a time). A helper is not a
+  cat: it has no colour, face or name plate of its own. A reply with helpers and no words is kept, also while it is
+  still being written.
 - `replyTurn` (cat replies only; left out when the reply answers no turn of its own) is
   `{"invocationId", "response", "canHostMemory"}`: the turn the reply belongs to (the host lifecycle's
   `invocationId` for a `response`, otherwise the stream's turn), whether it is that turn's response, and whether it
@@ -511,11 +524,12 @@ is sent every 15 seconds.
 |---|---|---|
 | `status` | `{"conversationId", "status"}` | What a conversation shows changed: its lead cat is doing something else, or another cat became its lead (the lead is the cat that said the most, so a message can change it with no activity). At most once a second per conversation; one held back by that goes out as the conversation is when it goes, so on one stream a later `status` is never older than an earlier `status` or `home` |
 | `delta` | `{"conversationId", "streamId", "catId", "text", "mode": "append" \| "replace"}` | Words of a reply as they arrive; only for the focused conversation |
+| `subagents` | `{"conversationId", "messageId", "catId", "subagents"}` | How the helpers of a reply still being written are doing (the whole of the message's `subagents`, replacing the last); only for the focused conversation, at most about once a second per reply. The finished reply's `message` carries them itself |
 | `message` | `{"conversationId", "message", "replacesStreamId", "phoneFocused"}` | A message became final: for the focused conversation and the home rows (stars not folded); `phoneFocused` is true when a paired iPhone has this conversation open in the foreground (the watch uses it to avoid duplicate reply haptics). The owner's own sends always echo, except one with pictures, which comes once with them when the host has it (see the send's **Pictures**) |
 | `home` | the same body as `GET /v1/home` | Anything in `GET /v1/home` changed |
 | `attention` | `{"snapshotVersion"?, "generatedAt"}` | Forwarded from host `owner_attention_changed`; clients refetch `GET /v1/todo` when `snapshotVersion` advances |
 | `thread_attention_changed` | `{}` | Forwarded from the host after preferences change. The phone rereads `GET /v1/config/thread-attention`, including when only the portrait version changes. |
-| `reset` | `{}` | The gateway lost track (for example the API restarted); refetch home and the open conversation |
+| `reset` | `{}` | The gateway lost track (for example the API restarted), or the reconnecting device missed more than half of what a stream may hold unsent (512 KB of 1 MB); refetch home and the open conversation |
 
 ---
 

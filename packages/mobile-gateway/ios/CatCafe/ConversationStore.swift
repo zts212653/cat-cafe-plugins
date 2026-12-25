@@ -69,6 +69,8 @@ enum ConversationRow: Identifiable, Hashable {
     case message(Message)
     case pending(PendingMessage)
     case stream(LiveStream)
+    /// Helpers at work for a reply that has no words yet.
+    case helpers(SubagentsEvent)
     case thinking(String)
 
     var id: String {
@@ -78,6 +80,7 @@ enum ConversationRow: Identifiable, Hashable {
         case .message(let m): m.clientId.map { "client:\(Timeline.normalizedClientId($0))" } ?? "message:\(m.id)"
         case .pending(let p): "client:\(Timeline.normalizedClientId(p.clientId))"
         case .stream(let s): "stream:\(s.streamId)"
+        case .helpers(let h): "helpers:\(h.messageId)"
         case .thinking: "thinking"
         }
     }
@@ -121,6 +124,8 @@ final class ConversationStore: TodoMentionReplySender {
     private(set) var hasMore = false
     private(set) var pending: [PendingMessage] = []
     private(set) var streams: [LiveStream] = []
+    /// How the helpers of replies still being written are doing, by reply; a finished reply carries them itself.
+    private(set) var liveSubagents: [String: SubagentsEvent] = [:]
     private(set) var loadState: LoadState = .idle
     private(set) var loadingOlder = false
     private(set) var stopping = false
@@ -344,16 +349,36 @@ final class ConversationStore: TodoMentionReplySender {
                 rows.append(.divider(id: message.id, text: TimeText.short(message.at)))
             }
             previousAt = message.at
+            // Opened halfway through a reply: its words so far are a message, those since then a stream. The
+            // helpers' line closes the reply, so it moves down with them.
+            var message = message
+            if let live = liveSubagents[message.id], streams.contains(where: { $0.catId == live.catId }) { message.subagents = nil }
             rows.append(.message(message))
         }
         let local: [(EpochMs, ConversationRow)] =
             pending.map { ($0.createdAt, .pending($0)) } + streams.map { ($0.startedAt, .stream($0)) }
         rows += local.sorted { $0.0 < $1.0 }.map(\.1)
+        rows += liveSubagents.values
+            .filter { live in !messages.contains { $0.id == live.messageId } && !streams.contains { $0.catId == live.catId } }
+            .sorted { $0.messageId < $1.messageId }.map(ConversationRow.helpers)
         if streams.isEmpty, let status = conversation?.status, status.kind.isActive {
             rows.append(.thinking(status.displayText))
         }
         return rows
     }
+
+    /// The helpers of the reply arriving in this stream.
+    func liveSubagents(beside stream: LiveStream) -> SubagentsEvent? {
+        liveSubagents.values.first { $0.catId == stream.catId }
+    }
+
+    /// The helpers of one reply, finished or still being written.
+    func subagents(of messageId: String) -> ReplySubagents? {
+        liveSubagents[messageId]?.subagents ?? messages.first { $0.id == messageId }?.subagents
+    }
+
+    /// The cats whose replies are still arriving.
+    var liveCatIds: Set<String> { Set(streams.compactMap(\.catId)).union(liveSubagents.values.map(\.catId)) }
 
     var leadCatId: String? { conversation?.cat?.id }
 
@@ -539,6 +564,8 @@ final class ConversationStore: TodoMentionReplySender {
         }
         if processViewWrites == 0 { processView = detail.processView }
         if live {
+            // The page has the replies still being written, their helpers as of now; news since then comes again.
+            liveSubagents = [:]
             draftSync.hostLoaded(detail.draft)
             persistPendingDraft()
         }
@@ -1264,19 +1291,23 @@ final class ConversationStore: TodoMentionReplySender {
 
     // MARK: Events
 
+    /// Something here still says a reply is being written: its words, its helpers, or the reply as it was read halfway.
+    private var showsUnfinished: Bool { !streams.isEmpty || !liveSubagents.isEmpty || Timeline.helpersAtWork(messages) }
+
     func apply(status: ConversationStatus) {
         conversation?.status = status
         if status.kind.isActive, let runningCat = status.cat, !messages.contains(where: { $0.author.kind == .cat }) {
             optimisticHeaderCat = runningCat
         }
         version += 1
-        guard !status.kind.isActive, !streams.isEmpty else { return }
+        guard !status.kind.isActive, showsUnfinished else { return }
         // The run ended. The final `message` normally replaces the stream; if it never
         // comes (stream dropped, run errored), do not leave half a reply on screen.
         Task {
             try? await Task.sleep(for: .seconds(3))
-            guard !streams.isEmpty, conversation?.status.kind.isActive == false else { return }
+            guard showsUnfinished, conversation?.status.kind.isActive == false else { return }
             streams.removeAll()
+            liveSubagents = [:]
             version += 1
             await refresh()
         }
@@ -1294,7 +1325,14 @@ final class ConversationStore: TodoMentionReplySender {
         version += 1
     }
 
+    func apply(subagents event: SubagentsEvent) {
+        // A line that appears moves the end of the conversation; one that only counts on does not.
+        if liveSubagents.updateValue(event, forKey: event.messageId) == nil { version += 1 }
+        if let index = messages.firstIndex(where: { $0.id == event.messageId }) { messages[index].subagents = event.subagents }
+    }
+
     func apply(message event: MessageEvent) {
+        liveSubagents[event.message.id] = nil
         let hadCatReplies = messages.contains { $0.author.kind == .cat }
         if let streamId = event.replacesStreamId { streams.removeAll { $0.streamId == streamId } }
         if event.message.author.kind == .cat, let catId = event.message.author.catId {
