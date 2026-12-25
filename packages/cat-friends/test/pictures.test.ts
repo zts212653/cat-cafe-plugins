@@ -60,6 +60,20 @@ test('one that the owner shows a cat will do as well, but not one from a convers
   assert.equal((await ours.page.conversations())[0]?.face, '/uploads/cat.png');
 });
 
+test('one that a cat put into the conversation will do; one that is only a file in the workspace is told apart', async (t) => {
+  const { ours } = await twoFriends(t);
+  const gallery = (...urls: string[]) => ({ contentBlocks: [], extra: { rich: { blocks: [{ kind: 'card' }, { kind: 'media_gallery', items: urls.map((url) => ({ url })) }] } } });
+  const set = (message: object) => {
+    const caller = ours.says('work', 0, message);
+    return ours.actions['catFriends.face']({ friend: '山上的猫咖', message: caller.originTriggerMessageId ?? '' }, caller);
+  };
+  await assert.rejects(set(gallery('/api/workspace/file/raw?path=cat.png')), /cat_cafe_publish_image/);
+  await assert.rejects(set(gallery('https://example.com/cat.png')), /cat_cafe_publish_image/);
+  await assert.rejects(set({}), /没有图/);
+  assert.equal((await set(gallery('/uploads/member-image-1.jpg'))).result, 'set');
+  assert.equal((await ours.page.conversations())[0]?.face, '/uploads/member-image-1.jpg');
+});
+
 test('a picture without words is a letter; nobody is called to it before it is there', async (t) => {
   const { relay, ours, theirs } = await twoFriends(t);
   const air = await inAir(t, relay, theirs, ours);
