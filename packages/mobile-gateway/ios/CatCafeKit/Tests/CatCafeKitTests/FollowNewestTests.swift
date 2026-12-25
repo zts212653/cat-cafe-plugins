@@ -60,7 +60,8 @@ final class FollowNewestTests: XCTestCase {
         list.grabbed(version: 1)
         XCTAssertFalse(list.arrived(version: 2))
         XCTAssertTrue(list.released(version: 2), "what came meanwhile")
-        XCTAssertTrue(list.arrived(version: 3))
+        list.reached(bottom: false, version: 2)
+        XCTAssertTrue(list.arrived(version: 3), "though it was long, and measured only then")
     }
 
     func testWhatTheOwnerWritesIsFollowedFromAnywhereAndThoughItIsLong() {

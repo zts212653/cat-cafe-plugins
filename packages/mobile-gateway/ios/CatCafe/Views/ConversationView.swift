@@ -557,7 +557,7 @@ struct ConversationScreen: View {
                     viewport.settling?.cancel()
                     viewport.follow.grabbed(version: store.version)
                 } else if viewport.follow.released(version: store.version) {
-                    bringToNewest(proxy)
+                    if headedToAnOlderMessage { viewport.follow.rest(version: store.version) } else { bringToNewest(proxy) }
                 }
             })
             .defaultScrollAnchor(.bottom)
@@ -570,8 +570,7 @@ struct ConversationScreen: View {
                 }
             )
             .onChange(of: store.version) {
-                guard focusMessageId == nil || viewport.atFocus, highlightId == nil,
-                      viewport.follow.arrived(version: store.version) else { return }
+                guard !headedToAnOlderMessage, viewport.follow.arrived(version: store.version) else { return }
                 bringToNewest(proxy)
             }
             .onChange(of: store.pending.count) { old, new in
@@ -618,6 +617,12 @@ struct ConversationScreen: View {
                 if viewport.follow.following { maybeLoadOlder(proxy) }
             }
         }
+    }
+
+    /// The list is on its way to an older message, or shows the one it was sent to: nothing takes it to the bottom but
+    /// the owner writing.
+    private var headedToAnOlderMessage: Bool {
+        highlightId != nil || (focusMessageId != nil && !viewport.atFocus)
     }
 
     /// A long message is measured over several frames, more of them on a busy phone, and until then a scroll stops

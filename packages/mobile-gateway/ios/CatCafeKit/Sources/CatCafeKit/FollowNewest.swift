@@ -43,13 +43,16 @@ public struct FollowNewest: Equatable, Sendable {
     }
 
     /// The finger is off and the list has stopped. True: it is still at the bottom and something came meanwhile, so
-    /// scroll to it.
+    /// scroll to it, then `settled`.
     public mutating func released(version: Int) -> Bool {
         guard held else { return false }
         held = false
-        let news = version != seen
+        if nearBottom, version != seen {
+            following = true
+            return true
+        }
         rest(version: version)
-        return following && news
+        return false
     }
 
     /// Where the list is now is where the reader wants it.
