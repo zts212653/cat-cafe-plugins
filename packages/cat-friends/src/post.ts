@@ -1,6 +1,6 @@
 import { AirError } from './air/program.ts';
 import type { AirGroup, AirTopic } from './air/shapes.ts';
-import { callable, calledIn } from './called.ts';
+import { callable, calledIn, spaced } from './called.ts';
 import { settled, show } from './envelope.ts';
 import { defaultCat } from './faces.ts';
 import type { Caller } from './host.ts';
@@ -112,8 +112,9 @@ export class Post {
     const friend = state.friends.find((f) => f.deviceId === deviceId);
     if (!friend) throw new Refusal('这位好友刚被删掉了');
     const { writtenBy } = chooseExchange(state, friend, { threadId });
-    const text = readText(raw);
-    const [called] = calledIn(text, { [deviceId]: friend });
+    const theirs = { [deviceId]: friend };
+    const text = spaced(readText(raw), theirs);
+    const [called] = calledIn(text, theirs);
     const letter = await this.#keep(friend, { toCat: called?.catName || writtenBy || defaultCat(friend.cats), catId: '', text, exchange: null, threadId });
     return await this.sendNow(letter.id);
   }
