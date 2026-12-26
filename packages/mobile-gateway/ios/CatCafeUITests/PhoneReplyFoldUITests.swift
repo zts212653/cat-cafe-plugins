@@ -102,7 +102,10 @@ final class PhoneReplyFoldUITests: XCTestCase {
         try shot("640A-offline-two-lines")
         let retry = bar.buttons.firstMatch
         wait(retry)
-        // Two lines: the retry button sits in the bar's top half, by the first line, not in its middle.
-        XCTAssertLessThan(retry.frame.midY, bar.frame.midY, "retry \(retry.frame) bar \(bar.frame)")
+        // With the second line (why the Mac is not answering), 「Retry」 stays by the first line: its middle above where
+        // that line starts, not halfway down the bar. (The bar's own frame read back narrower than the bar on iOS 27.2.)
+        let why = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "The Mac may be asleep")).firstMatch
+        wait(why)
+        XCTAssertLessThan(retry.frame.midY, why.frame.minY, "retry \(retry.frame) why \(why.frame)")
     }
 }
