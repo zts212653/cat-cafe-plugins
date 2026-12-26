@@ -410,6 +410,10 @@ function clipFrameMs() {
     // standing up out of the crouch (ws-to-crouch backwards): its last half barely moves (the crouch settling), which read
     // as 1.2 s frozen low before he rose (hydrogen 12-06): that half at STANDUP_X
     if (cat.back && cat.clip === 'ws-to-crouch') return 1000 / c.fps / c.speed / (cat.i > STANDUP_FROM ? STANDUP_X : 1);
+    // down to put something on the floor or take it up: his mouth is there at NOSE_DOWN, the rest is him settling (0.6 s with
+    // his nose on the floor read as stuck, hydrogen 12-25)
+    if (cat.clip === 'ws-to-crouch' && errand() && cat.i >= NOSE_DOWN) return 1000 / c.fps / c.speed / STANDUP_X;
+    if (cat.clip === 'ws-turn' && playX() === 1 && cat.i >= TURN_MID[0] && cat.i <= TURN_MID[1]) return 1000 / c.fps / c.speed * TURN_X;
     if (cat.clip === 'pounce-to-ss' && cat.goalVer !== S.goalVer) return 1000 / c.fps / c.speed * 0.6;
     // it got away and he goes after it once more: up off the pin at once, no settling (the owner 12-15 「太端着」)
     if (cat.clip === 'pounce-to-ss' && cat.play && cat.play.again) return 1000 / c.fps / c.speed * MISSED_UP;
@@ -1239,7 +1243,10 @@ function pounceMs(i) {
   return base / (i < c.takeoffFrame ? WINDUP_X : i < c.touch ? POUNCE_AIR_X : POUNCE_DOWN_X);
 }
 const pounceTime = (a, b) => { let t = 0; for (let i = a; i < b; i++) t += pounceMs(i); return t; };
-const STANDUP_X = 2.5, STANDUP_FROM = 12, WIGGLE_ROOM = 450;   // WIGGLE_ROOM: with this long to wait for a plane, ms, he wiggles
+// turning round, the drawings TURN_MID change more than half of him each: held TURN_X as long, but in play (at one pace the turn
+// read as too quick; blind, 12-25: 1 -> a little quick, 1.5 -> a cat's, 2.2 -> slow)
+const TURN_MID = [17, 32], TURN_X = 1.5;
+const STANDUP_X = 2.5, STANDUP_FROM = 12, NOSE_DOWN = 17, WIGGLE_ROOM = 450;   // WIGGLE_ROOM: with this long to wait for a plane, ms, he wiggles
 const SS_W = (() => { const f = WD.frames[C['hub-SS'].frames[0]]; return f[2] / WD.scale; })();   // canvas px
 let ball = null, oldBall = null;   // { seg, x: its centre (page px), rot, v (px/s), a, dir, born } / the one fading out
 const ballR = () => BALL_D / 2 * V.k;
@@ -2592,7 +2599,7 @@ let thing = null;   // what he brings: { kind, held, x, h, v, slip }
 let beforeYou = null;   // where he sat before you last
 // OUT: beyond the edge, all of him and what he holds; BESIDE_IT: how near the place he takes it up from he has to be (of his heights)
 const OUT = 0.85, BESIDE_IT = 0.15, NUDGE = 14;   // NUDGE: canvas px
-const BY_YOU = [1.4, 1.9, 2.4, 2.9, 3.4], VISIT_WALK = 2.2, DOWN_MS = 120, LAY_MS = 450, OVER_HIM = 0.5;
+const BY_YOU = [1.4, 1.9, 2.4, 2.9, 3.4], VISIT_WALK = 2.2, DOWN_MS = 80, LAY_MS = 240, OVER_HIM = 0.5;
 const CALL = [['fs-retain', 3], ['fs-sniff', 1500], ['fs-retain', 3], ['fs-sniff', 2500]], WATCH_MS = [2500, 4500], REACH = [15, 25], ASIDE_MS = 6000;
 const holding = () => !!(thing && thing.held);
 /** What you are to see: 'ask', 'paper' or null. */
