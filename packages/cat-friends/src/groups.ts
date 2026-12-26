@@ -7,7 +7,7 @@ import { isWritten } from './inbox.ts';
 import { clean, cut, readCats } from './names.ts';
 import { hangUp, readEnclosed, withOthers } from './pictures.ts';
 import { fromB64u, sha256 } from './protocol/keys.ts';
-import { type Invitation, inviterOf, leaveRoom, type ListedRoom, openInvitation, openWords, readRoom, sayInRoom, type SealedWords } from './protocol/rooms.ts';
+import { type Invitation, inviterOf, leaveRoom, type ListedRoom, openInvitation, openWords, readRoom, saidAt, sayInRoom, type SealedWords } from './protocol/rooms.ts';
 import { introduce } from './rooms.ts';
 import type { Friend, Group, Member } from './state.ts';
 
@@ -18,6 +18,8 @@ const MAX_LINE = 240;
 const NAMELESS = '一家猫咖';
 
 type Words = Record<string, unknown>;
+/** Null if nobody can read it. */
+type Said = readonly [SealedWords, Words | null];
 
 /**
  * Rooms with more homes than two. They are conversations like any other: what is said there lies in one of ours, under
@@ -123,27 +125,26 @@ export class Groups {
 
   async #read(group: Group): Promise<void> {
     const { identity, settings } = this.#home.running();
-    const said: SealedWords[] = [];
-    for await (const page of readRoom(settings.relayUrl, identity, group.id, group.seq)) said.push(...(page ?? []));
-    const recent = said.findIndex((one) => Date.parse(one.createdAt) > Date.now() - EARLIER_MS);
+    const said: Said[] = [];
+    for await (const page of readRoom(settings.relayUrl, identity, group.id, group.seq)) said.push(...(page ?? []).map((sealed) => [sealed, this.#open(group, sealed)] as const));
+    const recent = said.findIndex((one) => saidAt(...one) > Date.now() - EARLIER_MS);
     const earlier = recent < 0 ? said : said.slice(0, recent);
     await this.#tellEarlier(group.id, earlier);
-    for (const sealed of said.slice(earlier.length)) await this.#hear(group.id, sealed);
+    for (const one of said.slice(earlier.length)) await this.#hear(group.id, one);
   }
 
   /** Their own time stands next to each line; the Host would date every message now. */
-  async #tellEarlier(groupId: string, earlier: SealedWords[]): Promise<void> {
+  async #tellEarlier(groupId: string, earlier: Said[]): Promise<void> {
     const group = await this.#group(groupId);
     const last = earlier.at(-1);
     if (!group || !last) return;
-    const told = earlier.map((sealed) => [sealed, this.#open(group, sealed)] as const);
-    const lines = told.flatMap(([sealed, words]) => {
+    const lines = earlier.flatMap(([sealed, words]) => {
       learn(group, sealed, words);
       const { text, pictures, others } = heard(group, words);
       const files = pictures.length + others.length;
       if (words?.kind !== 'chat' || !(text || files)) return [];
       const { from, home } = this.#speaker(group, sealed, words);
-      const time = new Date(sealed.createdAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+      const time = new Date(saidAt(sealed, words)).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
       const short = cut(text, MAX_LINE);
       return [`**${time} ${home}的${from}**：${short}${short === text ? '' : '…'}${files ? `（寄来 ${files} 个文件）` : ''}`];
     });
@@ -151,20 +152,19 @@ export class Groups {
       const more = lines.length - MAX_LINES;
       await this.#home.host.messaging.send({
         threadId: await conversationWith(this.#home, { deviceId: groupId, name: group.name }),
-        idempotencyKey: `cat-friends:earlier:${groupId}:${last.seq}`,
+        idempotencyKey: `cat-friends:earlier:${groupId}:${last[0].seq}`,
         identity: PLUGIN.id,
         sender: PLUGIN,
         payload: { provenance: { epistemicStatus: 'observation' }, elements: elementsOf('earlier', [...(more > 0 ? [`更早还有 ${more} 句，没有搬过来。`] : []), ...lines.slice(-MAX_LINES)].join('\n\n')) },
         meta: { aside: `之前他们聊了 ${lines.length} 句` },
       });
     }
-    await this.#keep(groupId, told);
+    await this.#keep(groupId, earlier);
   }
 
-  async #hear(groupId: string, sealed: SealedWords): Promise<void> {
+  async #hear(groupId: string, [sealed, words]: Said): Promise<void> {
     const group = await this.#group(groupId);
     if (!group) return;
-    const words = this.#open(group, sealed);
     const { identity } = this.#home.running();
     const ours = sealed.senderDeviceId === identity.deviceId;
     // An ID comes from outside, and the Host takes only short ones.
@@ -206,7 +206,7 @@ export class Groups {
   }
 
   /** Everything up to here is read, and need not be fetched again. */
-  async #keep(groupId: string, read: (readonly [SealedWords, Words | null])[]): Promise<void> {
+  async #keep(groupId: string, read: Said[]): Promise<void> {
     const title = await this.#home.state.change((s) => {
       const group = s.groups.find((g) => g.id === groupId);
       const before = group?.name;

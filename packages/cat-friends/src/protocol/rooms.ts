@@ -30,6 +30,7 @@ export interface SealedWords {
 const PAGE = 100;
 const NONCE_BYTES = 12;
 const TAG_BYTES = 16;
+const HOUR_MS = 60 * 60_000;
 /** An invitation waits at the relay until we are back. */
 const INVITATION_LIFE_SECONDS = 30 * 24 * 60 * 60;
 
@@ -88,6 +89,17 @@ export function openInvitation(self: Identity, sealed: string, from: Uint8Array,
   if (kind !== 'group_invite' || body.roomId !== roomId || !/^[A-Za-z0-9_-]{4,64}$/.test(roomId)) throw new PacketError('not an invitation to this room');
   if (fromB64u(key).length !== 32 || !Number.isSafeInteger(epoch)) throw new PacketError('invalid room key');
   return { key: { id: roomId, key, epoch }, name: body.name, members: body.members };
+}
+
+/**
+ * When it was said. From 2.1.2 on the relay keeps only the hour, and whoever speaks tells the time himself. If he does
+ * not, it may have been any time in that hour; we take the end of it, so that nothing new passes for something old.
+ */
+export function saidAt({ createdAt }: Pick<SealedWords, 'createdAt'>, words: Record<string, unknown> | null): number {
+  const kept = Date.parse(createdAt);
+  if (kept % HOUR_MS) return kept;
+  const told = Date.parse(String(words?.sentAt));
+  return told >= kept && told < kept + HOUR_MS ? told : Math.min(kept + HOUR_MS, Date.now());
 }
 
 const aad = (roomId: string, epoch: number): Buffer => Buffer.from(`clowder-group-v1|${roomId}|${epoch}`);
