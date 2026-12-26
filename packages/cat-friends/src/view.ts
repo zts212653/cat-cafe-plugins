@@ -5,7 +5,7 @@ import { defaultCat, faceKey, facesIn, facesOf, groupFace, othersOf } from './fa
 import type { Home } from './home.ts';
 import { isAnswered, statusOf } from './letters.ts';
 import { comesAt } from './rounds.ts';
-import type { Friend, Group, Letter, Received, Request, State } from './state.ts';
+import type { Friend, Letter, Member, Received, Request, State } from './state.ts';
 import { wordsIn } from './words.ts';
 
 interface Act {
@@ -75,8 +75,8 @@ export async function conversations(home: Home, language: unknown): Promise<Conv
           face: who.faces?.[known] ?? base.face,
           online: home.online.has(who.deviceId),
           card: `page/friend?id=${who.deviceId}`,
-          write: { to: known || who.name, hint: words.ownWords(onDuty), path: 'page/act', body: { act: 'write', id: who.deviceId } },
-          faces: othersOf(who, written.map((r) => r.fromCat), words.owner),
+          write: { to: who.name, hint: words.ownWords(onDuty), path: 'page/act', body: { act: 'write', id: who.deviceId }, calls: callsIn({ [who.deviceId]: who }, (_, name) => name) },
+          faces: othersOf(who, written.map((r) => r.fromCat), words.owner, base.face),
         },
       ];
     }),
@@ -90,7 +90,7 @@ export async function conversations(home: Home, language: unknown): Promise<Conv
         by: words.homes(Object.keys(group.homes).length + 1),
         face: groupFace(),
         card: `page/group?id=${group.id}`,
-        write: { to: words.toGroup, hint: words.ownWords(onDuty), path: 'page/act', body: { act: 'say', id: group.id }, calls: callsIn(group) },
+        write: { to: words.toGroup, hint: words.ownWords(onDuty), path: 'page/act', body: { act: 'say', id: group.id }, calls: callsIn(group.homes, faceKey) },
         faces: facesIn(group, friends, faces, words.owner),
         letters: Object.fromEntries(group.asks.map(({ id }) => [id, { note: words.dozes(onDuty), acts: [press(words.answerOnce, 'answer', id)] }])),
       },
@@ -99,8 +99,8 @@ export async function conversations(home: Home, language: unknown): Promise<Conv
   return [...all, ...(await Promise.all(groups))].flat();
 }
 
-const callsIn = ({ homes }: Group): Call[] =>
-  callable(homes).map(({ cat, handle }) => ({ name: cat.catName, home: cat.ownerName, handle, face: faceKey(cat.deviceId, cat.catName) }));
+const callsIn = (homes: Record<string, Member>, face: typeof faceKey): Call[] =>
+  callable(homes).map(({ cat, handle }) => ({ name: cat.catName, home: cat.ownerName, handle, face: face(cat.deviceId, cat.catName) }));
 
 /** One line for all that wait, under the last of them. */
 function visitOf({ settings }: Home, state: State, words: Words, cat: string): (friend: Friend) => News {

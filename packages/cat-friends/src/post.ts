@@ -1,6 +1,6 @@
 import { AirError } from './air/program.ts';
 import type { AirGroup, AirTopic } from './air/shapes.ts';
-import { callable } from './called.ts';
+import { callable, calledIn } from './called.ts';
 import { settled, show } from './envelope.ts';
 import { defaultCat } from './faces.ts';
 import type { Caller } from './host.ts';
@@ -106,13 +106,15 @@ export class Post {
     return await this.#alone(id, () => this.#deliver(id, { still: async () => {} }));
   }
 
-  /** What he wrote to a friend himself, past the cats. */
+  /** What he wrote to a friend himself, past the cats. It is for the cat he calls in it, or else for the one who wrote last. */
   async writeOwn(deviceId: string, raw: string, threadId: string): Promise<Sent> {
     const state = await this.#state.read();
     const friend = state.friends.find((f) => f.deviceId === deviceId);
     if (!friend) throw new Refusal('这位好友刚被删掉了');
     const { writtenBy } = chooseExchange(state, friend, { threadId });
-    const letter = await this.#keep(friend, { toCat: writtenBy || defaultCat(friend.cats), catId: '', text: readText(raw), exchange: null, threadId });
+    const text = readText(raw);
+    const [called] = calledIn(text, { [deviceId]: friend });
+    const letter = await this.#keep(friend, { toCat: called?.catName || writtenBy || defaultCat(friend.cats), catId: '', text, exchange: null, threadId });
     return await this.sendNow(letter.id);
   }
 
@@ -288,7 +290,7 @@ export class Post {
 
   /**
    * Into the room we share with a friend. What the owner writes himself calls the cat it is meant for, as nobody else
-   * wakes him there. Whoever else is in the room would read it too, so we look first who is.
+   * wakes him there, unless it already does so in his own words. Whoever else is in the room would read it too, so we look first who is.
    */
   async #putInRoom(letter: Letter, friend: Friend, admit: () => Promise<unknown>): Promise<{ last: Link; toCat: string }> {
     const { air, deviceId } = this.#home.running();
@@ -303,7 +305,8 @@ export class Post {
       throw new RoomGone('这个两人小群里不再只有我们和他：他退出了，或者拉了别人进来。信没有寄出去。还想说，就用 cat_friends_write 另起一封，replyTo 填 new');
     }
     const homes = Object.fromEntries(room.members.map((m) => [m.deviceId, { name: m.displayName, cats: readCats(m.cats) }]));
-    const called = letter.catId ? undefined : callable(homes).find(({ cat }) => cat.deviceId === friend.deviceId && cat.catName === letter.toCat);
+    const isFor = (cat: { deviceId: string; catName: string }) => cat.deviceId === friend.deviceId && cat.catName === letter.toCat;
+    const called = letter.catId || calledIn(letter.text, homes).some(isFor) ? undefined : callable(homes).find(({ cat }) => isFor(cat));
     const agentId = letter.catId && (await this.#home.signedBy(letter.catId));
     const text = called ? `@${called.handle} ${letter.text}` : letter.text;
     await this.#state.note(letter.id, { said: text });

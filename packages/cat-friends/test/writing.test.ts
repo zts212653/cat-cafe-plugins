@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { AirGroup } from '../src/air/shapes.ts';
 import { envelopeOf, footOf, textOf } from './fake-home.ts';
-import { noAnswerTo, placeOf, sees, twoFriends, until, write } from './two-friends.ts';
+import { asOther, openAir } from './friend-air.ts';
+import { noAnswerTo, placeOf, sees, twoFriends, twoStrangers, until, write } from './two-friends.ts';
 
 const US = '河边的猫咖';
 const THEM = '山上的猫咖';
@@ -79,7 +81,7 @@ test('he writes to a friend himself, whether that one is there or not; it calls 
   const { ours, theirs } = await twoFriends(t);
   const [friend] = (await ours.actions['catFriends.list']({})).friends;
   const offered = (await ours.page.conversations())[0]?.write;
-  assert.deepEqual([offered?.to, offered?.hint, offered?.body], ['yanyan大名', '你自己写，不叫醒opus56大名', { act: 'write', id: friend?.deviceId }]);
+  assert.deepEqual([offered?.to, offered?.hint, offered?.body], [THEM, '你自己写，不叫醒opus56大名', { act: 'write', id: friend?.deviceId }]);
   await theirs.stop();
   await sees(ours, false);
   assert.equal((await ours.page.press('write', friend?.deviceId, ' 圣诞快乐 ')).result?.result, 'posted');
@@ -103,6 +105,33 @@ test('he writes to a friend himself, whether that one is there or not; it calls 
   await until(() => theirs.letters.length === 3);
   await ours.hourPasses();
   assert.equal(ours.shown.length, 3, 'what lies in the room is not laid here twice');
+});
+
+test('he picks which of their cats he calls, and otherwise it is the one they are known by', async (t) => {
+  const { relay, ours } = await twoStrangers(t);
+  const us = await ours.deviceId();
+  // They have one of the same name as ours.
+  const they = await openAir(t, relay, '橘座家', ['橘座', '砚砚', 'opus56大名']);
+  await they.befriend(await asOther(ours));
+  await until(async () => ((await ours.page.conversations())[0]?.write?.calls ?? []).length === 3);
+  const { write: offered, faces, face } = (await ours.page.conversations())[0] ?? assert.fail();
+  assert.deepEqual(offered?.calls, ['橘座', '砚砚', 'opus56大名'].map((name) => ({ name, home: '橘座家', handle: name, face: name })));
+  assert.deepEqual([faces.橘座 === face, new Set(Object.values(faces)).size], [true, 3], 'they look different');
+
+  await sees(ours, true);
+  const says = async (text: string) => assert.equal((await ours.page.press('write', they.deviceId, text)).result?.result, 'posted');
+  for (const text of ['都在吗', '@砚砚 圣诞快乐', '帮我问问 @橘座 和 @砚砚', '@opus56大名 你也叫这个', '写给 a@砚砚.com']) await says(text);
+  await until(async () => (await they.air.get<{ groups: AirGroup[] }>('/groups')).groups.length === 1);
+  const room = (await they.air.get<{ groups: AirGroup[] }>('/groups')).groups[0]?.id ?? '';
+  await until(async () => (await they.heardFrom(room, us)).length === 5);
+  assert.deepEqual((await they.heardFrom(room, us)).map(([, text]) => text), [
+    '@橘座 都在吗',
+    '@砚砚 圣诞快乐',
+    '帮我问问 @橘座 和 @砚砚',
+    '@橘座家/opus56大名 @opus56大名 你也叫这个',
+    '@橘座 写给 a@砚砚.com',
+  ]);
+  assert.deepEqual(ours.shown.map((m) => envelopeOf(m)?.to), ['橘座', '砚砚', '橘座', 'opus56大名', '橘座']);
 });
 
 test('with the relay away what he writes waits, and leaves by itself when it is back', async (t) => {
