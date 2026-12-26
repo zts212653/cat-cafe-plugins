@@ -1,6 +1,6 @@
 import { AirError } from './air/program.ts';
 import type { AirGroup, AirTopic } from './air/shapes.ts';
-import { callable, calledIn, spaced } from './called.ts';
+import { callable, calledIn, opening, spaced } from './called.ts';
 import { settled, show } from './envelope.ts';
 import { defaultCat } from './faces.ts';
 import type { Caller } from './host.ts';
@@ -309,7 +309,7 @@ export class Post {
     const isFor = (cat: { deviceId: string; catName: string }) => cat.deviceId === friend.deviceId && cat.catName === letter.toCat;
     const called = letter.catId || calledIn(letter.text, homes).some(isFor) ? undefined : callable(homes).find(({ cat }) => isFor(cat));
     const agentId = letter.catId && (await this.#home.signedBy(letter.catId));
-    const text = called ? `@${called.handle} ${letter.text}` : letter.text;
+    const text = called ? opening(letter.text, called) : letter.text;
     await this.#state.note(letter.id, { said: text });
     await admit();
     await air.post(`/groups/${id}/messages`, { text, ...(agentId ? { agentId } : {}) });

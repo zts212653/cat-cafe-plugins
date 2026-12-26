@@ -1,7 +1,12 @@
 import { Refusal } from './refusal.ts';
-import type { Member } from './state.ts';
+import type { Group, Member } from './state.ts';
 
 const lower = (text: string) => text.toLowerCase();
+/** What makes a name go on: with one of these after it, it is another one. */
+const GOES_ON = /^[\p{L}\p{N}_\-·/]/u;
+
+/** Cats of different homes often have the same name, and ours are no exception: a name is only clear among all of them. */
+export const everyoneIn = ({ homes, us }: Group): Record<string, Member> => (us ? { ...homes, us } : homes);
 
 /** The cats of a group, each with what to write after the @: his name, and his home's before it where another cat has the same. */
 export function callable(homes: Record<string, Member>) {
@@ -46,7 +51,7 @@ function hitsIn(text: string, all: ReturnType<typeof callable>) {
   const spoken = spokenIn(text);
   return [...spoken.matchAll(/(?<![\p{L}\p{N}_.])@/gu)].map(({ index }) => {
     const rest = lower(spoken.slice(index + 1));
-    const hit = names.find(({ name }) => rest.startsWith(name) && !/^[\p{L}\p{N}_\-·/]/u.test(rest.slice(name.length)));
+    const hit = names.find(({ name }) => rest.startsWith(name) && !GOES_ON.test(rest.slice(name.length)));
     return names.filter(({ name }) => name === hit?.name).map(({ cat }) => cat);
   });
 }
@@ -55,6 +60,13 @@ const clear = <T>(hits: T[][]): T[] => hits.flatMap((cats) => (cats.length === 1
 
 /** The cats a text calls, in its order. A name that two of them have calls neither. */
 export const calledIn = (text: string, homes: Record<string, Member>) => clear(hitsIn(text, callable(homes)));
+
+/** Has a text call this cat first. If it opens with his name alone, that is spelled out, and not said twice. */
+export function opening(text: string, { cat: { catName }, handle }: ReturnType<typeof callable>[number]): string {
+  const rest = text.slice(catName.length + 1);
+  const named = lower(text).startsWith(lower(`@${catName}`)) && !GOES_ON.test(rest);
+  return `@${handle}${named ? rest : ` ${text}`}`;
+}
 
 /** Words that call such a name stay here until it is clear who is meant. */
 export function requireClear(text: string, homes: Record<string, Member>): void {

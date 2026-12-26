@@ -1,5 +1,5 @@
 import { AirError } from './air/program.ts';
-import { requireClear, spaced } from './called.ts';
+import { everyoneIn, requireClear, spaced } from './called.ts';
 import { conversationWith } from './conversation.ts';
 import { elementsOf, PLUGIN } from './envelope.ts';
 import type { Home } from './home.ts';
@@ -185,8 +185,9 @@ export class Calls {
   /** Without a cat it is the owner who speaks. An `AirError` leaves open whether it was heard. */
   async #speak(group: Group, words: string, catId?: string): Promise<void> {
     const { air } = this.#home.running();
-    const text = spaced(words, group.homes);
-    requireClear(text, group.homes);
+    const homes = everyoneIn(group);
+    const text = spaced(words, homes);
+    requireClear(text, homes);
     if (!this.#home.connected) throw new Refusal('现在没连上中继，没有发到群里。过会儿再试');
     const agentId = catId && (await this.#home.signedBy(catId));
     await air.post(`/groups/${group.id}/messages`, { text, ...(agentId ? { agentId } : {}) });

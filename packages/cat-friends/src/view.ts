@@ -1,4 +1,4 @@
-import { callable } from './called.ts';
+import { callable, everyoneIn } from './called.ts';
 import { existingConversation } from './conversation.ts';
 import { requestId } from './envelope.ts';
 import { defaultCat, faceKey, facesIn, facesOf, groupFace, othersOf } from './faces.ts';
@@ -90,7 +90,7 @@ export async function conversations(home: Home, language: unknown): Promise<Conv
         by: words.homes(Object.keys(group.homes).length + 1),
         face: groupFace(),
         card: `page/group?id=${group.id}`,
-        write: { to: words.toGroup, hint: words.ownWords(onDuty), path: 'page/act', body: { act: 'say', id: group.id }, calls: callsIn(group.homes, faceKey) },
+        write: { to: words.toGroup, hint: words.ownWords(onDuty), path: 'page/act', body: { act: 'say', id: group.id }, calls: callsIn(group.homes, faceKey, everyoneIn(group)) },
         faces: facesIn(group, friends, faces, words.owner),
         letters: Object.fromEntries(group.asks.map(({ id }) => [id, { note: words.dozes(onDuty), acts: [press(words.answerOnce, 'answer', id)] }])),
       },
@@ -99,8 +99,8 @@ export async function conversations(home: Home, language: unknown): Promise<Conv
   return [...all, ...(await Promise.all(groups))].flat();
 }
 
-const callsIn = (homes: Record<string, Member>, face: typeof faceKey): Call[] =>
-  callable(homes).map(({ cat, handle }) => ({ name: cat.catName, home: cat.ownerName, handle, face: face(cat.deviceId, cat.catName) }));
+const callsIn = (homes: Record<string, Member>, face: typeof faceKey, among = homes): Call[] =>
+  callable(among).filter(({ cat }) => cat.deviceId in homes).map(({ cat, handle }) => ({ name: cat.catName, home: cat.ownerName, handle, face: face(cat.deviceId, cat.catName) }));
 
 /** One line for all that wait, under the last of them. */
 function visitOf({ settings }: Home, state: State, words: Words, cat: string): (friend: Friend) => News {
@@ -128,7 +128,7 @@ function aboutLetter(letter: Letter, friends: Friend[], words: Words): News {
     case 'draft':
       return { note: words.draft, acts: [press(words.send, 'send', letter.id, true), press(words.drop, 'keep', letter.id)] };
     case 'queued':
-      return { note: words.queued(letter.toCat || letter.to), acts: [press(words.hold, 'keep', letter.id)] };
+      return { note: words.queued(letter.to), acts: [press(words.hold, 'keep', letter.id)] };
     case 'unknown':
       return { note: words.unknown };
     case 'archived':

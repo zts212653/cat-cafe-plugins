@@ -55,7 +55,7 @@ test('one that waits for the friend says so, can be held back, and otherwise lea
   await sees(ours, false);
   for (const text of ['在吗', '算了']) assert.equal((await ours.actions['catFriends.write']({ friend: THEM, text }, ours.says('work'))).result, 'offline');
   const [first, second] = ours.shown;
-  assert.deepEqual(await footOf(ours, first), ['等yanyan大名上线就寄出', 'keep']);
+  assert.deepEqual(await footOf(ours, first), ['等山上的猫咖上线就寄出', 'keep']);
   await ours.page.press('keep', envelopeOf(second)?.id);
   await theirs.refresh();
   await until(async () => (await footOf(ours, first))[0] === 'arrived');
@@ -132,7 +132,9 @@ test('he picks which of their cats he calls, and otherwise it is the one they ar
     ['@砚砚你好', '砚砚', '@砚砚 你好'],
     ['圣诞快乐@砚砚，早', '砚砚', '圣诞快乐 @砚砚，早'],
     ['帮我问问 @橘座 和 @砚砚', '橘座', '帮我问问 @橘座 和 @砚砚'],
-    ['@opus56大名 你也叫这个', 'opus56大名', '@橘座家/opus56大名 @opus56大名 你也叫这个'],
+    ['@opus56大名 你也叫这个', 'opus56大名', '@橘座家/opus56大名 你也叫这个'],
+    ['@opus56大名，早', 'opus56大名', '@橘座家/opus56大名，早'],
+    ['你也叫 @opus56大名 吗', 'opus56大名', '@橘座家/opus56大名 你也叫 @opus56大名 吗'],
     // These call nobody there.
     ['@砚砚·丰 是谁', '橘座', '@橘座 @砚砚·丰 是谁'],
     ['@橘座家/新来的 在吗', '橘座', '@橘座 @橘座家/新来的 在吗'],

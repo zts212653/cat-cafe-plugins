@@ -273,7 +273,7 @@ test('an answer to someone who went offline waits for them, and still counts as 
   const { messageId } = theirs.letters[0] ?? {};
   assert.equal((await reply(theirs, messageId, '晚安', theirs.wokenBy(round))).result, 'offline');
   await assert.rejects(reply(theirs, messageId, '晚安！', theirs.wokenBy(round)), /已经回过/);
-  assert.deepEqual(await footOf(theirs, theirs.shown[0]), ['等opus56大名上线就寄出', 'keep']);
+  assert.deepEqual(await footOf(theirs, theirs.shown[0]), ['等河边的猫咖上线就寄出', 'keep']);
   await ours.refresh();
   await until(async () => (await footOf(theirs, theirs.shown[0]))[0] === 'arrived');
   await until(() => ours.letters.length > 0);
