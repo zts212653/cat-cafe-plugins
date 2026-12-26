@@ -671,6 +671,7 @@ final class FirstVersionFlowTests: XCTestCase {
         }
         continueAfterFailure = false
         mock = try XCTUnwrap(MockGateway(link: link), "the pair link names the mock")
+        mock.call("POST", "dev/reset-home") // the journey before this one ends on a home without its lines
         app = XCUIApplication()
         app.launch()
 

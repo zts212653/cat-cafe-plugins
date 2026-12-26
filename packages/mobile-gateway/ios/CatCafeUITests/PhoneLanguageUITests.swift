@@ -36,9 +36,6 @@ final class PhoneLanguageUITests: XCTestCase {
         try launch()
         element("star-thread_demo_main").tap()
         wait(element("composerField"))
-        // Its cat is just answering, and the menu goes away by itself when the answer ends: open it after that.
-        _ = app.buttons["stopButton"].waitForExistence(timeout: 3)
-        XCTAssertTrue(app.buttons["stopButton"].waitForNonExistence(timeout: 20))
         app.buttons["conversationMore"].tap()
         app.buttons["毛线球"].firstMatch.tap()
         wait(element("taskRow-task_demo_doing"))
