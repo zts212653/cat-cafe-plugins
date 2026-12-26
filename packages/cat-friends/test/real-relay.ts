@@ -1,12 +1,12 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
-import { programIn } from '../src/air/release.ts';
+import { programIn, VERSION } from '../src/air/release.ts';
 import { newPlace, PROGRAMS } from './place.ts';
 
 /** A relay of our own, which nobody else knows. */
 export async function startRelay() {
-  const [program, directory, port] = await Promise.all([programIn(PROGRAMS), newPlace(), freePort()]);
+  const [program, directory, port] = await Promise.all([programIn(PROGRAMS, VERSION), newPlace(), freePort()]);
   let child: ChildProcess;
   const relay = {
     url: `http://127.0.0.1:${port}`,

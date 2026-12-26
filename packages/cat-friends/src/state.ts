@@ -153,6 +153,8 @@ export interface State {
   /** The conversation with each home, by its device, and with each group. It outlives the friendship, so that whoever comes back finds it. */
   threads: Record<string, string>;
   fates: Fate[];
+  /** The program behind this plugin: which version of it our home belongs to, and when we last looked for a newer one. */
+  air?: { version: string; lookedAt: number; refused?: { version: string; why: string } };
 }
 
 const KEY = 'cat-friends.state.v2';

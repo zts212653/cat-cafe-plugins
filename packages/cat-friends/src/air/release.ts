@@ -5,11 +5,23 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
-const DOWNLOADS = 'https://github.com/zts212653/clowder-ai/releases/download';
+const RELEASES = 'https://github.com/zts212653/clowder-ai/releases';
 const SYSTEMS: Record<string, string> = { 'darwin/arm64': 'darwin_arm64', 'linux/x64': 'linux_amd64', 'linux/arm64': 'linux_arm64' };
 
-/** The version of clowder-ai that runs behind this plugin, unchanged and as its own project builds it. */
+/** The version of clowder-ai, unchanged and as its own project builds it, that this plugin was made with. A home may be further than that. */
 export const VERSION = '2.1.1';
+
+/** A preview, like 2.1.2-beta.2, comes before the release it leads to. */
+const inOrder = (version: string) => (version.includes('-') ? version : `${version}-zz`);
+export const isNewer = (one: string, other: string): boolean => inOrder(one).localeCompare(inOrder(other), 'en', { numeric: true }) > 0;
+
+/** What their project has released last. Previews do not count there. */
+export async function latest(wanted: AbortSignal): Promise<string> {
+  const { headers } = await fetch(`${RELEASES}/latest`, { redirect: 'manual', signal: AbortSignal.any([AbortSignal.timeout(30_000), wanted]) });
+  const [, version] = /\/tag\/v(\d[\w.-]*)$/.exec(headers.get('location') ?? '') ?? [];
+  if (!version) throw new Error('GitHub did not say which release is the latest');
+  return version;
+}
 
 const has = (path: string) => access(path).then(
   () => true,
@@ -17,14 +29,14 @@ const has = (path: string) => access(path).then(
 );
 
 /** Where that program lies, fetched the first time. What does not match its published checksum is never unpacked. */
-export async function programIn(directory: string, version = VERSION, wanted?: AbortSignal): Promise<string> {
+export async function programIn(directory: string, version: string, wanted?: AbortSignal): Promise<string> {
   const system = SYSTEMS[`${process.platform}/${process.arch}`];
   if (!system) throw new Error('这台电脑的系统还跑不了猫猫好友的后台程序');
   const place = join(directory, version);
   const program = join(place, 'clowder');
   if (await has(program)) return program;
   const name = `clowder_v${version}_${system}.tar.gz`;
-  const [sums, packed] = await Promise.all(['checksums.txt', name].map((file) => fetched(`${DOWNLOADS}/v${version}/${file}`, wanted)));
+  const [sums, packed] = await Promise.all(['checksums.txt', name].map((file) => fetched(`${RELEASES}/download/v${version}/${file}`, wanted)));
   const sum = sums?.toString('utf8').split('\n').find((line) => line.endsWith(`  ${name}`))?.split(' ')[0];
   if (!packed || !sum || createHash('sha256').update(packed).digest('hex') !== sum) throw new Error(`下载的 ${name} 和公布的校验和对不上`);
   await mkdir(directory, { recursive: true });

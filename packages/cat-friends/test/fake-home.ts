@@ -2,7 +2,7 @@ import { mkdir, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Envelope } from '../src/envelope.ts';
 import type { Caller, CatFriendsHost, PageRequest } from '../src/host.ts';
-import { programIn } from '../src/air/release.ts';
+import { programIn, VERSION } from '../src/air/release.ts';
 import { readFriendId } from '../src/ids.ts';
 import { createCatFriendsPlugin } from '../src/index.ts';
 import type { Comment, Plaza } from '../src/plaza.ts';
@@ -37,7 +37,7 @@ const asWebhook = (request: Partial<PageRequest>) => ({ request: { query: {}, he
 /** One home: a Host with conversations and an owner who can speak in them. */
 export async function openHome(homeName: string, receptionCat: string, relayUrl: string, options: Record<string, string> = {}, before?: { state: object; key: string }) {
   const dataPath = await newPlace();
-  await programIn(PROGRAMS);
+  await programIn(PROGRAMS, VERSION);
   await mkdir(join(dataPath, 'air'));
   await symlink(PROGRAMS, join(dataPath, 'air/programs'));
   if (before) await writeFile(join(dataPath, 'identity.key'), before.key);

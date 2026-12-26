@@ -1,9 +1,7 @@
-import { join } from 'node:path';
-import { moveIn } from './air/move.ts';
 import { Air } from './air/program.ts';
-import { programIn, VERSION } from './air/release.ts';
-import type { AirPeople } from './air/shapes.ts';
+import { VERSION } from './air/release.ts';
 import { Befriend } from './befriend.ts';
+import { Engine, type Rehearsed } from './engine.ts';
 import { Groups } from './groups.ts';
 import { Home, type Settings } from './home.ts';
 import type { Caller, CatFriendsHost } from './host.ts';
@@ -32,14 +30,10 @@ export class CatFriends {
   readonly post: Post;
   readonly page: Page;
   readonly #rounds: Rounds;
-  /** Starts and stops happen one after the other. Counting them tells one that was overtaken. */
-  #turn = 0;
-  #turning: Promise<void> = Promise.resolve();
-  #opening = 0;
-  #wanted = new AbortController();
+  readonly #engine: Engine;
   #news: NodeJS.Timeout | undefined;
 
-  constructor(host: CatFriendsHost) {
+  constructor(host: CatFriendsHost, rehearsed?: Rehearsed) {
     const air = new Air((level, message, fields) => host.log(level, message, fields));
     this.#home = new Home(host, new StateStore(host.storage), air);
     const listen = () => this.#listener.catchUp();
@@ -49,6 +43,7 @@ export class CatFriends {
     this.#listener = new Listener(this.#home, new Inbox(this.#home), this.groups, (friend, words) => this.post.foundInRoom(friend, words));
     this.page = new Page(this, this.#home);
     this.#rounds = new Rounds(this.#home);
+    this.#engine = new Engine(this.#home, rehearsed);
     air.onNews = () => {
       clearTimeout(this.#news);
       this.#news = setTimeout(() => void listen().then(() => this.post.flush()).catch((error) => host.log('error', 'cat friends: could not see to the news', { error: String(error) })), SETTLES_MS);
@@ -66,11 +61,11 @@ export class CatFriends {
   async start(): Promise<void> {
     const { host } = this.#home;
     void this.stop();
-    const turn = this.#turn;
+    const still = this.#engine.unchanged();
     const text = async (key: string) => String((await host.config.get(key)) ?? '').trim();
     const keys = ['homeName', 'receptionCat', 'relayUrl', 'openDoor', 'autoReply', 'roundMinutes'] as const;
     const [homeName = '', receptionCat = '', relayUrl = '', openDoor, autoReply, roundMinutes] = await Promise.all(keys.map(text));
-    if (turn !== this.#turn) return;
+    if (!still()) return;
     if (!homeName || !receptionCat || !/^https?:\/\//.test(relayUrl)) {
       this.#home.problem = '先填好对方看到的名字、值班猫和中继地址';
       return;
@@ -84,65 +79,29 @@ export class CatFriends {
       roundMinutes: Number(roundMinutes) || DEFAULT_ROUND_MINUTES,
     };
     this.#home.settings = settings;
-    this.#open(settings);
-  }
-
-  #open(settings: Settings): void {
-    const home = this.#home;
-    const turn = ++this.#turn;
-    const { signal } = (this.#wanted = new AbortController());
-    home.problem = '后台程序正在启动。第一次要先下载，等一两分钟';
-    this.#opening++;
-    this.#turning = this.#turning
-      .then(async () => {
-        const program = await programIn(join(home.host.dataPath, 'air/programs'), VERSION, signal);
-        if (turn !== this.#turn) return;
-        const directory = join(home.host.dataPath, 'air/home');
-        const before = await home.state.before();
-        if (before) await home.state.begin(await moveIn(home.air, program, directory, join(home.host.dataPath, 'identity.key'), before, settings, (catId) => home.signedBy(catId)));
-        await home.air.start(program, directory);
-        await this.#introduce(settings);
-        if (turn !== this.#turn) return;
-        home.problem = null;
-        home.air.onNews();
-      })
-      .catch((error: Error) => {
-        home.host.log('error', 'cat friends: start failed', { error: String(error) });
-        if (turn === this.#turn) home.problem = error.message;
-        return home.air.stop();
-      })
-      .finally(() => this.#opening--);
-  }
-
-  /** What others learn about this home: its name, the cat on duty, and whoever has written to them. */
-  async #introduce({ homeName, receptionCat, relayUrl, openDoor }: Settings): Promise<void> {
-    const { air } = this.#home;
-    await air.put('/relay/config', { relayUrl, deviceName: homeName });
-    await air.patch('/friends/profile', { activated: true, displayName: homeName, acceptRequests: openDoor, lanEnabled: false });
-    await air.patch('/friends/profile', { defaultCatId: await this.#home.signedBy(receptionCat) });
-    this.#home.deviceId = (await air.get<AirPeople>('/friends')).deviceId;
+    this.#engine.open(settings);
   }
 
   stop(): Promise<void> {
-    this.#turn++;
-    this.#wanted.abort();
     clearTimeout(this.#news);
-    this.#home.online.clear();
-    this.#home.settings = null;
-    this.#home.problem = '插件没有在运行';
-    this.#turning = this.#turning.then(() => this.#home.air.stop());
-    return this.#turning;
+    return this.#engine.stop();
+  }
+
+  /** The version of that program that runs here, and one that was tried and does not go with this plugin. */
+  async version() {
+    const { version, refused } = (await this.#home.state.read()).air ?? { version: VERSION };
+    return { version, refused };
   }
 
   /** Runs every few minutes at no model cost: takes over and sends what was waiting, and starts a round when one is due. */
   async tick(now?: number) {
-    const { settings, air } = this.#home;
-    // It ended, or could not start. Once it is up, what came in meanwhile is seen to right away.
-    if (settings && !air.running && !this.#opening) this.#open(settings);
+    this.#engine.keepGoing();
     await this.#listener.catchUp();
     await this.groups.calls.tick();
     await this.#home.state.forgetPictures();
     await this.post.flush();
+    // It takes a while, and the timer has other things to see to.
+    this.#engine.follow();
     return await this.#rounds.walk(now);
   }
 
