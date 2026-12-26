@@ -65,7 +65,7 @@ export class Engine {
         if (version !== last) await keepCopy(place, last);
         await home.air.start(program, directory);
         await this.#introduce(settings);
-        if (next && (await this.#held()) !== held) throw new Error('好友和群没有都跟过去');
+        if (next && (await this.#held()) !== held) throw new Error('猫咖号、好友和群没有都跟过去');
         if (turn !== this.#turn) return;
         if (version !== last) await home.state.change((s) => void (s.air = { version, lookedAt: s.air?.lookedAt ?? 0 }));
         home.problem = null;
@@ -84,11 +84,11 @@ export class Engine {
       .finally(() => this.#opening--);
   }
 
-  /** Those we would miss. */
+  /** Who we are to others, and those we would miss. */
   async #held(): Promise<string> {
     const { air } = this.#home;
-    const [{ friends }, { groups }] = await Promise.all([air.get<AirPeople>('/friends'), air.get<{ groups: AirGroup[] }>('/groups')]);
-    return [...friends.map((f) => f.deviceId), ...groups.map((g) => g.id)].sort().join();
+    const [{ deviceId, friends }, { groups }] = await Promise.all([air.get<AirPeople>('/friends'), air.get<{ groups: AirGroup[] }>('/groups')]);
+    return [deviceId, ...friends.map((f) => f.deviceId).sort(), ...groups.map((g) => g.id).sort()].join();
   }
 
   #refuse(version: string, { message }: Error): Promise<void> {
