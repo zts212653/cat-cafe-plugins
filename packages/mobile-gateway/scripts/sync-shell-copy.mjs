@@ -1,14 +1,13 @@
 // Rebuild the packaged offline subset from the same export served by GET /api/ui/shell-copy.
 // node scripts/sync-shell-copy.mjs <host-export.json> [--check]
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const target = new URL('../ios/CatCafeKit/Sources/CatCafeKit/Resources/todo-shell-copy-fallback.json', import.meta.url);
-const [source, mode] = process.argv.slice(2);
-if (!source || (mode && mode !== '--check')) throw new Error('Expected <host-export.json> [--check]');
-const { v, version, entries } = JSON.parse(readFileSync(source, 'utf8'));
-if (v !== 1 || !version || !entries) throw new Error('Unsupported shell-copy export');
+const pkg = fileURLToPath(new URL('../', import.meta.url));
 
-const namespaces = new Set([
+export const namespaces = new Set([
   'approvalEffectCopy', 'approvalHistoryCopy', 'approvalMemberCopy', 'approvalResultLineCopy',
   'chatApprovalReceiptCopy', 'chatComposerCopy', 'clipboardCopy', 'composerContextCopy', 'composerRoutingCopy',
   'conversationViewCopy', 'decisionResultCopy', 'domainApprovalCopy', 'effortCopy', 'handledHistoryCopy',
@@ -18,7 +17,7 @@ const namespaces = new Set([
   'quotaCardCopy', 'quotaPinCopy', 'replyBodyCopy', 'replyLayersCopy', 'scheduleApprovalCopy', 'subexecutionCopy', 'threadActionsCopy', 'threadProposalCopy',
   'workConversationCopy', 'worksPanelCopy', 'workspaceToolsCopy',
 ]);
-const individualKeys = new Set([
+export const individualKeys = new Set([
   // A task's state and whether it waits on him, as the desktop's schedule words them.
   'scheduleCopy.needsJudgment', 'scheduleCopy.status.blocked', 'scheduleCopy.status.doing', 'scheduleCopy.status.done',
   'scheduleCopy.status.todo',
@@ -33,6 +32,9 @@ const individualKeys = new Set([
   'memoryMatterDetailCopy.replaced', 'memoryMatterDetailCopy.retiredEntry', 'memoryMatterDetailCopy.thread',
   'memoryMatterDetailCopy.threadOnly', 'memoryMatterDetailCopy.unknownAuthor', 'memoryMatterDetailCopy.watcher',
   'memoryMatterDetailCopy.you', 'memoryNotesLabels.watcherSummary', 'memoryNotesWords.sourceChanged',
+
+  // A whisper's mark and an outside person's chat app on a message (Task 640 a/c), as the desktop words them.
+  'messageWhisperCopy.to', 'messageWhisperCopy.revealed', 'connectorSenderCopy.external',
 
   // Phone dictation (F124 1372) reuses the desktop microphone wording.
   'connectionCopy.open', 'microphoneCopy.noTranscript', 'microphoneCopy.opening', 'microphoneCopy.recording',
@@ -178,21 +180,92 @@ const individualKeys = new Set([
   'workspaceV3Copy.stopNamed',
   'workspaceV3Copy.trajectoryNamed',
 ]);
-const selected = Object.entries(entries).filter(([key]) => namespaces.has(key.split('.')[0]) || individualKeys.has(key));
-const included = new Set(selected.map(([key]) => key.split('.')[0]));
-for (const name of namespaces) if (!included.has(name)) throw new Error('Missing namespace ' + name);
-// A key the desktop has dropped stays as bundled while the app still draws it; say so, so its view gets moved over.
-const bundled = JSON.parse(readFileSync(target, 'utf8')).entries;
-for (const key of individualKeys) {
-  if (entries[key]) continue;
-  if (!bundled[key]) throw new Error('Missing key ' + key);
-  selected.push([key, bundled[key]]);
-  console.warn('Dropped by the desktop, still drawn here:', key);
+// Dropped by the desktop, still drawn here: kept as bundled until each view moves to a desktop key. A sync keeps this
+// list exact, so it is where the phone and the desktop word the same thing differently.
+export const droppedByDesktop = new Set([
+  // The composer's button that turns dictation on.
+  'connectionCopy.open',
+  // The attention card's accountability lines and collective result, and two of its kinds.
+  'mailboxEntryCopy.accountabilityHint', 'mailboxEntryCopy.accountabilityProject', 'mailboxEntryCopy.accountabilityRequester',
+  'mailboxEntryCopy.collectiveResultReady', 'mailboxV2Copy.nonApprovalKinds.collective',
+  'mailboxV2Copy.nonApprovalKinds.content_review',
+  // Peek words only the interpolated key in AppModel+Asks `say(_:)` could still reach.
+  'homeConstellationCopy.peek.ignoreCancel', 'homeConstellationCopy.peek.ignoreConfirm',
+  'homeConstellationCopy.peek.ignoreReasonLabel', 'homeConstellationCopy.peek.ignoreReasonPlaceholder',
+]);
+
+/**
+ * How the app draws a key: `'named'` when its code spells the key out, the prefix when the key is built on it
+ * (`"ns.part." + x`, `"ns.part\(x)"`, `'ns.part.' + x`, `` `ns.part.${x}` ``), `undefined` when nothing does. It reads
+ * the app's Swift and the gateway's TypeScript (which sends the phone keys to draw). Any literal counts, so this errs
+ * on keeping.
+ */
+export function appDrawing() {
+  const named = new Set();
+  const prefixes = new Set();
+  for (const dir of ['ios/CatCafe', 'ios/CatCafeKit/Sources', 'src']) {
+    for (const file of readdirSync(join(pkg, dir), { recursive: true })) {
+      if (!file.endsWith('.swift') && !file.endsWith('.ts')) continue;
+      const source = readFileSync(join(pkg, dir, file), 'utf8');
+      for (const [, , path, end] of source.matchAll(/(["'`])([a-z][A-Za-z0-9]*(?:\.[^\s"'`\\.${}()]+)*\.?)(\\\(|\$\{|\1)/g)) {
+        if (!path.includes('.')) continue;
+        if (end.length === 1 && !path.endsWith('.')) named.add(path);
+        else prefixes.add(path);
+      }
+    }
+  }
+  return (key) => (named.has(key) ? 'named' : [...prefixes].find((prefix) => key.startsWith(prefix)));
 }
-const snapshot = JSON.stringify({ v, version, entries: Object.fromEntries(selected) }, null, 2) + '\n';
-if (mode === '--check') {
-  if (readFileSync(target, 'utf8') !== snapshot) throw new Error('Rebuild the mobile shell-copy subset');
-} else {
-  writeFileSync(target, snapshot);
+
+/**
+ * The subset of the host's export the app packages. A key the desktop has dropped stays as bundled while the app still
+ * draws it, so its card never shows the raw key. Each such key has to be in `droppedByDesktop`: a newly dropped one stops
+ * the sync until someone lists it (and moves its view over) or stops drawing it, and so does a listed one gone stale.
+ */
+export function rebuild({ v, version, entries }, bundled, drawnBy) {
+  if (v !== 1 || !version || !entries) throw new Error('Unsupported shell-copy export');
+  const selected = Object.entries(entries).filter(([key]) => namespaces.has(key.split('.')[0]) || individualKeys.has(key));
+  const included = new Set(selected.map(([key]) => key.split('.')[0]));
+  for (const name of namespaces) if (!included.has(name)) throw new Error('Missing namespace ' + name);
+  for (const key of individualKeys) if (!entries[key] && !bundled[key]) throw new Error('Missing key ' + key);
+
+  const how = (key) => {
+    const drawn = drawnBy(key);
+    if (drawn === 'named') return 'named in the code';
+    if (drawn) return `built on "${drawn}"`;
+    return individualKeys.has(key) ? 'in individualKeys' : undefined;
+  };
+  const unlisted = Object.keys(bundled).filter((key) => !entries[key] && !droppedByDesktop.has(key) && how(key));
+  if (unlisted.length) {
+    throw new Error(
+      "The desktop's export lacks keys the app draws. One it has yet to add: sync once it does. One it dropped: keep it " +
+        'in droppedByDesktop and move its view to a desktop key, or stop drawing it.\n' +
+        unlisted.map((key) => `  ${key} (${how(key)})`).join('\n'),
+    );
+  }
+  const stale = [...droppedByDesktop].flatMap((key) => {
+    if (entries[key]) return [`  ${key} (the desktop has it again)`];
+    if (!bundled[key]) return [`  ${key} (not bundled either)`];
+    return drawnBy(key) ? [] : [`  ${key} (drawn nowhere here)`];
+  });
+  if (stale.length) throw new Error('Unlist from droppedByDesktop:\n' + stale.join('\n'));
+
+  for (const key of droppedByDesktop) selected.push([key, bundled[key]]);
+  const notes = [...droppedByDesktop].map((key) => 'Dropped by the desktop, still drawn here: ' + key);
+  const snapshot = JSON.stringify({ v, version, entries: Object.fromEntries(selected) }, null, 2) + '\n';
+  return { snapshot, count: selected.length, notes };
 }
-console.log(version, selected.length, 'mobile keys');
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const [source, mode] = process.argv.slice(2);
+  if (!source || (mode && mode !== '--check')) throw new Error('Expected <host-export.json> [--check]');
+  const host = JSON.parse(readFileSync(source, 'utf8'));
+  const { snapshot, count, notes } = rebuild(host, JSON.parse(readFileSync(target, 'utf8')).entries, appDrawing());
+  for (const note of notes) console.warn(note);
+  if (mode === '--check') {
+    if (readFileSync(target, 'utf8') !== snapshot) throw new Error('Rebuild the mobile shell-copy subset');
+  } else {
+    writeFileSync(target, snapshot);
+  }
+  console.log(host.version, count, 'mobile keys');
+}

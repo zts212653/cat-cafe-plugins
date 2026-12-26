@@ -23,6 +23,8 @@ struct LeadReplyView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if startsRun { NamePlate(cat: cat, at: message.at, messageId: message.id) }
+            // Inside the reply, so a run's pull-up below keeps it clear and the highlight takes it in.
+            if message.whisperTo != nil { WhisperMark(message: message) }
             if let quote = message.quote { QuoteBlock(text: quote.text) }
             if let process = message.process {
                 ProcessCard(messageId: message.id, process: process, store: store)

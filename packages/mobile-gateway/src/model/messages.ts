@@ -60,6 +60,8 @@ export interface UpstreamMessage {
   readonly variant?: string;
   readonly visibility?: string;
   readonly whisperTo?: readonly string[];
+  /** When a whisper was made public (the desktop's 「已揭秘」). */
+  readonly revealedAt?: number;
   readonly replyTo?: string;
   /** The helpers this reply sent off, as the host counts them (`include=subexecutions`). */
   readonly subexecutions?: unknown;
@@ -156,6 +158,11 @@ function guestName(m: UpstreamMessage): string | undefined {
   return label && speaker && speaker !== label ? `${label} · ${speaker}` : (label ?? speaker);
 }
 
+/** The chat app a person wrote from, as the desktop words it after the name (`External · 飞书`): its label, else its id. */
+function chatAppOf(m: UpstreamMessage): string | undefined {
+  return m.from?.kind === 'external' ? m.source?.label || m.from.connectorId || undefined : undefined;
+}
+
 interface QuoteAttachment {
   readonly kind?: string;
   readonly text?: string;
@@ -242,13 +249,21 @@ export function mapMessage(
     const catId = catIdOf(m) ?? 'unknown';
     const { name, model } = cats(catId);
     author = { kind: 'cat', catId, name, ...(model ? { model } : {}) };
+  } else if (cls === 'guest') {
+    const name = guestName(m);
+    const via = chatAppOf(m);
+    author = { kind: 'guest', ...(name ? { name } : {}), ...(via ? { via } : {}) };
   } else {
-    const name = cls === 'guest' ? guestName(m) : m.source?.label;
+    const name = m.source?.label;
     author = { kind: cls, ...(name ? { name } : {}) };
   }
   const earlier = split ? split.earlier.map((e) => ({ text: e.text })) : [];
   const replyTurn = cls === 'cat' ? replyTurnOf(m, text) : undefined;
   const whisperTo = m.visibility === 'whisper' && Array.isArray(m.whisperTo) ? m.whisperTo.filter((id) => typeof id === 'string' && id) : [];
+  const whisperCats = whisperTo.map((id) => {
+    const { name, model } = cats(id);
+    return { id, name, ...(model ? { model } : {}) };
+  });
   return {
     id: m.id,
     // A UUID compared case-insensitively; always lowercase toward the phone (protocol, send endpoint).
@@ -265,7 +280,8 @@ export function mapMessage(
     process: cls === 'cat' ? processOf(earlier, m.toolEvents) : null,
     ...(subagents ? { subagents } : {}),
     ...(replyTurn ? { replyTurn } : {}),
-    ...(whisperTo.length ? { whisperTo } : {}),
+    ...(whisperTo.length ? { whisperTo, whisperCats } : {}),
+    ...(whisperTo.length && typeof m.revealedAt === 'number' && m.revealedAt > 0 ? { whisperRevealed: true as const } : {}),
   };
 }
 

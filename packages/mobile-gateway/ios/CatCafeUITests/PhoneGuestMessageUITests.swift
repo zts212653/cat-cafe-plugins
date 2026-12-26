@@ -80,6 +80,10 @@ final class PhoneGuestMessageUITests: XCTestCase {
         waitForLabel(element("guestName-" + sent), containing: "猫猫好友")
         wait(messageText("晒得肚皮发烫"))
         waitForLabel(element("guestName-" + person), containing: "小林")
+        try shot("guest-person")
+        // The chat app the person wrote from, as the desktop's sender role; a plugin's letter has none.
+        waitForLabel(element("guestName-" + person), containing: "External · 示例聊天")
+        XCTAssertFalse(element("guestName-" + letter).label.contains("External"), "a plugin's letter names no chat app")
         wait(messageText("周五那顿饭改到六点"))
         wait(text("示例：这条是系统提示"))
         try shot("guest-messages")
