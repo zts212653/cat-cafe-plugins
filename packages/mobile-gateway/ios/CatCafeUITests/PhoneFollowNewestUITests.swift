@@ -125,14 +125,15 @@ final class PhoneFollowNewestUITests: XCTestCase {
 
     func testScrollingUpThroughOlderPagesSkipsNothing() throws {
         let mark = "页-\(Int.random(in: 1000...9999))"
-        try seed(mark, 90)
+        try seed(mark, 180)
         try open()
-        var reached = 91
-        for step in 1...30 where reached > 12 {
+        var reached = 181
+        for step in 1...60 where reached > 12 {
             let numbers = try shown(mark).compactMap { Int($0.words.filter(\.isNumber).dropFirst(4)) }
-            let (first, last) = (try XCTUnwrap(numbers.min()), try XCTUnwrap(numbers.max()))
-            if last < reached - 1 { try shot("follow-pages-skipped") }
-            XCTAssertGreaterThanOrEqual(last, reached - 1, "step \(step): from \(reached) it went on at \(last)")
+            guard let first = numbers.min(), let last = numbers.max(), last >= reached - 1 else {
+                try shot("follow-pages-skipped")
+                return XCTFail("step \(step): from \(reached) it went on at \(numbers)")
+            }
             reached = min(reached, first)
             drag(from: 0.32, to: 0.7, hold: 0.1)
             sleep(1)

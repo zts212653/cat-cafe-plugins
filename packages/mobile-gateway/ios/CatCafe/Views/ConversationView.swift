@@ -714,9 +714,14 @@ struct ConversationScreen: View {
     private func loadOlder(_ proxy: ScrollViewProxy) async {
         let oldest = store.messages.first?.id
         let first = store.rows.first { if case .message = $0 { true } else { false } }?.id
-        await store.loadOlder()
+        await store.loadOlder {
+            // Under a finger the list does not stay where it is put: the finger's next move takes it back to where it was,
+            // which is now the top of what came in, a page too far up.
+            while viewport.touched { try? await Task.sleep(for: .milliseconds(50)) }
+        }
         guard store.messages.first?.id != oldest else { return }
-        let following = viewport.follow.following && !viewport.touched
+        // The finger is only just off: that the reader left the newest message may not have been noted yet.
+        let following = viewport.follow.following && viewport.nearBottom
         let top = store.rows.first { row in
             if case .message = row { viewport.visibleRows.contains(row.id) } else { false }
         }?.id ?? first
@@ -725,7 +730,10 @@ struct ConversationScreen: View {
         viewport.placing = true
         viewport.list?.layOutPage()
         viewport.placing = false
-        if following { bringToNewest(proxy, animated: false) } else if let top { proxy.scrollTo(top, anchor: .top) }
+        if following {
+            viewport.follow.landed(version: store.version)
+            bringToNewest(proxy, animated: false)
+        } else if let top { proxy.scrollTo(top, anchor: .top) }
         viewport.list?.layOutPage()
     }
 
