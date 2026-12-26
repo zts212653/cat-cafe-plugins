@@ -1,5 +1,6 @@
 import CatCafeKit
 import SwiftUI
+import UIKit
 
 /// One conversation. Its presentation comes from `conversation.presentation`: a lead
 /// conversation reads as bubbles with each reply's process folded into a card, and
@@ -39,9 +40,19 @@ struct ConversationScreen: View {
     /// can keep the lazy stack resizing while scrolling to an older message.
     private final class Viewport {
         var visibleRows: Set<String> = []
-        var atBottom = true
+        var follow = FollowNewest()
+        var settling: Task<Void, Never>?
+        /// Opened at an older message: until the list is there, what comes in must not take it to the bottom.
+        var atFocus = false
+        /// The list's own scroll view, asked whether a finger has it. SwiftUI's phases cannot tell: a finger that lands
+        /// during a scroll of ours goes unreported until it moves, and a scroll begun under it reports the list at rest
+        /// when it ends, though the finger still drags.
+        weak var list: UIScrollView?
+        var touched: Bool { list.map { $0.isTracking || $0.isDragging || $0.isDecelerating } ?? false }
         var pagingReady = false
         var nearTop = false
+        /// An older page is laid out and the list not yet back where it was: what is reported then is not the reader's place.
+        var placing = false
     }
     @State private var viewport = Viewport()
     @Environment(\.scenePhase) private var scenePhase
@@ -204,6 +215,8 @@ struct ConversationScreen: View {
             if app.mentionCats.isEmpty || app.mentionPanelCats.isEmpty { Task { await app.refreshCats() } }
         }
         .onDisappear {
+            viewport.settling?.cancel()
+            viewport.follow.rest(version: store.version)
             store.leftEnd()
             if !embeddedAsGeneral && !embeddedInWorkSheet {
                 app.didClose(store.id)
@@ -527,6 +540,7 @@ struct ConversationScreen: View {
                         .id("bottom")
                 }
                 .scrollTargetLayout()
+                .background(ListFinder { viewport.list = $0 })
                 .padding(.horizontal, 16)
                 .padding(.top, 14)
                 .padding(.bottom, 10)
@@ -539,9 +553,17 @@ struct ConversationScreen: View {
                 if let shown = readWhileViewing { store.showed(shown) }
             }
             .modifier(ScrollEdges { top, bottom in
+                guard !viewport.placing else { return }
                 viewport.nearTop = top
-                viewport.atBottom = bottom
+                viewport.follow.reached(bottom: bottom, version: store.version)
                 maybeLoadOlder(proxy)
+            } onHeld: { held in
+                if held {
+                    viewport.settling?.cancel()
+                    viewport.follow.grabbed(version: store.version)
+                } else {
+                    letGo(proxy)
+                }
             })
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
@@ -553,18 +575,23 @@ struct ConversationScreen: View {
                 }
             )
             .onChange(of: store.version) {
-                guard viewport.atBottom, highlightId == nil else { return }
-                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("bottom", anchor: .bottom) }
+                guard !headedToAnOlderMessage, viewport.follow.arrived(version: store.version) else { return }
+                bringToNewest(proxy)
             }
             .onChange(of: store.pending.count) { old, new in
                 // The owner just sent: always follow to the bottom.
-                if new > old { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("bottom", anchor: .bottom) } }
+                if new > old {
+                    viewport.follow.wrote()
+                    bringToNewest(proxy)
+                }
             }
             .task {
                 if let target = focusMessageId {
+                    viewport.atFocus = false
                     await store.loadIfNeeded()
                     guard !Task.isCancelled else { return }
                     await scroll(to: target, proxy: proxy)
+                    viewport.atFocus = true
                 } else {
                     // The first layout passes of a long list settle over a few frames; a single
                     // scroll before them is lost, so land on the newest message across them.
@@ -573,7 +600,7 @@ struct ConversationScreen: View {
                         guard !Task.isCancelled else { return }
                         proxy.scrollTo("bottom", anchor: .bottom)
                     }
-                    viewport.atBottom = true
+                    viewport.follow.landed(version: store.version)
                     // Content shown from the cache is refreshed in the background.
                     let hadMessages = !store.messages.isEmpty
                     await store.loadIfNeeded()
@@ -585,15 +612,62 @@ struct ConversationScreen: View {
                             guard !Task.isCancelled else { return }
                             proxy.scrollTo("bottom", anchor: .bottom)
                         }
-                        viewport.atBottom = true
+                        viewport.follow.landed(version: store.version)
                     }
                 }
                 try? await Task.sleep(for: .milliseconds(700))
                 guard !Task.isCancelled else { return }
                 viewport.pagingReady = true
-                // Only a short conversation that fits on screen pages right away.
-                if viewport.atBottom { maybeLoadOlder(proxy) }
+                // Only a short conversation that fits on screen pages right away. The list itself is asked: the last
+                // report can be from before it was at the newest message.
+                if let list = viewport.list { viewport.nearTop = list.above < ScrollEdges.topReach }
+                if viewport.follow.following { maybeLoadOlder(proxy) }
             }
+        }
+    }
+
+    /// The list is on its way to an older message, or shows the one it was sent to: nothing takes it to the bottom but
+    /// the owner writing.
+    private var headedToAnOlderMessage: Bool {
+        highlightId != nil || (focusMessageId != nil && !viewport.atFocus)
+    }
+
+    /// A long message is measured over several frames, more of them on a busy phone, and until then a scroll stops
+    /// short of its end: scroll until the bottom stays in reach. Never under a finger: it waits for a tap to be over, and
+    /// a drag cancels it.
+    private func bringToNewest(_ proxy: ScrollViewProxy, animated: Bool = true) {
+        func scroll(animated: Bool = true) {
+            if viewport.touched { return }
+            withAnimation(animated ? .easeOut(duration: 0.2) : nil) { proxy.scrollTo("bottom", anchor: .bottom) }
+        }
+        scroll(animated: animated)
+        viewport.settling?.cancel()
+        viewport.settling = Task {
+            var inReach = 0, tries = 0
+            while inReach < 3, tries < 20 {
+                try? await Task.sleep(for: .milliseconds(150))
+                guard !Task.isCancelled else { return }
+                if viewport.touched { continue }
+                tries += 1
+                let there = viewport.list.map { $0.below < ScrollEdges.bottomReach } ?? viewport.follow.nearBottom
+                if there { viewport.follow.reached(bottom: true, version: store.version) }
+                inReach = there ? inReach + 1 : 0
+                if inReach < 3 { scroll() }
+            }
+            viewport.follow.settled(version: store.version)
+        }
+    }
+
+    /// The list is reported at rest after a drag: once no finger has it, it goes on from where it is.
+    private func letGo(_ proxy: ScrollViewProxy) {
+        viewport.settling?.cancel()
+        viewport.settling = Task {
+            while viewport.touched {
+                try? await Task.sleep(for: .milliseconds(50))
+                guard !Task.isCancelled else { return }
+            }
+            guard viewport.follow.released(version: store.version) else { return }
+            if headedToAnOlderMessage { viewport.follow.rest(version: store.version) } else { bringToNewest(proxy) }
         }
     }
 
@@ -620,11 +694,24 @@ struct ConversationScreen: View {
         Task { await loadOlder(proxy) }
     }
 
-    /// Loads one older page and keeps the message that was on top where it was.
+    /// Loads one older page and leaves the reader where they were: at the newest message, when the conversation was short
+    /// enough to show both ends, or at the message on top.
     private func loadOlder(_ proxy: ScrollViewProxy) async {
-        let anchor = store.rows.first(where: { if case .message = $0 { true } else { false } })?.id
+        let oldest = store.messages.first?.id
+        let first = store.rows.first { if case .message = $0 { true } else { false } }?.id
         await store.loadOlder()
-        if let anchor { proxy.scrollTo(anchor, anchor: .top) }
+        guard store.messages.first?.id != oldest else { return }
+        let following = viewport.follow.following && !viewport.touched
+        let top = store.rows.first { row in
+            if case .message = row { viewport.visibleRows.contains(row.id) } else { false }
+        }?.id ?? first
+        // A scroll goes by the last layout. Without the new rows in it, it ends at the first of them, a page too far up;
+        // so they are laid out now, and the list is back in place before anything is drawn.
+        viewport.placing = true
+        viewport.list?.layOutPage()
+        viewport.placing = false
+        if following { bringToNewest(proxy, animated: false) } else if let top { proxy.scrollTo(top, anchor: .top) }
+        viewport.list?.layOutPage()
     }
 
     @ViewBuilder private var emptyState: some View {
@@ -653,10 +740,12 @@ struct ConversationScreen: View {
         // A folded memory receipt is drawn under the row that carries it.
         let carrier = store.carrierId(of: messageId)
         let target = store.messages.first { $0.id == carrier } ?? message
+        viewport.settling?.cancel()
         highlightId = target.id
         try? await Task.sleep(for: .milliseconds(150))
         withAnimation { proxy.scrollTo(ConversationRow.message(target).id, anchor: .center) }
         try? await Task.sleep(for: .seconds(4))
+        viewport.follow.rest(version: store.version)
         withAnimation(.easeOut(duration: 0.6)) { highlightId = nil }
     }
 
@@ -843,29 +932,80 @@ struct ConversationScreen: View {
     }
 }
 
+private extension UIScrollView {
+    /// What there is to scroll above what is on screen, and below it.
+    var above: CGFloat { bounds.minY + adjustedContentInset.top }
+    var below: CGFloat { contentSize.height + adjustedContentInset.bottom - bounds.maxY }
+
+    /// Lays out now the page the list is in, and nothing behind it or over it.
+    func layOutPage() {
+        var page: UIResponder? = self
+        while let responder = page, !(responder is UIViewController) { page = responder.next }
+        (page as? UIViewController)?.view.layoutIfNeeded()
+    }
+}
+
+/// Behind a scroll view's content: finds the scroll view it is in.
+private struct ListFinder: UIViewRepresentable {
+    let found: (UIScrollView) -> Void
+
+    final class Finder: UIView {
+        var found: ((UIScrollView) -> Void)?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            var above = window == nil ? nil : superview
+            while let view = above, !(view is UIScrollView) { above = view.superview }
+            if let list = above as? UIScrollView { found?(list) }
+        }
+    }
+
+    func makeUIView(context: Context) -> Finder {
+        let view = Finder()
+        view.isUserInteractionEnabled = false
+        view.found = found
+        return view
+    }
+
+    func updateUIView(_ view: Finder, context: Context) {}
+}
+
 /// A lazy stack revises its estimated height as native text cells are measured.
 /// Feed only edge crossings back into the conversation, never every intermediate height.
 /// iOS 18 can observe the scroll position; on iOS 17 nothing is reported (paging is a button).
 private struct ScrollEdges: ViewModifier {
     var onChange: (_ nearTop: Bool, _ nearBottom: Bool) -> Void
+    /// A finger takes the list (true); it is off and the list has stopped gliding (false).
+    var onHeld: (Bool) -> Void
 
     static var observable: Bool {
         if #available(iOS 18.0, *) { return true }
         return false
     }
 
+    /// How close to the oldest loaded message, and to the end of the newest, counts as there.
+    static let topReach: CGFloat = 240
+    static let bottomReach: CGFloat = 120
+
     private struct Edges: Equatable {
         let top: Bool
         let bottom: Bool
     }
 
+    @available(iOS 18.0, *)
+    private static func held(_ phase: ScrollPhase) -> Bool { phase == .interacting || phase == .decelerating }
+
     func body(content: Content) -> some View {
         if #available(iOS 18.0, *) {
             content.onScrollGeometryChange(for: Edges.self) { geometry in
-                Edges(top: geometry.visibleRect.minY < 240,
-                      bottom: geometry.contentSize.height - geometry.visibleRect.maxY < 120)
+                Edges(top: geometry.visibleRect.minY < Self.topReach,
+                      bottom: geometry.contentSize.height - geometry.visibleRect.maxY < Self.bottomReach)
             } action: { _, edges in
                 onChange(edges.top, edges.bottom)
+            }
+            .onScrollPhaseChange { old, new in
+                let held = Self.held(new)
+                if held != Self.held(old) { onHeld(held) }
             }
         } else {
             content
