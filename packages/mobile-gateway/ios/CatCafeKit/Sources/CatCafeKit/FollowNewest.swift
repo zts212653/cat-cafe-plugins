@@ -56,6 +56,13 @@ public struct FollowNewest: Equatable, Sendable {
         return false
     }
 
+    /// An older page goes in above. True: the list belongs at the newest message, else at the message on top. A finger
+    /// that is off counts first, though its `released` is yet to come: which of the two is first must not matter.
+    public mutating func olderPageGoesIn(version: Int, nearBottom: Bool) -> Bool {
+        _ = released(version: version, nearBottom: nearBottom)
+        return following
+    }
+
     /// Where the list is now is where the reader wants it.
     public mutating func rest(version: Int, nearBottom: Bool) {
         self.nearBottom = nearBottom

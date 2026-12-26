@@ -80,6 +80,42 @@ final class FollowNewestTests: XCTestCase {
         XCTAssertTrue(list.arrived(version: 3), "though it was long, and measured only then")
     }
 
+    /// Both wait for the finger to be off, and either can be first: the older page going in, or `released`.
+    func testAnOlderPageGoesByWhereTheFingerLeftTheListWhicheverIsFirst() {
+        // Seen on the phone: back at the bottom, with nothing reported since the list was away from it.
+        var returned = FollowNewest(version: 1)
+        returned.grabbed(version: 1)
+        returned.reached(bottom: false, version: 1)
+        var other = returned
+        XCTAssertTrue(returned.olderPageGoesIn(version: 1, nearBottom: true), "taken to the message on top")
+        XCTAssertFalse(returned.released(version: 1, nearBottom: true), "the page has seen to it")
+        XCTAssertTrue(returned.arrived(version: 2))
+        XCTAssertFalse(other.released(version: 1, nearBottom: true))
+        XCTAssertTrue(other.olderPageGoesIn(version: 1, nearBottom: true))
+
+        // And the other way round: away from the bottom, last reported to be there.
+        var left = FollowNewest(version: 1)
+        left.grabbed(version: 1)
+        left.reached(bottom: true, version: 1)
+        other = left
+        XCTAssertFalse(left.olderPageGoesIn(version: 1, nearBottom: false), "pulled back to the newest message")
+        XCTAssertFalse(left.released(version: 1, nearBottom: false))
+        XCTAssertFalse(left.arrived(version: 2))
+        XCTAssertFalse(other.released(version: 1, nearBottom: false))
+        XCTAssertFalse(other.olderPageGoesIn(version: 1, nearBottom: false))
+    }
+
+    /// A long message is still being measured: the bottom is a screen away, and the reader did not leave it.
+    func testAnOlderPageWithNoFingerInvolvedChangesNothing() {
+        var list = FollowNewest(version: 1)
+        XCTAssertTrue(list.arrived(version: 2))
+        list.reached(bottom: false, version: 2)
+        XCTAssertTrue(list.olderPageGoesIn(version: 2, nearBottom: false))
+        list.settled(version: 2)
+        list.reached(bottom: false, version: 2)
+        XCTAssertFalse(list.olderPageGoesIn(version: 2, nearBottom: true))
+    }
+
     /// A jump to a quoted message takes over from a drag that was still ending.
     func testComingToRestElsewhereEndsTheDrag() {
         var list = FollowNewest(version: 1)

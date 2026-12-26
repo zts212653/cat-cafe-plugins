@@ -123,23 +123,58 @@ final class PhoneFollowNewestUITests: XCTestCase {
         }
     }
 
+    /// Drags up through the messages that hold `mark`, from what is on screen (`start`: the one before must be) to its
+    /// first ones, and fails where one was skipped.
+    private func goUp(through mark: String, from start: Int? = nil, label: String) throws {
+        var reached = start
+        for step in 1...60 where (reached ?? .max) > 12 {
+            let numbers = try shown(mark).compactMap { Int($0.words.filter(\.isNumber).dropFirst(4)) }
+            guard let first = numbers.min(), let last = numbers.max(), last >= (reached ?? 1) - 1 else {
+                try shot("\(label)-skipped")
+                return XCTFail("step \(step): from \(reached ?? 0) it went on at \(numbers)")
+            }
+            reached = min(reached ?? first, first)
+            drag(from: 0.32, to: 0.7, hold: 0.1)
+            sleep(1)
+        }
+        try shot(label)
+        XCTAssertLessThanOrEqual(reached ?? .max, 12, "never got to the older pages")
+    }
+
     func testScrollingUpThroughOlderPagesSkipsNothing() throws {
         let mark = "页-\(Int.random(in: 1000...9999))"
         try seed(mark, 180)
         try open()
-        var reached = 181
-        for step in 1...60 where reached > 12 {
-            let numbers = try shown(mark).compactMap { Int($0.words.filter(\.isNumber).dropFirst(4)) }
-            guard let first = numbers.min(), let last = numbers.max(), last >= reached - 1 else {
-                try shot("follow-pages-skipped")
-                return XCTFail("step \(step): from \(reached) it went on at \(numbers)")
-            }
-            reached = min(reached, first)
-            drag(from: 0.32, to: 0.7, hold: 0.1)
-            sleep(1)
+        try goUp(through: mark, from: 181, label: "follow-pages")
+    }
+
+    /// The gateway starts again under a finger that holds the list at its top, and the list with it: the older page that
+    /// waited belongs to messages no longer there, and the reader, still at the top, gets the one before the new list.
+    func testAnOlderPageForAListThatStartedOverIsAskedForAnew() throws {
+        try seed("前-\(Int.random(in: 1000...9999))", 60)
+        try open()
+        let mark = "后-\(Int.random(in: 1000...9999))"
+        let mock = mock!, conversation = conversation
+        let before = mock.lastSeq()
+        let away = expectation(description: "the gateway was away")
+        DispatchQueue.global().async {
+            Thread.sleep(forTimeInterval: 4)
+            mock.call("POST", "dev/offline", body: ["seconds": 3])
+            for n in 1...45 { mock.call("POST", "dev/says", body: ["conversationId": conversation, "text": "\(mark) 第 \(n) 句"]) }
+            mock.call("POST", "dev/restart", body: ["forget": true])
+            away.fulfill()
         }
-        try shot("follow-pages")
-        XCTAssertLessThanOrEqual(reached, 12, "never got to the older pages")
+        drag(from: 0.32, to: 0.7, hold: 16)
+        wait(for: [away], timeout: 20)
+        sleep(2)
+        try shot("follow-started-over")
+        let list = "/v1/conversations/\(conversation)"
+        let asked = mock.requests(since: before).filter { $0.method == "GET" && [list, list + "/messages"].contains($0.path) }.map(\.path)
+        let page = try XCTUnwrap(asked.firstIndex(of: list + "/messages"), "no older page was asked for: \(asked)")
+        let anew = try XCTUnwrap(asked.lastIndex(of: list), "the list was not read again: \(asked)")
+        XCTAssertLessThan(page, anew, "the page did not wait through it: \(asked)")
+        XCTAssertEqual(asked.last, list + "/messages", "the reader is stuck at the top: \(asked)")
+        try goUp(through: mark, label: "follow-started-over-up")
     }
 
     func testALongMessageFromAnotherDeviceIsFollowedAndSoIsTheReplyToIt() throws {
