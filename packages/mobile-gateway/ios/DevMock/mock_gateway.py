@@ -53,6 +53,8 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
   they opened (working with a saved work, waiting for the owner, quiet with a work its message carries); GET /v1/glance
   answers their last words and works. POST /dev/dispatch-slip-says {"conversationId"?, "text"?}: the cat on it says
   something new (its line and its time as a moon on home move; who runs it stays).
+- POST /dev/says {"conversationId", "text", "owner"?: bool}: one message arrives: a cat's, or with "owner" his own from
+  another device; answers its id.
 - POST /dev/choices {"conversationId"?}: choices a cat asks (alone, a pair answered together, a whisper, a card grid,
   one bound to a runtime decision); answers their message ids. PATCH …/messages/<id>/block-state saves an answer.
 - POST /dev/widgets {"conversationId"?, "set"?}: HTML widgets a cat made (a short one with a button, a tall one past
@@ -2953,6 +2955,10 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["dev", "dispatch-slip-says"]:
             said = STATE.dispatch_slip_says(body.get("conversationId") or "thread_demo_slip_run", body.get("text") or "示例：又说了一句。")
             return self.send_json(200, said) if said else self.send_json(404, {"code": "not_found", "message": "No such slip"})
+        if parts == ["dev", "says"]:
+            mid = f"msg_demo_says_{now_ms()}"
+            STATE.add_message(message(body["conversationId"], mid, OWNER if body.get("owner") else author(XIANXIAN), body["text"], now_ms()))
+            return self.send_json(200, {"message": mid})
         if parts == ["dev", "widgets"]:
             return self.send_json(200, STATE.seed_widgets(body.get("conversationId") or "thread_demo_main", body.get("set")))
         if parts == ["dev", "long-thread"]:
