@@ -11,6 +11,11 @@ final class OpenedBodies {
     func toggle(_ key: String) {
         if keys.contains(key) { keys.remove(key) } else { keys.insert(key) }
     }
+
+    /// A body opened under one key stays open under the next: a streamed reply once it is a message.
+    func carry(from old: String, to new: String) {
+        if keys.remove(old) != nil { keys.insert(new) }
+    }
 }
 
 /// A message body folded as on the desktop (`CollapsibleMarkdown.tsx`): past 20 lines (`TextFold`) the first
