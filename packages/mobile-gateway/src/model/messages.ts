@@ -245,7 +245,8 @@ export function mapMessage(
     ((pictures && written.trim() === PICTURES_ONLY_TEXT) || (files && written.trim() === FILES_ONLY_TEXT));
   const text = placeholderOnly ? '' : written;
   const subagents = cls === 'cat' ? subagentsOf(m.subexecutions) : undefined;
-  if (!text.trim() && !quote && !blocks.length && !split?.earlier.length && !subagents) return null;
+  const thinking = cls === 'cat' ? thinkingOf(m, conversationId, catIdOf(m) ?? '') : undefined;
+  if (!text.trim() && !quote && !blocks.length && !split?.earlier.length && !subagents && !thinking) return null;
   let author: MessageAuthor;
   if (cls === 'owner') author = { kind: 'user' };
   else if (cls === 'cat') {
@@ -261,7 +262,6 @@ export function mapMessage(
     author = { kind: cls, ...(name ? { name } : {}) };
   }
   const earlier = split ? split.earlier.map((e) => ({ text: e.text })) : [];
-  const thinking = cls === 'cat' ? thinkingOf(m, conversationId) : undefined;
   const replyTurn = cls === 'cat' ? replyTurnOf(m, text) : undefined;
   const whisperTo = m.visibility === 'whisper' && Array.isArray(m.whisperTo) ? m.whisperTo.filter((id) => typeof id === 'string' && id) : [];
   const whisperCats = whisperTo.map((id) => {

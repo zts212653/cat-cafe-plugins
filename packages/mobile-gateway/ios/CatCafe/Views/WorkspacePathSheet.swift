@@ -25,7 +25,7 @@ struct WorkspacePathSheet: View {
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("workspacePathReference")
-                Text(app.todo.t("mobile.workspacePath.note"))
+                Text(app.todo.mobileText("mobile.workspacePath.note"))
                     .font(.subheadline)
                     .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)

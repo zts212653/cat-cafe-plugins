@@ -17,6 +17,9 @@ final class WorkspacePathTests: XCTestCase {
         XCTAssertEqual(path("src/demo.ts:30")?.reference, "src/demo.ts:30")
         XCTAssertEqual(path("README")?.reference, "README")
         XCTAssertEqual(path("../demo/notes.txt")?.reference, "../demo/notes.txt")
+        // Foundation reads `demo.swift:12` as the scheme `demo.swift`; it is still a file at the top of the workspace.
+        XCTAssertEqual(path("demo.swift:12")?.reference, "demo.swift:12")
+        XCTAssertEqual(path("demo.swift:12:4")?.reference, "demo.swift:12:4")
     }
 
     func testPathsAreDecodedAndFoldersKnown() {
@@ -26,9 +29,25 @@ final class WorkspacePathTests: XCTestCase {
         XCTAssertEqual(path("file:///Users/demo/notes.md")?.reference, "/Users/demo/notes.md")
     }
 
+    /// The desktop's `parseLocalFileUrl`: a file on this computer, one exact path, its `#L` line kept.
+    func testLocalFileLinks() {
+        XCTAssertEqual(path("file:///Users/demo/notes.md#L12")?.reference, "/Users/demo/notes.md:12")
+        XCTAssertEqual(path("file:///Users/demo/notes.md#L12-L30")?.line, 12)
+        XCTAssertEqual(path("FILE:///Users/demo/notes.md")?.path, "/Users/demo/notes.md")
+        XCTAssertEqual(path("file://localhost/Users/demo/notes.md")?.path, "/Users/demo/notes.md")
+        XCTAssertEqual(path("file:///Users/demo/%E7%A4%BA%E4%BE%8B.md")?.path, "/Users/demo/示例.md")
+        XCTAssertNil(path("file://example.com/Users/demo/notes.md"), "another computer's file")
+        XCTAssertNil(path("file:///Users/demo/notes.md?v=1"))
+        XCTAssertNil(path("file:////Users/demo/notes.md"))
+        XCTAssertNil(path("file:///Users/demo%2Fnotes.md"))
+        XCTAssertNil(path("file:///Users/demo%5Cnotes.md"))
+        XCTAssertNil(path("file:///Users/demo/notes%0A.md"))
+    }
+
     func testWebAddressesInAppLinksAndAnchorsAreNotFiles() {
         XCTAssertNil(path("https://example.com/docs/demo.md"))
-        XCTAssertNil(path("mailto:demo@example.com"))
+        XCTAssertNil(path("mailto:demo@example.com"), "fits the desktop's file-name shape, but is a scheme")
+        XCTAssertNil(path("tel:5550100"))
         XCTAssertNil(path("/thread/thread_demo"), "an in-app link opens the conversation")
         XCTAssertNil(path("/group/group_demo"))
         XCTAssertNil(path("#section"))

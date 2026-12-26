@@ -24,25 +24,40 @@ const paragraphs = (value: string): string[] =>
 
 const str = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
 
-/** The provider's summary when it is this reply's own: same thread, cat and turn (the desktop's owner check). */
-function summaryOf(m: UpstreamMessage, conversationId: string): string {
-  const summary = m.extra?.providerSummary as { v?: unknown; owner?: Record<string, unknown>; content?: unknown } | undefined;
-  if (!summary || summary.v !== 1 || !summary.owner || typeof summary.content !== 'string' || !summary.content) return '';
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Exactly these keys, as the desktop's strict schema reads them. */
+const hasKeys = (value: Record<string, unknown>, keys: readonly string[]): boolean => {
+  const own = Object.keys(value);
+  return own.length === keys.length && keys.every((key) => own.includes(key));
+};
+
+/**
+ * The provider's summary when it is this reply's own: `{v: 1, owner: {threadId, catId, turnInvocationId}, content}`
+ * with nothing else and every owner field a string (the desktop's `readProviderSummary` schema), owned by this
+ * thread, cat and turn.
+ */
+function summaryOf(m: UpstreamMessage, conversationId: string, catId: string): string {
+  const summary: unknown = m.extra?.providerSummary;
+  if (!isRecord(summary) || !hasKeys(summary, ['v', 'owner', 'content']) || summary.v !== 1) return '';
+  const { owner, content } = summary;
+  if (typeof content !== 'string' || !content) return '';
+  if (!isRecord(owner) || !hasKeys(owner, ['threadId', 'catId', 'turnInvocationId'])) return '';
+  const { threadId, catId: ownerCat, turnInvocationId } = owner;
+  if (typeof threadId !== 'string' || typeof ownerCat !== 'string' || typeof turnInvocationId !== 'string') return '';
   const stream = m.extra?.stream as { turnInvocationId?: unknown; invocationId?: unknown } | undefined;
   const turn =
     m.lifecycle?.kind === 'response'
       ? str(m.lifecycle.invocationId)
       : (str(stream?.turnInvocationId) ?? str(stream?.invocationId) ?? '');
-  const owner = summary.owner;
-  return owner.threadId === conversationId && owner.catId === (m.catId ?? '') && owner.turnInvocationId === turn
-    ? summary.content
-    : '';
+  return threadId === conversationId && ownerCat === catId && turnInvocationId === turn ? content : '';
 }
 
-/** The merged thinking text, or undefined when the reply has none. */
-export function thinkingOf(m: UpstreamMessage, conversationId: string): string | undefined {
+/** The merged thinking text, or undefined when the reply has none. `catId` is the reply's cat (`catIdOf`). */
+export function thinkingOf(m: UpstreamMessage, conversationId: string, catId: string): string | undefined {
   const thinking = normalize(m.thinking);
-  const summary = normalize(summaryOf(m, conversationId));
+  const summary = normalize(summaryOf(m, conversationId, catId));
   if (!thinking) return summary || undefined;
   if (!summary) return thinking;
   const collapsed = withoutSeparators(thinking);
