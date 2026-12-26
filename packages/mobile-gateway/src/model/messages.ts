@@ -18,6 +18,7 @@ import type { ProposalResolutionLookup } from './proposals.js';
 import { splitReply, type ReplyPositions } from './reply-split.js';
 import { replyTurnOf } from './reply-turn.js';
 import { subagentsOf } from './subagents.js';
+import { thinkingOf } from './thinking.js';
 import type { Message, MessageAuthor } from './protocol.js';
 
 export interface UpstreamFrom {
@@ -48,6 +49,8 @@ export interface UpstreamMessage {
   readonly clientMessageId?: string;
   readonly origin?: string;
   readonly toolEvents?: readonly UpstreamToolEvent[];
+  /** What the cat thought before it answered, as streamed (see thinking.ts). */
+  readonly thinking?: string;
   readonly isDraft?: boolean;
   readonly source?: {
     readonly connector?: string;
@@ -242,7 +245,8 @@ export function mapMessage(
     ((pictures && written.trim() === PICTURES_ONLY_TEXT) || (files && written.trim() === FILES_ONLY_TEXT));
   const text = placeholderOnly ? '' : written;
   const subagents = cls === 'cat' ? subagentsOf(m.subexecutions) : undefined;
-  if (!text.trim() && !quote && !blocks.length && !split?.earlier.length && !subagents) return null;
+  const thinking = cls === 'cat' ? thinkingOf(m, conversationId, catIdOf(m) ?? '') : undefined;
+  if (!text.trim() && !quote && !blocks.length && !split?.earlier.length && !subagents && !thinking) return null;
   let author: MessageAuthor;
   if (cls === 'owner') author = { kind: 'user' };
   else if (cls === 'cat') {
@@ -278,6 +282,7 @@ export function mapMessage(
     ...(split ? { bodyPositions: positions } : {}),
     bubbles: cls === 'cat' ? splitBubbles(text) : [],
     process: cls === 'cat' ? processOf(earlier, m.toolEvents) : null,
+    ...(thinking ? { thinking } : {}),
     ...(subagents ? { subagents } : {}),
     ...(replyTurn ? { replyTurn } : {}),
     ...(whisperTo.length ? { whisperTo, whisperCats } : {}),

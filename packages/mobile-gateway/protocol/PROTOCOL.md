@@ -308,6 +308,13 @@ What runs in a sub-thread is the host's call, the groups of Home's "Happening no
   entries. Built-in labels use desktop copy keys. The detail steps may carry the same `toolCopyKey`.
   Clients keep authored lines and unrecognized tool names verbatim. On a prior gateway they display `brief` as supplied.
   The detail is fetched separately (`.../process`) so opening a conversation stays fast.
+- `thinking` (cat replies only; left out when there is none) is what the cat thought before it answered, as one
+  plain text: the host's streamed `thinking` merged with the provider's own summary of it when that summary belongs to
+  this reply's thread, cat and turn, without repeating what both carry (the desktop's `resolveReplyThinking`). The
+  desktop folds it to one line, 「Thinking」 and the start of the text, opened by a tap, under the reply's words: inside
+  the execution record when the reply has one, else on a line of its own. The app shows it first in the process card,
+  or where that card would be, in the lead presentation, and under the words in the plain one. It is sent whole (in 192 recent replies that had it: half
+  under 300 characters, the longest under 7 000).
 - `subagents` (cat replies only; left out when the cat sent nobody off, and by a host that does not count them) is
   the helpers it sent off for this reply: `{"total", "running", "failed", "interrupted", "completed", "title"?,
   "phases": [{"title"?, "finished", "total", "shown": [row], "folded": [row]}]}`. The host counts, orders and folds

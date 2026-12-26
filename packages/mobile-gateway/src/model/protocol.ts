@@ -430,6 +430,8 @@ export interface Message {
   readonly bubbles: readonly string[];
   /** The folded process card (cat replies with earlier parts or tool calls); null otherwise. */
   readonly process: MessageProcess | null;
+  /** What the cat thought before it answered (cat replies; left out when it has none), merged as the desktop shows it. */
+  readonly thinking?: string;
   /** The helpers the cat sent off for this reply; left out when it sent none (see subagents.ts). */
   readonly subagents?: MessageSubagents;
   /** The turn a cat reply answers, for folding that turn's memory receipts under it (see reply-turn.ts). */

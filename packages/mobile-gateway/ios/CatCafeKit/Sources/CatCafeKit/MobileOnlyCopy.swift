@@ -14,7 +14,9 @@ public struct MobileCopyEntry: Sendable, Hashable {
     public let platform: MobileCopyPlatform
     public let scene: String
     public let reason: String
-    public let zh: String
+    /// `nil` for words added after 2026-12-25: new words are English only, and the Chinese interface shows them as
+    /// they are (DESIGN.md「界面上的字」).
+    public let zh: String?
     public let en: String
 
     public init(
@@ -22,7 +24,7 @@ public struct MobileCopyEntry: Sendable, Hashable {
         platform: MobileCopyPlatform,
         scene: String,
         reason: String,
-        zh: String,
+        zh: String? = nil,
         en: String
     ) {
         self.key = key
@@ -34,7 +36,7 @@ public struct MobileCopyEntry: Sendable, Hashable {
     }
 
     public func text(for language: ShellLanguage) -> String {
-        language == .en ? en : zh
+        language == .en ? en : (zh ?? en)
     }
 }
 
@@ -250,6 +252,13 @@ public enum MobileOnlyCopy {
             reason: "Platform permission dialogs exist only on iOS.",
             zh: "需要相机或照片权限才能直接拍照发图",
             en: "Camera or Photos access is needed to snap and send images"
+        ),
+        MobileCopyEntry(
+            key: "mobile.workspacePath.note",
+            platform: .ios,
+            scene: "Sheet after tapping a file path a cat linked in a reply (a link to docs/x.md, not a web address)",
+            reason: "The desktop opens the file in its workspace; the phone has no workspace to open it in.",
+            en: "Files in the workspace open on the desktop."
         ),
     ]
 

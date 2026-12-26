@@ -532,6 +532,8 @@ struct MessageContent: View {
             let authorCat: CatRef? = message.author.catId.map {
                 CatRef(id: $0, name: message.author.name ?? $0, model: message.author.model, avatarUrl: "/v1/avatars/\($0)")
             }
+            // Under the words and above the cards, where the desktop's plain reply puts it.
+            if let thinking = message.thinking { ReplyThinkingRow(text: thinking, messageId: message.id) }
             MessageBlocksView(message: message, authorCat: authorCat, onLink: onLink)
         }
     }
