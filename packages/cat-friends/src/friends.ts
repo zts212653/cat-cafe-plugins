@@ -101,7 +101,7 @@ export class CatFriends {
     await this.#home.state.forgetPictures();
     await this.post.flush();
     // It takes a while, and the timer has other things to see to.
-    void this.#engine.follow().catch((error) => this.#home.host.log('warn', 'cat friends: could not look for a newer version', { error: String(error) }));
+    this.#engine.follow();
     return await this.#rounds.walk(now);
   }
 

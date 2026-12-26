@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { promisify } from 'node:util';
 import { Air } from '../src/air/program.ts';
-import { programIn, VERSION } from '../src/air/release.ts';
+import { isNewer, programIn, VERSION } from '../src/air/release.ts';
 import { openHome, textOf } from './fake-home.ts';
 import { openGroup } from './friend-air.ts';
 import { PROGRAMS } from './place.ts';
@@ -83,6 +83,12 @@ async function broken(t: TestContext, air: string, on: string) {
   return tried;
 }
 
+test('a preview comes before the release it leads to', () => {
+  const inOrder = ['2.1.1', '2.1.2-beta.2', '2.1.2-beta.10', '2.1.2-rc.1', '2.1.2', '2.1.10', '2.2.0-beta.1', '2.2.0'];
+  assert.deepEqual(inOrder.toReversed().toSorted((a, b) => (isNewer(a, b) ? 1 : isNewer(b, a) ? -1 : 0)), inOrder);
+  assert.ok(!isNewer('2.1.2', '2.1.2'));
+});
+
 test('a newer version is tried out first and then takes over with everything there is', async (t) => {
   const { ours, air, row, goesOn } = await yesterday(t, NEWER);
   assert.match(await row(), new RegExp(`clowder-ai ${VERSION} `));
@@ -124,4 +130,55 @@ test('a plugin made for a newer version moves the home on by itself', async (t) 
   assert.ok((await readdir(air)).includes('home-2.1.0'));
   assert.match(await row(), new RegExp(`clowder-ai ${VERSION} `));
   await goesOn('换了以后');
+});
+
+/** The rehearsal has come as far as this home of its own. */
+const rehearsing = (air: string, home: string) => until(() => readdir(join(air, 'rehearsal')).then((names) => names.includes(home), () => false));
+
+/** Whatever of that program still runs for this home. */
+const running = async (air: string) => (await run('/bin/ps', ['-axo', 'command='])).stdout.split('\n').filter((line) => line.includes(`${air}/`) && !line.startsWith('/bin/ps')).length;
+
+test('two looks at once are one, and a stop calls off the rehearsal and leaves nothing running', async (t) => {
+  const { ours, air, row, remember } = await yesterday(t, NEWER);
+  await Promise.all([ours.tick(Date.now()), ours.tick(Date.now())]);
+  await rehearsing(air, 'friend');
+  await ours.tick(Date.now());
+  await ours.stop();
+  assert.equal(await running(air), 0);
+  assert.ok(!(await readdir(air)).includes('rehearsal'));
+  assert.doesNotMatch(await row(), /试过了/, 'that says nothing about the newer version');
+  // Once it runs again, so does the look.
+  await remember(VERSION);
+  await ours.refresh();
+  await until(async () => !(await ours.actions['catFriends.list']({})).problem);
+  await ours.tick(Date.now());
+  await until(async () => (await row()).includes(`clowder-ai ${NEWER} `));
+});
+
+test('stopped while it notes that a version failed, it stays stopped', async (t) => {
+  const { ours, air } = await yesterday(t, '9.9.9');
+  await broken(t, air, join(air, 'home'));
+  let stopped: Promise<void> | undefined;
+  ours.faults.beforeStoring = (value) => {
+    if ((value as { air?: { refused?: object } }).air?.refused) stopped ??= ours.stop();
+  };
+  await ours.tick(Date.now());
+  await until(() => stopped !== undefined);
+  await stopped;
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  assert.equal(await running(air), 0);
+});
+
+test('a home that goes down during the rehearsal is not held against the newer version', async (t) => {
+  const { ours, air, row, goesOn } = await yesterday(t, NEWER);
+  await ours.tick(Date.now());
+  await rehearsing(air, 'third');
+  const { stdout } = await run('/bin/ps', ['-axo', 'pid=,command=']);
+  const [pid] = stdout.split('\n').filter((line) => line.includes(`${air}/home/`) && /clowder serve/.test(line) && !/bin\/sh|sandbox-exec/.test(line)).map((line) => Number.parseInt(line, 10));
+  assert.ok(pid);
+  process.kill(pid, 'SIGKILL');
+  await until(async () => !(await readdir(air)).includes('rehearsal'));
+  await ours.tick(Date.now());
+  await goesOn('缓过来以后');
+  assert.doesNotMatch(await row(), /试过了/);
 });

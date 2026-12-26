@@ -47,23 +47,28 @@ function stage(dataPath: string, relayUrl: string) {
  * Tries out a version of clowder-ai between two homes that nobody knows, over a relay of their own: this plugin with that
  * version behind it, and a friend who uses it directly. Throws, saying what, at the first thing that does not go as it does between real friends.
  */
-export async function rehearse(programs: string, version: string, directory: string): Promise<void> {
+export async function rehearse(programs: string, version: string, directory: string, signal: AbortSignal): Promise<void> {
+  const sees = patiently(signal);
+  const program = await realpath(await programIn(programs, version, signal));
   await rm(directory, { recursive: true, force: true });
   await Promise.all(['relay', 'ours'].map((one) => mkdir(join(directory, one), { recursive: true })));
-  const program = await realpath(await programIn(programs, version));
   const own = await realpath(join(directory, 'relay'));
   const port = await freePort();
   const relayUrl = `http://127.0.0.1:${port}`;
   const relay = launch(own, program, ['relay', '--addr', `127.0.0.1:${port}`, '--rooms-dir', join(own, 'rooms'), '--telemetry-dir', 'off']);
+  // Left unread, what it says there would stop it one day.
+  relay.stderr?.resume();
   const { host, sent, caller } = stage(join(directory, 'ours'), relayUrl);
   const ours = new CatFriends(host, { programs, version });
   const others = [new Air(() => {}), new Air(() => {})] as const;
   try {
     await sees('中继没起来', () => fetch(relayUrl).then(() => true, () => false));
-    const [friend, third] = await Promise.all([settleIn(others[0], 'friend', '试演的朋友', '年糕'), settleIn(others[1], 'third', '试演的路人', '橘座')]);
+    // One after the other: if the first fails, the second must not come up once all is cleared away.
+    const friend = await settleIn(others[0], 'friend', '试演的朋友', '年糕');
+    const third = await settleIn(others[1], 'third', '试演的路人', '橘座');
     await ours.start();
     await sees('连不上中继', async () => !(await ours.list()).problem);
-    await play({ ours, friend, third, sent, caller, picture: join(directory, 'friend/dot.png') });
+    await play({ ours, friend, third, sent, caller, sees, picture: join(directory, 'friend/dot.png') });
   } finally {
     const relayEnds = new Promise<void>((resolve) => (relay.exitCode === null && relay.signalCode === null ? void relay.once('close', () => resolve()).stdin?.end() : resolve()));
     await Promise.all([ours.stop(), ...others.map((air) => air.stop()), relayEnds]);
@@ -83,7 +88,7 @@ export async function rehearse(programs: string, version: string, directory: str
 type Neighbour = { air: Air; name: string; cat: string; id: string; people(): Promise<AirPeople> };
 
 /** All that this plugin needs of that program, once. */
-async function play({ ours, friend, third, sent, caller, picture }: { ours: CatFriends; friend: Neighbour; third: Neighbour; sent: Sent[]; caller: Caller; picture: string }) {
+async function play({ ours, friend, third, sent, caller, sees, picture }: { ours: CatFriends; friend: Neighbour; third: Neighbour; sent: Sent[]; caller: Caller; sees: ReturnType<typeof patiently>; picture: string }) {
   const us = readFriendId((await ours.list()).ourFriendId ?? '') ?? '';
   const came = (text: string) => sent.find(({ payload }) => payload.elements.some((e) => e.kind === 'text' && e.payload.text.includes(text)));
   const reached = async (text: string) => {
@@ -119,7 +124,11 @@ async function play({ ours, friend, third, sent, caller, picture }: { ours: CatF
   await sees('在群里说不了话', () => reached('试演发言'));
 }
 
-async function sees(otherwise: string, ready: () => unknown): Promise<void> {
-  for (const end = Date.now() + EACH_WITHIN_MS; Date.now() < end; await new Promise((resolve) => setTimeout(resolve, 100))) if (await ready()) return;
+/** Waits for each thing to come about, until it is called off. */
+const patiently = (signal: AbortSignal) => async (otherwise: string, ready: () => unknown): Promise<void> => {
+  for (const end = Date.now() + EACH_WITHIN_MS; Date.now() < end; await new Promise((resolve) => setTimeout(resolve, 100))) {
+    signal.throwIfAborted();
+    if (await ready()) return;
+  }
   throw new Error(otherwise);
-}
+};

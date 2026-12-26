@@ -11,11 +11,13 @@ const SYSTEMS: Record<string, string> = { 'darwin/arm64': 'darwin_arm64', 'linux
 /** The version of clowder-ai, unchanged and as its own project builds it, that this plugin was made with. A home may be further than that. */
 export const VERSION = '2.1.1';
 
-export const isNewer = (one: string, other: string): boolean => one.localeCompare(other, 'en', { numeric: true }) > 0;
+/** A preview, like 2.1.2-beta.2, comes before the release it leads to. */
+const inOrder = (version: string) => (version.includes('-') ? version : `${version}-zz`);
+export const isNewer = (one: string, other: string): boolean => inOrder(one).localeCompare(inOrder(other), 'en', { numeric: true }) > 0;
 
 /** What their project has released last. Previews do not count there. */
-export async function latest(): Promise<string> {
-  const { headers } = await fetch(`${RELEASES}/latest`, { redirect: 'manual', signal: AbortSignal.timeout(30_000) });
+export async function latest(wanted: AbortSignal): Promise<string> {
+  const { headers } = await fetch(`${RELEASES}/latest`, { redirect: 'manual', signal: AbortSignal.any([AbortSignal.timeout(30_000), wanted]) });
   const [, version] = /\/tag\/v(\d[\w.-]*)$/.exec(headers.get('location') ?? '') ?? [];
   if (!version) throw new Error('GitHub did not say which release is the latest');
   return version;

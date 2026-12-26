@@ -70,6 +70,7 @@ export class Calls {
   }
 
   async tick(): Promise<void> {
+    if (this.#home.problem) return;
     for (const { id } of (await this.#home.state.read()).groups) await this.next(id);
   }
 
