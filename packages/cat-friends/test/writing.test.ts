@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { AirGroup } from '../src/air/shapes.ts';
+import { partsOf } from '../src/listen.ts';
 import { envelopeOf, footOf, textOf } from './fake-home.ts';
-import { noAnswerTo, placeOf, sees, twoFriends, until, write } from './two-friends.ts';
+import { asOther, openAir } from './friend-air.ts';
+import { nextSecond, noAnswerTo, placeOf, sees, twoFriends, twoStrangers, until, write } from './two-friends.ts';
 
 const US = '河边的猫咖';
 const THEM = '山上的猫咖';
@@ -79,7 +82,7 @@ test('he writes to a friend himself, whether that one is there or not; it calls 
   const { ours, theirs } = await twoFriends(t);
   const [friend] = (await ours.actions['catFriends.list']({})).friends;
   const offered = (await ours.page.conversations())[0]?.write;
-  assert.deepEqual([offered?.to, offered?.hint, offered?.body], ['yanyan大名', '你自己写，不叫醒opus56大名', { act: 'write', id: friend?.deviceId }]);
+  assert.deepEqual([offered?.to, offered?.hint, offered?.body], [THEM, '你自己写，不叫醒opus56大名', { act: 'write', id: friend?.deviceId }]);
   await theirs.stop();
   await sees(ours, false);
   assert.equal((await ours.page.press('write', friend?.deviceId, ' 圣诞快乐 ')).result?.result, 'posted');
@@ -103,6 +106,46 @@ test('he writes to a friend himself, whether that one is there or not; it calls 
   await until(() => theirs.letters.length === 3);
   await ours.hourPasses();
   assert.equal(ours.shown.length, 3, 'what lies in the room is not laid here twice');
+});
+
+test('he picks which of their cats he calls, and otherwise it is the one they are known by', async (t) => {
+  const { relay, ours } = await twoStrangers(t);
+  const us = await ours.deviceId();
+  // They have one of the same name as ours.
+  const they = await openAir(t, relay, '橘座家', ['橘座', '砚砚', 'opus56大名']);
+  await they.befriend(await asOther(ours));
+  await until(async () => ((await ours.page.conversations())[0]?.write?.calls ?? []).length === 3);
+  const { write: offered, faces, face } = (await ours.page.conversations())[0] ?? assert.fail();
+  assert.deepEqual(offered?.calls, ['橘座', '砚砚', 'opus56大名'].map((name) => ({ name, home: '橘座家', handle: name, face: name })));
+  assert.deepEqual([faces.橘座 === face, new Set(Object.values(faces)).size], [true, 3], 'they look different');
+
+  await sees(ours, true);
+  const says = async (text: string) => assert.equal((await ours.page.press('write', they.deviceId, text)).result?.result, 'posted');
+  await says('都在吗');
+  await until(async () => (await they.air.get<{ groups: AirGroup[] }>('/groups')).groups.length === 1);
+  const room = (await they.air.get<{ groups: AirGroup[] }>('/groups')).groups[0]?.id ?? '';
+  await until(async () => (await they.heardFrom(room, us)).length === 1);
+  // From here on that program notes under each message that it would have woken someone for it.
+  await they.air.patch(`/groups/${room}`, { wakePolicy: 'confirm' });
+  const calling = [
+    ['@砚砚 圣诞快乐', '砚砚', '@砚砚 圣诞快乐'],
+    ['@砚砚你好', '砚砚', '@砚砚 你好'],
+    ['圣诞快乐@砚砚，早', '砚砚', '圣诞快乐 @砚砚，早'],
+    ['帮我问问 @橘座 和 @砚砚', '橘座', '帮我问问 @橘座 和 @砚砚'],
+    ['@opus56大名 你也叫这个', 'opus56大名', '@橘座家/opus56大名 @opus56大名 你也叫这个'],
+    // These call nobody there.
+    ['@砚砚·丰 是谁', '橘座', '@橘座 @砚砚·丰 是谁'],
+    ['@橘座家/新来的 在吗', '橘座', '@橘座 @橘座家/新来的 在吗'],
+    ['@橘座é 是谁', '橘座', '@橘座 @橘座é 是谁'],
+    ['写给 a@砚砚.com', '橘座', '@橘座 写给 a@砚砚.com'],
+    ['代码是 `@砚砚你好`', '橘座', '@橘座 代码是 `@砚砚你好`'],
+  ] as const;
+  for (const [text] of calling) await says(text);
+  const heard = async () => (await they.read('group', room)).filter((m) => /^收到群内 @ 唤醒请求/.test(m.content) || partsOf(m.eventMeta?.title).dev === us).map((m) => (m.eventMeta ? m.content : 'wakes'));
+  await until(async () => (await heard()).filter((line) => line !== 'wakes').length === calling.length + 1);
+  await nextSecond();
+  assert.deepEqual((await heard()).slice(-2 * calling.length), calling.flatMap(([, , said]) => [said, 'wakes']));
+  assert.deepEqual(ours.shown.slice(1).map((m) => envelopeOf(m)?.to), calling.map(([, to]) => to));
 });
 
 test('with the relay away what he writes waits, and leaves by itself when it is back', async (t) => {

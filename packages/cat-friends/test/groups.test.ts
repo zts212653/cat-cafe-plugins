@@ -184,7 +184,7 @@ test('cats speak there when the owner says so, and so does he; nobody else gets 
   assert.ok(write?.calls?.every(({ face }) => faces[face]), 'each of them has a face');
   await ours.page.press('say', id, '@橘座 是哪只？@竹林猫舍/橘座');
   await until(async () => (await fromUs()).length === 4);
-  assert.deepEqual(await fromUs(), [[CAT, '大家好'], ['sonnet大名', '从别处说'], ['铲屎官', '我是铲屎官 @砚砚你好'], ['铲屎官', '@橘座 是哪只？@竹林猫舍/橘座']]);
+  assert.deepEqual(await fromUs(), [[CAT, '大家好'], ['sonnet大名', '从别处说'], ['铲屎官', '我是铲屎官 @砚砚 你好'], ['铲屎官', '@橘座 是哪只？@竹林猫舍/橘座']]);
   await until(() => lines(ours).length === 4);
   assert.deepEqual(lines(ours).map(([who]) => who), [`我们家的${CAT}`, '我们家的sonnet大名', '我们家的铲屎官', '我们家的铲屎官']);
   assert.equal(ours.rounds.length, 0);

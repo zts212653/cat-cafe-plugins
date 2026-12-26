@@ -12,21 +12,55 @@ export function callable(homes: Record<string, Member>) {
   });
 }
 
-/** A name that two of them have calls neither, so those words stay here until it is clear who is meant. */
-export function requireClear(text: string, homes: Record<string, Member>): void {
-  const all = callable(homes);
+/** Every name one can write after the @, longest first, so that nobody is taken for someone whose name begins like his. */
+function namesOf(all: ReturnType<typeof callable>) {
   const whole = new Map(all.map(({ cat }) => [lower(`${cat.ownerName}/${cat.catName}`), cat]));
   const names = [...whole, ...all.map(({ cat }) => [lower(cat.catName), cat] as const)].map(([name, cat]) => ({ name, cat }));
-  names.sort((a, b) => b.name.length - a.name.length);
-  // What stands in code or in a link calls nobody.
-  const spoken = text.replace(/```[^]*?```|`[^`\n]*`|https?:\/\/\S+/g, ' ');
-  // Not in an address like a@b.c, and not Al when it is Alice who is called.
-  const hits = [...spoken.matchAll(/(?<![\w.])@/g)].map(({ index }) => {
+  return names.sort((a, b) => b.name.length - a.name.length);
+}
+
+/** What stands in code or in a link calls nobody. Everything else stays where it was. */
+const spokenIn = (text: string) => text.replace(/```[^]*?```|`[^`\n]*`|https?:\/\/\S+/g, (quiet) => ' '.repeat(quiet.length));
+
+/**
+ * The program behind this hears a name only where no letter touches it, and Chinese is written without spaces: they are
+ * put in here, or the cat would sleep through it. Al is still not called when it is Alice.
+ */
+export function spaced(text: string, homes: Record<string, Member>): string {
+  const names = namesOf(callable(homes));
+  const calls = [...spokenIn(text).matchAll(/(?<![A-Za-z0-9_.])@/g)].map(({ index }) => index);
+  return calls.reduceRight((words, index) => {
+    const rest = lower(words.slice(index + 1));
+    // Nor is the cat whose name a home begins with, when it is a cat of that home.
+    const hit = names.find(({ name }) => rest.startsWith(name) && !/^(?:[\p{Script=Latin}\p{N}_\-·/]|[\p{L}\p{N}_\-·]+\/)/u.test(rest.slice(name.length)));
+    if (!hit) return words;
+    const end = index + 1 + hit.name.length;
+    const [before, call, after] = [words.slice(0, index), words.slice(index, end), words.slice(end)];
+    return `${before}${/\p{L}$/u.test(before) ? ' ' : ''}${call}${/^\p{L}/u.test(after) ? ' ' : ''}${after}`;
+  }, text);
+}
+
+/** What each @ in a text calls, as that program hears it: one cat, or all of that name where it does not say which. */
+function hitsIn(text: string, all: ReturnType<typeof callable>) {
+  const names = namesOf(all);
+  const spoken = spokenIn(text);
+  return [...spoken.matchAll(/(?<![\p{L}\p{N}_.])@/gu)].map(({ index }) => {
     const rest = lower(spoken.slice(index + 1));
-    const hit = names.find(({ name }) => rest.startsWith(name) && !/^\w\w/.test(rest.slice(name.length - 1)));
+    const hit = names.find(({ name }) => rest.startsWith(name) && !/^[\p{L}\p{N}_\-·/]/u.test(rest.slice(name.length)));
     return names.filter(({ name }) => name === hit?.name).map(({ cat }) => cat);
   });
-  const called = new Set(hits.flatMap((cats) => (cats.length === 1 ? cats : [])));
+}
+
+const clear = <T>(hits: T[][]): T[] => hits.flatMap((cats) => (cats.length === 1 ? cats : []));
+
+/** The cats a text calls, in its order. A name that two of them have calls neither. */
+export const calledIn = (text: string, homes: Record<string, Member>) => clear(hitsIn(text, callable(homes)));
+
+/** Words that call such a name stay here until it is clear who is meant. */
+export function requireClear(text: string, homes: Record<string, Member>): void {
+  const all = callable(homes);
+  const hits = hitsIn(text, all);
+  const called = new Set(clear(hits));
   const unclear = hits.find((cats) => cats.length > 1 && !cats.some((cat) => called.has(cat)));
   if (!unclear) return;
   const handles = all.filter(({ cat }) => unclear.includes(cat)).map(({ handle }) => `@${handle}`);

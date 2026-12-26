@@ -60,12 +60,23 @@ export function facesIn(group: Group, friends: Friend[], known: Map<string, stri
   );
 }
 
-/** The others in a friend's home who have written, and whoever keeps it. */
-export function othersOf(friend: Friend, writers: string[], owner: string): Record<string, string> {
+/**
+ * The cats of a friend's home, those of them who have written without being listed, and whoever keeps it. `face` is that
+ * of the one it is known by. Two of them look the same only where there are more than drawings.
+ */
+export function othersOf(friend: Friend, writers: string[], owner: string, face: string): Record<string, string> {
+  const listed = friend.cats.slice(0, PICTURED).map((c) => c.name);
+  const cats = [...listed, ...[...new Set(writers)].filter((name) => name && !listed.includes(name)).slice(-8)];
+  const taken = new Set([face]);
+  const own = (name: string) => {
+    const from = hash(friend.deviceId + name);
+    const free = DRAWN.map((_, i) => drawn(from + i)).find((picture) => !taken.has(picture)) ?? drawn(from);
+    taken.add(free);
+    return free;
+  };
   const known = defaultCat(friend.cats);
-  const cats = [...new Set(writers)].filter((name) => name && name !== known).slice(-8);
   return Object.fromEntries([
-    ...cats.map((name) => [name, friend.faces?.[name] ?? drawn(hash(friend.deviceId + name))]),
+    ...cats.map((name) => [name, friend.faces?.[name] ?? (name === known ? face : own(name))]),
     ...(friend.avatar ? [[owner, friend.avatar]] : []),
   ]);
 }
