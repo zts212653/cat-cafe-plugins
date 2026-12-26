@@ -64,8 +64,10 @@ final class PhoneFollowNewestUITests: XCTestCase {
         return said
     }
 
+    /// Taller than the screen and still whole: past 20 lines a message folds under 「展开」, as on the desktop (Task 640),
+    /// so 19 lines, each long enough to wrap, leave room for one more line in front.
     private func long(_ mark: String) -> String {
-        (1...40).map { "\(mark) 第 \($0) 行：从电脑上贴过来的一大段话。" }.joined(separator: "\n")
+        (1...19).map { "\(mark) 第 \($0) 行：从电脑上贴过来的一大段话。" }.joined(separator: "\n")
     }
 
     private func shot(_ label: String) throws {
@@ -116,7 +118,7 @@ final class PhoneFollowNewestUITests: XCTestCase {
             let more = long("开\(round)-\(mark)")
             say(more)
             sleep(4)
-            XCTAssertTrue(endIsOnScreen(words("开\(round)-\(mark) 第 40 行")), "round \(round): what came next was not followed")
+            XCTAssertTrue(endIsOnScreen(words("开\(round)-\(mark) 第 19 行")), "round \(round): what came next was not followed")
             app.terminate()
         }
     }
@@ -146,7 +148,7 @@ final class PhoneFollowNewestUITests: XCTestCase {
             say(long(mark), owner: true)
             sleep(4)
             try shot("follow-\(round)-long")
-            XCTAssertTrue(endIsOnScreen(words("\(mark) 第 40 行")), "round \(round): stopped short of the end of the long message")
+            XCTAssertTrue(endIsOnScreen(words("\(mark) 第 19 行")), "round \(round): stopped short of the end of the long message")
             let answer = "看完了 \(mark)"
             say(answer)
             XCTAssertTrue(words(answer).waitForExistence(timeout: 8), "round \(round): the reply is off the screen")
@@ -177,7 +179,7 @@ final class PhoneFollowNewestUITests: XCTestCase {
         let mark = "底-\(Int.random(in: 1000...9999))"
         say(long(mark))
         sleep(4)
-        XCTAssertTrue(endIsOnScreen(words("\(mark) 第 40 行")))
+        XCTAssertTrue(endIsOnScreen(words("\(mark) 第 19 行")))
         let said = keepSaying(mark + " 边写边来", in: conversation, times: 60)
         Thread.sleep(forTimeInterval: 1.5)
         drag(from: 0.35, to: 0.75, hold: 0.1)

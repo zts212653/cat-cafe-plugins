@@ -71,13 +71,15 @@ enum ConversationRow: Identifiable, Hashable {
     case helpers(SubagentsEvent)
     case thinking(String)
 
+    static func streamKey(_ streamId: String) -> String { "stream:\(streamId)" }
+
     var id: String {
         switch self {
         case .divider(let id, _): "divider:\(id)"
         // Client ids compare without case, so a pending bubble and its confirmed message share a row.
         case .message(let m): m.clientId.map { "client:\(Timeline.normalizedClientId($0))" } ?? "message:\(m.id)"
         case .pending(let p): "client:\(Timeline.normalizedClientId(p.clientId))"
-        case .stream(let s): "stream:\(s.streamId)"
+        case .stream(let s): Self.streamKey(s.streamId)
         case .helpers(let h): "helpers:\(h.messageId)"
         case .thinking: "thinking"
         }
@@ -1259,7 +1261,11 @@ final class ConversationStore: TodoMentionReplySender {
     func apply(message event: MessageEvent) {
         liveSubagents[event.message.id] = nil
         let hadCatReplies = messages.contains { $0.author.kind == .cat }
-        if let streamId = event.replacesStreamId { streams.removeAll { $0.streamId == streamId } }
+        if let streamId = event.replacesStreamId {
+            streams.removeAll { $0.streamId == streamId }
+            // Opened while it streamed, it stays open as the message (the desktop keeps one reply throughout).
+            OpenedBodies.shared.carry(from: ConversationRow.streamKey(streamId), to: event.message.id)
+        }
         if event.message.author.kind == .cat, let catId = event.message.author.catId {
             optimisticHeaderCat = nil
             if !hadCatReplies {

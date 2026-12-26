@@ -145,6 +145,15 @@ struct SelectableTextView: UIViewRepresentable {
 enum SelectableAttributed {
     private static var cache: [String: NSAttributedString] = [:]
 
+    /// A quote's words, slanted as the desktop's italic quote is. A slant rather than an italic face: the system
+    /// fonts have no italic Chinese, and a browser slants Chinese in an italic quote the same way. The characters,
+    /// and so every selection offset, stay as they were.
+    static func slanted(_ text: NSAttributedString, key: String) -> (NSAttributedString, String) {
+        let out = NSMutableAttributedString(attributedString: text)
+        out.addAttribute(.obliqueness, value: 0.2, range: NSRange(location: 0, length: out.length))
+        return (out, key + "|slanted")
+    }
+
     static func inlineMarkdown(
         _ text: String,
         fontSize: CGFloat,
