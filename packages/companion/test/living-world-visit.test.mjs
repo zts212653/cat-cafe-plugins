@@ -426,6 +426,28 @@ function layers(w) {
   const g = new Proxy({}, { get: (_, name) => (name === 'drawImage' ? image => out.push(image.index === at ? 'thing' : 'him') : () => ({ addColorStop() {} })), set: () => true });
   w.engine.draw(g); return out;
 }
+test('putting it down and taking it up he does not stay with his nose on the floor: under 0.45 s, 0.55 s pushing a letter along', () => {
+  const { mouth } = WORLD.clips['ws-to-crouch'], floor = Math.max(...mouth.map(m => m[1])) - 6, down = i => i.clip === 'hub-CROUCH' || (i.clip === 'ws-to-crouch' && mouth[i.i][1] >= floor);
+  for (const seed of SEEDS) for (const thing of ['askedAt', 'deliveredAt']) {
+    const w = desk({ seed }), dips = []; let was = null;
+    const look = () => {
+      const i = w.brain.info(); if (!down(i)) { was = null; return; }
+      if (!was) dips.push(was = { ms: 0, most: 450 });
+      const lies = !!i.thing && !i.thing.held;
+      if (lies && was.lies && i.thing.x !== was.x) was.most = 550;
+      was.ms += 16; was.lies = lies; was.x = i.thing?.x;
+    };
+    w.tell({ [thing]: 100 }); w.run(30000, look); w.tell(); w.run(20000, look);
+    assert.ok(dips.length >= 2 && dips.every(d => d.ms < d.most), `seed ${seed} ${thing}: ${dips.map(d => `${d.ms} of ${d.most}`).join(', ')} ms`);
+  }
+});
+
+test('turning round on his way he takes his time: 0.7 s or more', () => {
+  const took = (w, ms) => { const all = []; let was = false; w.run(ms, () => { const i = w.brain.info(), on = i.clip === 'ws-turn'; if (on && !was) all.push(0); if (on) all.push(all.pop() + 16); was = on; }); return all; };
+  const walks = SEEDS.flatMap(seed => { const w = desk({ seed, x: 0.6, px: 0.2 }); w.tell({ askedAt: 100 }); const a = took(w, 30000); w.tell(); return a.concat(took(w, 20000)); });
+  assert.ok(walks.length >= 6 && Math.min(...walks) >= 700 && Math.max(...walks) < 1500, walks.join(', '));
+});
+
 // The owner's desktop's own window, filmed 12-24: as he turned to carry the sign away it was gone for half a second, and then there again.
 test('he turns round with it: there on every drawing, it goes round with his head, behind him while his back is to you', () => {
   for (const seed of SEEDS) for (const thing of ['askedAt', 'deliveredAt']) {
