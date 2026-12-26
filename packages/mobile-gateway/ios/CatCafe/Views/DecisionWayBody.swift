@@ -71,6 +71,8 @@ struct DecisionWayBody: View {
                 Text(verbatim: "\(total)").font(.footnote.monospacedDigit()).foregroundStyle(Palette.muted)
             }
         }
+        // Its rows keep their own identifiers: without `.contain` this one is stamped on every row inside.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("otherThreadTasks-\(card.proposalId)")
     }
 
