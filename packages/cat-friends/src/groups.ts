@@ -36,10 +36,10 @@ export class Groups {
   }
 
   /** False if this is where we are alone with somebody. Once a group, it stays one, however few are left. */
-  async isOne({ id, createdAt, ...now }: AirGroup, others: Members): Promise<boolean> {
+  async isOne({ id, createdAt, members, ...now }: AirGroup, others: Members): Promise<boolean> {
     const known = (await this.#home.state.read()).groups.find((g) => g.id === id);
     if (!known && others.length < 2) return false;
-    const { air, settings } = this.#home.running();
+    const { air, settings, deviceId } = this.#home.running();
     // Nobody there wakes a cat of ours over there. What calls him is for `Calls` to weigh.
     const cat = await this.#home.signedBy(settings.receptionCat);
     if (now.wakePolicy !== 'confirm' || now.myCatIds.join() !== cat) await air.patch(`/groups/${id}`, { wakePolicy: 'confirm', myCatIds: [cat] });
@@ -53,7 +53,8 @@ export class Groups {
         const cats = readCats(m.cats);
         return [m.deviceId, { name: clean(m.displayName, 48) || friendly?.name || NAMELESS, cats: cats.length ? cats : (friendly?.cats ?? []), ...(more ? { others: more } : {}) }];
       });
-      Object.assign(group, { name, homes: Object.fromEntries(homes) });
+      const us = members.find((m) => m.deviceId === deviceId);
+      Object.assign(group, { name, homes: Object.fromEntries(homes) }, us && { us: { name: us.displayName, cats: readCats(us.cats) } });
       if (!s.groups.includes(group)) s.groups.push(group);
     });
     const threadId = known && known.name !== name && (await existingConversation(this.#home, id));

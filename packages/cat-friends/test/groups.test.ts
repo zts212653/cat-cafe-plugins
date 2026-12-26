@@ -8,14 +8,14 @@ import { nextSecond, noAnswerTo } from './two-friends.ts';
 const NAME = '猫猫茶话会';
 const CAT = 'opus56大名';
 
-async function inGroup(t: Parameters<typeof openGroup>[0]) {
+async function inGroup(t: Parameters<typeof openGroup>[0], options = {}) {
   const relay = await startRelay();
   const ours = await openHome('河边的猫咖', 'opus56', relay.url);
   t.after(async () => {
     await ours.stop();
     await relay.stop();
   });
-  const group = await openGroup(t, relay, ours);
+  const group = await openGroup(t, relay, ours, options);
   const known = async () => (await windowOf(ours, group.id)).homes?.filter((h: { cats: string[] }) => h.cats.length).length === 3;
   // That program sometimes loses how a home introduced itself, if it was just going through who is there. Then they do so once more.
   for (let tries = 0; !(await known()) && tries < 5; tries++) {
@@ -193,6 +193,19 @@ test('cats speak there when the owner says so, and so does he; nobody else gets 
   assert.equal((await say({ text: '断线' }, ours.says(threadId))).result, 'unknown');
   assert.match((await ours.page.press('say', id, '断线')).reason ?? '', /没连上中继/);
   again();
+});
+
+test('one there who has the name of our cat is called with his home before it, or he would not hear it', async (t) => {
+  const { ours, id, bamboo } = await inGroup(t, { alsoThere: [CAT] });
+  await bamboo.air.patch(`/groups/${id}`, { wakePolicy: 'confirm' });
+  const handles = async () => (await placeOf(ours)).write?.calls?.flatMap(({ name, handle }) => (name === CAT ? [handle] : []));
+  await until(async () => (await handles())?.[0] !== CAT);
+  assert.deepEqual(await handles(), [`竹林猫舍/${CAT}`], 'ours is not among those he calls there');
+
+  assert.match((await ours.page.press('say', id, `@${CAT} 你好`)).reason ?? '', /^群里有 2 只opus56大名，写清是哪家的：.*@竹林猫舍\/opus56大名/);
+  assert.equal((await ours.page.press('say', id, `@竹林猫舍/${CAT} 你好`)).ok, true);
+  await until(async () => (await bamboo.read('group', id)).some((m) => /^收到群内 @ 唤醒请求/.test(m.content)));
+  assert.equal((await windowOf(ours, id)).asks.length, 0);
 });
 
 test('what our owner says there calls nobody here, whoever spoke before him', async (t) => {

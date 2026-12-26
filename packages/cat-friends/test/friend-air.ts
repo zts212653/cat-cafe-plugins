@@ -89,11 +89,11 @@ export async function asOther(home: Home) {
   };
 }
 
-/** A group chat as people make them there: the friend takes us in, together with two that we do not know. */
-export async function openGroup(t: Test, relay: Relay, ours: Home, { alone = false } = {}) {
+/** A group chat as people make them there: the friend takes us in, together with two that we do not know. `alsoThere` lives with one of them. */
+export async function openGroup(t: Test, relay: Relay, ours: Home, { alone = false, alsoThere = [] as string[] } = {}) {
   const host = await openAir(t, relay, '山上的猫咖', ['年糕']);
   const ju = await openAir(t, relay, '橘座家', ['橘座']);
-  const bamboo = await openAir(t, relay, '竹林猫舍', ['砚砚', 'Al', '橘座']);
+  const bamboo = await openAir(t, relay, '竹林猫舍', ['砚砚', 'Al', '橘座', ...alsoThere]);
   const us = await asOther(ours);
   for (const other of [us, ju, bamboo]) await host.befriend(other);
   const members = alone ? [us] : [us, ju, bamboo];

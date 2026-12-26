@@ -57,6 +57,8 @@ export interface Group {
   name: string;
   /** Everyone there but us, by device. */
   homes: Record<string, Member>;
+  /** Us, as the others see us. */
+  us?: Member;
   /** Newest last. */
   asks: Ask[];
   /** The last thing somebody else said. We hear that it called our cat only after it. */
