@@ -179,16 +179,18 @@ struct DispatchSlipView: View {
     private func toneColor(_ tone: DispatchSlip.Tone) -> Color {
         switch tone {
         case .running: Palette.info
+        case .job: Palette.job
         case .look, .waiting: Palette.warning
-        case .job, .quiet: Palette.muted
+        case .quiet: Palette.muted
         }
     }
 
     private func background(_ tone: DispatchSlip.Tone) -> Color {
         switch tone {
         case .running: Palette.infoSoft
+        case .job: Palette.jobSoft
         case .look, .waiting: Palette.warningSoft
-        case .job, .quiet: Palette.canvas
+        case .quiet: Palette.canvas
         }
     }
 
@@ -202,7 +204,7 @@ struct DispatchSlipView: View {
     }
 }
 
-/// A cat at work turns; everything else is a dot, as the desktop slip marks them.
+/// What runs turns, a cat at work or a command; everything else is a dot, as the desktop slip marks them.
 private struct ToneMark: View {
     let tone: DispatchSlip.Tone
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -210,10 +212,10 @@ private struct ToneMark: View {
 
     var body: some View {
         switch tone {
-        case .running:
+        case .running, .job:
             Circle()
                 .trim(from: 0, to: 0.75)
-                .stroke(Palette.info, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                .stroke(tone == .job ? Palette.job : Palette.info, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
                 .frame(width: 11, height: 11)
                 .rotationEffect(.degrees(turning ? 360 : 0))
                 .animation(.linear(duration: 1).repeatForever(autoreverses: false), value: turning)
@@ -221,7 +223,7 @@ private struct ToneMark: View {
                 .accessibilityHidden(true)
         case .look, .waiting:
             Circle().fill(Palette.warning).frame(width: 7, height: 7).accessibilityHidden(true)
-        case .job, .quiet:
+        case .quiet:
             Circle().fill(Palette.muted).frame(width: 7, height: 7).accessibilityHidden(true)
         }
     }
