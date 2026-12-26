@@ -45,7 +45,13 @@ export async function friendRows(friends: CatFriends) {
       },
     ],
   }));
-  return page([home, ...asking, ...rows], '还没有好友');
+  const { version, refused } = await friends.version();
+  const behind: Row = {
+    key: 'air',
+    label: `后台程序 clowder-ai ${version}`,
+    detail: refused ? `新版 ${refused.version} 试过了：${refused.why}。先不换，明天再试` : '出了新的正式版，会先用假的好友试一遍，没问题才换',
+  };
+  return page([home, ...asking, ...rows, behind], '还没有好友');
 }
 
 /** Apart from the friends: a full letter box fills a whole list by itself. */

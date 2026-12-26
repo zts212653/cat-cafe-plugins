@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { walls } from '../src/air/program.ts';
-import { programIn } from '../src/air/release.ts';
+import { programIn, VERSION } from '../src/air/release.ts';
 import type { AirGroup } from '../src/air/shapes.ts';
 import { type Home, openHome, textOf } from './fake-home.ts';
 import { asOther, openAir } from './friend-air.ts';
@@ -108,7 +108,7 @@ test('the home that this plugin used to be itself moves into the program: same I
 });
 
 test('that program sees nothing of the home it runs in, starts nothing, and writes nowhere else', { skip: process.platform !== 'darwin' }, async () => {
-  const [own, program] = [await realpath(await newPlace()), await realpath(await programIn(PROGRAMS))];
+  const [own, program] = [await realpath(await newPlace()), await realpath(await programIn(PROGRAMS, VERSION))];
   const inside = (script: string) => run('/usr/bin/sandbox-exec', ['-p', walls(own, program), '/bin/sh', '-c', script], { cwd: own });
   const elsewhere = await realpath(await newPlace());
   await writeFile(join(own, 'mine'), 'mine');

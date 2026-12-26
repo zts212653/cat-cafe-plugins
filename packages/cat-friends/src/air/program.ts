@@ -5,7 +5,8 @@ import { dirname, join } from 'node:path';
 
 type Log = (level: 'debug' | 'info' | 'warn' | 'error', message: string, fields?: Record<string, unknown>) => void;
 
-const STARTS_WITHIN_MS = 20_000;
+/** macOS looks through a program that it has not run before, and takes seconds for it, or many when it is busy. */
+const STARTS_WITHIN_MS = 60_000;
 const ANSWERS_WITHIN_MS = 60_000;
 
 /** That program said no, or could not. `status` 0 if it did not even answer. */
@@ -64,7 +65,17 @@ export const walls = (own: string, program: string) => {
 `;
 };
 
-const freePort = () =>
+/** Runs that program inside its walls and with nothing of its owner's in its environment, until its standard input closes. */
+export function launch(own: string, program: string, args: string[]): ChildProcess {
+  const boxed = process.platform === 'darwin' ? ['/usr/bin/sandbox-exec', '-p', walls(own, program)] : [];
+  return spawn('/bin/sh', ['-c', LEASH, 'air', ...boxed, program, ...args], {
+    cwd: own,
+    env: { PATH: `${join(own, 'bin')}:/usr/bin:/bin`, HOME: own, TMPDIR: own, DO_NOT_TRACK: '1', CLOWDER_DISABLE_AUTO_UPDATE: '1' },
+    stdio: ['pipe', 'ignore', 'pipe'],
+  });
+}
+
+export const freePort = () =>
   new Promise<number>((resolve, reject) => {
     const probe = createServer().once('error', reject);
     probe.listen(0, '127.0.0.1', () => {
@@ -101,13 +112,7 @@ export class Air {
     await writeFile(join(own, 'bin/ourcat'), QUIET_CAT);
     await chmod(join(own, 'bin/ourcat'), 0o755);
     const port = await freePort();
-    const serve = [itself, 'serve', '--addr', `127.0.0.1:${port}`, '--data', join(own, 'data/clowder.db')];
-    const boxed = process.platform === 'darwin' ? ['/usr/bin/sandbox-exec', '-p', walls(own, itself), ...serve] : serve;
-    const child = spawn('/bin/sh', ['-c', LEASH, 'air', ...boxed], {
-      cwd: own,
-      env: { PATH: `${join(own, 'bin')}:/usr/bin:/bin`, HOME: own, TMPDIR: own, DO_NOT_TRACK: '1', CLOWDER_DISABLE_AUTO_UPDATE: '1' },
-      stdio: ['pipe', 'ignore', 'pipe'],
-    });
+    const child = launch(own, itself, ['serve', '--addr', `127.0.0.1:${port}`, '--data', join(own, 'data/clowder.db')]);
     let last = '';
     child.stderr?.on('data', (piece) => (last = (last + piece).slice(-2000)));
     child.once('error', (error) => (last += String(error)));

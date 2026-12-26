@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Air } from '../src/air/program.ts';
-import { programIn } from '../src/air/release.ts';
+import { programIn, VERSION } from '../src/air/release.ts';
 import type { AirAgent, AirGroup, AirMessage, AirPeople, AirTopic } from '../src/air/shapes.ts';
 import { friendIdOf } from '../src/ids.ts';
 import { partsOf } from '../src/listen.ts';
@@ -19,7 +19,7 @@ export async function openAir(t: Test, relay: Relay, name: string, cats: string[
   const directory = await newPlace();
   const air = new Air(() => {});
   t.after(() => air.stop());
-  await air.start(await programIn(PROGRAMS), directory);
+  await air.start(await programIn(PROGRAMS, VERSION), directory);
   const ids: Record<string, string> = {};
   for (const cat of cats) ids[cat] = (await air.post<AirAgent>('/agents', { ...(catId ? { id: catId } : {}), name: cat, displayName: cat, adapter: 'ourcat', customName: true, available: true })).id;
   await air.put('/relay/config', { relayUrl: relay.url, deviceName: name });
