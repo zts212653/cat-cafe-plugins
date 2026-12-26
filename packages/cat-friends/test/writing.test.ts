@@ -135,6 +135,8 @@ test('he picks which of their cats he calls, and otherwise it is the one they ar
     ['@opus56大名 你也叫这个', 'opus56大名', '@橘座家/opus56大名 @opus56大名 你也叫这个'],
     // These call nobody there.
     ['@砚砚·丰 是谁', '橘座', '@橘座 @砚砚·丰 是谁'],
+    ['@橘座家/新来的 在吗', '橘座', '@橘座 @橘座家/新来的 在吗'],
+    ['@橘座é 是谁', '橘座', '@橘座 @橘座é 是谁'],
     ['写给 a@砚砚.com', '橘座', '@橘座 写给 a@砚砚.com'],
     ['代码是 `@砚砚你好`', '橘座', '@橘座 代码是 `@砚砚你好`'],
   ] as const;

@@ -31,7 +31,8 @@ export function spaced(text: string, homes: Record<string, Member>): string {
   const calls = [...spokenIn(text).matchAll(/(?<![A-Za-z0-9_.])@/g)].map(({ index }) => index);
   return calls.reduceRight((words, index) => {
     const rest = lower(words.slice(index + 1));
-    const hit = names.find(({ name }) => rest.startsWith(name) && !/^[\w\-·/]/.test(rest.slice(name.length)));
+    // Nor is the cat whose name a home begins with, when it is a cat of that home.
+    const hit = names.find(({ name }) => rest.startsWith(name) && !/^(?:[\p{Script=Latin}\p{N}_\-·/]|[\p{L}\p{N}_\-·]+\/)/u.test(rest.slice(name.length)));
     if (!hit) return words;
     const end = index + 1 + hit.name.length;
     const [before, call, after] = [words.slice(0, index), words.slice(index, end), words.slice(end)];
