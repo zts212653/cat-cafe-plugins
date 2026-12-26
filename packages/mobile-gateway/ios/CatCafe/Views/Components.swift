@@ -157,11 +157,18 @@ struct StatusDot: View {
 /// History stays readable underneath.
 struct OfflineBar: View {
     @Environment(AppModel.self) private var app
+    /// Half the footnote's capital height (13 pt text, 9.2 pt capitals), growing with his text size; the 7 pt dot
+    /// does not, so the first line's baseline sits this less half the dot below it.
+    @ScaledMetric(relativeTo: .footnote) private var halfCapital: CGFloat = 4.6
+    private var dotDrop: CGFloat { halfCapital - 3.5 }
 
     var body: some View {
         if case .offline(let retryAt, let why) = app.connection {
-            HStack(spacing: 8) {
+            // With the second line (why the Mac is not answering), the dot and 「重试」 stay on the first.
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Circle().fill(Palette.warning).frame(width: 7, height: 7)
+                    // The dot's middle at the middle of the first line's letters, not its bottom on the baseline.
+                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] + dotDrop }
                 VStack(alignment: .leading, spacing: 2) {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         let seconds = Int(max(0, retryAt.timeIntervalSince(context.date)).rounded(.up))

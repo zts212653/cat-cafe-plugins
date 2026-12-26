@@ -65,4 +65,19 @@ final class QuoteSelectionTests: XCTestCase {
         XCTAssertNil(excerpt.inParent(nil).range)
         XCTAssertEqual(QuoteSelection(text: "  猫 ").range, NSRange(location: 2, length: 1))
     }
+
+    /// A quote draws its words as Markdown of their own (the desktop's quote holds lists): a word picked in a list
+    /// inside it maps through the list's runs to the quote's words, then through the quote's runs to the message.
+    func testASelectionInAListInsideAQuoteKeepsItsPlaceInTheMessage() throws {
+        let source = "Before.\n\n> Quoted line.\n>\n> - item one\n> - item two\n\nAfter."
+        let quote = try XCTUnwrap(MarkdownBlock.located(source).first { if case .quote = $0.block { true } else { false } })
+        guard case .quote(let words) = quote.block else { return XCTFail("no quote") }
+        let item = try XCTUnwrap(MarkdownBlock.located(words).last)
+        guard case .listItem(_, _, let text) = item.block else { return XCTFail("the quote's last block is \(item.block)") }
+        XCTAssertEqual(text, "item two")
+        let picked = QuoteSelection(text: "two", range: NSRange(location: 5, length: 3)).inBody(item.spans).inBody(quote.spans)
+        let range = try XCTUnwrap(picked.range)
+        XCTAssertEqual((source as NSString).substring(with: range), "two")
+        XCTAssertEqual(range.location, (source as NSString).range(of: "two").location)
+    }
 }
