@@ -64,7 +64,6 @@ export function createCatFriendsPlugin() {
               'catFriends.list': (input: { draftId?: string } | null) => friends.list(input?.draftId),
               'catFriends.add': (input: { code: string; note?: string }, caller?: Caller) =>
                 told(friends.befriend.add(input.code, input.note, requireCaller(caller))),
-              'catFriends.invite': (_input: unknown, caller?: Caller) => told(friends.befriend.invite(requireCaller(caller))),
               'catFriends.answerRequest': (input: { from: string; accept: boolean }, caller?: Caller) => {
                 const by = requireCaller(caller);
                 return told(friends.befriend.settle(input.from, input.accept, () => requireOwnerMessage(host, by)));
@@ -83,12 +82,12 @@ export function createCatFriendsPlugin() {
               'catFriends.page.conversations': ({ request }: PageCall) => friends.page.conversations(request),
               'catFriends.page.act': ({ request }: PageCall) => friends.page.act(request),
             },
-            streams: { read: (reference: string, options?: { signal?: AbortSignal }) => friends.picture(reference, options?.signal) },
+            streams: { read: (reference: string) => friends.picture(reference) },
             tick: (now: number) => friends.tick(now),
             configRefresh: begin,
             async stop() {
-              friends.stop();
               if (running === friends) running = null;
+              await friends.stop();
             },
           };
         },

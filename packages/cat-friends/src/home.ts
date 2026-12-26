@@ -1,12 +1,10 @@
+import type { Air } from './air/program.ts';
+import type { AirAgent, AirPeople } from './air/shapes.ts';
+import { openMissing } from './envelope.ts';
 import type { CatFriendsHost } from './host.ts';
-import { readAvatar } from './faces.ts';
-import { openMissing, requestId, settled } from './envelope.ts';
-import { clean, readCats } from './names.ts';
-import { b64u, deviceIdOf, type Identity } from './protocol/keys.ts';
-import { type OpenedPacket, openPacket, type PacketKind, sealPacket } from './protocol/packet.ts';
-import { DeliveryUnknownError, type RelayClient } from './protocol/relay.ts';
+import { cut } from './names.ts';
 import { Refusal } from './refusal.ts';
-import type { Friend, StateStore } from './state.ts';
+import type { StateStore } from './state.ts';
 
 export interface Settings {
   homeName: string;
@@ -19,32 +17,33 @@ export interface Settings {
   roundMinutes: number;
 }
 
-/** What the parts of the plugin share: this home's key, its line to the relay, and who is online. */
+/** What the parts of the plugin share: the program behind it, who we are there, and who is online. */
 export class Home {
   readonly host: CatFriendsHost;
   readonly state: StateStore;
+  readonly air: Air;
   readonly online = new Set<string>();
-  identity: Identity | null = null;
+  /** We are at the relay. With nobody to hear from and the door shut, that program does not go there. */
+  connected = false;
+  /** It tried to and could not. */
+  unreachable = false;
+  /** By which others know this home. */
+  deviceId: string | null = null;
   settings: Settings | null = null;
-  relay: RelayClient | null = null;
-  watched: string[] = [];
   problem: string | null = '还没启动';
+  /** Which of our cats has spoken outside under a name, since we started. */
+  readonly spokeAs = new Map<string, string>();
+  #listing: Promise<unknown> = Promise.resolve();
 
-  constructor(host: CatFriendsHost, state: StateStore) {
+  constructor(host: CatFriendsHost, state: StateStore, air: Air) {
     this.host = host;
     this.state = state;
+    this.air = air;
   }
 
   running() {
-    if (!this.relay || !this.identity || !this.settings) throw new Refusal(`猫猫好友没在运行：${this.problem}`);
-    return { relay: this.relay, identity: this.identity, settings: this.settings };
-  }
-
-  /** What friends learn about this home: its name and the one cat that receives letters. */
-  async card() {
-    const { settings } = this.running();
-    const { homeName: name, receptionCat: id } = settings;
-    return { name, deviceName: name, cats: [{ id, name: await this.catName(id), isDefault: true }] };
+    if (this.problem || !this.settings || !this.deviceId) throw new Refusal(`猫猫好友没在运行：${this.problem}`);
+    return { air: this.air, settings: this.settings, deviceId: this.deviceId };
   }
 
   /** Several cats can share a breed name; friends should see what this one is actually called. */
@@ -53,67 +52,31 @@ export class Home {
     return member?.nickname ?? member?.displayName ?? catId;
   }
 
-  /** `admit` runs right before the packet leaves; if it throws, nothing was sent. */
-  async ask(publicKey: Buffer, kind: PacketKind, body: { reqId: string } & Record<string, unknown>, admit?: () => Promise<unknown>): Promise<OpenedPacket> {
-    const { identity, relay } = this.running();
-    const answer = await relay.send(deviceIdOf(publicKey), sealPacket(identity, publicKey, kind, body), admit);
-    try {
-      const reply = openPacket(identity, answer, publicKey);
-      if (reply.kind === 'reply' && reply.body.reqId === body.reqId) return reply;
-    } catch (error) {
-      this.host.log('warn', 'cat friends: unreadable reply', { error: String(error) });
-    }
-    throw new DeliveryUnknownError('对方的回执验不过');
-  }
-
-  /** Makes a friend, or refreshes what we know about one. Whatever they asked us or we asked them is settled by it. */
-  async remember(publicKey: Buffer, body: Record<string, unknown>, fallbackName = ''): Promise<Friend> {
-    const deviceId = deviceIdOf(publicKey);
-    const friend = await this.state.change((s) => {
-      const before = s.friends.find((f) => f.deviceId === deviceId);
-      const next: Friend = {
-        ...(before ?? { addedAt: Date.now(), isNew: true }),
-        deviceId,
-        publicKey: b64u(publicKey),
-        name: clean(body.name, 48) || clean(fallbackName, 48) || '猫咖好友',
-        cats: readCats(body.cats),
-        ...avatarIn(body),
-      };
-      s.friends = [...s.friends.filter((f) => f.deviceId !== deviceId), next];
-      const open = s.requests.filter((r) => r.deviceId === deviceId && r.outcome !== 'accepted');
-      const answered = s.requests.filter((r) => r.deviceId === deviceId);
-      s.fates.push(...answered.map((r) => settled(deviceId, requestId(r), { end: 'friends' })));
-      s.requests = s.requests.filter((r) => !open.includes(r));
-      return next;
+  /**
+   * A cat of ours as that program knows him. It signs letters only with the cats that friends can see, so whoever writes
+   * is listed from then on, next to the cat on duty; otherwise nobody could answer him either.
+   */
+  signedBy(catId: string): Promise<string> {
+    const signed = this.#listing.then(async () => {
+      const name = cut(await this.catName(catId), 32);
+      this.spokeAs.set(name, catId);
+      const { agents } = await this.air.get<{ agents: AirAgent[] }>('/agents');
+      const ours = agents.filter((a) => a.customName);
+      // No two may have the same name there, so ours who share one also share that.
+      const id = ours.find((a) => a.displayName === name)?.id ?? catId;
+      if (!ours.some((a) => a.id === id)) await this.air.post('/agents', { id, name, displayName: name, adapter: 'ourcat', customName: true, available: true });
+      else if (!ours.some((a) => a.displayName === name)) await this.air.patch(`/agents/${id}`, { name, displayName: name });
+      const { profile } = await this.air.get<AirPeople>('/friends');
+      const seen = (profile.exposedCatIds ?? []).filter((one) => one === id || ours.some((a) => a.id === one));
+      if (!seen.includes(id)) await this.air.patch('/friends/profile', { ...(seen.length ? {} : { defaultCatId: id }), exposedCatIds: [...seen, id] });
+      return id;
     });
-    await this.watch();
-    await this.openMissing();
-    return friend;
+    this.#listing = signed.catch(() => {});
+    return signed;
   }
 
   /** Whatever fails here, the timer tries again. */
   openMissing(): Promise<void> {
     return openMissing(this).catch((error) => this.host.log('error', 'cat friends: somebody has no conversation yet', { error: String(error) }));
   }
-
-  /** Whoever keeps his home sends his picture along with everything. */
-  async meet(friend: Friend, body: Record<string, unknown>): Promise<void> {
-    const { avatar } = avatarIn(body);
-    if (!avatar || avatar === friend.avatar) return;
-    await this.state.change((s) => {
-      for (const f of s.friends) if (f.deviceId === friend.deviceId) f.avatar = avatar;
-    });
-  }
-
-  /** Friends, and those we wait for an answer from: we want to know when they come online. */
-  async watch(): Promise<void> {
-    const { friends, requests } = await this.state.read();
-    this.watched = [...friends, ...requests.filter((r) => r.by === 'us' && !r.outcome)].map((x) => x.deviceId);
-    this.relay?.refreshWatch();
-  }
-}
-
-function avatarIn(body: Record<string, unknown>): { avatar?: string } {
-  const avatar = readAvatar(body.senderAvatar ?? body.avatar);
-  return avatar ? { avatar } : {};
 }

@@ -26,7 +26,7 @@ function page(rows: Row[], empty: string) {
 export async function friendRows(friends: CatFriends) {
   const { problem, friends: list, requests, ourFriendId, drafts } = await friends.list();
   const unsent = (deviceId: string) => drafts.filter((d) => d.deviceId === deviceId && (d.state === 'draft' || d.state === 'queued')).length;
-  const home: Row = { key: 'home', label: ourFriendId ? `我家的猫咖号 ${ourFriendId}` : '还没有猫咖号', detail: problem ? `没连上：${problem}` : '已就绪。把猫咖号发给朋友，他就能加你' };
+  const home: Row = { key: 'home', label: ourFriendId ? `我家的猫咖号 ${ourFriendId}` : '还没有猫咖号', detail: problem ?? '已就绪。把猫咖号发给朋友，他就能加你' };
   const asking = requests.map((r): Row => ({
     key: `request:${r.deviceId}`,
     label: r.from === 'them' ? `${r.name}想加你` : `等${r.name}同意`,

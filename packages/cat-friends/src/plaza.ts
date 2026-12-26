@@ -1,7 +1,17 @@
 import { drawnFor, pictureOf } from './faces.ts';
 import type { Home } from './home.ts';
 import { clean, cut } from './names.ts';
-import { cards, circles, FULL, listOf, posts, remarks } from './protocol/community.ts';
+
+/** Homes write it and the relay passes it on, so no field is known to be what it should be. */
+type Told<Field extends string> = Partial<Record<Field, unknown>>;
+type Circle = Told<'id' | 'name' | 'active7d' | 'members'>;
+/** `authorGate` is missing when he has taken down his card. */
+type Post = Told<'id' | 'circleId' | 'deviceId' | 'authorName' | 'authorGate' | 'title' | 'body' | 'commentsCount' | 'createdAt'>;
+type Card = Told<'deviceId' | 'displayName' | 'bio' | 'nowText' | 'lookingFor' | 'circles' | 'gateMode' | 'updatedAt'>;
+type Remark = Told<'authorName' | 'body' | 'createdAt'>;
+
+/** The most the relay gives at once. There are no further pages. */
+const FULL = 100;
 
 export interface PlazaPost {
   id: string;
@@ -47,6 +57,14 @@ export interface Comment {
 
 const NOTHING: Plaza = { page: 'plaza', circles: [], posts: [], homes: [], faces: {}, pictures: {}, unreachable: true };
 
+const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+
+/** What the relay shows to anyone about the homes that want to be found. */
+async function shown<T>({ air }: Home, what: string, called: string, query: Record<string, string> = {}): Promise<T[]> {
+  const told = await air.get<Record<string, unknown> | null>(`/social/${what}?${new URLSearchParams(query)}`);
+  return listOf(told?.[called]).filter((one) => one && typeof one === 'object') as T[];
+}
+
 /** What people wrote keeps its lines. */
 const prose = (value: unknown, max: number) => cut(String(value ?? '').replace(/[^\P{Cc}\n]/gu, '').trim(), max);
 const when = (value: unknown) => Date.parse(String(value)) || 0;
@@ -55,10 +73,10 @@ const count = (value: unknown) => Math.max(0, Math.trunc(Number(value))) || 0;
 const isId = (value: unknown): value is string => typeof value === 'string' && /^[\w-]{1,80}$/.test(value);
 
 /** The posts and cards of one circle, or with these words in them. Empty for all. */
-export async function lookAround({ state, settings, identity, host }: Home, circle = '', words = ''): Promise<Plaza> {
-  if (!settings) return NOTHING;
-  const url = settings.relayUrl;
-  const found = await Promise.all([circles(url), posts(url, circle, words), cards(url, circle, words)]).catch((error: Error) => {
+export async function lookAround(home: Home, circle = '', words = ''): Promise<Plaza> {
+  const { state, host } = home;
+  const query = { circle, q: words, limit: String(FULL) };
+  const found = await Promise.all([shown<Circle>(home, 'circles', 'circles'), shown<Post>(home, 'feed', 'posts', query), shown<Card>(home, 'members', 'members', query)]).catch((error: Error) => {
     host.log('warn', 'cat friends: could not look around the plaza', { error: String(error) });
     return null;
   });
@@ -66,7 +84,7 @@ export async function lookAround({ state, settings, identity, host }: Home, circ
   const [allCircles, allPosts, allCards] = found;
   const { friends, requests } = await state.read();
   const standing = (id: string, gate: unknown): Pick<PlazaHome, 'id' | 'is' | 'open'> => {
-    const is = id === identity?.deviceId ? 'us' : friends.some((f) => f.deviceId === id) ? 'friend' : requests.some((r) => r.deviceId === id && r.by === 'us' && !r.outcome) ? 'asked' : 'stranger';
+    const is = id === home.deviceId ? 'us' : friends.some((f) => f.deviceId === id) ? 'friend' : requests.some((r) => r.deviceId === id && r.by === 'us' && !r.outcome) ? 'asked' : 'stranger';
     return { id, is, open: gate !== 'closed' };
   };
   const homes = new Map<string, PlazaHome>();
@@ -98,7 +116,7 @@ export async function lookAround({ state, settings, identity, host }: Home, circ
   };
 }
 
-export async function commentsOn({ settings }: Home, post: string): Promise<Comment[]> {
-  const said = settings && isId(post) ? await remarks(settings.relayUrl, post) : [];
+export async function commentsOn(home: Home, post: string): Promise<Comment[]> {
+  const said = isId(post) ? await shown<Remark>(home, `posts/${post}/comments`, 'comments') : [];
   return said.map((one) => ({ by: clean(one.authorName, 48), text: prose(one.body, 600), at: when(one.createdAt) }));
 }

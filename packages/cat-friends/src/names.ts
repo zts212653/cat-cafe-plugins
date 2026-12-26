@@ -1,6 +1,9 @@
 import { Refusal } from './refusal.ts';
 import type { Friend, RemoteCat } from './state.ts';
 
+/** What a home is called that has not told us its name. */
+export const NAMELESS = '一家猫咖';
+
 const graphemes = new Intl.Segmenter('zh', { granularity: 'grapheme' });
 
 /** At most `max` code units, never half a character: the Host rejects a whole page over one broken emoji. */

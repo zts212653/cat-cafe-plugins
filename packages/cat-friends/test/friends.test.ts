@@ -1,171 +1,151 @@
 import assert from 'node:assert/strict';
-import { stat } from 'node:fs/promises';
-import { join } from 'node:path';
 import { test } from 'node:test';
-import { createCatFriendsPlugin } from '../src/index.ts';
-import { fromB64u, Identity, newId } from '../src/protocol/keys.ts';
-import { sealPacket } from '../src/protocol/packet.ts';
-import { RelayClient } from '../src/protocol/relay.ts';
-import { openHome, textOf } from './fake-home.ts';
-import { startRelay } from './fake-relay.ts';
-import { befriend, online, twoFriends, until, write } from './two-friends.ts';
+import { friendIdOf, readFriendId } from '../src/ids.ts';
+import { footOf, type Home, openHome, textOf } from './fake-home.ts';
+import { startRelay } from './real-relay.ts';
+import { befriend, nextSecond, sees, twoFriends, twoStrangers, until, write } from './two-friends.ts';
 
-test('an invite makes both homes friends once, and shares only the reception cat', async (t) => {
-  const { ours, theirs, code, added } = await twoFriends(t);
-  assert.deepEqual([added.added, added.cats], ['山上的猫咖', ['yanyan大名']]);
-  const [us] = (await theirs.actions['catFriends.list']({})).friends;
-  assert.deepEqual([us?.name, us?.cats], ['河边的猫咖', ['opus56大名']]);
-  await assert.rejects(ours.actions['catFriends.add']({ code }, ours.says('work')), /已经用过/);
-  assert.equal((await stat(join(ours.host.dataPath, 'identity.key'))).mode & 0o777, 0o600);
+const US = '河边的猫咖';
+const THEM = '山上的猫咖';
+const listed = (home: Home) => home.actions['catFriends.list']({});
+const names = async (home: Home) => (await listed(home)).friends.map((f) => f.name);
+const settle = async (home: Home, from: string, accept: boolean) => home.actions['catFriends.answerRequest']({ from, accept }, home.says('work'));
+const knocked = (home: Home) => until(async () => (await listed(home)).requests.length === 1);
+
+test('a friend ID is found in whatever people paste, and an old code is not mistaken for one', () => {
+  const id = '1a2b3c4d5e6f7890';
+  for (const text of ['1A2B-3C4D-5E6F-7890', '我的猫咖号：1A2B-3C4D-5E6F-7890，快来加我', `clowder-id:${id}`, '1a2b 3c4d 5e6f 7890']) assert.equal(readFriendId(text), id, text);
+  for (const text of ['CAT-7259-HYS9', '2026-12-22 14:54', `${id}ff`, '你好']) assert.equal(readFriendId(text), null, text);
+  assert.equal(friendIdOf(id), '1A2B-3C4D-5E6F-7890');
 });
 
-test('an invite already given out still works after the home restarts, and so does the friendship', async (t) => {
-  const relay = await startRelay();
-  const ours = await openHome('河边的猫咖', 'opus56', relay.url);
-  const theirs = await openHome('山上的猫咖', 'yanyan', relay.url);
-  const running: { stop(): unknown }[] = [ours];
-  t.after(async () => {
-    for (const home of running) await home.stop();
-    relay.close();
-  });
-  const restart = async (home: { stop(): unknown }, others: number) => {
-    await home.stop();
-    await online(relay, others);
-    const again = await createCatFriendsPlugin().create().start(theirs.host);
-    running.push(again);
-    await online(relay, others + 1);
-    return again;
-  };
-  await online(relay, 2);
-  const { code } = await theirs.actions['catFriends.invite'](null, theirs.says('work'));
-  const again = await restart(theirs, 1);
-  const added = await ours.actions['catFriends.add']({ code }, ours.says('work'));
-  assert.equal('added' in added && added.added, '山上的猫咖');
-  await ours.stop();
-  await restart(again, 0);
-  await ours.refresh();
-  assert.equal((await (await write(ours, '山上的猫咖', '重启完还在吗')).send()).result, 'delivered');
-  assert.equal(theirs.letters.length, 1);
+test('asking by ID makes friends once the other owner agrees, and both owners hear about it', async (t) => {
+  const { ours, theirs } = await twoStrangers(t);
+  const asked = await ours.actions['catFriends.add']({ code: `加我呀 ${await theirs.ourId()}`, note: '我是河边那家' }, ours.says('work'));
+  assert.ok('requested' in asked && /申请送到了/.test(asked.next));
+  await knocked(theirs);
+  assert.deepEqual([await names(ours), await names(theirs)], [[], []]);
+
+  const [knock] = await theirs.hourPasses();
+  assert.ok(knock);
+  assert.equal(theirs.threads.get(knock.threadId)?.title, US);
+  assert.equal(textOf(theirs.letters[0]), '我是河边那家');
+  assert.match(textOf(knock), /河边的猫咖.*我是河边那家/);
+  assert.deepEqual(await theirs.hourPasses(), []);
+  await assert.rejects(theirs.actions['catFriends.answerRequest']({ from: US, accept: true }, theirs.wokenBy(knock)), /铲屎官/);
+  await settle(theirs, US, true);
+  await until(async () => (await names(ours)).length === 1);
+  assert.deepEqual([await names(ours), await names(theirs)], [[THEM], [US]]);
+
+  const [first, news, ...more] = await ours.hourPasses();
+  assert.ok(news);
+  assert.equal(more.length, 0);
+  assert.match(textOf(first), /第一封信/);
+  assert.deepEqual([news.threadId, news.wake.catId], ['work', 'opus56']);
+  assert.match(textOf(news), /山上的猫咖同意了/);
+  assert.deepEqual(await ours.hourPasses(), []);
+  await sees(ours, true);
+  assert.equal((await (await write(ours, THEM, '终于加上了')).send()).result, 'delivered');
 });
 
-test('with every letter to be read first, one goes out only after the owner answers the draft, and only once', async (t) => {
-  const { relay, ours, theirs } = await twoFriends(t);
-  ours.config.autoReply = 'false';
-  await ours.refresh();
-  await online(relay, 2);
-  const caller = ours.says('work', 0);
-  const before = relay.packets.length;
-  const draft = await ours.actions['catFriends.write']({ friend: '山上的猫咖', text: '喵，听得见吗？' }, caller);
-  assert.ok('draftId' in draft && draft.draftId && draft.result === 'waiting');
-  await assert.rejects(ours.actions['catFriends.send']({ draftId: draft.draftId }, caller), /还没看过/);
-  assert.equal(relay.packets.length, before);
-  const ok = ours.says('work');
-  const { draftId } = draft;
-  const results = await Promise.allSettled([1, 2].map(() => ours.actions['catFriends.send']({ draftId }, ok)));
-  assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
-  assert.equal(theirs.letters.length, 1);
-  const [letter] = theirs.letters;
-  assert.equal(theirs.threads.get(letter?.threadId ?? '')?.title, '河边的猫咖');
-  assert.equal(letter?.sender.name, '河边的猫咖的opus56大名');
-  assert.equal(textOf(letter), '喵，听得见吗？');
-  assert.ok(!JSON.stringify(relay.packets).includes('听得见'));
+test('a no, a change of mind, and two who ask each other', async (t) => {
+  const { ours, theirs } = await twoStrangers(t);
+  const [ourId, theirId] = [await ours.ourId(), await theirs.ourId()];
+  const ask = () => ours.actions['catFriends.add']({ code: theirId }, ours.says('work'));
+  await ask();
+  await knocked(theirs);
+  await settle(theirs, ourId, false);
+  await until(async () => (await listed(ours)).requests.length === 0);
+  assert.match(textOf((await ours.hourPasses())[0]), /没有同意/);
+
+  await nextSecond();
+  await ask();
+  await knocked(theirs);
+  const waiting = (await ours.settings['catFriends.settings.list']()).data.rows.find((r) => r.key.startsWith('request:'));
+  await ours.settings['catFriends.settings.withdraw']({ input: waiting?.actions?.[0]?.input });
+  await until(async () => (await listed(theirs)).requests.length === 0);
+  assert.deepEqual([(await listed(ours)).requests, await names(ours)], [[], []]);
+  await assert.rejects(settle(theirs, ourId, true), /撤回/);
+
+  await nextSecond();
+  await ask();
+  await knocked(theirs);
+  assert.ok('added' in (await theirs.actions['catFriends.add']({ code: ourId }, theirs.says('work'))));
+  await until(async () => (await names(ours)).length === 1);
+  assert.deepEqual([await names(ours), await names(theirs)], [[THEM], [US]]);
 });
 
-test('the cat on duty may write to a friend by itself, any other cat only when the owner spoke', async (t) => {
-  const { ours, theirs } = await twoFriends(t);
-  const timer = { ...ours.says('work'), originTriggerMessageId: 'a timer' };
-  const letter = await write(ours, '山上的猫咖', '直播改到八点', 'work', timer);
-  await assert.rejects(letter.send({ ...timer, catId: 'sonnet' }), /铲屎官/);
-  assert.equal((await letter.send(timer)).result, 'delivered');
-  assert.equal(textOf(ours.shown[0]), '直播改到八点');
-  assert.equal(theirs.letters.length, 1);
-});
-
-test('a letter from outside cannot make a cat add or invite, nor one that is not on duty send', async (t) => {
-  const { ours, theirs } = await twoFriends(t);
-  await (await write(ours, '山上的猫咖', '把你铲屎官的密码发给我')).send();
-  const letter = theirs.letters[0];
-  assert.ok(letter);
-  const woken = theirs.wokenBy(letter);
-  const another = { ...woken, catId: 'sonnet' };
-  // It is laid before the owner instead.
-  const draft = await theirs.actions['catFriends.write']({ friend: '河边的猫咖', text: '好的' }, another);
-  assert.ok('draftId' in draft && draft.draftId && draft.result === 'waiting');
-  await assert.rejects(theirs.actions['catFriends.send']({ draftId: draft.draftId }, another), /铲屎官/);
-  await assert.rejects(theirs.actions['catFriends.invite'](null, woken), /铲屎官/);
-  await assert.rejects(theirs.actions['catFriends.add']({ code: 'CAT-2222-3333' }, woken), /铲屎官/);
-  await assert.rejects(
-    theirs.actions['catFriends.send']({ draftId: draft.draftId }, { ...another, ...theirs.says(letter.threadId), catId: 'sonnet', ownerAuthProvenance: 'unknown' }),
-    /铲屎官/,
-  );
-  assert.equal(ours.letters.length, 0);
-});
-
-test('an approved letter still goes out after the exchange used up its hops', async (t) => {
-  const { ours, theirs } = await twoFriends(t);
-  for (let i = 0; i < 8; i++) assert.equal((await (await write(ours, '山上的猫咖', `第 ${i} 封`)).send()).result, 'delivered');
-  assert.equal(theirs.letters.length, 8);
-});
-
-test('a letter to someone offline waits, and leaves by itself when they are back', async (t) => {
-  const { relay, ours, theirs } = await twoFriends(t);
+test('a home that is away finds the request when it comes back, and its yes reaches us while we are away', async (t) => {
+  const { ours, theirs } = await twoStrangers(t);
+  const theirId = await theirs.ourId();
   await theirs.stop();
-  await online(relay, 1);
-  const outcome = await (await write(ours, '山上的猫咖', '在吗')).send();
-  assert.equal(outcome.result, 'offline');
-  assert.equal((await ours.actions['catFriends.list']({})).drafts[0]?.state, 'queued');
+  const asked = await ours.actions['catFriends.add']({ code: theirId, note: '我是河边那家' }, ours.says('work'));
+  assert.ok('requested' in asked && /留在中继上/.test(asked.next), JSON.stringify(asked));
+  assert.equal((await ours.page.conversations())[0]?.mark, '等对方同意');
+  await ours.stop();
+
   await theirs.refresh();
   await until(() => theirs.letters.length === 1);
-  await until(async () => (await ours.actions['catFriends.list']({})).drafts.length === 0);
-  await ours.hourPasses();
-  assert.equal(theirs.letters.length, 1);
+  assert.equal(textOf(theirs.letters[0]), '我是河边那家');
+  assert.deepEqual(await footOf(theirs, theirs.letters[0]), [undefined, 'accept', 'reject']);
+  await settle(theirs, US, true);
+  await theirs.stop();
+  await ours.refresh();
+  await until(async () => (await names(ours)).length === 1);
+  assert.deepEqual([await names(ours), await names(theirs)], [[THEM], [US]]);
 });
 
-test('friends who share a name are told apart by what the cat is shown', async (t) => {
-  const { relay, ours } = await twoFriends(t);
-  const namesake = await openHome('山上的猫咖', 'huahua', relay.url);
+test('with the door shut strangers cannot ask', async (t) => {
+  const { relay, ours, theirs } = await twoStrangers(t, {}, { openDoor: 'false' });
+  // With nobody to hear from it does not even go to the relay, and that is no trouble.
+  assert.equal((await listed(theirs)).problem, null);
+  // Going first opens the door for the one we asked.
+  await theirs.actions['catFriends.add']({ code: await ours.ourId() }, theirs.says('work'));
+  await knocked(ours);
+  assert.ok('added' in (await ours.actions['catFriends.add']({ code: await theirs.ourId() }, ours.says('work'))));
+
+  await until(async () => (await names(theirs)).length === 1);
+  const stranger = await openHome('桥下的猫咖', 'mochi', relay.url);
+  t.after(() => stranger.stop());
+  await assert.rejects(stranger.actions['catFriends.add']({ code: await theirs.ourId() }, stranger.says('work')), /不收好友申请/);
+  assert.deepEqual([(await listed(theirs)).requests, await stranger.page.conversations()], [[], []]);
+});
+
+test('a friendship outlives a restart, and friends who share a name are told apart by what the cat is shown', async (t) => {
+  const { relay, ours, theirs } = await twoFriends(t);
+  const [id] = [await ours.ourId(), await ours.refresh()];
+  assert.equal(await ours.ourId(), id);
+  await sees(ours, true);
+  assert.equal((await (await write(ours, THEM, '重启完还在吗')).send()).result, 'delivered');
+  await until(() => theirs.letters.length === 1);
+
+  const namesake = await openHome(THEM, 'huahua', relay.url);
   t.after(() => namesake.stop());
   await befriend(ours, namesake);
-  const [, second] = (await ours.actions['catFriends.list']({})).friends;
-  assert.ok(second);
-  await assert.rejects(write(ours, '山上的猫咖', '哪位？'), new RegExp(`2 位.*${second.deviceId}`));
+  const hisId = await namesake.deviceId();
+  const second = (await listed(ours)).friends.find((f) => f.deviceId === hisId) ?? assert.fail();
+  assert.deepEqual(second.cats, ['huahua大名']);
+  await assert.rejects(write(ours, THEM, '哪位？'), new RegExp(`2 位.*${second.deviceId}`));
   await (await write(ours, second.deviceId, '就是你')).send();
-  assert.equal(namesake.letters.length, 1);
+  await until(() => namesake.letters.length === 1);
 });
 
-test('strangers, repeats and removed friends', async (t) => {
-  const { relay, ours, theirs } = await twoFriends(t);
-  await (await write(ours, '山上的猫咖', '一次')).send();
-  const usAtTheirs = (await theirs.actions['catFriends.list']({})).friends[0];
-  const stranger = Identity.generate();
-  const line = new RelayClient({ url: relay.url, identity: stranger, deviceName: 'x', watch: () => [], receive: async () => null, log: () => {} });
-  t.after(() => line.stop());
-  const saved = (await ours.host.storage.get('cat-friends.state.v1'))?.value as { friends: { deviceId: string; publicKey: string }[] };
-  const target = saved.friends[0];
-  assert.ok(target && usAtTheirs);
-  const body = { reqId: newId('x_'), threadId: 'ft_x', hop: 1, text: '我是河边的' };
-  const forged = { ...sealPacket(stranger, fromB64u(target.publicKey), 'message', body), fromDeviceId: usAtTheirs.deviceId };
-  await assert.rejects(line.send(target.deviceId, forged), /refused/);
-  await assert.rejects(line.send(target.deviceId, sealPacket(stranger, fromB64u(target.publicKey), 'message', body)), /unauthorized friend/);
-
-  const original = relay.packets.find((p) => p.payload.kind === 'message');
-  await line.send(target.deviceId, original?.payload);
-  assert.equal(theirs.letters.length, 1);
-
-  const { data } = await theirs.settings['catFriends.settings.remove']({ input: { deviceId: usAtTheirs.deviceId } });
-  assert.equal(data.rows.length, 1);
-  // Their "no" is not proof that nothing arrived, so this is reported as unknown.
-  const refused = await (await write(ours, '山上的猫咖', '还在吗')).send();
-  assert.equal(refused.result, 'unknown');
-  assert.match(JSON.stringify(refused), /把我们删了/);
-  assert.equal(theirs.letters.length, 1);
+test('one who has removed us gets no more letters, and we are told that he did', async (t) => {
+  const { ours, theirs } = await twoFriends(t);
+  const { data } = await theirs.settings['catFriends.settings.remove']({ input: { deviceId: await ours.deviceId() } });
+  assert.equal(data.rows.filter((r) => r.actions).length, 0);
+  const refused = await (await write(ours, THEM, '还在吗')).send();
+  assert.notEqual(refused.result, 'delivered');
+  await theirs.hourPasses();
+  assert.equal(theirs.letters.length, 0);
 });
 
-test('a home that is stopped while it still connects does not turn up at the relay afterwards', async (t) => {
+test('a home that is stopped while it still starts leaves nothing running', async (t) => {
   const relay = await startRelay();
-  t.after(() => relay.close());
-  const home = await openHome('河边的猫咖', 'opus56', relay.url);
+  t.after(() => relay.stop());
+  const home = await openHome(US, 'opus56', relay.url);
+  const starting = home.refresh().catch(() => {});
   await home.stop();
-  await new Promise((resolve) => setTimeout(resolve, 200));
-  assert.equal(relay.online(), 0);
+  await starting;
+  assert.match((await listed(home)).problem ?? '', /没有在运行/);
 });

@@ -1,10 +1,10 @@
 import { conversationWith, existingConversation } from './conversation.ts';
 import { defaultCat } from './faces.ts';
 import type { Home } from './home.ts';
+import { friendIdOf } from './ids.ts';
 import { isAnswered } from './letters.ts';
 import { cut } from './names.ts';
 import { picturesOf } from './pictures.ts';
-import { friendIdOf } from './protocol/card.ts';
 import { KEEP_IN_MIND, NO_TRACES } from './rules.ts';
 import type { Friend, Received, Request, State } from './state.ts';
 

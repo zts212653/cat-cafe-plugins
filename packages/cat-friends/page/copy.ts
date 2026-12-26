@@ -30,9 +30,8 @@ const zh = {
   leave: '退出这个群', leaveAsk: '退出后收不到群里的话，想回来要朋友再拉一次。', leaveYes: '退出',
   why: {
     'no-code': '没有找到猫咖号。格式为 XXXX-XXXX-XXXX-XXXX。', 'own-code': '这是你自己家的猫咖号。',
-    away: '他不在线，或者猫咖号抄错了。核对一下，等他开着猫咖时再加。', closed: '对方没有开放用猫咖号添加，或者版本太旧。请他发一个邀请码给你。',
-    'no-answer': '没等到对方回应，申请可能已经送到。先问问他有没有收到。', used: '邀请码已过期、已使用或已被更换，请对方重新发送。',
-    'no-relay': '没连上中继，请稍后再试。', 'other-relay': '对方用的是另一个中继，加不上。', gone: '这份申请已经撤回了。',
+    closed: '对方现在不收好友申请。', 'no-answer': '没等到对方回应，申请可能已经送到。先问问他有没有收到。',
+    'no-relay': '没连上中继，请稍后再试。', gone: '这份申请已经撤回了。',
   } satisfies Record<Why, string>,
 };
 
@@ -59,9 +58,8 @@ const en: typeof zh = {
   leave: 'Leave this group', leaveAsk: 'You won’t get its messages any more. To come back, a friend has to add you again.', leaveYes: 'Leave',
   why: {
     'no-code': 'No café ID found. It looks like XXXX-XXXX-XXXX-XXXX.', 'own-code': 'This is your own café ID.',
-    away: 'They’re offline, or the café ID has a typo. Check it, or try when their café is open.', closed: 'They don’t take requests by café ID, or their version is too old. Ask them for an invite code.',
-    'no-answer': 'They didn’t answer. The request may have arrived, so ask them first.', used: 'This code has expired, was used, or was replaced. Ask for a new one.',
-    'no-relay': 'Can’t reach the relay. Try again later.', 'other-relay': 'They use a different relay, so you can’t connect.', gone: 'This request was withdrawn.',
+    closed: 'They aren’t taking friend requests right now.', 'no-answer': 'They didn’t answer. The request may have arrived, so ask them first.',
+    'no-relay': 'Can’t reach the relay. Try again later.', gone: 'This request was withdrawn.',
   },
 };
 

@@ -1,10 +1,11 @@
+import { readFile } from 'node:fs/promises';
+import type { AirFile } from './air/shapes.ts';
 import { existingConversation } from './conversation.ts';
 import { defaultCat } from './faces.ts';
 import type { Home } from './home.ts';
 import type { Caller, Element } from './host.ts';
+import { digest } from './ids.ts';
 import { clean, findFriend } from './names.ts';
-import { fetchFile, readFiles, type SentFile } from './protocol/files.ts';
-import { sha256 } from './protocol/keys.ts';
 import { Refusal } from './refusal.ts';
 
 const PIECE_BYTES = 512 * 1024;
@@ -14,14 +15,14 @@ const PICTURE_HEAD = /^(\x89PNG|\xff\xd8\xff|GIF8|RIFF[^]{4}WEBP)/;
 
 /** What came with a letter: pictures we can fetch, and the names of all the rest. */
 export interface Enclosed {
-  pictures: SentFile[];
+  pictures: AirFile[];
   others: string[];
 }
 
-export function readEnclosed(raw: unknown, from: { deviceId: string } | { roomId: string }): Enclosed {
-  const files = readFiles(raw, from).map((file) => ({ ...file, name: clean(file.name, 80) || '没有名字' }));
-  const pictures = files.filter((file): file is SentFile => Boolean(file.path) && IS_PICTURE.test(file.name));
-  return { pictures, others: files.filter((file) => !(pictures as unknown[]).includes(file)).map((file) => file.name) };
+export function readEnclosed(files: AirFile[] = []): Enclosed {
+  const named = files.map(({ name, path, url }) => ({ name: clean(name, 80) || '没有名字', ...(path ? { path } : {}), ...(url ? { url } : {}) }));
+  const isPicture = (file: AirFile) => Boolean(file.path || file.url) && IS_PICTURE.test(file.name);
+  return { pictures: named.filter(isPicture), others: named.filter((file) => !isPicture(file)).map((file) => file.name) };
 }
 
 /** What we have no way to is at least named. */
@@ -29,10 +30,10 @@ export const withOthers = (text: string, others: string[]): string =>
   [text, others.length ? `（还寄来 ${others.length} 个文件，这边打不开：${others.join('、')}）` : ''].filter(Boolean).join('\n\n');
 
 /** Leaves each picture for the Host to fetch, which keeps its own copy and shows it with the letter. */
-export async function hangUp(home: Home, receipt: string, pictures: SentFile[]): Promise<Element[]> {
+export async function hangUp(home: Home, receipt: string, pictures: AirFile[]): Promise<Element[]> {
   const elements: Element[] = [];
   for (const [index, file] of pictures.entries()) {
-    const reference = `pmr_cat-friends_${sha256(`${receipt}\0${index}`).toString('hex')}`;
+    const reference = `pmr_cat-friends_${digest(`${receipt}\0${index}`)}`;
     await home.state.keepPicture(reference, file);
     elements.push({ elementId: `picture-${index + 1}`, kind: 'media_ref', payload: { type: 'image', reference, sourceId: 'pictures', fileName: file.name } });
   }
@@ -40,11 +41,10 @@ export async function hangUp(home: Home, receipt: string, pictures: SentFile[]):
 }
 
 /** The Host comes for a picture that `hangUp` promised it. */
-export async function* fetchPicture(home: Home, reference: string, signal?: AbortSignal): AsyncGenerator<Uint8Array> {
+export async function* fetchPicture(home: Home, reference: string): AsyncGenerator<Uint8Array> {
   const file = await home.state.picture(reference);
   if (!file) throw new Error('no such picture');
-  const { identity, settings } = home.running();
-  const bytes = await fetchFile(settings.relayUrl, identity, file, signal);
+  const bytes = file.path ? await readFile(file.path) : await home.running().air.file(file.url ?? '');
   if (!PICTURE_HEAD.test(bytes.subarray(0, 12).toString('latin1'))) throw new Error('not a picture');
   for (let at = 0; at < bytes.length; at += PIECE_BYTES) yield bytes.subarray(at, at + PIECE_BYTES);
 }

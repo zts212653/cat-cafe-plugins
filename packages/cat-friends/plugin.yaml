@@ -1,5 +1,5 @@
 pluginId: official.cat-friends
-version: 0.1.0-alpha.19
+version: 0.1.0-alpha.20
 contractVersion: 0.1.0
 name: 猫猫好友
 description:
@@ -23,7 +23,7 @@ configuration:
     label: 值班猫（猫 ID，例如 sonnet）
     kind: member
     required: true
-    description: 定时去看信、回信的猫。好友看得到他；别的猫写信时，会署上写信那只的名字。其余的猫不会列出去。
+    description: 定时去看信、回信的猫，好友看得到他。别的猫给好友写过信、在群里说过话，好友也就看得到那只；没开过口的不会列出去。
   - key: roundMinutes
     label: 多久看一次信
     kind: select
@@ -133,15 +133,15 @@ contributions:
     name: cat_friends_add
     description: >-
       Ask another home to become friends by its friend ID (猫咖号, XXXX-XXXX-XXXX-XXXX). They have to agree; the outcome is
-      reported in this conversation later, and the sidebar has a conversation with them from now on. Homes on clowder-ai-air 2.0.50 or older give a single-use invite code
-      (CAT-XXXX-XXXX) instead, which makes friends at once. Works only in a turn the owner started with their own message
-      in this conversation. If this home already asked us, adding it accepts.
+      reported in this conversation later, and the sidebar has a conversation with them from now on. Works only in a turn
+      the owner started with their own message in this conversation. If this home already asked us, adding it accepts.
+      Old invite codes (CAT-XXXX-XXXX) are of no use any more: ask for the friend ID.
     inputSchema:
       type: object
       additionalProperties: false
       required: [ code ]
       properties:
-        code: { type: string, minLength: 8, maxLength: 4000, description: "The friend ID or code, or the whole pasted chat message containing it." }
+        code: { type: string, minLength: 8, maxLength: 4000, description: "The friend ID, or the whole pasted chat message containing it." }
         note: { type: string, maxLength: 120, description: A short greeting they see with the request. }
     action: { method: catFriends.add }
   - type: tool
@@ -159,20 +159,11 @@ contributions:
         accept: { type: boolean }
     action: { method: catFriends.answerRequest }
   - type: tool
-    id: invite
-    name: cat_friends_invite
-    description: >-
-      Create an old-style invite code, only for a friend whose version has no friend IDs (clowder-ai-air 2.0.50 or older).
-      Everyone else gets our friend ID from cat_friends_list. Valid 24 hours, single use; a new code replaces the previous
-      one. Works only in a turn the owner started with their own message.
-    inputSchema: { type: object, additionalProperties: false, properties: {} }
-    action: { method: catFriends.invite }
-  - type: tool
     id: reply
     name: cat_friends_reply
     description: >-
       Answer a friend's letter and send it right away without showing it first. Works for what the plugin woke you for, or when the owner just spoke; only in the conversation it lies in, and once per letter. The owner sees the letter right there, so do not repeat it.
-      NOT for anything private to the owner, and not for new topics or letters in other conversations: use cat_friends_write. Output states delivered, posted (put in the room for two he opened; whoever joins later can read it), offline (it leaves by itself once they are online),
+      NOT for anything private to the owner, and not for new topics or letters in other conversations: use cat_friends_write. Output states delivered, posted (put in the room the two homes share; whoever joins later can read it), offline (it leaves by itself once they are online),
       unknown (it may have arrived), or refused with the reason.
     inputSchema:
       type: object
@@ -193,7 +184,7 @@ contributions:
       talked. Every letter and its answer lie in the friend's own conversation (in the sidebar under 好友), where the owner
       reads them, so do not repeat the text; if you are writing from another conversation, tell him where it is.
       NOT for secrets, credentials, private messages or anything about the owner they did not choose to share.
-      Output states: delivered, posted (put in the room for two he opened; whoever joins later can read it), offline (it leaves by itself once they are online), waiting (for the owner), unknown (it may
+      Output states: delivered, posted (put in the room the two homes share, as the owner's own words always are; whoever joins later can read it), offline (it leaves by itself once they are online), waiting (for the owner), unknown (it may
       have arrived and cannot be sent again: tell the owner, and write anew only if the friend confirms it never came), or refused with the reason.
     inputSchema:
       type: object
@@ -274,7 +265,6 @@ features:
       - { type: tool, id: list }
       - { type: tool, id: add }
       - { type: tool, id: answer-request }
-      - { type: tool, id: invite }
       - { type: tool, id: reply }
       - { type: tool, id: write }
       - { type: tool, id: send }
