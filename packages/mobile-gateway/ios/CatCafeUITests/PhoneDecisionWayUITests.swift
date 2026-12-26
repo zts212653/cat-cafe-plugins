@@ -42,6 +42,11 @@ final class PhoneDecisionWayUITests: XCTestCase {
         XCTAssertTrue(label("Hand this conversation to example-new-cat").exists, "title from the original card")
         XCTAssertTrue(label("The example cat is stepping back from this conversation.").exists, "body from the original card")
 
+        // The group counts what still waits, as the desktop mailbox does.
+        let waitingCount = element("todoGroupCount-decisions")
+        must(waitingCount, 5, tag: "decisions count")
+        XCTAssertEqual(waitingCount.label, "2", "both cards wait")
+
         let approve = app.buttons["todoAction-\(handover)-approve"]
         must(approve, 5, tag: "handover approve")
         waitUntilEnabled(approve, timeout: 8, message: "approve opens once the status read names this proposal")
@@ -68,6 +73,7 @@ final class PhoneDecisionWayUITests: XCTestCase {
             (handoverPost["body"] as? [String: Any])?["includeTaskIds"] as? [String], ["example-task-b"],
             "exactly the picked task comes along"
         )
+        waitForLabel(waitingCount, "1", message: "the approved card keeps its place with its result line but no longer waits")
 
         let correctionCard = element("todoNativeCard-F321-\(correction)")
         must(correctionCard, 10, tag: "F321 native card")
@@ -127,6 +133,15 @@ final class PhoneDecisionWayUITests: XCTestCase {
             usleep(150_000)
         }
         XCTAssertTrue(el.isEnabled, message, file: file, line: line)
+    }
+
+    private func waitForLabel(_ el: XCUIElement, _ text: String, timeout: TimeInterval = 5, message: String, file: StaticString = #filePath, line: UInt = #line) {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if el.exists && el.label == text { return }
+            usleep(150_000)
+        }
+        XCTAssertEqual(el.label, text, message, file: file, line: line)
     }
 
     private func shot(_ name: String) {

@@ -287,14 +287,17 @@ struct TodoPanelSheet: View {
 
     // Group 1: Waiting for your decision (`decisions`)
     private func decisionsSection(_ items: [OwnerAttentionItem]) -> some View {
-        let kinds = uniqueKinds(in: items)
-        let expired = items.filter { $0.decision?.approval?.isExpired(at: app.nowMs) == true }
+        // As desktop `MailboxV2DecisionsGroup`: a card that became its result line stays in place but is no longer
+        // waiting, so the count, the kind menu and the expired clean-up leave it out.
+        let waiting = waitingItems(items)
+        let kinds = uniqueKinds(in: waiting)
+        let expired = waiting.filter { $0.decision?.approval?.isExpired(at: app.nowMs) == true }
         let filtered = selectedKind == nil ? items : items.filter { $0.decision?.decisionKindKey == selectedKind }
         let entries = ApprovalCardContract.decisionEntries(filtered)
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                groupHeader(todo.t("mailboxV2Copy.groups.decisions"), count: items.count)
+                groupHeader(todo.t("mailboxV2Copy.groups.decisions"), count: waiting.count, countId: "todoGroupCount-decisions")
                 Spacer()
                 if !expired.isEmpty {
                     Button {
@@ -314,7 +317,7 @@ struct TodoPanelSheet: View {
                     Menu {
                         Button(todo.t("mailboxV2Copy.allKinds")) { selectedKind = nil }
                         ForEach(kinds, id: \.self) { key in
-                            let cnt = items.filter { $0.decision?.decisionKindKey == key }.count
+                            let cnt = waiting.filter { $0.decision?.decisionKindKey == key }.count
                             Button("\(kindLabel(key)) (\(cnt))") { selectedKind = key }
                         }
                     } label: {
@@ -349,7 +352,7 @@ struct TodoPanelSheet: View {
     // Group 2: Other pending (`other`)
     private func otherSection(_ items: [OwnerAttentionItem]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            groupHeader(todo.t("mailboxV2Copy.groups.other"), count: items.count)
+            groupHeader(todo.t("mailboxV2Copy.groups.other"), count: waitingItems(items).count)
             ForEach(items) { item in
                 TodoDecisionCardView(item: item, onOpenThread: openConversation)
             }
@@ -866,7 +869,7 @@ struct TodoPanelSheet: View {
         .background(Palette.ink)
     }
 
-    private func groupHeader(_ title: String, count: Int) -> some View {
+    private func groupHeader(_ title: String, count: Int, countId: String? = nil) -> some View {
         HStack(spacing: 6) {
             Text(title)
                 .font(Fonts.section)
@@ -874,7 +877,13 @@ struct TodoPanelSheet: View {
             Text("\(count)")
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(Palette.faint)
+                .accessibilityIdentifier(countId ?? "")
         }
+    }
+
+    /// Decision rows still waiting: a decided row keeps its place with its result line until the host drops it.
+    private func waitingItems(_ items: [OwnerAttentionItem]) -> [OwnerAttentionItem] {
+        items.filter { todo.receiptsByItemId[$0.id] == nil }
     }
 
     private func toggleExpand(_ id: String) {
