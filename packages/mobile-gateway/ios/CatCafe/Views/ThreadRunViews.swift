@@ -16,12 +16,12 @@ extension TodoStore {
 }
 
 extension Palette {
-    /// Blue is a cat spending tokens; a command on its own stays quiet; amber asks for a look, as on the desktop.
+    /// Blue is a cat spending tokens, violet a command that runs on its own, amber asks for a look, as on the desktop.
     static func run(_ kind: ThreadRun.Kind) -> Color {
         switch kind {
         case .needsLook: warningText
         case .working: infoText
-        case .jobs: muted
+        case .jobs: job
         }
     }
 }
