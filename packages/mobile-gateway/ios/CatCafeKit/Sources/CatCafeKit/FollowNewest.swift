@@ -7,7 +7,7 @@
 public struct FollowNewest: Equatable, Sendable {
     /// The reader is at the newest message: what comes next is scrolled to.
     public private(set) var following = true
-    /// The end of the newest message is in reach.
+    /// The end of the newest message is in reach, as last heard.
     public private(set) var nearBottom = true
     /// The last content the list has been brought to, or that the reader was away for.
     private var seen: Int
@@ -38,25 +38,27 @@ public struct FollowNewest: Equatable, Sendable {
 
     /// A finger takes the list: nothing scrolls it until `released`.
     public mutating func grabbed(version: Int) {
-        rest(version: version)
+        rest(version: version, nearBottom: nearBottom)
         held = true
     }
 
-    /// The finger is off and the list has stopped. True: it is still at the bottom and something came meanwhile, so
-    /// scroll to it, then `settled`.
-    public mutating func released(version: Int) -> Bool {
+    /// The finger is off and the list has stopped, `nearBottom` or not. True: it is still at the bottom and something
+    /// came meanwhile, so scroll to it, then `settled`.
+    public mutating func released(version: Int, nearBottom: Bool) -> Bool {
         guard held else { return false }
         if nearBottom, version != seen {
+            self.nearBottom = true
             held = false
             following = true
             return true
         }
-        rest(version: version)
+        rest(version: version, nearBottom: nearBottom)
         return false
     }
 
     /// Where the list is now is where the reader wants it.
-    public mutating func rest(version: Int) {
+    public mutating func rest(version: Int, nearBottom: Bool) {
+        self.nearBottom = nearBottom
         held = false
         seen = version
         following = nearBottom

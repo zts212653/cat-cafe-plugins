@@ -174,24 +174,32 @@ final class PhoneFollowNewestUITests: XCTestCase {
         XCTAssertFalse(onScreen(words(newest + " 收尾")), "the reader was pulled down")
     }
 
+    /// More than once: it matters where the list was as each message came in.
     func testADragFromTheBottomIsNotPulledBackByWhatComesInDuringIt() throws {
         try open()
         let mark = "底-\(Int.random(in: 1000...9999))"
         say(long(mark))
         sleep(4)
         XCTAssertTrue(endIsOnScreen(words("\(mark) 第 19 行")))
-        let said = keepSaying(mark + " 边写边来", in: conversation, times: 60)
-        Thread.sleep(forTimeInterval: 1.5)
-        drag(from: 0.35, to: 0.75, hold: 0.1)
-        let letGo = try shown("边写边来")
-        try shot("follow-drag-let-go")
-        wait(for: [said], timeout: 60)
-        sleep(2)
-        let after = try shown("边写边来")
-        try shot("follow-drag")
-        let one = try XCTUnwrap(letGo.first, "nothing to go by")
-        let same = try XCTUnwrap(after.first { $0.words == one.words }, "the reader was taken away from \(one.words)")
-        XCTAssertEqual(same.y, one.y, accuracy: 4, "\(one.words) moved")
+        for round in 1...3 {
+            let said = keepSaying("\(mark) 边写边来\(round)", in: conversation, times: 45)
+            Thread.sleep(forTimeInterval: 0.6)
+            drag(from: 0.35, to: 0.75, hold: 0.1)
+            let letGo = try shown("边写边来")
+            try shot("follow-drag-\(round)-let-go")
+            wait(for: [said], timeout: 60)
+            sleep(1)
+            let after = try shown("边写边来")
+            try shot("follow-drag-\(round)")
+            let one = try XCTUnwrap(letGo.first, "round \(round): nothing to go by")
+            let same = try XCTUnwrap(after.first { $0.words == one.words }, "round \(round): the reader was taken away from \(one.words)")
+            XCTAssertEqual(same.y, one.y, accuracy: 4, "round \(round): \(one.words) moved")
+            let last = words("\(mark) 边写边来\(round) 第 45 句")
+            XCTAssertFalse(onScreen(last), "round \(round): the reader was pulled down")
+            for _ in 1...8 where !onScreen(last) { app.swipeUp(velocity: .fast) }
+            XCTAssertTrue(onScreen(last), "round \(round): never got back to the newest message")
+            sleep(1)
+        }
     }
 
     func testOpeningAtAnOlderMessageStaysThereWhileOthersComeIn() throws {
