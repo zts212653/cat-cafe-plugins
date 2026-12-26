@@ -59,11 +59,14 @@ final class PhoneSubThreadRunsUITests: XCTestCase {
         try launch(language: language)
         element("star-thread_demo_main").tap()
         for words in strip { waitForLabel(element("childrenRow"), containing: words) }
-        XCTAssertGreaterThan(try violet(element("childrenRow")), 20, "the strip shows that a command runs")
+        let inStrip = try violet(element("childrenRow"))
+        XCTAssertGreaterThan(inStrip, 20, "the strip shows that a command runs")
         try shot("sub-threads-strip-\(language)")
 
         app.buttons["childrenRow"].firstMatch.tap()
         for words in strip.dropFirst() { waitForLabel(element("childrenRuns"), containing: words) }
+        // The sheet has room for the count whole; cut to "1…", the strip shows about a third of its colour.
+        XCTAssertGreaterThan(inStrip * 10, try violet(element("childrenRuns")) * 7, "the strip does not cut the count of commands short")
         for (id, words) in rows { waitForLabel(app.buttons["row-\(id)"], containing: words) }
         XCTAssertGreaterThan(try violet(app.buttons["row-thread_demo_command"]), 20, "so does its row")
         // What to look at comes first, then cats at work, then the command, then the rest.
