@@ -1,16 +1,12 @@
 import { type ChildProcess, spawn } from 'node:child_process';
-import { mkdtemp } from 'node:fs/promises';
 import { createServer } from 'node:net';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { programIn } from '../src/air/release.ts';
-
-/** Every test runs the program that people run. It is fetched once for all of them. */
-export const PROGRAMS = join(tmpdir(), 'cat-friends-programs');
+import { newPlace, PROGRAMS } from './place.ts';
 
 /** A relay of our own, which nobody else knows. */
 export async function startRelay() {
-  const [program, directory, port] = await Promise.all([programIn(PROGRAMS), mkdtemp(join(tmpdir(), 'cat-friends-relay-')), freePort()]);
+  const [program, directory, port] = await Promise.all([programIn(PROGRAMS), newPlace(), freePort()]);
   let child: ChildProcess;
   const relay = {
     url: `http://127.0.0.1:${port}`,

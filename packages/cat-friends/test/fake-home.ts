@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Envelope } from '../src/envelope.ts';
 import type { Caller, CatFriendsHost, PageRequest } from '../src/host.ts';
@@ -8,7 +7,8 @@ import { readFriendId } from '../src/ids.ts';
 import { createCatFriendsPlugin } from '../src/index.ts';
 import type { Comment, Plaza } from '../src/plaza.ts';
 import type { Conversation } from '../src/view.ts';
-import { PROGRAMS, until } from './real-relay.ts';
+import { newPlace, PROGRAMS } from './place.ts';
+import { until } from './real-relay.ts';
 
 type Letter = Parameters<CatFriendsHost['messaging']['send']>[0] & { messageId: string };
 type Message = NonNullable<Awaited<ReturnType<CatFriendsHost['messaging']['get']>>>;
@@ -36,7 +36,7 @@ const asWebhook = (request: Partial<PageRequest>) => ({ request: { query: {}, he
 
 /** One home: a Host with conversations and an owner who can speak in them. */
 export async function openHome(homeName: string, receptionCat: string, relayUrl: string, options: Record<string, string> = {}, before?: { state: object; key: string }) {
-  const dataPath = await mkdtemp(join(tmpdir(), 'cat-friends-'));
+  const dataPath = await newPlace();
   await programIn(PROGRAMS);
   await mkdir(join(dataPath, 'air'));
   await symlink(PROGRAMS, join(dataPath, 'air/programs'));

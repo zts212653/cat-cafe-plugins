@@ -48,6 +48,7 @@ const LEASH = 'exec 3<&0; "$@" & air=$!; (read -r _ <&3; kill $air) & wait $air'
  * That program can also run the cats of whoever owns this computer, with their accounts, which it finds in his home and
  * in his keychain. It has no business with either: it sees nothing of his home but its own directory, and neither
  * finds nor starts any program but itself and the quiet cat. Its network stays open, for on macOS any limit on it also stops it from sending files.
+ * What `file-read-data` forbids only `file-read-data` allows again: `file-read*` does not outweigh it, whatever the order.
  */
 export const walls = (own: string, program: string) => {
   const text = (path: string) => JSON.stringify(path);
@@ -58,8 +59,8 @@ export const walls = (own: string, program: string) => {
 (deny file-read-data file-write* (subpath "/Users"))
 (deny file-read* (subpath "/opt") (subpath "/usr/local"))
 (deny file-write* (subpath "/"))
-(allow file-read* (subpath ${text(dirname(program))}))
-(allow file-read* file-write* (subpath ${text(own)}) (subpath "/dev"))
+(allow file-read* file-read-data (subpath ${text(dirname(program))}))
+(allow file-read* file-read-data file-write* (subpath ${text(own)}) (subpath "/dev"))
 `;
 };
 

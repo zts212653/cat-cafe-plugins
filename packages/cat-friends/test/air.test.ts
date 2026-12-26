@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { access, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
+import { access, readFile, realpath, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
@@ -11,7 +11,8 @@ import { programIn } from '../src/air/release.ts';
 import type { AirGroup } from '../src/air/shapes.ts';
 import { type Home, openHome, textOf } from './fake-home.ts';
 import { asOther, openAir } from './friend-air.ts';
-import { PROGRAMS, startRelay, until } from './real-relay.ts';
+import { newPlace, PROGRAMS } from './place.ts';
+import { startRelay, until } from './real-relay.ts';
 import { placeOf, sees, write } from './two-friends.ts';
 
 const run = promisify(execFile);
@@ -107,12 +108,12 @@ test('the home that this plugin used to be itself moves into the program: same I
 });
 
 test('that program sees nothing of the home it runs in, starts nothing, and writes nowhere else', { skip: process.platform !== 'darwin' }, async () => {
-  const [own, program] = [await realpath(await mkdtemp(join(tmpdir(), 'cat-friends-walls-'))), await realpath(await programIn(PROGRAMS))];
+  const [own, program] = [await realpath(await newPlace()), await realpath(await programIn(PROGRAMS))];
   const inside = (script: string) => run('/usr/bin/sandbox-exec', ['-p', walls(own, program), '/bin/sh', '-c', script], { cwd: own });
-  const elsewhere = await realpath(await mkdtemp(join(tmpdir(), 'cat-friends-elsewhere-')));
+  const elsewhere = await realpath(await newPlace());
   await writeFile(join(own, 'mine'), 'mine');
-  await inside('read -r line < mine; echo "$line" > copy');
-  assert.equal(await readFile(join(own, 'copy'), 'utf8'), 'mine\n');
+  await inside('read -r line < mine; echo "$line" * > copy');
+  assert.equal(await readFile(join(own, 'copy'), 'utf8'), 'mine mine\n');
   const theirs = new URL('../package.json', import.meta.url).pathname;
   if (theirs.startsWith('/Users/')) await assert.rejects(inside(`read -r line < '${theirs}'`), /not permitted/);
   if (homedir().startsWith('/Users/')) assert.equal((await inside(`echo '${homedir()}'/*`)).stdout.trim(), `${homedir()}/*`);

@@ -1,6 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { mkdtemp, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Air } from '../src/air/program.ts';
 import { programIn } from '../src/air/release.ts';
@@ -8,7 +7,8 @@ import type { AirAgent, AirGroup, AirMessage, AirPeople, AirTopic } from '../src
 import { friendIdOf } from '../src/ids.ts';
 import { partsOf } from '../src/listen.ts';
 import type { Home } from './fake-home.ts';
-import { PROGRAMS, type Relay, until } from './real-relay.ts';
+import { newPlace, PROGRAMS } from './place.ts';
+import { type Relay, until } from './real-relay.ts';
 
 type Test = { after(fn: () => unknown): void };
 
@@ -16,7 +16,7 @@ export const png = (size = 40) => Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n'
 
 /** A home that has clowder-ai itself, as most friends do, and uses it for all it can. */
 export async function openAir(t: Test, relay: Relay, name: string, cats: string[], catId?: string) {
-  const directory = await mkdtemp(join(tmpdir(), 'cat-friends-air-'));
+  const directory = await newPlace();
   const air = new Air(() => {});
   t.after(() => air.stop());
   await air.start(await programIn(PROGRAMS), directory);
