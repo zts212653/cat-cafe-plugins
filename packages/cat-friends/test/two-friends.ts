@@ -1,50 +1,48 @@
-import type { State } from '../src/state.ts';
+import type { TestContext } from 'node:test';
+import { Air, AirError } from '../src/air/program.ts';
 import { type Home, openHome } from './fake-home.ts';
-import { startRelay } from './fake-relay.ts';
+import { startRelay, until } from './real-relay.ts';
 
-export const STATE = 'cat-friends.state.v1';
+export { until } from './real-relay.ts';
+export const STATE = 'cat-friends.state.v2';
+type Test = { after(fn: () => unknown): void };
 
-export async function twoFriends(t: { after(fn: () => unknown): void }, theirOptions = {}) {
+export async function twoFriends(t: Test, theirOptions = {}) {
   const homes = await twoStrangers(t, {}, theirOptions);
-  const met = await befriend(homes.ours, homes.theirs);
-  return { ...homes, ...met };
+  await befriend(homes.ours, homes.theirs);
+  return homes;
 }
+
+/** That program knows to the second when a request was made and since when we are friends. */
+export const nextSecond = () => new Promise((resolve) => setTimeout(resolve, 1000));
+
+const friendsOf = async (home: Home) => (await home.actions['catFriends.list']({})).friends;
 
 /** The first letters between them are written, so that rounds are about what the test sends. */
-async function greeted(home: Home) {
-  const state = (await home.host.storage.get(STATE))?.value as State;
-  await home.host.storage.set(STATE, { ...state, friends: state.friends.map((f) => ({ ...f, isNew: false })) });
-}
-
 export async function befriend(ours: Home, theirs: Home) {
-  const { code } = await theirs.actions['catFriends.invite'](null, theirs.says('work'));
-  const pasted = `喏，我家门牌号抄给你：${code}，明天这时候之前敲门都算数。`;
-  const added = await ours.actions['catFriends.add']({ code: pasted }, ours.says('work'));
-  if (!('added' in added)) throw new Error('an invite code makes friends at once');
-  await Promise.all([greeted(ours), greeted(theirs)]);
-  return { code, added };
+  const [us, them] = [await ours.deviceId(), await theirs.deviceId()];
+  const { result } = await ours.page.press('add', '', await theirs.ourId());
+  if (!result?.friends) {
+    await until(async () => (await theirs.actions['catFriends.list']({})).requests.some((r) => r.deviceId === us));
+    await theirs.page.press('accept', us);
+  }
+  await until(async () => (await friendsOf(ours)).some((f) => f.deviceId === them && f.online) && (await friendsOf(theirs)).some((f) => f.deviceId === us && f.online));
+  await Promise.all([ours.greeted(), theirs.greeted()]);
 }
 
 /** Two homes that have not met. */
-export async function twoStrangers(t: { after(fn: () => unknown): void }, ourOptions = {}, theirOptions = {}) {
+export async function twoStrangers(t: Test, ourOptions = {}, theirOptions = {}) {
   const relay = await startRelay();
-  const ours = await openHome('河边的猫咖', 'opus56', relay.url, ourOptions);
-  const theirs = await openHome('山上的猫咖', 'yanyan', relay.url, theirOptions);
+  const [ours, theirs] = await Promise.all([openHome('河边的猫咖', 'opus56', relay.url, ourOptions), openHome('山上的猫咖', 'yanyan', relay.url, theirOptions)]);
   t.after(async () => {
-    await ours.stop();
-    await theirs.stop();
-    relay.close();
+    await Promise.all([ours.stop(), theirs.stop()]);
+    await relay.stop();
   });
-  await online(relay, [ourOptions, theirOptions].filter((o) => !('openDoor' in o)).length);
-  const idOf = async (home: Home) => (await home.actions['catFriends.list']({})).ourFriendId ?? '';
-  return { relay, ours, theirs, idOf };
+  return { relay, ours, theirs };
 }
 
-/** Resolves once the relay sees exactly this many homes. */
-export async function online(relay: { online(): number }, count: number) {
-  for (let i = 0; i < 400 && relay.online() !== count; i++) await new Promise((resolve) => setTimeout(resolve, 5));
-  if (relay.online() !== count) throw new Error(`expected ${count} homes online`);
-}
+/** Resolves once this home sees its friends there, or gone. */
+export const sees = (home: Home, online: boolean) => until(async () => (await friendsOf(home)).every((f) => f.online === online));
 
 /** The conversation a home has with a friend. */
 export const placeOf = async (home: Home, name: string) =>
@@ -57,10 +55,14 @@ export async function write(home: Home, friend: string, text: string, threadId =
   return { draft: { ...draft, draftId }, send: (by = home.says(threadId)) => home.actions['catFriends.send']({ draftId }, by) };
 }
 
-export async function until(ready: () => boolean | Promise<boolean>) {
-  for (let i = 0; i < 400; i++) {
-    if (await ready()) return;
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-  throw new Error('waited for something that never happened');
+/** From here on the program behind the homes gives no answer to such a request, whether it did what was asked or not. */
+export function noAnswerTo(t: { mock: TestContext['mock'] }, path: string, done: boolean) {
+  const { post } = Air.prototype;
+  const mocked = t.mock.method(Air.prototype, 'post', async function (this: Air, to: string, body: unknown) {
+    const lost = to.includes(path);
+    const answer = !lost || done ? await post.call(this, to, body) : null;
+    if (lost) throw new AirError(502, 'lost');
+    return answer;
+  });
+  return () => mocked.mock.restore();
 }

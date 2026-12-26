@@ -1,11 +1,14 @@
-import { mkdtemp } from 'node:fs/promises';
+import { mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Envelope } from '../src/envelope.ts';
 import type { Caller, CatFriendsHost, PageRequest } from '../src/host.ts';
+import { programIn } from '../src/air/release.ts';
+import { readFriendId } from '../src/ids.ts';
 import { createCatFriendsPlugin } from '../src/index.ts';
 import type { Comment, Plaza } from '../src/plaza.ts';
 import type { Conversation } from '../src/view.ts';
+import { PROGRAMS, until } from './real-relay.ts';
 
 type Letter = Parameters<CatFriendsHost['messaging']['send']>[0] & { messageId: string };
 type Message = NonNullable<Awaited<ReturnType<CatFriendsHost['messaging']['get']>>>;
@@ -32,12 +35,16 @@ function asSeenByACat<A extends object>(actions: A): Told<A> {
 const asWebhook = (request: Partial<PageRequest>) => ({ request: { query: {}, headers: {}, ...request } });
 
 /** One home: a Host with conversations and an owner who can speak in them. */
-export async function openHome(homeName: string, receptionCat: string, relayUrl: string, options: Record<string, string> = {}) {
+export async function openHome(homeName: string, receptionCat: string, relayUrl: string, options: Record<string, string> = {}, before?: { state: object; key: string }) {
   const dataPath = await mkdtemp(join(tmpdir(), 'cat-friends-'));
-  const stored = new Map<string, unknown>();
+  await programIn(PROGRAMS);
+  await mkdir(join(dataPath, 'air'));
+  await symlink(PROGRAMS, join(dataPath, 'air/programs'));
+  if (before) await writeFile(join(dataPath, 'identity.key'), before.key);
+  const stored = new Map<string, unknown>(before ? [['cat-friends.state.v1', before.state]] : []);
   /** Cats the Host cannot reach right now. */
   const away = new Set<string>();
-  const threads = new Map<string, { title: string; createdBy: string; lastActiveAt?: number }>(
+  const threads = new Map<string, { title: string; createdBy: string }>(
     ['work', 'second'].map((id) => [id, { title: '干活的对话', createdBy: OWNER }]),
   );
   const messages = new Map<string, Message>();
@@ -75,10 +82,6 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
       get: async (id) => {
         const thread = threads.get(id);
         return thread ? { id, ...thread } : null;
-      },
-      list: async ({ limit, before }) => {
-        const all = [...threads].map(([id, { title, lastActiveAt = 0 }]) => ({ id, title, lastActiveAt })).sort((a, b) => b.lastActiveAt - a.lastActiveAt || (a.id < b.id ? -1 : 1));
-        return all.slice(before ? all.findIndex((t) => t.id === before.id) + 1 : 0).slice(0, limit);
       },
       update: async (id, { title }) => {
         const thread = threads.get(id);
@@ -136,6 +139,9 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
   const definition = createCatFriendsPlugin().create();
   const running = await definition.start(host);
   let clock = 0;
+  /** The program behind it is up, or will not come up. */
+  const ready = () => until(async () => !/正在启动/.test((await running.actions['catFriends.list']({})).problem ?? ''));
+  await ready();
   const turn = (threadId: string, originTriggerMessageId: string, catId = receptionCat): Caller => ({
     userId: OWNER,
     threadId,
@@ -144,7 +150,8 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
     ownerAuthProvenance: 'strict',
     assertCurrent: async () => {},
   });
-  return {
+  const ourId = async () => (await running.actions['catFriends.list']({})).ourFriendId ?? '';
+  const home = {
     host,
     letters,
     shown,
@@ -167,7 +174,13 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
         (await running.actions['catFriends.page.act'](asWebhook({ body: { act, id, [['write', 'say'].includes(act) ? 'text' : 'value']: value } }))).body as { ok: boolean; result?: { threadId?: string; result?: string; friends?: boolean } & Partial<Plaza> & { comments?: Comment[] }; reason?: string; why?: string },
     },
     stop: () => running.stop(),
-    refresh: () => running.configRefresh(),
+    async refresh() {
+      await running.configRefresh();
+      await ready();
+    },
+    /** 猫咖号. */
+    ourId,
+    deviceId: async () => readFriendId(await ourId()) ?? '',
     /** The owner types something; the cat's turn starts from it. */
     says(threadId: string, later = 5, extra: Partial<Message> = {}) {
       const id = `m${++count}`;
@@ -177,6 +190,8 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
     /** A turn started by a message from the plugin. */
     wokenBy: (letter: Letter) => turn(letter.threadId, letter.messageId, letter.wake?.catId),
     tick: (now: number) => running.tick(now),
+    /** When the next round is due, as this home sees it. */
+    now: () => Date.now() + clock + 60 * 60_000,
     /** An hour passes, and the Host's timer runs. */
     async hourPasses() {
       const before = rounds.length;
@@ -184,7 +199,13 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
       await running.tick(Date.now() + clock);
       return rounds.slice(before);
     },
+    /** The cat on duty has seen to all there is so far, and the test begins with what comes after. */
+    async greeted() {
+      await home.hourPasses();
+      for (const past of [rounds, letters, shown]) past.length = 0;
+    },
   };
+  return home;
 }
 export type Home = Awaited<ReturnType<typeof openHome>>;
 

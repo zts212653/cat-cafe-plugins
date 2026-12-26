@@ -1,13 +1,11 @@
-import { mentionsIn } from './called.ts';
+import { AirError } from './air/program.ts';
+import { requireClear } from './called.ts';
 import { conversationWith } from './conversation.ts';
 import { elementsOf, PLUGIN } from './envelope.ts';
 import type { Home } from './home.ts';
 import type { Caller } from './host.ts';
 import { cut } from './names.ts';
 import { requireOwnerMessage } from './owner.ts';
-import { newId } from './protocol/keys.ts';
-import { DeliveryUnknownError } from './protocol/relay.ts';
-import { sayInRoom } from './protocol/rooms.ts';
 import { Refusal } from './refusal.ts';
 import { KEEP_IN_MIND, NO_TRACES } from './rules.ts';
 import type { Ask, Group, State } from './state.ts';
@@ -24,8 +22,6 @@ const wokenWithin = (ms: number, { awake }: Group): boolean => Boolean(awake && 
 /** How often he may still answer by himself today: null for as often as he is called, 0 when he sleeps. */
 export const treatOf = ({ treat }: Group): number | null => (treat && treat.until > Date.now() ? treat.left : 0);
 const midnight = () => new Date().setHours(24, 0, 0, 0);
-
-type Speaker = { senderKind: 'human' } | { senderKind: 'cat'; catId: string; catName: string };
 
 /**
  * What our cat does about being called in a group. Everyone there can call him, and every answer costs this home
@@ -149,11 +145,10 @@ export class Calls {
     if (!told && !woken) throw new Refusal('这会儿没人叫你往群里说，或者刚才那次已经说过了。等铲屎官开口，或者群里再有人 @ 你');
     try {
       await caller.assertCurrent();
-      await this.#speak(group, { senderKind: 'cat', catId: caller.catId, catName: await this.#home.catName(caller.catId) }, text);
+      await this.#speak(group, text, caller.catId);
     } catch (error) {
-      if (woken && !(error instanceof DeliveryUnknownError))
-        await this.#change(group.id, (g) => void (g.awake = { catId: caller.catId, at: Date.now(), says: (g.awake?.says ?? 0) + 1 }));
-      if (error instanceof DeliveryUnknownError) return { result: 'unknown', group: group.name, note: '没等到中继确认。要是发到了，过几分钟会出现在这个群的对话里，先别重说' };
+      if (woken && !(error instanceof AirError)) await this.#change(group.id, (g) => void (g.awake = { catId: caller.catId, at: Date.now(), says: (g.awake?.says ?? 0) + 1 }));
+      if (error instanceof AirError) return { result: 'unknown', group: group.name, note: '没等到中继确认。要是发到了，过几分钟会出现在这个群的对话里，先别重说' };
       throw error;
     }
     await this.#listen();
@@ -166,8 +161,8 @@ export class Calls {
     const text = readText(raw);
     const group = (await this.#home.state.read()).groups.find((g) => g.id === groupId);
     if (!group) throw new Refusal('我们已经不在这个群里了');
-    await this.#speak(group, { senderKind: 'human' }, text).catch((error) => {
-      if (error instanceof DeliveryUnknownError) throw new Refusal('没连上中继，不确定发出去没有。过几分钟看看，对话里没有就再发一次');
+    await this.#speak(group, text).catch((error) => {
+      if (error instanceof AirError) throw new Refusal('没连上中继，不确定发出去没有。过几分钟看看，对话里没有就再发一次');
       throw error;
     });
     await this.#listen();
@@ -179,20 +174,20 @@ export class Calls {
     const group = (await this.#home.state.read()).groups.find((g) => g.id === groupId);
     const catName = await this.#home.catName(catId);
     if (!group) return;
-    await this.#speak(group, { senderKind: 'cat', catId, catName }, `（自动回复）${catName}在打盹，铲屎官叫他才会醒。`).then(
+    await this.#speak(group, `（自动回复）${catName}在打盹，铲屎官叫他才会醒。`, catId).then(
       // Not awaited: whoever called him is being listened to right now.
       () => void this.#listen(),
       (error) => this.#failed(error),
     );
   }
 
-  /** The relay knows a repeat by its ID, so what got no answer is safely said again. */
-  async #speak(group: Group, speaker: Speaker, text: string): Promise<void> {
-    const { identity, settings } = this.#home.running();
-    const words = { v: 1, kind: 'chat', ...speaker, senderName: settings.homeName, text, mentions: mentionsIn(text, group.homes) };
-    const id = newId('gm_');
-    const say = () => sayInRoom(settings.relayUrl, identity, group, id, words);
-    if (!(await say().catch(say))) throw new Refusal('我们已经不在这个群里了');
+  /** Without a cat it is the owner who speaks. An `AirError` leaves open whether it was heard. */
+  async #speak(group: Group, text: string, catId?: string): Promise<void> {
+    const { air } = this.#home.running();
+    requireClear(text, group.homes);
+    if (!this.#home.connected) throw new Refusal('现在没连上中继，没有发到群里。过会儿再试');
+    const agentId = catId && (await this.#home.signedBy(catId));
+    await air.post(`/groups/${group.id}/messages`, { text, ...(agentId ? { agentId } : {}) });
   }
 
   #change<T>(groupId: string, edit: (group: Group) => T): Promise<T | undefined> {

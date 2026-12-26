@@ -1,0 +1,197 @@
+import { type ChildProcess, spawn } from 'node:child_process';
+import { chmod, mkdir, realpath, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import { dirname, join } from 'node:path';
+
+type Log = (level: 'debug' | 'info' | 'warn' | 'error', message: string, fields?: Record<string, unknown>) => void;
+
+const STARTS_WITHIN_MS = 20_000;
+const ANSWERS_WITHIN_MS = 60_000;
+
+/** That program said no, or could not. `status` 0 if it did not even answer. */
+export class AirError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/** The one cat it knows how to run: he takes whatever he is given and says nothing. We read for ourselves what came in. */
+const HARNESS = {
+  schemaVersion: 1,
+  id: 'ourcat',
+  version: '1.0.0',
+  name: 'Our cat',
+  kind: 'cli-harness',
+  catCafe: { nickname: 'Our cat' },
+  binary: { name: 'ourcat' },
+  runtime: { protocol: 'acp', args: ['acp'] },
+};
+const QUIET_CAT = `#!/bin/sh
+[ "$1" = --version ] && { echo 1.0.0; exit; }
+while IFS= read -r line; do
+  case $line in
+    *'"method":"initialize"'*) answer='{"protocolVersion":1,"agentCapabilities":{"loadSession":true},"authMethods":[]}' ;;
+    *'"method":"session/new"'*) answer='{"sessionId":"quiet"}' ;;
+    *'"method":"session/prompt"'*) answer='{"stopReason":"end_turn"}' ;;
+    *) answer='{}' ;;
+  esac
+  case $line in *'"id":'*) id=\${line#*'"id":'}; printf '{"jsonrpc":"2.0","id":%s,"result":%s}\\n' "\${id%%[,\\}]*}" "$answer" ;; esac
+done
+`;
+/** Stops that program when its standard input closes: however this process ends, it does not stay behind and go on receiving. */
+const LEASH = 'exec 3<&0; "$@" & air=$!; (read -r _ <&3; kill $air) & wait $air';
+
+/**
+ * That program can also run the cats of whoever owns this computer, with their accounts, which it finds in his home and
+ * in his keychain. It has no business with either: it sees nothing of his home but its own directory, and neither
+ * finds nor starts any program but itself and the quiet cat. Its network stays open, for on macOS any limit on it also stops it from sending files.
+ */
+export const walls = (own: string, program: string) => {
+  const text = (path: string) => JSON.stringify(path);
+  return `(version 1)
+(allow default)
+(deny process-exec*)
+(allow process-exec* (literal ${text(program)}) (literal "/bin/sh") (literal "/bin/bash") (literal ${text(join(own, 'bin/ourcat'))}))
+(deny file-read-data file-write* (subpath "/Users"))
+(deny file-read* (subpath "/opt") (subpath "/usr/local"))
+(deny file-write* (subpath "/"))
+(allow file-read* (subpath ${text(dirname(program))}))
+(allow file-read* file-write* (subpath ${text(own)}) (subpath "/dev"))
+`;
+};
+
+const freePort = () =>
+  new Promise<number>((resolve, reject) => {
+    const probe = createServer().once('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const { port } = probe.address() as { port: number };
+      probe.close(() => resolve(port));
+    });
+  });
+
+/** clowder-ai running in the background, for as long as this object says so, and the way to talk to it. */
+export class Air {
+  readonly #log: Log;
+  #child: ChildProcess | null = null;
+  #url = '';
+  #listening: AbortController | null = null;
+  /** Something happened there: anything at all. */
+  onNews: () => void = () => {};
+  /** It ended without being told to. */
+  onEnd: () => void = () => {};
+
+  constructor(log: Log) {
+    this.#log = log;
+  }
+
+  get running(): boolean {
+    return this.#child !== null;
+  }
+
+  /** `directory` holds everything it knows, and is all it can write to. */
+  async start(program: string, directory: string): Promise<void> {
+    await mkdir(join(directory, 'data/plugins/ourcat'), { recursive: true });
+    await mkdir(join(directory, 'bin'), { recursive: true });
+    const [own, itself] = await Promise.all([realpath(directory), realpath(program)]);
+    await writeFile(join(own, 'data/plugins/ourcat/clowder-plugin.json'), JSON.stringify(HARNESS));
+    await writeFile(join(own, 'bin/ourcat'), QUIET_CAT);
+    await chmod(join(own, 'bin/ourcat'), 0o755);
+    const port = await freePort();
+    const serve = [itself, 'serve', '--addr', `127.0.0.1:${port}`, '--data', join(own, 'data/clowder.db')];
+    const boxed = process.platform === 'darwin' ? ['/usr/bin/sandbox-exec', '-p', walls(own, itself), ...serve] : serve;
+    const child = spawn('/bin/sh', ['-c', LEASH, 'air', ...boxed], {
+      cwd: own,
+      env: { PATH: `${join(own, 'bin')}:/usr/bin:/bin`, HOME: own, TMPDIR: own, DO_NOT_TRACK: '1', CLOWDER_DISABLE_AUTO_UPDATE: '1' },
+      stdio: ['pipe', 'ignore', 'pipe'],
+    });
+    let last = '';
+    child.stderr?.on('data', (piece) => (last = (last + piece).slice(-2000)));
+    child.once('error', (error) => (last += String(error)));
+    const ended = new Promise<void>((resolve) => child.once('close', () => resolve()));
+    this.#url = `http://127.0.0.1:${port}/api/v1`;
+    this.#child = child;
+    void ended.then(() => {
+      if (this.#child !== child) return;
+      this.#child = null;
+      this.#listening?.abort();
+      this.#log('warn', 'cat friends: the program behind it ended', { said: last });
+      this.onEnd();
+    });
+    for (const end = Date.now() + STARTS_WITHIN_MS; ; await new Promise((resolve) => setTimeout(resolve, 50))) {
+      if (this.#child !== child) throw new Error('后台程序没能启动');
+      if (await this.get('/health').then(() => true, () => false)) break;
+      if (Date.now() < end) continue;
+      await this.stop();
+      throw new Error('后台程序启动太久没有回应');
+    }
+    this.#listening = new AbortController();
+    void this.#listen(this.#listening.signal);
+  }
+
+  async stop(): Promise<void> {
+    const child = this.#child;
+    this.#child = null;
+    this.#listening?.abort();
+    if (!child || child.exitCode !== null || child.signalCode !== null) return;
+    const ended = new Promise((resolve) => child.once('close', resolve));
+    child.stdin?.end();
+    await ended;
+  }
+
+  /** Whoever listens need not know what happened, so a gap only matters until the next piece of news. */
+  async #listen(signal: AbortSignal): Promise<void> {
+    while (!signal.aborted) {
+      try {
+        const { body } = await fetch(`${this.#url}/events`, { signal });
+        const decoder = new TextDecoder();
+        for await (const piece of body as unknown as AsyncIterable<Uint8Array>) if (decoder.decode(piece, { stream: true }).includes('data:')) this.onNews();
+      } catch {
+        // It is on its way out, or restarting the stream is all there is to do.
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+  }
+
+  async #ask(method: string, path: string, body?: unknown): Promise<Response> {
+    if (!this.#child) throw new AirError(0, '后台程序没在运行');
+    const answer = await fetch(this.#url + path, {
+      method,
+      signal: AbortSignal.timeout(ANSWERS_WITHIN_MS),
+      ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+    }).catch((error) => {
+      throw new AirError(0, String(error));
+    });
+    if (answer.ok) return answer;
+    const said = (await answer.json().catch(() => null)) as { error?: string } | null;
+    throw new AirError(answer.status, said?.error ?? `${answer.status}`);
+  }
+
+  async #json<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const text = await (await this.#ask(method, path, body)).text();
+    return (text ? JSON.parse(text) : null) as T;
+  }
+
+  get<T>(path: string): Promise<T> {
+    return this.#json('GET', path);
+  }
+  post<T>(path: string, body: unknown = {}): Promise<T> {
+    return this.#json('POST', path, body);
+  }
+  put<T>(path: string, body: unknown): Promise<T> {
+    return this.#json('PUT', path, body);
+  }
+  patch<T>(path: string, body: unknown): Promise<T> {
+    return this.#json('PATCH', path, body);
+  }
+  delete(path: string): Promise<unknown> {
+    return this.#json('DELETE', path);
+  }
+  /** `path` as that program gives it with a file, from its root on. */
+  async file(path: string): Promise<Buffer> {
+    if (!path.startsWith('/api/v1/')) throw new Error('not an address of a file');
+    return Buffer.from(await (await this.#ask('GET', path.slice('/api/v1'.length))).arrayBuffer());
+  }
+}

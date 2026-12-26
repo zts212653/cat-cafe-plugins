@@ -1,6 +1,5 @@
 import type { CatFriendsHost } from './host.ts';
-import type { SentFile } from './protocol/files.ts';
-import type { RoomKey } from './protocol/rooms.ts';
+import type { AirFile } from './air/shapes.ts';
 import { Refusal } from './refusal.ts';
 
 export interface RemoteCat {
@@ -11,10 +10,11 @@ export interface RemoteCat {
 
 export interface Friend {
   deviceId: string;
-  publicKey: string;
   name: string;
   cats: RemoteCat[];
   addedAt: number;
+  /** Where the two homes last talked. */
+  last?: Link;
   /** What the owner wants our cats to keep in mind with this friend. It never leaves this home. */
   note?: string;
   /** The picture of whoever keeps his home, as it sends it along with everything it says. */
@@ -27,18 +27,10 @@ export interface Friend {
   isNew?: boolean;
 }
 
-/** Where the next letter goes: an exchange of letters, or the room with this ID, which has no last hop. */
+/** Where a letter goes: an exchange of letters, or the room for two with this ID. */
 export interface Link {
   id: string;
-  hop: number;
   room?: true;
-}
-
-/** A room for two that a friend opened. */
-export interface Room extends RoomKey {
-  deviceId: string;
-  /** The last thing said there that we have read. */
-  seq: number;
 }
 
 /** A home in a group, by what it said about itself. */
@@ -60,28 +52,21 @@ export interface Ask {
 }
 
 /** A room with more homes than two, that a friend took us into. What is said there wakes nobody unless the owner lets it. */
-export interface Group extends RoomKey {
+export interface Group {
+  id: string;
   name: string;
-  /** The last thing said there that we have read. */
-  seq: number;
   /** Everyone there but us, by device. */
   homes: Record<string, Member>;
   /** Newest last. */
   asks: Ask[];
+  /** The last thing somebody else said. We hear that it called our cat only after it. */
+  heard?: Ask;
   /** How often the cat may answer by himself until then. Null for as often as he is called. */
   treat?: { left: number | null; until: number };
   /** The cat has been woken for something said here, and may say this many things. */
   awake?: { catId: string; at: number; says: number };
   /** When it last told the group by itself that he is asleep. */
   dozedAt?: number;
-}
-
-/** One exchange with a friend. */
-export interface Exchange extends Link {
-  deviceId: string;
-  at: number;
-  /** We had the last word it allows. It only remains to place letters that were still on their way. */
-  spent?: boolean;
 }
 
 /** A letter that reached one of our conversations: recognises repeats, and tells which exchange an answer belongs to. */
@@ -91,7 +76,6 @@ export interface Received {
   deviceId: string;
   threadId: string;
   exchangeId: string;
-  hop: number;
   room?: true;
   fromCat: string;
   at: number;
@@ -108,7 +92,6 @@ export interface Received {
 /** Someone who asked to be our friend, or whom we asked. */
 export interface Request {
   deviceId: string;
-  publicKey: string;
   name: string;
   note: string;
   cats: RemoteCat[];
@@ -124,10 +107,7 @@ export interface Request {
   told?: boolean;
 }
 
-/**
- * A letter of ours that is not known to have arrived. `unknown` means it may have: it stays readable and is never sent again.
- * The ID also travels as the packet's request ID, so both homes recognise a repeat of the same letter.
- */
+/** A letter of ours that is not known to have arrived. `unknown` means it may have: it stays readable and is never sent again. */
 export interface Letter {
   id: string;
   state: 'draft' | 'unknown';
@@ -142,16 +122,12 @@ export interface Letter {
   at: number;
   /** The exchange it continues, settled when it was written. Null starts a new one. */
   exchange: Link | null;
-  /** Cleared to leave, but it has not: the friend was offline, or this home stopped. It goes out by itself. */
+  /** Cleared to leave, but it has not: the friend or the relay was away, or this home stopped. It goes out by itself. */
   queued?: boolean;
   /** It lies in the friend's conversation. */
   shown?: boolean;
   /** The letter it answers without the owner's go-ahead, by message ID. While it is kept, nobody answers that one again. */
   answers?: string;
-  /** Where an `unknown` letter went. An answer can arrive before we hear that the letter did. */
-  sentAs?: Link;
-  /** When it was put in a room, and the last thing we had read there. Gone once we know what became of it, or never will. */
-  tried?: { at: number; after: number };
 }
 
 /** What became of a letter or a request that is not kept here any more. The message about it was written before that. */
@@ -166,26 +142,27 @@ export interface Fate {
 
 export interface State {
   friends: Friend[];
-  exchanges: Exchange[];
   received: Received[];
-  invite: { ticket: string; expiresAt: number } | null;
   requests: Request[];
-  rooms: Room[];
   groups: Group[];
+  /** How far we have read each conversation that the program behind this plugin keeps. */
+  read: Record<string, number>;
   lastRoundAt: number;
   /** The conversation with each home, by its device, and with each group. It outlives the friendship, so that whoever comes back finds it. */
   threads: Record<string, string>;
   fates: Fate[];
 }
 
-const KEY = 'cat-friends.state.v1';
+const KEY = 'cat-friends.state.v2';
+/** What this plugin knew when it still spoke to the relay by itself, up to 0.1.0-alpha.19. Read once, and left as it is. */
+const BEFORE = 'cat-friends.state.v1';
 /** Letters have a key each: a Host value holds at most 1 MiB, and saving one must never rewrite another. */
 const LETTER = 'cat-friends.letter.v1.';
-/** Where a picture is, until the Host has fetched it. The relay throws files away after a week. */
+/** Where a picture is, until the Host has fetched it. The relay throws those of a group away after a week. */
 const PICTURE = 'cat-friends.picture.v1.';
 const PICTURE_LIFE_MS = 7 * 24 * 60 * 60_000;
-const LIMITS = { exchanges: 200, received: 500, letters: 200, requests: 50, rooms: 200, groups: 50, asks: 20, fates: 300, threads: 500 };
-const EMPTY: State = { friends: [], exchanges: [], received: [], invite: null, requests: [], rooms: [], groups: [], lastRoundAt: 0, threads: {}, fates: [] };
+const LIMITS = { received: 500, letters: 200, requests: 50, asks: 20, fates: 300, threads: 500 };
+const EMPTY: State = { friends: [], received: [], requests: [], groups: [], read: {}, lastRoundAt: 0, threads: {}, fates: [] };
 
 /** Serializes every read-change-write; the plugin has one running instance. */
 export class StateStore {
@@ -204,10 +181,20 @@ export class StateStore {
   change<T>(edit: (state: State) => T | Promise<T>): Promise<T> {
     return this.#exclusive(async () => {
       const state = await this.read();
+      const before = JSON.stringify(state);
       const result = await edit(state);
-      await this.#write(state);
+      if (JSON.stringify(state) !== before) await this.#write(state);
       return result;
     });
+  }
+
+  /** What `0.1.0-alpha.19` and those before it left. Null once `begin` was called: this version goes by its own. */
+  async before(): Promise<object | null> {
+    return (await this.#storage.get(KEY)) ? null : (((await this.#storage.get(BEFORE))?.value as object | undefined) ?? {});
+  }
+
+  begin(state: Partial<State>): Promise<void> {
+    return this.#exclusive(() => this.#write({ ...structuredClone(EMPTY), ...state }));
   }
 
   async letters(): Promise<Letter[]> {
@@ -246,19 +233,19 @@ export class StateStore {
    * Marks a draft as possibly sent before it leaves, so neither a second call nor a crash can send it twice.
    * Nothing else changes yet: a letter that turns out not to have left must leave no trace.
    */
-  claim<T extends { sentAs: Link; tried?: Letter['tried'] }>(id: string, plan: (state: State, letter: Letter) => T): Promise<T> {
+  claim<T>(id: string, check: (state: State, letter: Letter) => T): Promise<T> {
     return this.#exclusive(async () => {
       const letter = await this.letter(id);
       if (!letter) throw new Refusal('没有这份草稿，或者已经发过了');
       if (letter.state === 'unknown') throw new Refusal('这封信正在发，或者可能已经送到了，不能再发。请先问问对方收到没有');
-      const result = plan(await this.read(), letter);
-      await this.#storage.set(LETTER + id, { ...letter, state: 'unknown', sentAs: result.sentAs, ...(result.tried ? { tried: result.tried } : {}) });
+      const result = check(await this.read(), letter);
+      await this.#storage.set(LETTER + id, { ...letter, state: 'unknown' });
       return result;
     });
   }
 
   /**
-   * Only for a letter that certainly never left this home. `queued` lets it go by itself once the friend is online.
+   * Only for a letter that certainly never left this home. `queued` lets it go by itself once it can.
    * False if the owner deleted it in the meantime.
    */
   release(letter: Letter, queued: boolean): Promise<boolean> {
@@ -275,12 +262,12 @@ export class StateStore {
   }
 
   /** The reference is all the Host learns; it comes back with it to fetch the picture. */
-  keepPicture(reference: string, file: SentFile): Promise<void> {
+  keepPicture(reference: string, file: AirFile): Promise<void> {
     return this.#exclusive(async () => void (await this.#storage.set(PICTURE + reference, { file, at: Date.now() })));
   }
 
-  async picture(reference: string): Promise<SentFile | null> {
-    return ((await this.#storage.get(PICTURE + reference))?.value as { file: SentFile } | undefined)?.file ?? null;
+  async picture(reference: string): Promise<AirFile | null> {
+    return ((await this.#storage.get(PICTURE + reference))?.value as { file: AirFile } | undefined)?.file ?? null;
   }
 
   async forgetPictures(now = Date.now()): Promise<void> {
@@ -289,11 +276,8 @@ export class StateStore {
   }
 
   async #write(state: State): Promise<void> {
-    state.exchanges = state.exchanges.slice(-LIMITS.exchanges);
     state.received = state.received.slice(-LIMITS.received);
     state.requests = state.requests.slice(-LIMITS.requests);
-    state.rooms = state.rooms.slice(-LIMITS.rooms);
-    state.groups = state.groups.slice(-LIMITS.groups);
     for (const group of state.groups) group.asks = group.asks.slice(-LIMITS.asks);
     state.fates = state.fates.slice(-LIMITS.fates);
     state.threads = Object.fromEntries(Object.entries(state.threads).slice(-LIMITS.threads));

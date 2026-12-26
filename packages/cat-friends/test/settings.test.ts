@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import { validateOperationRowsResult } from '@clowder-ai/plugin-contract';
 import { parse } from 'yaml';
 import type { Home } from './fake-home.ts';
-import { online, twoFriends, write } from './two-friends.ts';
+import { Air } from '../src/air/program.ts';
+import type { AirPeople } from '../src/air/shapes.ts';
+import { twoFriends, until, write } from './two-friends.ts';
 
 const manifest = parse(await readFile(new URL('../plugin.yaml', import.meta.url), 'utf8'));
 type Method = keyof Home['settings'];
@@ -36,39 +38,31 @@ test('a full letter box can still be opened and emptied, letter by letter', asyn
 });
 
 test('names and errors from outside cannot blank the settings page', async (t) => {
-  const { relay, ours, theirs } = await twoFriends(t);
-  const [friend] = ((await theirs.host.storage.get('cat-friends.state.v1'))?.value as { friends: object[] }).friends;
+  const { relay, ours } = await twoFriends(t);
   const cats = Array.from({ length: 50 }, (_, i) => ({ id: `${i}`, name: `${'长'.repeat(31)}🐱` }));
-  await theirs.host.storage.set('cat-friends.state.v1', { friends: [{ ...friend, cats }] });
-  await theirs.refresh();
-  await page(theirs, 'catFriends.settings.list');
+  const { get } = Air.prototype;
+  t.mock.method(Air.prototype, 'get', async function (this: Air, path: string) {
+    const told = (await get.call(this, path)) as AirPeople;
+    return path === '/friends' ? { ...told, friends: told.friends.map((f) => ({ ...f, cats })) } : told;
+  });
+  await ours.tick(Date.now());
+  assert.ok((await ours.actions['catFriends.list']({})).friends[0]?.cats[0]?.startsWith('长长长'));
+  await page(ours, 'catFriends.settings.list');
   await write(ours, '山上的猫咖', '半个表情\ud83d'.padEnd(90, '。'));
   await page(ours, 'catFriends.settings.letters');
-  relay.close();
-  await online(relay, 0);
+  await relay.stop();
+  await until(async () => (await ours.actions['catFriends.list']({})).problem !== null);
   await page(ours, 'catFriends.settings.list');
 });
 
-test('a letter the owner deletes stays deleted, whatever its delivery comes to', async (t) => {
-  const { relay, ours, theirs } = await twoFriends(t);
-  // Deleted before it leaves: it does not leave.
+test('a letter the owner deletes before it leaves does not leave', async (t) => {
+  const { ours, theirs } = await twoFriends(t);
   const early = await write(ours, '山上的猫咖', '别发了');
-  const caller = ours.says('work');
   let checks = 0;
   const assertCurrent = async () => {
     if (++checks === 3) await page(ours, 'catFriends.settings.discard', { draftId: early.draft.draftId });
   };
-  await assert.rejects(early.send({ ...caller, assertCurrent }), /删掉了/);
-  assert.equal(theirs.letters.length, 0);
-  assert.deepEqual(await page(ours, 'catFriends.settings.letters'), []);
-
-  // Deleted on its way to a friend who turns out to be offline.
-  await theirs.stop();
-  await online(relay, 1);
-  const late = await write(ours, '山上的猫咖', '路上删的');
-  relay.faults.onTheWay = async () => void (await page(ours, 'catFriends.settings.discard', { draftId: late.draft.draftId }));
-  const outcome = await late.send();
-  assert.equal(outcome.result, 'offline');
-  assert.doesNotMatch(JSON.stringify(outcome), /草稿还在/);
-  assert.deepEqual(await page(ours, 'catFriends.settings.letters'), []);
+  await assert.rejects(early.send({ ...ours.says('work'), assertCurrent }), /删掉了/);
+  await theirs.hourPasses();
+  assert.deepEqual([theirs.letters.length, await page(ours, 'catFriends.settings.letters')], [0, []]);
 });

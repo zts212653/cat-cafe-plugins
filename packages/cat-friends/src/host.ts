@@ -17,8 +17,6 @@ export interface CatFriendsHost {
   readonly members?: { get(catId: string): Promise<{ readonly nickname?: string; readonly displayName?: string; readonly avatar?: string } | null> };
   readonly threads: {
     get(threadId: string): Promise<{ readonly id: string; readonly createdBy?: string } | null>;
-    /** The last active first. */
-    list(page: { limit: number; before?: { lastActiveAt: number; id: string } }): Promise<readonly { readonly id: string; readonly title: string | null; readonly lastActiveAt: number }[]>;
     create(input: { title: string; participants?: readonly string[] }): Promise<{ readonly id: string }>;
     update(threadId: string, patch: { title: string }): Promise<unknown>;
   };
