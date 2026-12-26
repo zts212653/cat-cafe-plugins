@@ -77,7 +77,7 @@ struct HomeJobLine: View {
             )
             if let percent = entry.progressPct {
                 ProgressView(value: Double(percent), total: 100)
-                    .tint(entry.overdue ? Palette.warning : Palette.primary)
+                    .tint(entry.overdue ? Palette.warning : Palette.job)
                     .padding(.leading, 31)
                     .accessibilityLabel(detail(elapsed, cat: cat))
             }

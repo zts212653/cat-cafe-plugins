@@ -28,6 +28,9 @@ enum Palette {
     static let info = Color(hex: 0x4D7FA3)
     static let infoText = Color(hex: 0x3F647F)
     static let infoSoft = Color(hex: 0x4D7FA3, opacity: 0.10)
+    /// A command that runs on its own, no cat in a turn: the desktop's `--semantic-job`.
+    static let job = Color(hex: 0x7457A3)
+    static let jobSoft = Color(hex: 0x7457A3, opacity: 0.10)
     static let success = Color(hex: 0x3F8552)
     static let successText = Color(hex: 0x346942)
     static let warning = Color(hex: 0xA8721C)

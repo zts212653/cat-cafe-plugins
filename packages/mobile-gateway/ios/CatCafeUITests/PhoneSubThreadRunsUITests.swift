@@ -25,6 +25,20 @@ final class PhoneSubThreadRunsUITests: XCTestCase {
         try XCUIScreen.main.screenshot().pngRepresentation.write(to: file)
     }
 
+    /// How much of `e` is drawn in the violet of a command on its own, as the screen shows it. A label cannot tell: in
+    /// plain grey the same words read as nothing running.
+    private func violet(_ e: XCUIElement) throws -> Int {
+        let image = try XCTUnwrap(e.screenshot().image.cgImage)
+        var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        let context = try XCTUnwrap(CGContext(data: &pixels, width: image.width, height: image.height, bitsPerComponent: 8,
+                                              bytesPerRow: image.width * 4, space: try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return stride(from: 0, to: pixels.count, by: 4).filter { at in
+            zip(pixels[at ..< at + 3], [0x74, 0x57, 0xA3]).allSatisfy { abs(Int($0) - $1) <= 10 }
+        }.count
+    }
+
     private func launch(language: String) throws {
         continueAfterFailure = false
         guard let link = env["CATCAFE_PAIR_LINK"] else { throw XCTSkip("Requires the local DevMock") }
@@ -45,11 +59,13 @@ final class PhoneSubThreadRunsUITests: XCTestCase {
         try launch(language: language)
         element("star-thread_demo_main").tap()
         for words in strip { waitForLabel(element("childrenRow"), containing: words) }
+        XCTAssertGreaterThan(try violet(element("childrenRow")), 20, "the strip shows that a command runs")
         try shot("sub-threads-strip-\(language)")
 
         app.buttons["childrenRow"].firstMatch.tap()
         for words in strip.dropFirst() { waitForLabel(element("childrenRuns"), containing: words) }
         for (id, words) in rows { waitForLabel(app.buttons["row-\(id)"], containing: words) }
+        XCTAssertGreaterThan(try violet(app.buttons["row-thread_demo_command"]), 20, "so does its row")
         // What to look at comes first, then cats at work, then the command, then the rest.
         let order = ["thread_demo_silent", "thread_demo_reconnect", "thread_demo_command", "thread_demo_avatars"]
             .map { app.buttons["row-\($0)"].frame.minY }
@@ -83,9 +99,11 @@ final class PhoneSubThreadRunsUITests: XCTestCase {
         let status = element("dispatchSlipStatus-thread_demo_slip_run")
         for _ in 0..<8 where !(status.exists && status.isHittable && status.frame.minY > 220) { app.swipeDown(velocity: .slow) }
         waitForLabel(status, containing: "在做")
+        XCTAssertEqual(try violet(status), 0, "a cat at work keeps its own colour")
         try shot("sub-threads-slip-working")
         mock.call("POST", "dev/dispatch-slip-job", body: ["minutes": 52])
         waitForLabel(status, containing: "后台在跑 · 52 分钟")
+        XCTAssertGreaterThan(try violet(status), 20, "a command has another")
         try shot("sub-threads-slip-job")
     }
 }
