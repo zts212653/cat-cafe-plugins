@@ -33,6 +33,8 @@ struct FoldedBody<Content: View>: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(height: open ? nil : TextFold.foldedHeight, alignment: .top)
                     .clipped()
+                    // Clipping hides the rest, but taps would still land on it; they stop at the fold.
+                    .contentShape(Rectangle())
                     .mask { if open { Rectangle() } else { fade } }
                 Button {
                     OpenedBodies.shared.toggle(key)

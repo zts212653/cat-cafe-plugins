@@ -264,6 +264,8 @@ struct OwnerBubble: View {
     }
 
     let text: String
+    /// Which bubble this is, for remembering a long one open: its row's id, the same from sending to sent.
+    let foldKey: String
     let quote: Quote?
     let meta: Meta
     var highlighted = false
@@ -311,10 +313,6 @@ struct OwnerBubble: View {
     private var fileBlocks: [MessageBlock.Files] {
         blocks.compactMap { if case .files(let files) = $0 { files } else { nil } }
     }
-
-    /// Which bubble this is, for remembering a long one open. No message id reaches the bubble; his words and their
-    /// length stay the same from sending to sent, so it stays open across that too.
-    private var foldKey: String { "owner|\(text.count)|\(text.prefix(80))" }
 
     private var bubble: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -1134,6 +1132,8 @@ struct SystemNotice: View {
 /// A reply arriving word by word, with the terracotta caret at the end.
 struct StreamingText: View {
     let text: String
+    /// A long reply folds while it streams, as on the desktop; its row's id remembers it open as it grows.
+    var foldKey = ""
     var author: CatRef?
     /// The caret blinks only while the cat is still on its run.
     var live: Bool
@@ -1159,9 +1159,6 @@ struct StreamingText: View {
         }
     }
 
-    /// A long reply folds while it streams, as on the desktop. No message id reaches the stream; its writer and first
-    /// words stay put as it grows, and a new reply starts open-or-folded afresh.
-    private var foldKey: String { "live|\(author?.id ?? "")|\(text.prefix(80))" }
 
     @ViewBuilder private func words(fill: Bool) -> some View {
         FoldedBody(text: text, key: foldKey) {

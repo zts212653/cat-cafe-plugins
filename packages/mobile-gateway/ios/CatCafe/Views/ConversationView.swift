@@ -763,12 +763,12 @@ struct ConversationScreen: View {
             let pendingBlocks: [MessageBlock] = pending.files.map { items in
                 items.isEmpty ? [] : [.files(.init(items: items.map { .init(name: $0.name, mimeType: $0.type, size: $0.data.count) }))]
             } ?? []
-            OwnerBubble(text: pending.text, quote: pendingQuote, meta: pendingMeta(pending), fill: ownerFill,
+            OwnerBubble(text: pending.text, foldKey: row.id, quote: pendingQuote, meta: pendingMeta(pending), fill: ownerFill,
                         blocks: pendingBlocks, localPictures: pending.images?.map(\.data) ?? [],
                         onRetry: { store.retry(pending.clientId) })
         case .stream(let stream):
             let helpers = store.liveSubagents(beside: stream)
-            StreamingText(text: stream.text, author: streamAuthor(stream.catId, previous: previous),
+            StreamingText(text: stream.text, foldKey: row.id, author: streamAuthor(stream.catId, previous: previous),
                           live: store.conversation?.status.kind.isActive ?? false, lead: presentation == .lead,
                           helpers: helpers) { if let helpers { showSubagents(helpers) } }
         case .helpers(let helpers):
@@ -828,7 +828,7 @@ struct ConversationScreen: View {
         switch message.author.kind {
         case .user:
             marked(message) {
-                OwnerBubble(text: message.text, quote: message.quote, meta: ownerMeta(message), highlighted: highlighted, fill: ownerFill,
+                OwnerBubble(text: message.text, foldKey: ConversationRow.message(message).id, quote: message.quote, meta: ownerMeta(message), highlighted: highlighted, fill: ownerFill,
                             blocks: message.blocks, onQuote: quoteHandler)
             }
         case .cat:
