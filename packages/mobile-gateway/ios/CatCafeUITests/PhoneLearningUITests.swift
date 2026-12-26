@@ -147,9 +147,10 @@ final class PhoneLearningUITests: XCTestCase {
 
         // Move the card out of the viewport. Scroll the actual conversation
         // back to it, so the test exercises layout during native text sizing.
-        let paragraphs = (1...19).map { "Follow-up paragraph \($0)" }
+        // Ten paragraphs of two lines each: tall, and at 19 lines still whole (past 20 a message folds, as on the desktop).
+        let paragraphs = (1...10).map { "Follow-up paragraph \($0), long enough to wrap onto a second line on the phone." }
         _ = try insertMessage(paragraphs.joined(separator: "\n\n"))
-        let end = app.textViews.matching(NSPredicate(format: "value == %@", "Follow-up paragraph 19")).firstMatch
+        let end = app.textViews.matching(NSPredicate(format: "value BEGINSWITH %@", "Follow-up paragraph 10,")).firstMatch
         let cards = app.buttons.matching(identifier: "messageWork-" + html)
         let height = app.frame.height
         func visibleCard() -> XCUIElement? {

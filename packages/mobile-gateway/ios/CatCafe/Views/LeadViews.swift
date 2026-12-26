@@ -31,7 +31,10 @@ struct LeadReplyView: View {
             } else if !message.earlier.isEmpty {
                 EarlierFold(message: message)
             }
-            BubbleStack(bubbles: message.leadBubbles, message: message, onQuote: onQuote)
+            // The bubbles fold together, by the lines of the whole reply, as the desktop's body does.
+            FoldedBody(text: message.text, key: message.id) {
+                BubbleStack(bubbles: message.leadBubbles, message: message, onQuote: onQuote)
+            }
             MessageBlocksView(
                 message: message,
                 authorCat: cat,

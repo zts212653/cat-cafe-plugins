@@ -11,12 +11,15 @@ struct SelectableRun: View {
     let heading: (Int) -> (size: CGFloat, weight: UIFont.Weight, color: Color)
     let fill: Bool
     let onQuote: (QuoteSelection) -> Void
+    /// Inside a quote: the words slant (`SelectableAttributed.slanted`).
+    var slanted = false
 
     var body: some View {
         let built = SelectableRunText.build(blocks, fontSize: fontSize, heading: heading)
+        let (attributed, key) = slanted ? SelectableAttributed.slanted(built.attributed, key: built.key) : (built.attributed, built.key)
         SelectableTextView(
-            attributedText: built.attributed,
-            cacheKey: built.key,
+            attributedText: attributed,
+            cacheKey: key,
             fill: fill,
             onQuote: onQuote,
             resolve: { built.run.select($0) }

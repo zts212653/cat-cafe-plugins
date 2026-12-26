@@ -67,6 +67,8 @@ struct MarkdownView: View {
     /// When set on settled (non-streaming) text, uses a read-only `UITextView` so selecting characters
     /// surfaces 「引用回复」 directly beside 「拷贝」 in the native iOS edit menu.
     var onQuote: ((QuoteSelection) -> Void)? = nil
+    /// The words of a quote (`> `), drawn inside it: they slant, as the desktop's quote is in italics.
+    var quoted = false
 
     private var fontSize: CGFloat { size.points(typeSize) }
 
@@ -79,7 +81,7 @@ struct MarkdownView: View {
                 // selection runs across them; quotes, code and tables are selectable on their own.
                 ForEach(Array(Self.segments(blocks).enumerated()), id: \.offset) { _, segment in
                     if segment.count > 1 || SelectableRun.joins(segment[0].block) {
-                        SelectableRun(blocks: segment, fontSize: fontSize, heading: heading, fill: fill, onQuote: onQuote)
+                        SelectableRun(blocks: segment, fontSize: fontSize, heading: heading, fill: fill, onQuote: onQuote, slanted: quoted)
                     } else {
                         blockView(segment[0].block, origin: segment[0].spans, last: false)
                     }
@@ -151,9 +153,15 @@ struct MarkdownView: View {
                 }
             }
         case .quote(let text):
-            selectableOrInline(text, origin: origin, fontSize: fontSize - 1, lineSpacing: 4, weight: .regular, color: Palette.body, last: last, fillWidth: fill)
+            // The desktop's quote (`MarkdownContent.tsx`): a 3-point bar, italics, at 80%, and the lists and code in
+            // it drawn as lists and code. Its words are Markdown of their own; a selection there comes back in the
+            // quote's words and maps through the quote's runs to the message.
+            MarkdownView(text: text, size: size, caret: last ? caret : nil, fill: fill,
+                         onQuote: (caret == nil ? onQuote : nil).map { handler in { handler($0.inBody(origin)) } },
+                         quoted: true)
                 .padding(.leading, 12)
                 .overlay(alignment: .leading) { Rectangle().fill(Palette.hairlineStrong).frame(width: 3) }
+                .opacity(0.8)
         case .table(let table):
             MarkdownTableView(table: table, onQuote: caret == nil ? onQuote : nil)
         case .rule:
@@ -187,13 +195,14 @@ struct MarkdownView: View {
         fillWidth: Bool
     ) -> some View {
         if caret == nil, let onQuote {
-            let (attr, key) = SelectableAttributed.inlineMarkdown(
+            let inline = SelectableAttributed.inlineMarkdown(
                 text,
                 fontSize: fontSize,
                 lineSpacing: lineSpacing,
                 weight: weight,
                 color: UIColor(color)
             )
+            let (attr, key) = quoted ? SelectableAttributed.slanted(inline.0, key: inline.1) : inline
             SelectableTextView(
                 attributedText: attr,
                 cacheKey: key,
@@ -204,6 +213,7 @@ struct MarkdownView: View {
         } else {
             inlineText(text, last: last)
                 .font(.system(size: fontSize, weight: drawn(weight)))
+                .italic(quoted)
                 .lineSpacing(lineSpacing)
                 .foregroundStyle(color)
                 .fixedSize(horizontal: false, vertical: true)
@@ -302,22 +312,28 @@ struct OwnerBubble: View {
         blocks.compactMap { if case .files(let files) = $0 { files } else { nil } }
     }
 
+    /// Which bubble this is, for remembering a long one open. No message id reaches the bubble; his words and their
+    /// length stay the same from sending to sent, so it stays open across that too.
+    private var foldKey: String { "owner|\(text.count)|\(text.prefix(80))" }
+
     private var bubble: some View {
         VStack(alignment: .leading, spacing: 7) {
             if let quote {
                 QuoteBlock(text: quote.text)
             }
             if !text.isEmpty {
-                if let onQuote {
-                    let (attr, key) = SelectableAttributed.plain(text, fontSize: ReadingText.main.points(typeSize))
-                    SelectableTextView(attributedText: attr, cacheKey: key, fill: false, onQuote: onQuote)
-                } else {
-                    Text(text)
-                        .font(.body)
-                        .lineSpacing(5)
-                        .foregroundStyle(Palette.ink)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
+                FoldedBody(text: text, key: foldKey) {
+                    if let onQuote {
+                        let (attr, key) = SelectableAttributed.plain(text, fontSize: ReadingText.main.points(typeSize))
+                        SelectableTextView(attributedText: attr, cacheKey: key, fill: false, onQuote: onQuote)
+                    } else {
+                        Text(text)
+                            .font(.body)
+                            .lineSpacing(5)
+                            .foregroundStyle(Palette.ink)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
         }
@@ -518,17 +534,24 @@ struct MessageContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            // Each part folds on its own, as each is its own message on the desktop.
             ForEach(Array(message.earlier.enumerated()), id: \.offset) { index, part in
-                MarkdownView(text: part.text, size: size, onQuote: onQuote.map { handler in
-                    { selected in
-                        var earlier = selected
-                        earlier.earlierIndex = index
-                        handler(earlier)
-                    }
-                })
-                    .padding(.bottom, 6)
+                FoldedBody(text: part.text, key: "\(message.id)#\(index)") {
+                    MarkdownView(text: part.text, size: size, onQuote: onQuote.map { handler in
+                        { selected in
+                            var earlier = selected
+                            earlier.earlierIndex = index
+                            handler(earlier)
+                        }
+                    })
+                }
+                .padding(.bottom, 6)
             }
-            if !message.text.isEmpty { MarkdownView(text: message.text, size: size, onQuote: onQuote) }
+            if !message.text.isEmpty {
+                FoldedBody(text: message.text, key: message.id) {
+                    MarkdownView(text: message.text, size: size, onQuote: onQuote)
+                }
+            }
             let authorCat: CatRef? = message.author.catId.map {
                 CatRef(id: $0, name: message.author.name ?? $0, model: message.author.model, avatarUrl: "/v1/avatars/\($0)")
             }
@@ -1136,13 +1159,19 @@ struct StreamingText: View {
         }
     }
 
+    /// A long reply folds while it streams, as on the desktop. No message id reaches the stream; its writer and first
+    /// words stay put as it grows, and a new reply starts open-or-folded afresh.
+    private var foldKey: String { "live|\(author?.id ?? "")|\(text.prefix(80))" }
+
     @ViewBuilder private func words(fill: Bool) -> some View {
-        if live {
-            TimelineView(.periodic(from: .now, by: 0.5)) { context in
-                MarkdownView(text: text, caret: Int(context.date.timeIntervalSinceReferenceDate * 2) % 2 == 0, fill: fill)
+        FoldedBody(text: text, key: foldKey) {
+            if live {
+                TimelineView(.periodic(from: .now, by: 0.5)) { context in
+                    MarkdownView(text: text, caret: Int(context.date.timeIntervalSinceReferenceDate * 2) % 2 == 0, fill: fill)
+                }
+            } else {
+                MarkdownView(text: text, caret: false, fill: fill)
             }
-        } else {
-            MarkdownView(text: text, caret: false, fill: fill)
         }
     }
 }
