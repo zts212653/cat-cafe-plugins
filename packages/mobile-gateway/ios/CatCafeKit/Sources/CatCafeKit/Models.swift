@@ -1016,6 +1016,9 @@ public struct Message: Codable, Hashable, Sendable, Identifiable {
     /// Cat replies only: what the cat did on the way, or `nil` when it had no earlier parts
     /// and no tool calls (and on older events).
     public var process: ProcessSummary?
+    /// Cat replies only: what the cat thought before it answered, as one plain text; `nil` when it has none,
+    /// and on older gateways.
+    public var thinking: String?
     /// Cat replies only: the helpers the cat sent off for it; `nil` when it sent none, and on older gateways.
     public var subagents: ReplySubagents?
     /// Cat replies only: the turn the reply answers, for folding that turn's memory receipts under it.
@@ -1032,7 +1035,7 @@ public struct Message: Codable, Hashable, Sendable, Identifiable {
                 at: EpochMs, quote: Quote? = nil, blocks: [MessageBlock] = [], earlier: [EarlierPart] = [],
                 bubbles: [String] = [], process: ProcessSummary? = nil, subagents: ReplySubagents? = nil,
                 replyTurn: ReplyTurn? = nil, whisperTo: [String]? = nil, whisperCats: [CatRef]? = nil,
-                whisperRevealed: Bool = false) {
+                whisperRevealed: Bool = false, thinking: String? = nil) {
         self.id = id
         self.clientId = clientId
         self.conversationId = conversationId
@@ -1049,11 +1052,12 @@ public struct Message: Codable, Hashable, Sendable, Identifiable {
         self.whisperTo = whisperTo
         self.whisperCats = whisperCats
         self.whisperRevealed = whisperRevealed
+        self.thinking = thinking
     }
 
     enum CodingKeys: String, CodingKey {
         case id, clientId, conversationId, author, text, at, quote, blocks, earlier, bubbles, process, subagents, bodyPositions, replyTurn, whisperTo
-        case whisperCats, whisperRevealed
+        case whisperCats, whisperRevealed, thinking
     }
 
     public init(from decoder: Decoder) throws {
@@ -1070,6 +1074,8 @@ public struct Message: Codable, Hashable, Sendable, Identifiable {
         bodyPositions = try c.decodeIfPresent(ReplyPositions.self, forKey: .bodyPositions)
         bubbles = try c.decodeIfPresent([String].self, forKey: .bubbles) ?? []
         process = try c.decodeIfPresent(ProcessSummary.self, forKey: .process)
+        let thought: String? = (try? c.decodeIfPresent(String.self, forKey: .thinking)) ?? nil
+        thinking = thought?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false ? thought : nil
         subagents = try? c.decodeIfPresent(ReplySubagents.self, forKey: .subagents)
         replyTurn = try? c.decodeIfPresent(ReplyTurn.self, forKey: .replyTurn)
         let whispered: [String]? = (try? c.decodeIfPresent([String].self, forKey: .whisperTo)) ?? nil
