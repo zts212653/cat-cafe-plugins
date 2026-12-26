@@ -18,6 +18,10 @@ private struct ApprovalContractFixtureFile: Decodable {
 }
 
 final class ApprovalCardContractTests: XCTestCase {
+    /// The catalog's `decisionEndpointBase` for the kinds the round fixtures batch beside F128, as the host's manifest
+    /// sends it; the app reads it from the manifest (F342 AC-A2).
+    static let hostEndpointBases = ["F139": "/api/schedule-proposals"]
+
     private func loadFixture(_ name: String) throws -> ApprovalContractFixtureFile {
         guard let url = Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures") else {
             XCTFail("Missing fixture \(name).json in Bundle.module/Fixtures")
@@ -45,7 +49,7 @@ final class ApprovalCardContractTests: XCTestCase {
         }
 
         for round in fixture.rounds {
-            let actual = ApprovalCardContract.deriveRound(round.input).toJSON()
+            let actual = ApprovalCardContract.deriveRound(round.input, endpointBases: Self.hostEndpointBases).toJSON()
             XCTAssertTrue(
                 JSONValue.structurallyEqual(actual, round.expected),
                 """

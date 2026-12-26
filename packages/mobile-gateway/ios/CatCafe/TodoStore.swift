@@ -108,6 +108,10 @@ final class TodoStore {
     private(set) var arrivedIds: [String] = []
     private(set) var snapshot: OwnerAttentionSnapshotV1?
     private(set) var manifest: [ApprovalProducerManifestEntry] = []
+    /// The gateway sends decisions by the manifest (`x-decision-routes`), so kinds decided by their way can be (F342 AC-A2).
+    private(set) var decisionRoutes = false
+    /// Other threads' tasks picked on a card whose way lets them come along, by record key, in picking order.
+    var pickedTasks: [String: [String]] = [:]
     private(set) var attentionGroups: [ThreadAttentionGroup] = []
     private(set) var catsMetadata: [HostCatMetadata] = []
     private(set) var loading = false
@@ -261,6 +265,8 @@ final class TodoStore {
         arrivedIds = []
         snapshot = nil
         manifest = []
+        decisionRoutes = false
+        pickedTasks = [:]
         attentionGroups = []
         catsMetadata = []
         loading = false
@@ -676,6 +682,7 @@ final class TodoStore {
                 // Never mix another owner's snapshot into the active pairing session.
                 errorMessage = t("mailboxV2Copy.unavailableBanner")
                 manifest = []
+                decisionRoutes = false
                 verifiedProposalIds = []
                 return
             }
@@ -712,12 +719,15 @@ final class TodoStore {
                !hubOwner.isEmpty,
                hubOwner != activeOwner {
                 manifest = []
+                decisionRoutes = false
             } else {
                 manifest = hub.manifest
+                decisionRoutes = hub.decisionRoutes
             }
         case .failure:
             // Fail closed: an unavailable manifest withdraws native write eligibility until re-verified.
             manifest = []
+            decisionRoutes = false
         }
 
         if let groups = groupsResult {
@@ -746,6 +756,8 @@ final class TodoStore {
         expectedSeq: Int?
     ) async {
         let approvals = items.compactMap { boundApproval(for: $0) }
+        // Kinds decided by their way (F342 AC-A2); a status read only for the ones whose pick of other threads needs it.
+        let byWay = wayRules()
         var disallowedIds = Set<String>()
         let uniqueByKey: [(producerId: String, proposalId: String)] = {
             var seen = Set<String>()
@@ -754,7 +766,8 @@ final class TodoStore {
                 let k = "\(a.sourceFeatureId):\(a.proposalId)"
                 guard !seen.contains(k) else { continue }
                 seen.insert(k)
-                if ApprovalCardVersionGate.canRenderNatively(producerId: a.sourceFeatureId, manifest: manifest) {
+                if ApprovalCardVersionGate.canRenderNatively(producerId: a.sourceFeatureId, manifest: manifest)
+                    || byWay[a.sourceFeatureId] != nil {
                     out.append((a.sourceFeatureId, a.proposalId))
                 } else {
                     disallowedIds.insert(Self.recordKey(a.sourceFeatureId, a.proposalId))
@@ -765,7 +778,8 @@ final class TodoStore {
 
         if expectedEpoch == pairingEpoch && (expectedSeq == nil || expectedSeq == refreshSeq) {
             // Original cards must bind the current proof to this read, even if a previous read was pending.
-            for entry in uniqueByKey where OriginalApprovalProducer(rawValue: entry.producerId) != nil {
+            for entry in uniqueByKey
+            where OriginalApprovalProducer(rawValue: entry.producerId) != nil || byWay[entry.producerId] != nil {
                 verifiedProposalIds.remove(Self.recordKey(entry.producerId, entry.proposalId))
             }
             for id in disallowedIds {
@@ -781,6 +795,10 @@ final class TodoStore {
                         if let producer = OriginalApprovalProducer(rawValue: entry.producerId) {
                             let record = try await client.fetchOriginalProposal(producer, id: entry.proposalId)
                             return (key, record)
+                        }
+                        if let rule = byWay[entry.producerId] {
+                            guard rule.otherThreadTasks != nil else { return (key, .null) }
+                            return (key, try await client.fetchApproval(entry.producerId, id: entry.proposalId))
                         }
                         switch entry.producerId {
                         case "F128":
@@ -824,9 +842,10 @@ final class TodoStore {
         }
     }
 
-    // Original proposals come from separate stores whose IDs are scoped to the producer.
-    private nonisolated static func recordKey(_ producer: String, _ id: String) -> String {
-        OriginalApprovalProducer(rawValue: producer) == nil ? id : producer + "/" + id
+    // Proposals come from separate stores whose IDs are scoped to the producer; the three own cards read by bare id.
+    nonisolated static func recordKey(_ producer: String, _ id: String) -> String {
+        OriginalApprovalProducer(rawValue: producer) == nil && ApprovalCardVersionGate.supportedVersion(for: producer) != nil
+            ? id : producer + "/" + id
     }
 
     // MARK: - Unified Card & Round Derivation
@@ -861,18 +880,22 @@ final class TodoStore {
             revisionSending: revisionSendingProposalIds.contains(proposalId),
             revisionSent: revisionSentProposalIds.contains(proposalId),
             drifted: driftedProposals[proposalId] != nil,
-            knownHandles: knownHandles
+            knownHandles: knownHandles,
+            picked: pickedTasks[recordKey]
         )
+        // A kind decided by its way keeps its status read apart from the original record (F342 AC-A2).
+        let readsStatus = wayRules()[approval.sourceFeatureId]?.otherThreadTasks != nil
         let input = ApprovalCardContractInput(
             name: proposalId,
             item: approval,
-            original: original,
+            original: readsStatus ? nil : original,
+            statusRead: readsStatus ? original : nil,
             ui: ui,
             draft: f128Drafts[proposalId],
             originalCard: item.decision?.raw["originalApprovalCard"],
             feedback: feedback
         )
-        return ApprovalCardContract.deriveForApp(input: input, manifest: manifest)
+        return ApprovalCardContract.deriveForApp(input: input, manifest: manifest, decisionRoutes: decisionRoutes)
     }
 
     private struct CardEligibility {
@@ -931,7 +954,11 @@ final class TodoStore {
         return ApprovalCardContract.deriveRound(
             input,
             eligibleApproveItemIds: eligibleApproveIds,
-            eligibleRevisionItemIds: eligibleRevisionIds
+            eligibleRevisionItemIds: eligibleRevisionIds,
+            endpointBases: Dictionary(
+                manifest.compactMap { entry in entry.decisionEndpointBase.map { (entry.id, $0) } },
+                uniquingKeysWith: { first, _ in first }
+            )
         )
     }
 
@@ -945,7 +972,9 @@ final class TodoStore {
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
         // Re-verify live eligibility from current manifest + verified original before sending.
         let originalProducer = OriginalApprovalProducer(rawValue: approval.sourceFeatureId)
-        if originalProducer != nil && !isCurrentOriginal(item) {
+        let byWay = wayRules()[approval.sourceFeatureId]
+        // What he read is what he decides: a card decided on its full text must still be the current one.
+        if (originalProducer != nil || byWay?.input == "full-text") && !isCurrentOriginal(item) {
             noticesByItemId[item.id] = t("originalApprovalCopy.changed")
             return
         }
@@ -993,7 +1022,7 @@ final class TodoStore {
             sourceFeatureId: approval.sourceFeatureId,
             proposalId: proposalId,
             actionId: action.id,
-            body: originalProducer == nil ? action.request.body : currentAction.request.body,
+            body: originalProducer == nil && byWay == nil ? action.request.body : currentAction.request.body,
             item: item,
             client: client,
             epoch: epoch
@@ -1077,6 +1106,10 @@ final class TodoStore {
             case ("F221", "reject"):
                 _ = try await client.rejectTasteProposal(id: proposalId)
             default:
+                if let decision = OriginalApprovalDecision(rawValue: actionId), wayRules()[sourceFeatureId] != nil {
+                    try await client.decideApproval(sourceFeatureId, id: proposalId, verb: decision, body: body)
+                    break
+                }
                 guard let producer = OriginalApprovalProducer(rawValue: sourceFeatureId),
                       let decision = OriginalApprovalDecision(rawValue: actionId), isCurrentOriginal(item)
                 else { return ProducerSendResult(writeSeen: DecisionWriteSeen(lost: false, status: nil), isScheduleDrift: false) }
