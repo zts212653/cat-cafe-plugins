@@ -126,6 +126,8 @@ export interface Letter {
   queued?: boolean;
   /** It lies in the friend's conversation. */
   shown?: boolean;
+  /** How it was about to be said in the room for two. If it turns up there, it has arrived. */
+  said?: string;
   /** The letter it answers without the owner's go-ahead, by message ID. While it is kept, nobody answers that one again. */
   answers?: string;
 }

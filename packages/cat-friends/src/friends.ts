@@ -99,7 +99,7 @@ export class CatFriends {
         if (turn !== this.#turn) return;
         const directory = join(home.host.dataPath, 'air/home');
         const before = await home.state.before();
-        if (before) await home.state.begin(await moveIn(home.air, program, directory, join(home.host.dataPath, 'identity.key'), before, settings));
+        if (before) await home.state.begin(await moveIn(home.air, program, directory, join(home.host.dataPath, 'identity.key'), before, settings, (catId) => home.signedBy(catId)));
         await home.air.start(program, directory);
         await this.#introduce(settings);
         if (turn !== this.#turn) return;

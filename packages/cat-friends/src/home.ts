@@ -62,11 +62,13 @@ export class Home {
       this.spokeAs.set(name, catId);
       const { agents } = await this.air.get<{ agents: AirAgent[] }>('/agents');
       const ours = agents.filter((a) => a.customName);
-      const known = ours.find((a) => a.displayName === name);
-      const { id } = known ?? (await this.air.post<AirAgent>('/agents', { name, displayName: name, adapter: 'ourcat', customName: true, available: true }));
+      // No two may have the same name there, so ours who share one also share that.
+      const id = ours.find((a) => a.displayName === name)?.id ?? catId;
+      if (!ours.some((a) => a.id === id)) await this.air.post('/agents', { id, name, displayName: name, adapter: 'ourcat', customName: true, available: true });
+      else if (!ours.some((a) => a.displayName === name)) await this.air.patch(`/agents/${id}`, { name, displayName: name });
       const { profile } = await this.air.get<AirPeople>('/friends');
-      const seen = (profile.exposedCatIds ?? []).filter((one) => ours.some((a) => a.id === one));
-      if (!seen.includes(id)) await this.air.patch('/friends/profile', { defaultCatId: seen[0] ?? id, exposedCatIds: [...seen, id] });
+      const seen = (profile.exposedCatIds ?? []).filter((one) => one === id || ours.some((a) => a.id === one));
+      if (!seen.includes(id)) await this.air.patch('/friends/profile', { ...(seen.length ? {} : { defaultCatId: id }), exposedCatIds: [...seen, id] });
       return id;
     });
     this.#listing = signed.catch(() => {});

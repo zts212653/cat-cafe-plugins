@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
@@ -11,7 +11,7 @@ const SYSTEMS: Record<string, string> = { 'darwin/arm64': 'darwin_arm64', 'linux
 /** The version of clowder-ai that runs behind this plugin, unchanged and as its own project builds it. */
 export const VERSION = '2.1.1';
 
-const has = (path: string) => readFile(path).then(
+const has = (path: string) => access(path).then(
   () => true,
   () => false,
 );

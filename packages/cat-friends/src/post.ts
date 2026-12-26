@@ -205,7 +205,7 @@ export class Post {
 
   /** Words of ours turned up in the room we share with a friend: if nobody had confirmed them, they are now. */
   async foundInRoom({ deviceId }: Friend, words: string): Promise<void> {
-    const letter = (await this.#state.letters()).find((l) => l.state === 'unknown' && l.deviceId === deviceId && !this.#inHand.has(l.id) && words.endsWith(l.text));
+    const letter = (await this.#state.letters()).find((l) => l.state === 'unknown' && l.deviceId === deviceId && !this.#inHand.has(l.id) && l.said === words);
     if (letter) await this.#arrived(letter, null);
   }
 
@@ -293,8 +293,9 @@ export class Post {
   async #putInRoom(letter: Letter, friend: Friend, admit: () => Promise<unknown>): Promise<{ last: Link; toCat: string }> {
     const { air, deviceId } = this.#home.running();
     if (!this.#home.connected) throw new Away();
-    const answers = letter.catId && letter.exchange;
-    const id = answers ? answers.id : await this.#roomWith(friend);
+    // This also has that program ask the relay who is in our rooms now. What it knows by itself may be old.
+    const current = await this.#roomWith(friend);
+    const id = (letter.catId && letter.exchange?.id) || current;
     const room = (await air.get<{ groups: AirGroup[] }>('/groups')).groups.find((g) => g.id === id);
     const others = (room?.members ?? []).filter((m) => m.deviceId !== deviceId);
     if (!room || others.length !== 1 || others[0]?.deviceId !== friend.deviceId) {
@@ -304,8 +305,10 @@ export class Post {
     const homes = Object.fromEntries(room.members.map((m) => [m.deviceId, { name: m.displayName, cats: readCats(m.cats) }]));
     const called = letter.catId ? undefined : callable(homes).find(({ cat }) => cat.deviceId === friend.deviceId && cat.catName === letter.toCat);
     const agentId = letter.catId && (await this.#home.signedBy(letter.catId));
+    const text = called ? `@${called.handle} ${letter.text}` : letter.text;
+    await this.#state.note(letter.id, { said: text });
     await admit();
-    await air.post(`/groups/${id}/messages`, { text: called ? `@${called.handle} ${letter.text}` : letter.text, ...(agentId ? { agentId } : {}) });
+    await air.post(`/groups/${id}/messages`, { text, ...(agentId ? { agentId } : {}) });
     return { last: linkTo(id, true), toCat: letter.toCat };
   }
 

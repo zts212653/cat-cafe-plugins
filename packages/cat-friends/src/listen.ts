@@ -55,18 +55,20 @@ export class Listener {
 
   async #look(): Promise<void> {
     const { air, deviceId } = this.#home.running();
-    const [people, { groups }, { topics }] = await Promise.all([air.get<AirPeople>('/friends'), air.get<{ groups: AirGroup[] }>('/groups'), air.get<{ topics: AirTopic[] }>('/topics')]);
-    await learnPeople(this.#home, people);
+    const [{ groups }, { topics }] = await Promise.all([air.get<{ groups: AirGroup[] }>('/groups'), air.get<{ topics: AirTopic[] }>('/topics')]);
+    // After the rooms: whoever shares one with us is a friend by now, or no longer.
+    await learnPeople(this.#home, await air.get<AirPeople>('/friends'));
     await this.#groups.forget(groups);
     const { friends } = await this.#home.state.read();
     for (const { id, externalKey = '' } of topics) {
       const [, kind, key = ''] = /^clowder:(friend|group):(.+)$/.exec(externalKey) ?? [];
       const group = kind === 'group' ? groups.find((g) => g.id === key) : undefined;
-      if (!kind || (kind === 'group' && !group?.members.length)) continue;
       const others = (group?.members ?? []).filter((m) => m.deviceId !== deviceId);
+      // Who else is there may not be known yet.
+      if (!kind || (kind === 'group' && !others.length)) continue;
       const friend = friends.find((f) => f.deviceId === (group ? others[0]?.deviceId : key));
-      const work = group && (await this.#groups.isOne(group, others, friend)) ? this.#inGroup(id, group) : friend && this.#fromFriend(id, friend, group?.id);
-      await work?.catch((error) => this.#later(error));
+      const work = group && (await this.#groups.isOne(group, others)) ? this.#inGroup(id, group) : friend ? this.#fromFriend(id, friend, group?.id) : this.#passOver(id);
+      await work.catch((error) => this.#later(error));
     }
   }
 
@@ -82,6 +84,12 @@ export class Listener {
   async #inGroup(topicId: string, group: AirGroup): Promise<void> {
     const said = await this.#since(topicId);
     await this.#groups.read(group, said, (seq) => this.#readUpTo(topicId, seq));
+  }
+
+  /** A friend who was removed can still talk in the room we shared. We do not hear it, not even if he comes back. */
+  async #passOver(topicId: string): Promise<void> {
+    const last = (await this.#since(topicId)).at(-1);
+    if (last) await this.#readUpTo(topicId, last.seq);
   }
 
   /** Letters, and what is said in a room where only the two of us are. */

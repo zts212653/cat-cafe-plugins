@@ -15,13 +15,13 @@ type Test = { after(fn: () => unknown): void };
 export const png = (size = 40) => Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), randomBytes(size)]);
 
 /** A home that has clowder-ai itself, as most friends do, and uses it for all it can. */
-export async function openAir(t: Test, relay: Relay, name: string, cats: string[]) {
+export async function openAir(t: Test, relay: Relay, name: string, cats: string[], catId?: string) {
   const directory = await mkdtemp(join(tmpdir(), 'cat-friends-air-'));
   const air = new Air(() => {});
   t.after(() => air.stop());
   await air.start(await programIn(PROGRAMS), directory);
   const ids: Record<string, string> = {};
-  for (const cat of cats) ids[cat] = (await air.post<AirAgent>('/agents', { name: cat, displayName: cat, adapter: 'ourcat', customName: true, available: true })).id;
+  for (const cat of cats) ids[cat] = (await air.post<AirAgent>('/agents', { ...(catId ? { id: catId } : {}), name: cat, displayName: cat, adapter: 'ourcat', customName: true, available: true })).id;
   await air.put('/relay/config', { relayUrl: relay.url, deviceName: name });
   await air.patch('/friends/profile', { activated: true, displayName: name, defaultCatId: Object.values(ids)[0], exposedCatIds: Object.values(ids), acceptRequests: true, lanEnabled: false });
   const people = () => air.get<AirPeople>('/friends');

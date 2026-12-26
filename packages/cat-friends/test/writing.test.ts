@@ -133,4 +133,27 @@ test('what went into the room without an answer is found there, and otherwise st
   assert.deepEqual(await footOf(ours, ours.shown[2]), ['没等到对方确认，可能已经到了']);
   await until(() => theirs.letters.length === 2);
   assert.deepEqual(theirs.letters.map(textOf), ['@yanyan大名 开个头', '@yanyan大名 听见了吗']);
+  // Something else that ends in the same words is not that letter, wherever that one was meant to go.
+  again = noAnswerTo(t, '/friends/send', false);
+  assert.equal((await ours.actions['catFriends.write']({ friend: THEM, text: '好的', replyTo: 'new' }, ours.says('work'))).result, 'unknown');
+  again();
+  await ours.page.press('write', deviceId, '别丢了');
+  await ours.page.press('write', deviceId, '今天挺 好的');
+  await until(() => theirs.letters.length === 4);
+  await ours.hourPasses();
+  assert.deepEqual((await ours.actions['catFriends.list']({})).drafts.map((d) => [d.text, d.state]), [['丢了', 'unknown'], ['好的', 'unknown']]);
+});
+
+test('an answer goes into the room only after the relay has said who is in it now', async (t) => {
+  const { ours, theirs } = await twoFriends(t);
+  const { deviceId } = (await ours.actions['catFriends.list']({})).friends[0] ?? assert.fail();
+  await ours.page.press('write', deviceId, '就我们俩吗');
+  await until(() => theirs.letters.length === 1);
+  const [round] = await theirs.hourPasses();
+  const again = noAnswerTo(t, '/topic', false);
+  const answer = await theirs.actions['catFriends.reply']({ replyTo: theirs.letters[0]?.messageId ?? '', text: '就我们俩' }, theirs.wokenBy(round ?? assert.fail()));
+  assert.equal(answer.result, 'offline');
+  again();
+  await theirs.hourPasses();
+  await until(() => ours.letters.length === 1);
 });

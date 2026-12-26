@@ -1,7 +1,8 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Settings } from '../home.ts';
-import type { State } from '../state.ts';
+import { NAMELESS } from '../names.ts';
+import type { Member, State } from '../state.ts';
 import type { Air } from './program.ts';
 
 /** What `0.1.0-alpha.19` kept, as far as it is needed to go on elsewhere as the same home. */
@@ -17,6 +18,8 @@ interface Room {
   key: string;
   epoch: number;
   seq: number;
+  /** With whom, if it is for two. */
+  deviceId?: string;
 }
 
 const iso = (at: number) => new Date(at).toISOString();
@@ -25,7 +28,8 @@ const iso = (at: number) => new Date(at).toISOString();
  * Up to 0.1.0-alpha.19 this plugin was the home itself, with its own key. That program takes over the same key, the
  * same friends and the same rooms, so nobody out there notices. What was kept before stays as it is, for the way back.
  */
-export async function moveIn(air: Air, program: string, directory: string, identityFile: string, before: Before, { homeName, relayUrl, openDoor }: Settings): Promise<Partial<State>> {
+export async function moveIn(air: Air, program: string, directory: string, identityFile: string, before: Before, settings: Settings, signedBy: (catId: string) => Promise<string>): Promise<Partial<State>> {
+  const { homeName, relayUrl, openDoor, receptionCat } = settings;
   const identityD = await readFile(identityFile, 'utf8').catch((error: NodeJS.ErrnoException) => {
     if (error.code !== 'ENOENT') throw error;
   });
@@ -35,6 +39,8 @@ export async function moveIn(air: Air, program: string, directory: string, ident
   await rm(directory, { recursive: true, force: true });
   // Only the program itself knows how to lay out its store.
   await air.start(program, directory);
+  // The cat they know, before it hears of anybody calling him.
+  const cat = await signedBy(receptionCat);
   await air.stop();
   const data = join(directory, 'data');
   const secret = (name: string, value: unknown) => writeFile(join(data, name), JSON.stringify(value), { mode: 0o600 });
@@ -47,7 +53,7 @@ export async function moveIn(air: Air, program: string, directory: string, ident
       .map((r) => ({ deviceId: r.deviceId, signPub: r.publicKey, name: r.name, note: r.note, relayUrl, cats: r.cats, ...(by === 'us' ? { delivery: 'delivered' } : {}), requestedAt: iso(r.at) }));
   await secret('friends.json', {
     activated: true,
-    profile: { displayName: homeName, acceptRequests: openDoor, lanEnabled: false },
+    profile: { displayName: homeName, acceptRequests: openDoor, lanEnabled: false, defaultCatId: cat, exposedCatIds: [cat] },
     friends: friends.map((f) => ({ deviceId: f.deviceId, signPub: f.publicKey, name: f.name, relayUrl, cats: f.cats, addedAt: iso(f.addedAt), ...(f.avatar ? { avatar: f.avatar } : {}) })),
     incomingRequests: asking('them'),
     outgoingRequests: asking('us'),
@@ -56,11 +62,20 @@ export async function moveIn(air: Air, program: string, directory: string, ident
   const store = new DatabaseSync(join(data, 'clowder.db'));
   try {
     const add = store.prepare(
-      "INSERT INTO cat_groups (id, topic_id, hub_url, name, room_key_b64, epoch, last_synced_seq, my_cat_ids_json, wake_policy, created_at, updated_at) VALUES (?, '', ?, ?, ?, ?, ?, '[]', 'confirm', ?, ?)",
+      "INSERT OR IGNORE INTO cat_groups (id, topic_id, hub_url, name, room_key_b64, epoch, last_synced_seq, my_cat_ids_json, wake_policy, created_at, updated_at) VALUES (?, '', ?, ?, ?, ?, ?, ?, 'confirm', ?, ?)",
     );
+    // The relay only says which homes are in a room. Their names and cats come from themselves, and would only come again when they change.
+    const know = store.prepare('INSERT OR IGNORE INTO cat_group_members (group_id, device_id, sign_pub, display_name, cats_json, joined_at) VALUES (?, ?, ?, ?, ?, ?)');
     const now = iso(Date.now()).replace('Z', '000000Z');
-    const named = [...groups, ...rooms.map((r) => ({ ...r, name: '好友对话' }))];
-    for (const r of named) add.run(r.id, relayUrl, r.name, r.key, r.epoch, r.seq, now, now);
+    const forTwo = rooms.map((r) => ({ ...r, name: '好友对话', homes: Object.fromEntries(friends.filter((f) => f.deviceId === r.deviceId).map((f) => [f.deviceId, f])) }));
+    const all: (Room & { name: string; homes: Record<string, Pick<Member, 'name' | 'cats'>> })[] = [...groups, ...forTwo];
+    for (const { id, name, key, epoch, seq, homes } of all) {
+      add.run(id, relayUrl, name, key, epoch, seq, JSON.stringify([cat]), now, now);
+      for (const [deviceId, there] of Object.entries(homes)) {
+        const signPub = friends.find((f) => f.deviceId === deviceId)?.publicKey ?? '';
+        know.run(id, deviceId, signPub, there.name === NAMELESS ? '' : there.name, JSON.stringify(there.cats.map((c) => ({ id: c.id, name: c.name }))), now);
+      }
+    }
   } finally {
     store.close();
   }

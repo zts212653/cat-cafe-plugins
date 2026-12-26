@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { envelopeOf, type Home, openHome, textOf } from './fake-home.ts';
 import { asOther, openAir, openGroup } from './friend-air.ts';
 import { startRelay, until } from './real-relay.ts';
-import { noAnswerTo } from './two-friends.ts';
+import { nextSecond, noAnswerTo } from './two-friends.ts';
 
 const NAME = '猫猫茶话会';
 const CAT = 'opus56大名';
@@ -16,7 +16,13 @@ async function inGroup(t: Parameters<typeof openGroup>[0]) {
     await relay.stop();
   });
   const group = await openGroup(t, relay, ours);
-  await until(async () => (await windowOf(ours, group.id)).homes?.length === 3);
+  const known = async () => (await windowOf(ours, group.id)).homes?.filter((h: { cats: string[] }) => h.cats.length).length === 3;
+  // That program sometimes loses how a home introduced itself, if it was just going through who is there. Then they do so once more.
+  for (let tries = 0; !(await known()) && tries < 5; tries++) {
+    await nextSecond();
+    if (!(await known())) for (const { air, ids } of [group.host, group.ju, group.bamboo]) await air.patch(`/groups/${group.id}`, { myCatIds: Object.values(ids) });
+  }
+  await until(known);
   return { relay, ours, ...group };
 }
 
@@ -189,6 +195,24 @@ test('cats speak there when the owner says so, and so does he; nobody else gets 
   again();
 });
 
+test('what our owner says there calls nobody here, whoever spoke before him', async (t) => {
+  const { ours, id, host, fromUs } = await inGroup(t);
+  await host.says(id, '今天好冷');
+  await until(() => lines(ours).length === 1);
+  await ours.page.press('say', id, `@${CAT} 你也来看`);
+  await until(() => lines(ours).length === 2);
+  // That program has the quiet cat take a turn for it.
+  await nextSecond();
+  assert.deepEqual([(await windowOf(ours, id)).asks, await fromUs()], [[], [['铲屎官', `@${CAT} 你也来看`]]]);
+  // One call is one call, whatever else that program notes after it.
+  await host.says(id, `@${CAT} 在吗`);
+  await waits(ours, id, 1);
+  await ours.page.press('answer', (await windowOf(ours, id)).asks[0].id);
+  await ours.page.press('say', id, `@${CAT} 去吧`);
+  await nextSecond();
+  assert.deepEqual((await windowOf(ours, id)).asks, []);
+});
+
 test('the group is renamed, homes come and go, he can leave, and a friend can take us in again', async (t) => {
   const { relay, ours, id, host, ju, bamboo, us } = await inGroup(t);
   const { threadId } = await placeOf(ours);
@@ -238,6 +262,32 @@ test('a room for two that a third home enters becomes a group, and an answer mea
   await host.says(id, '来新朋友了', { cat: '年糕' });
   await until(() => lines(ours).length === 1);
   assert.deepEqual([lines(ours), await host.heardFrom(id, us.deviceId)], [[['山上的猫咖的年糕', '来新朋友了']], []]);
+});
+
+test('the room we shared with a friend is shut once he is removed, and what was said meanwhile stays out', async (t) => {
+  const relay = await startRelay();
+  const ours = await openHome('河边的猫咖', 'opus56', relay.url);
+  t.after(async () => {
+    await ours.stop();
+    await relay.stop();
+  });
+  const friend = await openAir(t, relay, '山上的猫咖', ['年糕']);
+  const us = await asOther(ours);
+  await friend.befriend(us);
+  const id = (await friend.air.post<{ externalKey: string }>(`/friends/${us.deviceId}/topic`)).externalKey.replace('clowder:group:', '');
+  await friend.says(id, '就我们俩');
+  await until(() => ours.letters.length === 1);
+  await ours.page.press('remove', friend.deviceId);
+  await friend.says(id, '你怎么不理我');
+  await nextSecond();
+  await ours.hourPasses();
+  assert.deepEqual([(await ours.actions['catFriends.list']({})).groups, lines(ours), ours.letters.length], [[], [], 1]);
+  // He never took us off his list, so it needs no yes from him.
+  await ours.page.press('add', '', friend.deviceId);
+  await until(async () => (await ours.actions['catFriends.list']({})).friends.length === 1);
+  await friend.says(id, '和好啦');
+  await until(() => ours.letters.length === 2);
+  assert.equal(textOf(ours.letters[1]), '和好啦');
 });
 
 test('a long talk while we were away is told short, and read in one go', async (t) => {

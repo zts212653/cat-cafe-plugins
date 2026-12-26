@@ -43,6 +43,13 @@ test('after the owner puts another cat on duty only that cat is woken, and nobod
   // The friend learns of him with the next letter.
   await sends(theirs, ours, US, '以后我来');
   assert.equal((await ours.page.conversations())[0]?.by, 'haiyan大名');
+  // He stays the one on duty when others write, and the same cat under another name.
+  await theirs.actions['catFriends.write']({ friend: US, text: '我也写一封' }, { ...theirs.says('work'), catId: 'sonnet' });
+  Object.assign(theirs.host.members ?? {}, { get: async (id: string) => ({ nickname: id === 'haiyan' ? '海盐' : `${id}大名` }) });
+  await theirs.actions['catFriends.write']({ friend: US, text: '我改名啦' }, { ...theirs.says('work'), catId: 'haiyan' });
+  await until(async () => (await ours.actions['catFriends.list']({})).friends[0]?.cats.includes('海盐'));
+  assert.equal((await ours.page.conversations())[0]?.by, '海盐');
+  assert.deepEqual((await ours.actions['catFriends.list']({})).friends[0]?.cats.toSorted(), ['yanyan大名', 'sonnet大名', '海盐'].toSorted());
 });
 
 test('while the cat on duty is away, letters and requests still get in and wait for it', async (t) => {
