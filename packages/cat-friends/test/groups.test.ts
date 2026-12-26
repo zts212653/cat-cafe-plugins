@@ -21,6 +21,27 @@ async function windowOf(home: Home, id: string) {
   return JSON.parse(/const shown=(.*?);\/\*js|const shown=(.*?);/.exec(page)?.slice(1).find(Boolean) ?? 'null');
 }
 
+/** A relay from 2.1.2 on: it only says in which hour. */
+const inHour = (at: number) => new Date(Math.floor(at / HOUR) * HOUR).toISOString();
+
+test('a relay that keeps only the hour does not turn what is said now into old talk', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 26, 5, 40) });
+  const { relay, ours, theirs } = await twoFriends(t);
+  await ours.stop();
+  const room = await openGroup(relay, theirs, ours);
+  const now = Date.now();
+  const says = (text: string, at: number, sentAt?: number) => room.put({ v: 2, kind: 'chat', senderKind: 'human', senderName: '橘座家', text, ...(sentAt ? { sentAt: new Date(sentAt).toISOString() } : {}) }, JU, inHour(at));
+  says('五点零五说的', now, now - 35 * 60_000);
+  says('刚刚说的', now, now - 60_000);
+  says('没说几点', now);
+  says('说是明天', now, now + 24 * HOUR);
+  await ours.refresh();
+  await until(() => lines(ours).length === 3);
+
+  assert.deepEqual(lines(ours).map(([, text]) => text), ['刚刚说的', '没说几点', '说是明天']);
+  assert.match(textOf(ours.shown[1]), /^\*\*[^*]*:05 橘座家的铲屎官\*\*：五点零五说的$/);
+});
+
 test('a group a friend took us into becomes a conversation, and what was said before is told in one piece', async (t) => {
   const { relay, ours, theirs } = await twoFriends(t);
   await ours.stop();

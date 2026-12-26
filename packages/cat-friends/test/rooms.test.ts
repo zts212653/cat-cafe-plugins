@@ -44,6 +44,23 @@ test('words said while we were away are fetched later, once', async (t) => {
   assert.equal(room.fromUs().length, 1, 'we introduce ourselves once');
 });
 
+test('a new friend is heard at once, also by a relay that keeps only the hour', async (t) => {
+  const HOUR = 60 * 60_000;
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 26, 5, 40) });
+  const { relay, ours, theirs } = await twoFriends(t);
+  const room = await openRoom(relay, theirs, ours);
+  const says = (text: string, at: number, sentAt?: number) =>
+    room.put({ v: 2, kind: 'chat', senderKind: 'human', text, ...(sentAt ? { sentAt: new Date(sentAt).toISOString() } : {}) }, undefined, new Date(Math.floor(at / HOUR) * HOUR).toISOString());
+  const now = Date.now();
+  says('加好友之前说的', now - HOUR, now - HOUR);
+  says('也是之前说的', now, now - 20 * 60_000);
+  says('加上啦', now, now);
+  says('老版本不说几点', now);
+  await until(() => ours.letters.length === 2);
+  await ours.tick(now);
+  assert.deepEqual(ours.letters.map(textOf), ['加上啦', '老版本不说几点']);
+});
+
 test('a conversation has no last letter: it goes on past the limit of an exchange', async (t) => {
   const { relay, ours, theirs } = await twoFriends(t);
   const room = await openRoom(relay, theirs, ours);

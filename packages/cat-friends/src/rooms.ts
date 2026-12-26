@@ -5,7 +5,7 @@ import { clean } from './names.ts';
 import { readEnclosed } from './pictures.ts';
 import { fromB64u } from './protocol/keys.ts';
 import { FriendOfflineError } from './protocol/relay.ts';
-import { type ListedRoom, listRooms, openInvitation, openWords, readRoom, type RoomKey, sayInRoom, type SealedWords } from './protocol/rooms.ts';
+import { type ListedRoom, listRooms, openInvitation, openWords, readRoom, type RoomKey, saidAt, sayInRoom, type SealedWords } from './protocol/rooms.ts';
 import { Refusal } from './refusal.ts';
 import type { Friend, Room } from './state.ts';
 
@@ -112,7 +112,7 @@ export class Rooms {
     const { identity, settings } = this.#home.running();
     for await (const said of readRoom(settings.relayUrl, identity, room.id, room.seq)) {
       for (const words of said ?? []) {
-        if (words.senderDeviceId === friend.deviceId && Date.parse(words.createdAt) > friend.addedAt - CLOCK_SLACK_MS) await this.#hear(room, friend, words);
+        if (words.senderDeviceId === friend.deviceId) await this.#hear(room, friend, words);
       }
       const seq = said?.at(-1)?.seq;
       if (seq) await this.#home.state.change((s) => s.rooms.filter((r) => r.id === room.id).forEach((r) => (r.seq = seq)));
@@ -128,6 +128,8 @@ export class Rooms {
       this.#home.host.log('warn', 'cat friends: could not read what was said', { from: friend.deviceId, error: String(error) });
       return;
     }
+    // What he said there before he was our friend is none of our business.
+    if (saidAt(sealed, words) <= friend.addedAt - CLOCK_SLACK_MS) return;
     const text = String(words.text ?? '').trim();
     const enclosed = readEnclosed(words.files, { roomId: room.id });
     if (words.kind !== 'chat' || !isWritten(text, enclosed)) return;
