@@ -15,7 +15,7 @@ struct ReplyThinkingRow: View {
             Button { open.toggle() } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.semibold))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(Palette.muted)
                         .rotationEffect(.degrees(open ? 90 : 0))
                         .frame(width: 12)
