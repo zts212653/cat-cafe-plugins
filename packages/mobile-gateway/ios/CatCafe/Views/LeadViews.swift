@@ -26,8 +26,10 @@ struct LeadReplyView: View {
             // Inside the reply, so a run's pull-up below keeps it clear and the highlight takes it in.
             if message.whisperTo != nil { WhisperMark(message: message) }
             if let quote = message.quote { QuoteBlock(text: quote.text) }
+            // The desktop keeps thinking in the execution record, or on its own line when there is none.
+            if message.process == nil, let thinking = message.thinking { ReplyThinkingRow(text: thinking, messageId: message.id) }
             if let process = message.process {
-                ProcessCard(messageId: message.id, process: process, store: store)
+                ProcessCard(messageId: message.id, process: process, thinking: message.thinking, store: store)
             } else if !message.earlier.isEmpty {
                 EarlierFold(message: message)
             }
@@ -140,6 +142,8 @@ struct ProcessCard: View {
     @Environment(AppModel.self) private var app
     let messageId: String
     let process: ProcessSummary
+    /// The reply's thinking: first in the card, in both views, as it opens the desktop's execution record.
+    var thinking: String? = nil
     let store: ConversationStore
 
     var body: some View {
@@ -154,6 +158,7 @@ struct ProcessCard: View {
                 Spacer(minLength: 6)
                 ProcessViewSwitch(selection: view, messageId: messageId) { store.setProcessView($0) }
             }
+            if let thinking { ReplyThinkingRow(text: thinking, messageId: messageId) }
             switch view {
             case .brief: brief
             case .detail: detail

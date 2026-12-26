@@ -30,6 +30,8 @@ struct ConversationScreen: View {
     @State private var showChildren = false
     @State private var showTasks = false
     @State private var openSubagents: SubagentsTarget?
+    /// A file link he tapped in a reply: the phone says it opens on the desktop.
+    @State private var openedPath: WorkspacePath?
     @State private var showRenameAlert = false
     @State private var renameText = ""
     /// These layouts present the same group conversation. Neither applies a single-cat filter.
@@ -178,6 +180,11 @@ struct ConversationScreen: View {
                 app.open(link)
                 return .handled
             }
+            if let path = WorkspacePath(url) {
+                composerFocused = false
+                openedPath = path
+                return .handled
+            }
             return url.scheme == "http" || url.scheme == "https" ? .systemAction : .discarded
         })
         .sheet(isPresented: $showChildren, onDismiss: pushAfterSheet) {
@@ -188,6 +195,7 @@ struct ConversationScreen: View {
             }
         }
         .sheet(item: $openSubagents) { SubagentsSheet(target: $0, store: store) }
+        .sheet(item: $openedPath) { WorkspacePathSheet(path: $0) }
         .sheet(isPresented: $showTasks, onDismiss: pushAfterSheet) {
             ConversationTasksSheet(
                 conversationId: store.id,

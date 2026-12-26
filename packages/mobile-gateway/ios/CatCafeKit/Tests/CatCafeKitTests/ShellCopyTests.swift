@@ -116,8 +116,10 @@ final class ShellCopyTests: XCTestCase {
         for entry in MobileOnlyCopy.allEntries {
             XCTAssertFalse(entry.scene.isEmpty, "Scene required for \(entry.key)")
             XCTAssertFalse(entry.reason.isEmpty, "Reason required for \(entry.key)")
-            XCTAssertFalse(entry.zh.isEmpty, "zh required for \(entry.key)")
+            XCTAssertNotEqual(entry.zh?.isEmpty, true, "a Chinese line, when there is one, is not empty: \(entry.key)")
             XCTAssertFalse(entry.en.isEmpty, "en required for \(entry.key)")
         }
+        // New words are English only; the Chinese interface shows them as they are.
+        XCTAssertEqual(MobileOnlyCopy.text("mobile.workspacePath.note", language: .zh), "Files in the workspace open on the desktop.")
     }
 }
