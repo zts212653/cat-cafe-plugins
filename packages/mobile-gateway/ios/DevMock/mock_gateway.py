@@ -2617,6 +2617,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"requests": [r for r in STATE.requests if r["seq"] > since]})
         if parts == ["dev", "outbox"]:
             return self.phone_outbox(query.get("conversationId") or "thread_demo_main")
+        if parts == ["dev", "decision-ways"]:
+            # Read back by the test like /dev/requests, so it needs no phone key.
+            with STATE.lock:
+                return self.send_json(200, {"posts": copy.deepcopy(STATE.decision_posts)})
         request_path = self.path if parts[:3] == ["v1", "home", "portraits"] and parts[-1] == "image" else url.path
         STATE.log_request("GET", request_path, None)
         if not self.authorized():
@@ -2757,9 +2761,6 @@ class Handler(BaseHTTPRequestHandler):
             with STATE.lock:
                 read = copy.deepcopy(STATE.decision_reads.get(f"{parts[2]}/{parts[3]}")) if STATE.decision_routes else None
             return self.send_json(200, read) if read is not None else self.error(404, "NOT_FOUND", "No such approval")
-        if parts == ["dev", "decision-ways"]:
-            with STATE.lock:
-                return self.send_json(200, {"posts": copy.deepcopy(STATE.decision_posts)})
         if parts == ["v1", "approval-hub", "settled", "page"]:
             limit = int(query.get("limit") or 30)
             with STATE.lock:
