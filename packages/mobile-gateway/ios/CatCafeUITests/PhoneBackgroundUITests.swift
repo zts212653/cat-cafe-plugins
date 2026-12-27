@@ -44,7 +44,9 @@ final class PhoneBackgroundUITests: XCTestCase {
     func testAKeptPictureShowsAgainWhenHeChoosesItBack() throws {
         try launch()
         openSettings()
-        element("backgroundChoice-familyHome").tap()
+        let family = element("backgroundChoice-familyHome")
+        wait(family, seconds: 20)
+        family.tap()
         wait(element("backgroundOpacity"), seconds: 20)
         mock.call("POST", "dev/background", body: ["fail": ["/backgrounds/cafe-night.jpg": 500]])
         element("backgroundChoice-cafe").tap()
@@ -69,9 +71,16 @@ final class PhoneBackgroundUITests: XCTestCase {
         try launch()
         openSettings()
         wait(element("backgroundChoice-cafe"))
-        mock.call("POST", "dev/background", body: ["slowMs": 8000])
+        sleep(1) // the thumbnails asked for first
+        let mark = mock.lastSeq()
+        // Held 7 s: inside the client's 10 s request timeout, and longer than unpairing takes.
+        mock.call("POST", "dev/background", body: ["slowMs": 7000])
         element("backgroundChoice-cafe").tap()
-        sleep(1)
+        var asked: Date?
+        for _ in 0..<25 where asked == nil {
+            if mock.requests(since: mark).contains(where: { $0.path == "/v1/background/image" }) { asked = Date() } else { usleep(200_000) }
+        }
+        let since = try XCTUnwrap(asked, "the café picture was asked for")
         let repair = app.buttons["macRepair"]
         for _ in 0..<6 where !repair.isHittable { app.swipeUp() }
         repair.tap()
@@ -79,12 +88,19 @@ final class PhoneBackgroundUITests: XCTestCase {
         wait(leave)
         leave.tap()
         wait(element("pairLinkField"), seconds: 10)
+        XCTAssertLessThan(Date().timeIntervalSince(since), 6, "unpaired while the café picture was still on its way")
         XCTAssertEqual(kept()["exists"] as? Bool, false, "unpairing takes his pictures off the phone")
         sleep(10) // the café picture arrives meanwhile
         XCTAssertEqual(kept()["exists"] as? Bool, false, "what arrives for the Mac he left is not kept")
     }
 
     // MARK: Helpers
+
+    /// A held or failing picture does not outlast this class on the same mock.
+    override func tearDown() {
+        mock?.call("POST", "dev/background", body: [:])
+        super.tearDown()
+    }
 
     /// `choiceFromScratch`: as on a phone that never chose, for this launch only (later launches read what he chose).
     private func launch(choiceFromScratch: Bool = false) throws {
