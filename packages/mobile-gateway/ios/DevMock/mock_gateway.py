@@ -1996,6 +1996,22 @@ figcaption{{font-size:13px;color:#5F5D57;margin-top:6px}}img{{display:block;widt
         record["terminal"] = {"status": status, "reasonCode": reason, "settledAt": now_ms()}
         record["updatedAt"] = now_ms()
 
+    def interaction_item_read(self, item_id, now):
+        """A decided F306 item read by id as the host reads it (attention `item-read.ts`, `case 'interaction'`): the
+        interaction's own status, never an approval; one cancelled or invalidated is gone as withdrawn."""
+        proposal_id = item_id.split(":", 3)[3]
+        with self.lock:
+            record = copy.deepcopy((self.decision_reads.get(f"F306/{proposal_id}") or {}).get("interaction"))
+        base = {"v": 1, "ownerUserId": "owner_demo", "id": item_id, "readAt": now}
+        if record is None:
+            return {**base, "state": "gone", "reason": "missing"}
+        if record["status"] in ("cancelled", "invalidated"):
+            return {**base, "state": "gone", "reason": "withdrawn"}
+        terminal = record.get("terminal") or {}
+        return {**base, "state": "settled", "settled": {
+            "kind": "interaction", "status": record["status"],
+            "at": terminal.get("settledAt") or record.get("updatedAt"), "operationId": terminal.get("operationId")}}
+
     def answer_elsewhere(self, proposal_id):
         """The desktop approves first: the interaction is answered and its approval item settles as accepted. The phone
         is not told, so it still shows the card it read."""
@@ -3249,6 +3265,8 @@ class Handler(BaseHTTPRequestHandler):
                     "state": "open",
                     "item": copy.deepcopy(found),
                 })
+            if item_id.startswith("decision:approval:F306:"):
+                return self.send_json(200, STATE.interaction_item_read(item_id, now))
             return self.send_json(200, {
                 "v": 1,
                 "ownerUserId": "owner_demo",
