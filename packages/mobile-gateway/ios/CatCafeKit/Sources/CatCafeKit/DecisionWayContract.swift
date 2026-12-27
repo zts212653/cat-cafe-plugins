@@ -16,9 +16,11 @@ public enum DecisionWayContract {
     public static func entry(
         for producerId: String, manifest: [ApprovalProducerManifestEntry], routes: Bool
     ) -> ApprovalProducerManifestEntry? {
+        // One `/api/<name>` segment, the shape the gateway forwards (`DECISION_BASE` in decision-routes.ts).
+        func isHostApiBase(_ base: String) -> Bool { base.range(of: "^/api/[a-z0-9-]+$", options: .regularExpression) != nil }
         guard routes, ApprovalCardVersionGate.supportedVersion(for: producerId) == nil,
               let entry = manifest.first(where: { $0.id == producerId }), let rule = entry.decision,
-              let base = entry.decisionEndpointBase, base.hasPrefix("/api/"),
+              let base = entry.decisionEndpointBase, isHostApiBase(base),
               rule.surfaces.contains("phone"), ways.contains(rule.input),
               rule.otherThreadTasks.map(otherThreadTasks.contains) ?? true,
               rule.conflict.map(conflicts.contains) ?? true

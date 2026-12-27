@@ -66,6 +66,14 @@ final class PhoneDecisionWayUITests: XCTestCase {
         sleep(1)
         shot("decision-way-02-handover-picked")
 
+        // Show only this kind, then decide its last waiting card: the menu has to stay so the other kinds come back.
+        let kindFilter = app.buttons["todoKindFilter"]
+        must(kindFilter, 5, tag: "kind filter")
+        kindFilter.tap()
+        let handoverKind = app.buttons["New owner (1)"]
+        must(handoverKind, 5, tag: "handover kind in the menu")
+        handoverKind.tap()
+
         approve.tap()
         let handoverPost = try waitForPost(producer: "thread-handover", id: handover)
         XCTAssertEqual(handoverPost["verb"] as? String, "approve")
@@ -74,6 +82,11 @@ final class PhoneDecisionWayUITests: XCTestCase {
             "exactly the picked task comes along"
         )
         waitForLabel(waitingCount, "1", message: "the approved card keeps its place with its result line but no longer waits")
+        XCTAssertTrue(kindFilter.waitForExistence(timeout: 3), "the kind menu stays while a kind is chosen, as the way back")
+        kindFilter.tap()
+        let allKinds = app.buttons["All kinds"]
+        must(allKinds, 5, tag: "all kinds in the menu")
+        allKinds.tap()
 
         let correctionCard = element("todoNativeCard-F321-\(correction)")
         must(correctionCard, 10, tag: "F321 native card")

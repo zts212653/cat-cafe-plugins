@@ -292,7 +292,10 @@ struct TodoPanelSheet: View {
         let waiting = waitingItems(items)
         let kinds = uniqueKinds(in: waiting)
         let expired = waiting.filter { $0.decision?.approval?.isExpired(at: app.nowMs) == true }
-        let filtered = selectedKind == nil ? items : items.filter { $0.decision?.decisionKindKey == selectedKind }
+        // As desktop: a chosen kind no longer listed falls back to all kinds, and while one is chosen the menu stays,
+        // so deciding the last waiting card of that kind never hides the other kinds' cards with no way back.
+        let activeKind = selectedKind.flatMap { key in items.contains { $0.decision?.decisionKindKey == key } ? key : nil }
+        let filtered = activeKind == nil ? items : items.filter { $0.decision?.decisionKindKey == activeKind }
         let entries = ApprovalCardContract.decisionEntries(filtered)
 
         return VStack(alignment: .leading, spacing: 10) {
@@ -313,7 +316,7 @@ struct TodoPanelSheet: View {
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("todoClearExpiredButton")
                 }
-                if kinds.count > 1 {
+                if kinds.count > 1 || activeKind != nil {
                     Menu {
                         Button(todo.t("mailboxV2Copy.allKinds")) { selectedKind = nil }
                         ForEach(kinds, id: \.self) { key in
@@ -322,7 +325,7 @@ struct TodoPanelSheet: View {
                         }
                     } label: {
                         HStack(spacing: 4) {
-                            Text(selectedKind.map(kindLabel) ?? todo.t("mailboxV2Copy.allKinds"))
+                            Text(activeKind.map(kindLabel) ?? todo.t("mailboxV2Copy.allKinds"))
                                 .font(.footnote.weight(.medium))
                             Image(systemName: "chevron.down")
                                 .font(.footnote.weight(.semibold)).imageScale(.small)
@@ -881,9 +884,14 @@ struct TodoPanelSheet: View {
         }
     }
 
-    /// Decision rows still waiting: a decided row keeps its place with its result line until the host drops it.
+    /// Decision rows still waiting: a decided row keeps its place with its result line until the host drops it. A failed
+    /// write (an error that is not unconfirmed) leaves the card waiting, as the desktop keeps it a notice, not a result.
     private func waitingItems(_ items: [OwnerAttentionItem]) -> [OwnerAttentionItem] {
-        items.filter { todo.receiptsByItemId[$0.id] == nil }
+        items.filter { item in
+            if todo.decidedItemIds.contains(item.id) { return false }
+            guard let receipt = todo.receiptsByItemId[item.id] else { return true }
+            return receipt.isError && !receipt.isUnconfirmed
+        }
     }
 
     private func toggleExpand(_ id: String) {

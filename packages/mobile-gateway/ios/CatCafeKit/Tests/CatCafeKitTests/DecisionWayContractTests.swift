@@ -99,6 +99,9 @@ final class DecisionWayContractTests: XCTestCase {
             "a way the phone does not supply"
         )
         assertReadOnly(input, [replacing(entry, base: "/v1/elsewhere")], "an address that is not the host's api")
+        assertReadOnly(input, [replacing(entry, base: "/api/a/b")], "more than one segment, which the gateway refuses")
+        assertReadOnly(input, [replacing(entry, base: "/api/../x")], "a dot segment, which the gateway refuses")
+        assertReadOnly(input, [replacing(entry, base: "/api/")], "no name after /api/")
     }
 
     func testAnOptionThePhoneDoesNotHonourKeepsTheKindReadOnly() throws {
