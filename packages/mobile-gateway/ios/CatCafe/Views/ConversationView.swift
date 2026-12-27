@@ -51,6 +51,9 @@ struct ConversationScreen: View {
         /// when it ends, though the finger still drags.
         weak var list: UIScrollView?
         var touched: Bool { list.map { $0.isTracking || $0.isDragging || $0.isDecelerating } ?? false }
+        /// Whether the end of the newest message is in reach, asked of the list. What SwiftUI reports as the list moves can
+        /// miss that it left the bottom while messages keep coming, and then says "in reach" from any distance.
+        var nearBottom: Bool { list.map { $0.below < ScrollEdges.bottomReach } ?? follow.nearBottom }
         var pagingReady = false
         var nearTop = false
         /// An older page is laid out and the list not yet back where it was: what is reported then is not the reader's place.
@@ -224,7 +227,7 @@ struct ConversationScreen: View {
         }
         .onDisappear {
             viewport.settling?.cancel()
-            viewport.follow.rest(version: store.version)
+            viewport.follow.rest(version: store.version, nearBottom: viewport.nearBottom)
             store.leftEnd()
             if !embeddedAsGeneral && !embeddedInWorkSheet {
                 app.didClose(store.id)
@@ -657,7 +660,7 @@ struct ConversationScreen: View {
                 guard !Task.isCancelled else { return }
                 if viewport.touched { continue }
                 tries += 1
-                let there = viewport.list.map { $0.below < ScrollEdges.bottomReach } ?? viewport.follow.nearBottom
+                let there = viewport.nearBottom
                 if there { viewport.follow.reached(bottom: true, version: store.version) }
                 inReach = there ? inReach + 1 : 0
                 if inReach < 3 { scroll() }
@@ -674,8 +677,12 @@ struct ConversationScreen: View {
                 try? await Task.sleep(for: .milliseconds(50))
                 guard !Task.isCancelled else { return }
             }
-            guard viewport.follow.released(version: store.version) else { return }
-            if headedToAnOlderMessage { viewport.follow.rest(version: store.version) } else { bringToNewest(proxy) }
+            guard viewport.follow.released(version: store.version, nearBottom: viewport.nearBottom) else { return }
+            if headedToAnOlderMessage {
+                viewport.follow.rest(version: store.version, nearBottom: viewport.nearBottom)
+            } else {
+                bringToNewest(proxy)
+            }
         }
     }
 
@@ -705,11 +712,20 @@ struct ConversationScreen: View {
     /// Loads one older page and leaves the reader where they were: at the newest message, when the conversation was short
     /// enough to show both ends, or at the message on top.
     private func loadOlder(_ proxy: ScrollViewProxy) async {
-        let oldest = store.messages.first?.id
         let first = store.rows.first { if case .message = $0 { true } else { false } }?.id
-        await store.loadOlder()
-        guard store.messages.first?.id != oldest else { return }
-        let following = viewport.follow.following && !viewport.touched
+        let page = await store.loadOlder {
+            // Under a finger the list does not stay where it is put: the finger's next move takes it back to where it was,
+            // which is now the top of what came in, a page too far up.
+            while viewport.touched { try? await Task.sleep(for: .milliseconds(50)) }
+        }
+        if page == .outdated {
+            // Nothing moved, so nothing is reported: a reader at the top of the new list would never get what is before it.
+            if let list = viewport.list { viewport.nearTop = list.above < ScrollEdges.topReach }
+            maybeLoadOlder(proxy)
+        }
+        guard page == .wentIn else { return }
+        let following = viewport.follow.olderPageGoesIn(version: store.version, nearBottom: viewport.nearBottom)
+            && !headedToAnOlderMessage
         let top = store.rows.first { row in
             if case .message = row { viewport.visibleRows.contains(row.id) } else { false }
         }?.id ?? first
@@ -753,7 +769,7 @@ struct ConversationScreen: View {
         try? await Task.sleep(for: .milliseconds(150))
         withAnimation { proxy.scrollTo(ConversationRow.message(target).id, anchor: .center) }
         try? await Task.sleep(for: .seconds(4))
-        viewport.follow.rest(version: store.version)
+        viewport.follow.rest(version: store.version, nearBottom: viewport.nearBottom)
         withAnimation(.easeOut(duration: 0.6)) { highlightId = nil }
     }
 

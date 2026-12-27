@@ -583,16 +583,31 @@ final class ConversationStore: TodoMentionReplySender {
         version += 1
     }
 
-    func loadOlder() async {
-        guard hasMore, !loadingOlder, let client, let oldest = messages.first else { return }
+    enum OlderPage {
+        case wentIn
+        /// The list was started over while the page was on its way: it is for messages no longer held.
+        case outdated
+        /// Nothing older, or it could not be read.
+        case nothing
+    }
+
+    /// Fetches the page before the oldest message. `ready` is waited for before it goes in.
+    @discardableResult
+    func loadOlder(once ready: () async -> Void = {}) async -> OlderPage {
+        guard hasMore, !loadingOlder, let client, let oldest = messages.first else { return .nothing }
         loadingOlder = true
         defer { loadingOlder = false }
         do {
             let page = try await client.messages(id, before: oldest.id)
+            await ready()
+            // Started over in the meantime (applyLatestPage): put in now, the page would leave a hole after it.
+            guard messages.first?.id == oldest.id else { return .outdated }
             merge(page.messages)
             hasMore = page.hasMore && !page.messages.isEmpty
+            return messages.first?.id == oldest.id ? .nothing : .wentIn
         } catch {
             app?.handle(error)
+            return .nothing
         }
     }
 
