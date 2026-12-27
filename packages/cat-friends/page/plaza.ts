@@ -8,7 +8,8 @@ const AT_A_GLANCE = 12;
 /** What the homes of the plaza show to everyone. Nothing here tells them that we looked. */
 export function plaza({ circles, posts, homes, faces, pictures, more, unreachable }: Plaza): void {
   let circle = '';
-  let side: 'posts' | 'homes' = 'posts';
+  // Where nobody has posted yet, there are still homes to see.
+  let side: 'posts' | 'homes' = homes.length && !posts.length ? 'homes' : 'posts';
   let find = '';
   let looking = false;
   /** Some of what he has chosen now is not here. */
