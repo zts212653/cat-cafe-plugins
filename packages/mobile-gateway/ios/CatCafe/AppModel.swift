@@ -93,6 +93,8 @@ final class AppModel {
     var inboxTarget: String?
     let todo = TodoStore()
     let accounts = AccountsStore()
+    /// The picture behind the pages (`PageBackdrop`) and how strongly it shows.
+    let background = BackgroundSetting()
     /// The words of the slips under approved open-thread cards on screen (`GET /v1/glance`).
     let glance = GlanceStore()
     let listening = ListeningPlayer()
@@ -245,6 +247,7 @@ final class AppModel {
         lastEventId = nil
         paired = gateway
         client = GatewayClient(endpoint: link.endpoint, deviceKey: response.deviceKey, acceptLanguage: { AppLanguage.shared.identifier })
+        background.forget()
         lineReadings = [:]
         lineFaster = nil
         applyLineChoice()
@@ -329,6 +332,7 @@ final class AppModel {
         showTodo = false
         showAccounts = false
         accounts.reset()
+        background.forget()
         inboxTarget = nil
         showWorkInbox = false
         listening.stop()
@@ -605,6 +609,7 @@ final class AppModel {
         Task { await refreshCats() }
         Task { await todo.refresh(client: client, fresh: false) }
         Task { await refreshLines() }
+        Task { await background.refresh(client) }
         if eventTask == nil { startEvents() }
     }
 

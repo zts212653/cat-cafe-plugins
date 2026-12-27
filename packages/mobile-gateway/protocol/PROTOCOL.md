@@ -704,6 +704,24 @@ loopback Origin for writes, and returns the host status and body.
   that invocation's original transcript response. Both use the same
   authorization and session/turn correspondence as the desktop history.
 
+## Background
+
+The phone can show a picture behind its pages, as the desktop shows one behind its own. Which picture, and how strongly,
+the phone keeps for itself: the desktop measures its strength against the desktop's text, and nothing here writes the
+desktop's choice. Same paired-device Bearer authentication as `/v1/home`.
+
+- `GET /v1/background` → `{"desktop": {"kind": "none"} | {"kind": "image", "url", "name"}, "choices": [{"key", "url"}]}`.
+  `desktop` is the desktop's default background from `GET /api/config/chat-background` (`global`; a conversation's own
+  background is not read); a host without that route gives `{"kind": "none"}`. `choices` are the desktop's own pictures
+  that the Mac's web serves now, in the desktop's order; `key` names the picture in the host shell copy
+  (`backgroundCopy.<key>`).
+- `GET /v1/background/image?u=<url>[&thumb=1]`: `u` is a background the host keeps (`/uploads/<file>` or
+  `/backgrounds/<file>`, png, jpg or webp). A web picture with an upright drawing for phones is served as that drawing;
+  the others as they are, for the phone to cut to its shape. An upload is read with the owner session. `thumb=1` is a
+  small PNG for the picker. `cache-control: private, max-age=86400`. The host's 403, 404 or 410 is
+  `404 background_not_found`; a file that is not a picture `415 not_an_image`; a small copy that could not be made
+  `502 thumbnail_failed`. A web answering 5xx while it restarts is not remembered as offering nothing.
+
 ## Dictation through the Mac recognizer
 
 The phone records with its own microphone and dictates through the speech

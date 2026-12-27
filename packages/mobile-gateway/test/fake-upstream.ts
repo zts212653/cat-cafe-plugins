@@ -55,6 +55,12 @@ export interface FakeState {
   threadReadStatus?: (threadId: string) => number | undefined;
   /** Avatar images served by the web as `image/png`, by path (`/avatars/opus.png` is always a tiny PNG). */
   avatars?: Map<string, Buffer>;
+  /** `GET /api/config/chat-background` (cat-cafe chatBackgroundResponseSchema); absent: a host older than backgrounds (404). */
+  chatBackgrounds?: unknown;
+  /** Answer `GET /api/config/chat-background` with this status instead. */
+  chatBackgroundStatus?: number;
+  /** Answer every `/backgrounds/…` request of the web with this status instead (a web restarting: 503). */
+  webBackgroundStatus?: number;
   /** The next message send is stored, then the connection drops before the answer (a lost answer). */
   dropResponseAfterSendOnce?: boolean;
   /** Answer `POST /api/routing/preview` (cat-cafe routes/routing-preview.ts); default: no targets, `default_cat`. */
@@ -366,11 +372,13 @@ export async function startFakeUpstream(state: FakeState): Promise<FakeUpstream>
     const url = new URL(req.url ?? '/', 'http://fake');
     const path = url.pathname;
     const avatar = path === '/avatars/opus.png' ? PNG : state.avatars?.get(path);
-    if (avatar) {
+    if (avatar && !(state.webBackgroundStatus && path.startsWith('/backgrounds/'))) {
       res.writeHead(200, { 'content-type': 'image/png' });
       res.end(avatar);
       return;
     }
+    // The web's own pictures need no session; one it does not have is its 404 page.
+    if (path.startsWith('/backgrounds/')) return json(res, state.webBackgroundStatus ?? 404, { error: 'Not Found' });
     if (path === '/api/session') {
       const token = tokenOf(req);
       if (token && valid.has(token)) return json(res, 200, { userId: 'default-user', csrfToken: `csrf-${token}` });
@@ -380,6 +388,11 @@ export async function startFakeUpstream(state: FakeState): Promise<FakeUpstream>
     }
     const token = tokenOf(req);
     if (!token || !valid.has(token)) return json(res, 401, { error: 'Identity required' });
+    if (req.method === 'GET' && path === '/api/config/chat-background') {
+      if (state.chatBackgroundStatus) return json(res, state.chatBackgroundStatus, { error: 'as asked' });
+      if (state.chatBackgrounds === undefined) return json(res, 404, { error: 'Not Found' });
+      return json(res, 200, state.chatBackgrounds);
+    }
     const pubMedia = /^\/api\/content-publications\/([^/]+)\/media\/[1-9]\d*$/.exec(path);
     if (req.method === 'GET' && (path.startsWith('/uploads/') || path === '/api/workspace/file/raw' || path === '/api/works/cover/image' || path.startsWith('/api/media/hmr/') || Boolean(pubMedia))) {
       mediaReads.push(req.url ?? '');

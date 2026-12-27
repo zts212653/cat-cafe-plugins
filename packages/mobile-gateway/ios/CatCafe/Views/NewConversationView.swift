@@ -61,7 +61,7 @@ struct NewConversationView: View {
                 .contentShape(Rectangle())
                 .onTapGesture { composerFocused = false }
             }
-            .background(Palette.surface1.ignoresSafeArea())
+            .pageBackground()
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 // Freeze the current draft session & pairing folder by value so an in-flight photo/camera
                 // prepare routes back to the originating draft even if `sessionId` rotates via 「载入」.
