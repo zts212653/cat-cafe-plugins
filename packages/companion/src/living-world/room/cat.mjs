@@ -39,6 +39,7 @@ export class Cat {
       next: null,
       carry: null,
       on: null,
+      pace: 1, // in a hurry: the same drawings, sooner
       busy: '',
       last: {},
     });
@@ -60,6 +61,11 @@ export class Cat {
     const [, , w, h, ox, oy] = this.W.frames[this.C['hub-' + hub].frames[0]],
       s = this.W.scale;
     return { l: (ox - REFX) * this.k, r: (ox + w / s - REFX) * this.k, h: (GROUND - oy) * this.k };
+  }
+  /** how far before him this drawing of a clip gets */
+  ahead(clip, i) {
+    const [, , w, , ox] = this.W.frames[this.C[clip].frames[i]];
+    return (ox + w / this.W.scale - REFX) * this.k;
   }
   get half() {
     const b = this.box(this.moving ? 'ST' : this.hub);
@@ -208,7 +214,7 @@ export class Cat {
   *face(dir) {
     if (!dir || this.facing === dir) return;
     yield* this.to('ST');
-    yield* this.play('ws-turn', { from: 1 });
+    yield* this.play('ws-turn', { from: 1, rate: this.pace });
     this.facing = -this.facing;
     this.show('hub-ST', 0);
     this.check();
@@ -303,11 +309,11 @@ export class Cat {
           sway = 1 + (W.walkSway || 0) * Math.sin(ph + n * 0.13),
           u = s.i / (c.frames.length - 1),
           still = s.c === 'walk-start' ? 1 - u : u;
-        yield look
+        yield (look
           ? this.own(s.c)
           : s.c === 'walk' || c.alt != null
             ? Math.max(8, (s.dx + (nx ? nx.dx : 0)) / 2 / (c.walkSpeed || W.walkSpeed) / sway)
-            : Math.max((s.dx + (nx ? nx.dx : 0)) / 2 / W.walkSpeed, EDGE_MS[0] + (EDGE_MS[1] - EDGE_MS[0]) * still);
+            : Math.max((s.dx + (nx ? nx.dx : 0)) / 2 / W.walkSpeed, EDGE_MS[0] + (EDGE_MS[1] - EDGE_MS[0]) * still)) / this.pace;
         if (!stopping && s.c === 'walk') {
           stopping = this.next ? CUT : watch && watch() ? BLOCK : null;
           if (stopping) {
@@ -344,7 +350,7 @@ export class Cat {
       dur = Math.sqrt((8 * H) / (30 * this.tall)) * 1000;
     this.moving = true;
     try {
-      yield* this.play('hop-over', { from: 1, to: c.takeoff - 1 });
+      yield* this.play('hop-over', { from: 1, to: c.takeoff - 1, rate: this.pace });
       this.fly = { x0: this.x, x1, y0: this.y, y1, H, dur, t: -this.acc };
       for (let i = c.takeoff; i < c.landing; i++) {
         this.show('hop-over', i);
@@ -355,7 +361,7 @@ export class Cat {
       this.x = x1;
       this.y = y1;
       landed && landed();
-      yield* this.play('hop-over', { from: c.landing });
+      yield* this.play('hop-over', { from: c.landing, rate: this.pace });
     } finally {
       if (this.fly) {
         this.x = x1;

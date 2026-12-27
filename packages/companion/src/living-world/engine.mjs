@@ -124,9 +124,10 @@ export function createDirectorEngine({ data, now = () => performance.now(), stan
   function setHousehold(news) { brain.hear(news); }
   /** The scene fields the Host stores (host-client.mjs): the box's place is saved and movable only once it names box. */
   function setSceneFields(fields) { e.saveBox = fields.includes('box'); if (!e.saveBox) brain.pointerCancel(); }
-  /** A gift from the companion menu (逗宪宪): 'ball', 'draft' or 'box'. False when he cannot take it now. */
-  function give(kind) {
-    if (kind === 'ball') return brain.giveBall();
+  /** A toy of his: 'ball', 'draft', 'box' or 'plane', from the menu (逗宪宪) or the basket; the ball also into your hand, where
+   * it is, to throw. False when he cannot take it now. */
+  function give(kind, hand) {
+    if (kind === 'ball') return hand ? brain.handBall(hand.x, hand.y) : brain.giveBall();
     if (kind === 'draft') return brain.giveDraft();
     if (kind === 'box') return brain.giveBox();
     if (kind === 'plane') return brain.givePlane();

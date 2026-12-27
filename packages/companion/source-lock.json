@@ -59,7 +59,7 @@
     ]
   },
   "livingRoom": {
-    "package": "the other three cats of 猫猫球 (宪宪, 砚砚, 奶盖, each without clothes) and their things: the feather wand, the mat, the dried fish, the shelves and sisal post of the edges, the basket",
+    "package": "the other three cats of 猫猫球 (宪宪, 砚砚, 奶盖, each without clothes) and their things: the feather wand, the mat, the dried fish, the shelves and sisal post of the edges, the basket, the cup of milk tea, the tin",
     "builder": "cat-cafe .cat-cafe/evidence/f336-production/20261227-desk/pack.py (build_director.py at the scale below), then skins.py beside it",
     "command": "SCALE=.37 python3 pack.py <xianxian-base | yanyan/v1 | naigai/v1-bare> packs37; python3 skins.py <assets/skins>",
     "scale": 0.37,
@@ -108,6 +108,14 @@
       {
         "destination": "assets/skins/room/basket.webp",
         "sha256": "b8053b931794e000f4a4167af0576fce9553940f270f76aa5d3c2c0dcc59d5f0"
+      },
+      {
+        "destination": "assets/skins/room/can.webp",
+        "sha256": "7752dfdca7728b872a20ee06967b634f8d6b1314f305edf5ccaa9f2bf68f3f75"
+      },
+      {
+        "destination": "assets/skins/room/cup.webp",
+        "sha256": "061f51a24a6f1d983eac71efa78bf7e81bbb7b5fc8886c5339b79f9c140d01be"
       },
       {
         "destination": "assets/skins/room/fish.webp",

@@ -2480,6 +2480,21 @@ const BALL_GIFT = 2.2;
 let gift = null;   // { kind, t }: a gift waiting for him to be free (on the floor, settled)
 function floorSpotNear(x) { const fl = seg('floorL'); return { key: 'here', seg: 'floorL', off: clamp(x, fl.x0, fl.x1) - fl.x0 }; }
 function goIdleAt(spot) { S.idle = { ...(S.idle || {}), spot, arrived: false, relocateAt: Infinity, napped: false, trip: null }; setGoal({ kind: 'idle' }); }
+/** to a place on the floor, from whatever he is doing: he sits there a while (the tin is opened, and the others come too) */
+function callTo(x) {
+  if (!ready() || !started) return false;
+  if (cat.play) cat.play.end = true;
+  goIdleAt({ ...floorSpotNear(x), key: errand() || 'here' });   // in the middle of a visit to you: he goes on with it there
+  return true;
+}
+/** out of the basket into your hand: a new ball there, held; let go, it flies as any ball you throw */
+function handBall(x, y) {
+  if (!BALL || !ready() || !started) return false;
+  measure();
+  placeBall(clamp(x, 0, V.W), S.simT - BALL_FADE_MS);
+  takeBall(x, y);
+  return true;
+}
 function giveBall() {
   if (!BALL || !ready() || !started) return false;
   measure();
@@ -3140,7 +3155,7 @@ return {
   ballRect: () => { if (!ball || !BALL || !ready() || !started) return null; const L = seg('floorL'), r = ballR() + 6; return L ? { x: ball.x - r, y: L.y - (ball.h || 0) - ballR() - r, w: 2 * r, h: 2 * r } : null; },
   ready: () => ready() && started, catRect, catHit: (x, y) => catHit(x, y) || thingHit(x, y), thingRect, settled, restHub, boxGeom, boxHit, boxHeld: () => !!boxDrag,
   pointerMove, pointerDown, pointerUp, pointerCancel, releaseBox,
-  giveBall, giveDraft, giveBox, givePlane,
+  callTo, giveBall, handBall, giveDraft, giveBox, givePlane,
   sceneState, restoreScene, resetScene,
   // off: no moving on, and what this stint was going to hold (his sheet, the ball, settling in, a groom) is dropped unless
   // it is already under way; turned back on, the next resting place rolls its own

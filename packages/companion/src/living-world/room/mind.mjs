@@ -1,5 +1,6 @@
 // What each of the three does, by himself and with the others. His ways: docs/discussions/2026-11-08-living-cat/2026-12-23-living-cats-v1-spec.md 「每只猫自己的样子」
 import { CUT, BLOCK, rr, rnd, pick, clamp } from './cat.mjs';
+import { GAME, chase, dine, shove } from './games.mjs';
 
 // notice: how long before he goes for something new [ms]; keen: how much he wants a thing; loll: how he likes to lie about; paw: how often he pats another cat
 export const WAYS = {
@@ -9,7 +10,7 @@ export const WAYS = {
 };
 
 /** where each one's paw gets to when he bats, sitting [drawing px from where he sits, up from the floor], and at which drawings (measured 12-27) */
-const PAW = { xx: { x: 205, h: 205, at: [9] }, yy: { x: 215, h: 235, up: 385, at: [9, 27] }, ss: { x: 182, h: 235, at: [7] } };
+export const PAW = { xx: { x: 205, h: 205, at: [9] }, yy: { x: 215, h: 235, up: 385, at: [9, 27] }, ss: { x: 182, h: 235, at: [7] } };
 
 export class Mind {
   constructor(cat, room) {
@@ -52,6 +53,19 @@ export class Mind {
     this.tired = clamp(this.tired + 0.04, 0, 1);
     if (!c.asleep && !c.on && this.crowded()) return { name: 'space', go: () => this.space() };
     if (!r.behavior) return { name: 'rest', go: () => this.stay() };
+    if (r.dot && this.free('dot')) add(30, 'dot', () => chase(this));
+    if (r.can?.at.has(c)) add(30, 'can', () => dine(this, r.can));
+    const cup = r.cups.find(q => r.stands(q) && !r.at(q).length);
+    if (cup && this.free('cup'))
+      add(
+        2.2 * GAME[c.id].shove * (c.on === cup.on && c.on ? 6 : 1),
+        'cup',
+        () => (r.take(cup, c), shove(this, cup)),
+        () => {
+          c.eye = null;
+          r.leave(cup, c);
+        },
+      );
     const wand = r.wand,
       mat = r.mat,
       fish = r.fish.find(
@@ -149,9 +163,23 @@ export class Mind {
   *space() {
     const c = this.cat,
       p = this.place(c.x, c.y);
-    if (p) yield* this.go(p.x, p.y);
+    if (p && Math.abs(p.x - c.x) < c.least) yield* this.shift(p.x, p.y);
+    else if (p) yield* this.go(p.x, p.y);
     yield* c.to('SS');
     yield* c.rest();
+  }
+  /** a place too near for a walk: one small jump */
+  *shift(x, y) {
+    const c = this.cat;
+    if (Math.abs(x - c.x) < 0.1 * c.tall) return;
+    yield* c.to('ST', 1.3);
+    yield* c.face(Math.sign(x - c.x));
+    c.goal = { x, y };
+    try {
+      yield* c.hop(x, y, 0.22 * c.tall);
+    } finally {
+      c.goal = null;
+    }
   }
   /** who is in his way on the line to x1, y1: his body would go through theirs */
   ahead(x1, y1, skip) {
@@ -390,21 +418,8 @@ export class Mind {
         return t && Math.abs(t.x - c.x - d * P.x * c.k) < 0.5 * r.S && Math.abs(c.y - t.y - h * c.k) < 0.42 * r.S;
       };
       if (fall) {
-        // up on his hind legs, and over he goes (云朵 12-27)
-        yield* c.play('SS_IDLE_V2', {
-          to: 96,
-          each: i => {
-            if (i === 18 || i === 24) r.bat(c, 0.35);
-            if (i === 28) r.say('slip', c);
-            if (i === 36) r.thud(c.mid, c.y, c);
-          },
-        });
-        c.show('hub-SS', 0);
-        c.check();
-        yield* c.play('SS_IDLE_V2', { from: 97 });
         this.tireless('wand', rr(14000, 26000));
-        c.show('hub-SS', 0);
-        return c.check();
+        return yield* this.tumble();
       }
       yield* c.play('poke-high', {
         each: i => {
@@ -417,6 +432,25 @@ export class Mind {
       if (rnd() < 0.3) yield* c.rest();
     }
     this.tireless('wand', rr(9000, 22000) * (c.id === 'yy' ? 1.4 : 1));
+  }
+  /** 宪宪: up on his hind legs, and over he goes (云朵 12-27) */
+  *tumble() {
+    const c = this.cat,
+      r = this.room;
+    yield* c.to('SS', 1.4);
+    yield* c.play('SS_IDLE_V2', {
+      to: 96,
+      each: i => {
+        if (i === 18 || i === 24) r.bat(c, 0.35);
+        if (i === 28) r.say('slip', c);
+        if (i === 36) r.thud(c.mid, c.y, c);
+      },
+    });
+    c.show('hub-SS', 0);
+    c.check();
+    yield* c.play('SS_IDLE_V2', { from: 97 });
+    c.show('hub-SS', 0);
+    c.check();
   }
   *nest(m) {
     const c = this.cat,
@@ -551,14 +585,16 @@ export class Mind {
     }
     return out;
   }
-  *up() {
+  /** up the tree, to `to` if it is named; true: he is up there */
+  *up(to) {
     const c = this.cat,
       r = this.room,
       S = r.S,
       W = this.ways();
-    if (!W.length) return this.tireless('tree', 6000);
-    const way = pick(W),
-      end = way[way.length - 1],
+    if (to && c.on === to) return true;
+    const way = to ? W.find(w => w[w.length - 1] === to) : pick(W);
+    if (!way) return this.tireless('tree', 6000);
+    const end = way[way.length - 1],
       first = way[0];
     c.aim = end;
     if (!c.on) {
@@ -573,7 +609,7 @@ export class Mind {
       yield* this.board(s);
       if (s !== end) yield* c.hold(rr(120, 700));
     }
-    if (!c.on) return;
+    if (to || !c.on) return !!to && c.on === to;
     yield* c.to('SS');
     yield* c.rest();
     this.tireless('tree', rr(30000, 70000));
@@ -598,6 +634,12 @@ export class Mind {
   perch(s) {
     const c = this.cat,
       r = this.room;
+    if (c.eye?.on === s && c.id !== 'yy') {
+      // beside the cup, a paw away from it; he stays only as long as he is at it, and in poses that need less room
+      const d = Math.abs(c.eye.x - (s.side < 0 ? 0 : r.W)) - 0.16 * r.S - 0.55 * PAW[c.id].x * c.k,
+        x = Math.max(d, 4 - c.box('ST').l);
+      return s.side < 0 ? x : r.W - x;
+    }
     return s.side < 0 ? Math.max(s.x, c.reach + 7) : Math.min(s.x, r.W - c.reach - 7);
   }
   *board(s) {
@@ -609,6 +651,8 @@ export class Mind {
       yield* this.leap(x, s.y, () => {
         c.on = s;
         r.say('up', c);
+        // it stands where he comes down: it has to go
+        for (const o of r.cups) if (o.on === s && r.stands(o) && Math.abs(o.x - c.x) < c.box('ST').r * (c.eye === o && c.id !== 'yy' ? 0 : 1)) r.push(o, -s.side, c);
       });
     } finally {
       c.land = null;

@@ -2,8 +2,56 @@
 /** cut out of tree.webp (measured 12-27): a board, how far under its top his paws are, a piece of the sisal post; px: one standing cat */
 export const ART = { px: 230, board: [686, 265, 328, 44], step: 14, post: [825, 330, 50, 330] };
 
-export function createPainter(R, art, { KINDS, card, basketRect, shelfRect, inside, order, holding }) {
+export function createPainter(R, art, { cupY, card, basketRect, shelfRect, inside, order, holding }) {
   let g;
+  /** the picture of a thing in the basket: [image, x, y, w, h]; 小导演's are on his own sheets */
+  const icon = id => {
+    const a = art[id];
+    if (Array.isArray(a)) return a;
+    if (typeof a === 'function') return a();
+    return id === 'tree' ? [a, 365, 265, 651, 438] : [a, 0, 0, a.width, a.height];
+  };
+  /** the box he hides on, as his own is drawn (brain.mjs drawBox) */
+  const carton = (x, y, w) => {
+    const h = w * 0.62,
+      l = x - w / 2,
+      t = y - h / 2 + 3,
+      d = w * 0.12;
+    g.lineJoin = 'round';
+    g.strokeStyle = 'rgba(112,72,40,.5)';
+    g.lineWidth = 1.2;
+    g.fillStyle = '#dcae78';
+    g.beginPath();
+    g.moveTo(l, t);
+    g.lineTo(l + d, t - d);
+    g.lineTo(l + w - d, t - d);
+    g.lineTo(l + w, t);
+    g.closePath();
+    g.fill();
+    g.stroke();
+    g.beginPath();
+    g.moveTo(x, t - d);
+    g.lineTo(x, t);
+    g.stroke();
+    g.fillStyle = '#c38b54';
+    g.fillRect(l, t, w, h);
+    g.strokeRect(l, t, w, h);
+    const u = w * 0.032,
+      px = x + w * 0.2,
+      py = t + h * 0.55;
+    g.fillStyle = 'rgba(122,74,40,.5)';
+    for (const [a, b, r] of [
+      [0, 0.9, 1.5],
+      [-1.6, -0.6, 0.6],
+      [-0.55, -1.5, 0.6],
+      [0.55, -1.5, 0.6],
+      [1.6, -0.6, 0.6],
+    ]) {
+      g.beginPath();
+      g.arc(px + a * u, py + b * u, r * u, 0, 7);
+      g.fill();
+    }
+  };
   const house = (x, y, w) => {
     const h = w * 0.42;
     g.lineJoin = 'round';
@@ -100,14 +148,14 @@ export function createPainter(R, art, { KINDS, card, basketRect, shelfRect, insi
         g.fill();
         g.stroke();
       }
-      g.strokeStyle = '#a8543f';
-      g.lineWidth = 1.8 * u;
-      g.beginPath();
-      g.moveTo(w.ax, w.top);
-      g.quadraticCurveTo((w.ax + x) / 2 - 3 * w.v, (w.top + y) / 2, x, y);
-      g.stroke();
     }
     if (part === 'rod') return;
+    g.strokeStyle = '#a8543f';
+    g.lineWidth = 1.8 * u;
+    g.beginPath();
+    g.moveTo(w.ax, w.top);
+    g.quadraticCurveTo((w.ax + x) / 2 - 3 * w.v, (w.top + y) / 2, x, y);
+    g.stroke();
     const z = R.F / 330;
     g.save();
     g.translate(x, y);
@@ -115,6 +163,70 @@ export function createPainter(R, art, { KINDS, card, basketRect, shelfRect, insi
     g.scale(z, z);
     g.drawImage(art.wand, -254, -5);
     g.restore();
+  }
+  /** milk tea with a cap of milk foam; it turns about its middle as it falls, and lies on its side */
+  function drawCup(o) {
+    const i = art.cup,
+      h = 0.6 * R.S,
+      w = (h * i.width) / i.height,
+      y = cupY(o),
+      lying = Math.abs(Math.sin(o.a));
+    if (!o.on && !o.hand) shadow(o.x, o.y, (o.down ? 0.32 : 0.2) * R.S, 0.17 / (1 + o.z / R.S));
+    g.save();
+    g.translate(o.x, y - (h / 2) * (1 - lying) - (w * 0.42) * lying);
+    g.rotate(o.a);
+    g.drawImage(i, -w / 2, -h / 2, w, h);
+    g.restore();
+  }
+  /** the tin, with a 「啪」 as it opens */
+  function drawCan() {
+    const o = R.can,
+      i = art.can,
+      w = 0.52 * R.S,
+      h = (w * i.height) / i.width,
+      t = Math.min(1, (R.t - o.t) / 700),
+      drop = Math.max(0, 1 - t * 4) * 0.5 * R.S;
+    shadow(o.x, o.y, 0.36 * R.S, 0.14);
+    g.drawImage(i, o.x - w / 2, o.y - h - drop, w, h);
+    if (t < 1) {
+      g.save();
+      g.globalAlpha = 1 - t * t;
+      g.strokeStyle = '#d9705a';
+      g.lineWidth = 2.4;
+      g.lineCap = 'round';
+      for (const a of [-2.5, -2.05, -1.57, -1.1, -0.64]) {
+        const r0 = (0.5 + 0.35 * t) * R.S,
+          r1 = r0 + 0.2 * R.S;
+        g.beginPath();
+        g.moveTo(o.x + Math.cos(a) * r0, o.y - h * 0.6 + Math.sin(a) * r0);
+        g.lineTo(o.x + Math.cos(a) * r1, o.y - h * 0.6 + Math.sin(a) * r1);
+        g.stroke();
+      }
+      g.font = `700 ${Math.round(0.36 * R.S)}px "PingFang SC", system-ui, sans-serif`;
+      g.textAlign = 'center';
+      g.fillStyle = '#d9705a';
+      g.fillText('啪！', o.x, o.y - h - (0.75 + 0.2 * t) * R.S);
+      g.restore();
+    }
+  }
+  /** the light of the red dot */
+  function spot(x, y, u) {
+    const glow = g.createRadialGradient(x, y, 0, x, y, 13 * u);
+    glow.addColorStop(0, 'rgba(255,60,50,.85)');
+    glow.addColorStop(0.35, 'rgba(255,40,40,.38)');
+    glow.addColorStop(1, 'rgba(255,40,40,0)');
+    g.fillStyle = glow;
+    g.beginPath();
+    g.arc(x, y, 13 * u, 0, 7);
+    g.fill();
+    g.fillStyle = '#ff2d2d';
+    g.beginPath();
+    g.arc(x, y, 4.2 * u, 0, 7);
+    g.fill();
+    g.fillStyle = 'rgba(255,235,230,.95)';
+    g.beginPath();
+    g.arc(x, y, 1.8 * u, 0, 7);
+    g.fill();
   }
   /** all that stands behind 小导演, who walks along the front of the floor: the edges, the mat, the three, what lies there */
   function back(ctx) {
@@ -198,8 +310,10 @@ export function createPainter(R, art, { KINDS, card, basketRect, shelfRect, insi
       ...R.fish
         .filter(f => !f.held && !f.hand)
         .map(f => ({ y: f.y - 1, f: () => drawFish(f) })),
+      ...R.cups.filter(o => !o.hand).map(o => ({ y: o.on ? R.T + 0.02 : o.y + 0.5, f: () => drawCup(o) })),
+      ...(R.can ? [{ y: R.can.y, f: drawCan }] : []),
     ];
-    // the rod stands behind them all
+    // the rod stands behind them all, the feather hangs before them: behind a head it looks like ears
     if (R.wand && !R.wand.ptr)
       L.push(
         {
@@ -211,7 +325,7 @@ export function createPainter(R, art, { KINDS, card, basketRect, shelfRect, insi
           },
         },
         {
-          y: R.wand.y - 1,
+          y: 1e5,
           f: () => {
             g.globalAlpha = R.wand.see ?? 1;
             drawWand('feather');
@@ -228,6 +342,8 @@ export function createPainter(R, art, { KINDS, card, basketRect, shelfRect, insi
     g.save();
     for (const f of R.fish) if (f.hand) drawFish(f);
     if (R.wand?.ptr) drawWand();
+    for (const o of R.cups) if (o.hand) drawCup(o);
+    if (R.dot) spot(R.dot.x, R.dot.y, 1 + 0.9 * Math.max(0, 1 - (R.t - R.dot.hit) / 260));
     for (const h of R.marks) {
       const u = h.t / 1300;
       g.save();
@@ -270,28 +386,31 @@ export function createPainter(R, art, { KINDS, card, basketRect, shelfRect, insi
       g.roundRect(k.x, k.y, k.w, k.h, 14);
       g.fill();
       g.stroke();
-      KINDS.forEach(([id, name], i) => {
-        const x = k.x + 8 + k.c * (i + 0.5),
-          a = art[id],
-          out = id === 'fish' ? R.fish.length >= 2 : id === 'tree' || id === 'home' ? false : !!R[id],
-          hot = inside({ x: k.x + 8 + k.c * i, y: k.y, w: k.c, h: k.h }, R.ptr.x, R.ptr.y);
+      R.kinds.forEach(([id, name], i) => {
+        const left = k.x + 8 + k.c * (i % R.columns),
+          top = k.y + 6 + k.row * Math.floor(i / R.columns),
+          x = left + k.c / 2,
+          mid = top + 4 + (k.c - 18) / 2,
+          out = id === 'fish' ? R.fish.length >= 2 : id === 'cup' ? R.cups.length >= 3 : (id === 'wand' || id === 'mat' || id === 'dot') && !!R[id],
+          hot = inside({ x: left, y: top, w: k.c, h: k.row }, R.ptr.x, R.ptr.y);
         if (hot || out) {
           g.fillStyle = out ? '#f1dfc3' : '#f8ecd8';
           g.beginPath();
-          g.roundRect(k.x + 9 + k.c * i, k.y + 5, k.c - 2, k.h - 10, 10);
+          g.roundRect(left + 1, top, k.c - 2, k.row - 1, 10);
           g.fill();
         }
-        if (id === 'home') {
-          house(x, k.y + 10 + (k.c - 18) / 2, k.c - 26);
-          label(R.out ? '叫来玩' : name, x, k.y + k.h - 16);
-          return;
+        const words = id === 'home' && R.out ? '叫来玩' : out && id !== 'fish' && id !== 'cup' ? '收' + name : name;
+        if (id === 'home') house(x, mid, k.c - 26);
+        else if (id === 'dot') spot(x, mid, k.c / 52);
+        else if (id === 'box') carton(x, mid, k.c - 24);
+        else {
+          const [a, sx, sy, sw, sh] = icon(id),
+            q = Math.min((k.c - 16) / sw, (k.c - 22) / sh, id === 'ball' ? 0.16 * (k.c / 64) : 9);
+          g.globalAlpha = out ? 0.6 : 1;
+          if (a) g.drawImage(a, sx, sy, sw, sh, x - (sw * q) / 2, mid - (sh * q) / 2, sw * q, sh * q);
+          g.globalAlpha = 1;
         }
-        const [sx, sy, sw, sh] = id === 'tree' ? [365, 265, 651, 438] : [0, 0, a.width, a.height],
-          q = Math.min((k.c - 16) / sw, (k.c - 18) / sh);
-        g.globalAlpha = out ? 0.6 : 1;
-        g.drawImage(a, sx, sy, sw, sh, x - (sw * q) / 2, k.y + 10 + (k.c - 18 - sh * q) / 2, sw * q, sh * q);
-        g.globalAlpha = 1;
-        label(out && id !== 'fish' ? '收' + name : name, x, k.y + k.h - 16);
+        label(words, x, top + k.row - 11);
       });
     } else if (R.over && !holding()) {
       const c = R.over;

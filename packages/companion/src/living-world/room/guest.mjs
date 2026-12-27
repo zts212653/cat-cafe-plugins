@@ -58,6 +58,8 @@ export function createGuest(engine) {
       return { l: r.x - cat.fx, r: r.x + r.w - cat.fx, h: cat.fy - r.y };
     },
     hit: (x, y) => engine.menuHit(x, y),
+    /** come here (the tin): he walks there and sits, and takes up his own life again after it */
+    call: x => brain.callTo(x),
     /** he is on his way as long as his place on the floor changes */
     step(dt) {
       const d = Math.abs(cat.fx - at);

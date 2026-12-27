@@ -7,12 +7,29 @@ import { createGuest } from './guest.mjs';
 const HIT_MOST = 8;
 const HIT_SHARE = 0.145;
 
+/** his own toys as they lie on his sheets: [image, x, y, w, h], once the sheet is there */
+const hisToys = engine =>
+  Object.fromEntries(
+    [
+      ['ball', 'paper-ball'],
+      ['plane', 'plane-glide'],
+      ['draft', 'draft-paper'],
+    ].map(([id, prop]) => [
+      id,
+      () => {
+        const [x, y, w, h, sheet = 0] = engine.WD.props[prop].tile;
+        return [engine.atlases[sheet], x, y, w, h];
+      },
+    ]),
+  );
+
 export function mountRoom({ engine, room: { cast, art }, loadImage, reduced = () => false, onSave, onReady = () => {}, onError = () => {} }) {
-  const pictures = {},
+  const pictures = hisToys(engine),
     guest = createGuest(engine),
     room = createRoom({
       art: pictures,
       guests: [guest],
+      give: (kind, hand) => engine.give(kind, hand),
       onSave() {
         if (!laying) touched = true;
         if (!laying) onSave();

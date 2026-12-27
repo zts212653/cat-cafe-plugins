@@ -3,16 +3,30 @@
 // canvas, and asks where a press is ours. Window px; the floor is the window's bottom edge, before the Dock where there is one.
 // Every thing has x, y (the strip of floor it stands on), z (how high over it) and falls when let go.
 import { Cat, clamp, rr, rnd } from './cat.mjs';
+import { GAME, chase, dine, seats, shove } from './games.mjs';
 import { Mind, setTimeoutSim } from './mind.mjs';
 import { ART, createPainter } from './draw.mjs';
 
+/** what the basket holds, two rows of it; the four of 小导演's own play (brain.mjs) come out of it too: one basket for all */
 export const KINDS = [
+  ['dot', '红点'],
+  ['cup', '奶茶'],
+  ['can', '开罐头'],
   ['wand', '逗猫棒'],
-  ['mat', '小毯子'],
   ['fish', '小鱼干'],
+  ['mat', '小毯子'],
+  ['ball', '纸团'],
+  ['plane', '纸飞机'],
+  ['box', '纸箱'],
+  ['draft', '速写本'],
   ['tree', '猫爬架'],
   ['home', '先回家'],
 ];
+const HIS = new Set(['ball', 'plane', 'box', 'draft']),
+  LIES = new Set(['wand', 'mat', 'fish']),
+  CUPS = 3,
+  DOT_REST = 25000, // the dot goes out when your hand has lain still so long
+  CAN_FOR = 26000; // and so long they sit round the tin
 const PAD = 6,
   G = 26; // G: falling, of his heights a s²
 export const SHELVES = 6,
@@ -24,10 +38,18 @@ export const SHELVES = 6,
     [-1, 5.7],
   ]; // the edges as they are at first: side, how high [of a standing cat]
 
-/** guests: who else is on the floor and has a mind of his own (小导演, guest.mjs). The others see him; the room does not move him. */
-export function createRoom({ art, guests = [], onSave = () => {} }) {
+/** guests: who else is on the floor and has a mind of his own (小导演, guest.mjs). The others see him; the room does not move him.
+ * give(kind, hand): one of his own toys, taken out of the basket; hand: where yours is, if you drag it. True: he has it from there. */
+export function createRoom({ art, guests = [], give = () => false, onSave = () => {} }) {
   let cast = null;
+  const kinds = KINDS.filter(([id]) => guests.length || !HIS.has(id)),
+    columns = Math.ceil(kinds.length / 2);
   const R = {
+    kinds,
+    columns,
+    dot: null,
+    can: null,
+    cups: [],
     t: 0,
     S: 98,
     W: 0,
@@ -91,6 +113,14 @@ export function createRoom({ art, guests = [], onSave = () => {} }) {
     dangle(h, ms) {
       const w = this.wand;
       if (w) w.ask = { h, t: this.t + ms };
+    },
+    /** a cup somebody could still push over */
+    stands: o => !o.hand && !o.down && !o.z && !o.tip,
+    /** over the edge, or over */
+    push(o, d, by) {
+      this.say('push', by);
+      Object.assign(o, { down: true, by, tip: { t: 0, d, x: o.x } }); // first it leans, over its far edge
+      onSave();
     },
     fishAt(c) {
       const p = c.mouth();
@@ -229,7 +259,7 @@ export function createRoom({ art, guests = [], onSave = () => {} }) {
     come();
     onSave();
   }
-  const things = () => [R.wand, R.mat, ...R.shelves, ...R.fish].filter(Boolean);
+  const things = () => [R.wand, R.mat, ...R.shelves, ...R.fish, ...R.cups].filter(Boolean);
   /** the height nearest to `up` where a cat has room for his head, above and below */
   function room4(o, up) {
     const L = R.shelves.filter(q => q !== o && q.side === o.side && !q.leaving),
@@ -284,7 +314,11 @@ export function createRoom({ art, guests = [], onSave = () => {} }) {
       R.shelves.push(o);
       return o;
     }
-    if (kind === 'fish') {
+    if (kind === 'cup') {
+      if (R.cups.length >= CUPS) R.cups.shift();
+      o = { kind, x, y: R.T + 0.5 * R.lane, z: p.z || 0, v: 0, vx: 0, a: 0, va: 0, on: null, down: false };
+      R.cups.push(o);
+    } else if (kind === 'fish') {
       if (R.fish.length >= 2) R.fish.shift();
       o = { kind, n: ++R.n, x, y, z: p.z || 0, v: 0, by: null, held: null };
       R.fish.push(o);
@@ -303,10 +337,113 @@ export function createRoom({ art, guests = [], onSave = () => {} }) {
   }
   const within = o => {
     if (o.kind === 'tree') return;
-    const m = { mat: matW() / 2, wand: 0.4 * R.S, fish: 0.3 * R.S, basket: 0.6 * R.S }[o.kind];
+    const m = { mat: matW() / 2, wand: 0.4 * R.S, fish: 0.3 * R.S, basket: 0.6 * R.S, cup: 0.16 * R.S }[o.kind];
     o.x = clamp(o.x, m, R.W - m);
     if (o.kind === 'wand') stand_(o);
   };
+  // ---------------------------------------------------------------- the games (games.mjs)
+  /** the red dot: from now on your pointer is it, until you put it back or your hand lies still for long */
+  function light(on = !R.dot) {
+    R.dot = on ? { x: R.ptr.x, y: R.ptr.y, v: 0, mx: R.ptr.x, u: 0, t: R.t, hit: -9e9 } : null;
+    if (on)
+      for (const c of R.cats) {
+        c.mind.bored.dot = 0;
+        if (!c.asleep || rnd() < 0.5) spot(c);
+      }
+  }
+  const spot = c => {
+    if (c.told > R.t) return;
+    c.told = R.t + 3000;
+    setTimeoutSim(
+      R,
+      () => {
+        if (R.dot && c.mind.free('dot') && c.busy !== 'dot' && c.busy !== 'jump' && !c.fly && !c.carry) c.want({ name: 'dot', go: () => chase(c.mind) });
+      },
+      rr(...c.mind.way.notice),
+    );
+  };
+  /** 「啪」: whatever they were at, everybody comes and sits in a row; 小导演 too */
+  function open(x, exact = true) {
+    const half = 0.42 * R.S + R.all.reduce((s, c) => s + c.tall, 0) * 0.55,
+      at = X => ({ x: clamp(X, Math.min(half, R.W / 2), Math.max(R.W - half, R.W / 2)), S: R.S }),
+      // not on somebody; and 小导演 either sits right already or has room for a walk: he takes no single steps
+      good = o => !R.all.some(q => !q.on && Math.abs(q.mid - o.x) < q.half + 0.45 * R.S) && [...seats(o, R.all)].every(([c, X]) => !c.guest || Math.abs(c.x - X) < 0.12 * R.S || Math.abs(c.x - X) > 1.1 * R.S),
+      steps = [0];
+    for (let n = 1; n <= (exact ? 6 : 40); n++) steps.push(0.15 * n, -0.15 * n);
+    const o = steps.map(n => at(x + n * R.S)).find(good) ?? at(x);
+    R.can = { ...o, y: R.B - 0.3 * R.lane, t: R.t, till: R.t + CAN_FOR, eaten: 0 };
+    R.can.at = seats(R.can, R.all);
+    R.say('can');
+    for (const c of R.cats) {
+      if (c.carry) c.mind.drop(c.carry);
+      setTimeoutSim(R, () => R.can?.at.has(c) && c.want({ name: 'can', go: () => dine(c.mind, R.can) }, true), 120 + c.mind.way.notice[0] * 0.6);
+    }
+    for (const g of guests) if (R.can.at.has(g)) g.call(R.can.at.get(g));
+  }
+  /** the end of a shelf where a cup stands: the open one, in reach of a paw */
+  const end = s => s.x - s.side * (s.w / 2 - 0.12 * R.S);
+  /** where a cup set down by itself goes: a shelf without one, nobody on it if there is such a one */
+  const free = () => {
+    const L = R.shelves.filter(s => !s.hand && !s.leaving && s.up < 8.5 * R.S && !R.cups.some(o => o.on === s)),
+      quiet = L.filter(s => !R.taken().includes(s));
+    return (quiet.length ? quiet : L)[Math.floor(rnd() * (quiet.length || L.length))];
+  };
+  function fall(o, s) {
+    if (o.hand || R.cats.some(c => c.carry === o)) return;
+    if (o.tip) {
+      const q = o.tip,
+        u = clamp((q.t += s) / 0.26, 0, 1) ** 1.5;
+      o.a = q.d * 0.95 * u;
+      o.x = q.x + q.d * 0.2 * R.S * u;
+      if (u < 1) return;
+      const from = o.on ? o.on.y : o.y;
+      Object.assign(o, { tip: null, y: R.T + 0.5 * R.lane, vx: q.d * rr(1, 1.7) * R.S, va: q.d * rr(4.5, 7), v: 0.6 * R.S });
+      o.z = o.on ? Math.max(0.01, o.y - from) : 0.12 * R.S;
+      o.on = null;
+      return;
+    }
+    if (o.on) {
+      // 砚砚 is too big for a shelf with a cup on it: it goes as he comes
+      const big = R.stands(o) && R.cats.find(c => c.id === 'yy' && c.land === o.on && c.fly && c.fly.t > 0.72 * c.fly.dur);
+      if (big) return R.push(o, -o.on.side, big);
+      if (o.on.leaving || !R.shelves.includes(o.on)) return Object.assign(o, { z: Math.max(0.01, o.y - o.on.y), on: null });
+      o.x = end(o.on);
+      return;
+    }
+    if (!o.z) {
+      // and rolls onto its side, the nearer one
+      const to = Math.PI * (Math.round(o.a / Math.PI - 0.5) + 0.5);
+      if (o.down && o.a !== to) o.a = Math.abs(to - o.a) < 0.02 ? to : o.a + (to - o.a) * Math.min(1, 14 * s);
+      return;
+    }
+    const was = o.y - o.z;
+    o.v += G * R.S * s;
+    o.z = Math.max(0, o.z - o.v * s);
+    o.x += (o.vx || 0) * s;
+    o.a += (o.va || 0) * s;
+    within(o);
+    const at = o.y - o.z;
+    if (!o.down) {
+      const b = R.shelves.filter(q => !q.hand && Math.abs(q.x - o.x) < q.w / 2 + 0.1 * R.S && q.y >= was - 1 && q.y <= at).sort((a, c) => a.y - c.y)[0];
+      if (b) {
+        Object.assign(o, { on: b, z: 0, v: 0, fresh: true });
+        return onSave();
+      }
+    }
+    if (o.z) return;
+    if (!o.hits) R.thud(o.x, o.y, o.by);
+    o.hits = (o.hits || 0) + 1;
+    if (o.down && o.v > 2.2 * R.S && o.hits < 4) {
+      o.z = 0.01;
+      o.v *= -0.34;
+      o.vx *= 0.55;
+      o.va *= 0.6;
+      return;
+    }
+    Object.assign(o, { v: 0, vx: 0, va: 0, hits: 0, fresh: !o.down });
+    if (!o.down) o.a = 0;
+    onSave();
+  }
   /** something new or moved, once it lies still: each finds out in his own time */
   function news(o) {
     for (const c of R.cats) {
@@ -329,6 +466,8 @@ export function createRoom({ art, guests = [], onSave = () => {} }) {
                 if (o.by === c) o.by = null;
               },
             });
+          else if (o.kind === 'cup' && !R.at(o).length && R.stands(o) && rnd() < GAME[c.id].shove)
+            c.want({ name: 'cup', go: () => (R.take(o, c), shove(m, o)), done: () => ((c.eye = null), R.leave(o, c)) });
           else if (o.kind === 'mat' && !c.on && R.at(o).length < 2 && rnd() < m.way.mat)
             c.want({ name: 'mat', go: () => m.nest(o), done: () => R.leave(o, c) });
           else if (o.kind === 'tree' && !c.on && rnd() < 0.7)
@@ -385,7 +524,8 @@ export function createRoom({ art, guests = [], onSave = () => {} }) {
       R.shelves = R.shelves.filter(q => q !== o);
       return onSave();
     } // they get off first
-    if (o.kind === 'fish') {
+    if (o.kind === 'cup') R.cups = R.cups.filter(f => f !== o);
+    else if (o.kind === 'fish') {
       if (o.held) o.held.carry = null;
       R.fish = R.fish.filter(f => f !== o);
     } else if (R[o.kind] === o) R[o.kind] = null;
@@ -398,11 +538,12 @@ export function createRoom({ art, guests = [], onSave = () => {} }) {
   const cell = () => Math.max(64, 0.7 * R.S);
   function card() {
     const c = cell(),
-      w = c * KINDS.length + 16,
-      h = c + 26,
+      w = c * columns + 16,
+      row = c + 14,
+      h = row * 2 + 12,
       x = clamp(R.basket.x - w / 2, 8, R.W - w - 8),
       y = R.basket.y - 1.05 * R.S - h;
-    return { x, y, w, h, c };
+    return { x, y, w, h, c, row };
   }
   const basketRect = () => ({ x: R.basket.x - 0.55 * R.S, y: R.basket.y - 0.8 * R.S, w: 1.1 * R.S, h: 0.8 * R.S });
   const inside = (r, x, y, m = 0) => x > r.x - m && x < r.x + r.w + m && y > r.y - m && y < r.y + r.h + m;
@@ -418,21 +559,25 @@ export function createRoom({ art, guests = [], onSave = () => {} }) {
   };
   const shelfRect = o => ({ x: o.x - o.w / 2, y: o.y - (ART.step * R.S) / ART.px, w: o.w, h: (ART.board[3] * R.S) / ART.px });
   const fishRect = f => ({ x: f.x - 0.23 * R.S, y: f.y - f.z - 0.2 * R.S, w: 0.46 * R.S, h: 0.24 * R.S });
+  const cupY = o => (o.on ? o.on.y : o.y - o.z);
+  const cupRect = o => (o.down ? { x: o.x - 0.3 * R.S, y: cupY(o) - 0.34 * R.S, w: 0.6 * R.S, h: 0.36 * R.S } : { x: o.x - 0.2 * R.S, y: cupY(o) - 0.62 * R.S, w: 0.4 * R.S, h: 0.64 * R.S });
   const matRect = m => ({ x: m.x - m.w / 2, y: m.y - m.z - m.w * 0.085, w: m.w, h: m.w * 0.17 });
   function under(x, y) {
     if (R.basket.open) {
       const k = card();
       if (inside(k, x, y)) {
-        const i = Math.floor((x - k.x - 8) / k.c);
-        return { pick: KINDS[clamp(i, 0, KINDS.length - 1)][0] };
+        const i = clamp(Math.floor((x - k.x - 8) / k.c), 0, columns - 1) + columns * clamp(Math.floor((y - k.y - 6) / k.row), 0, 1);
+        return { pick: kinds[i]?.[0] ?? 'none' };
       }
     }
     if (R.wand && (inside(feather(), x, y, 4) || inside(foot(), x, y))) return R.wand;
     const c = [...R.cats].sort((a, b) => order(b) - order(a)).find(q => q.yours && q.hit(x, y)),
       f = R.fish.find(q => !q.held && inside(fishRect(q), x, y, 5));
     if (f && (!c || f.y >= c.y)) return f;
+    const cup = R.cups.find(q => inside(cupRect(q), x, y, 3));
+    if (cup && !R.dot) return cup;
+    if (inside(basketRect(), x, y)) return R.basket; // also when somebody sits before it: it always opens
     if (c) return c;
-    if (inside(basketRect(), x, y)) return R.basket;
     const h = R.shelves.find(q => q.yours && !q.leaving && inside(shelfRect(q), x, y, 4));
     if (h) return h;
     return R.mat && inside(matRect(R.mat), x, y) ? R.mat : null;
@@ -460,6 +605,13 @@ export function createRoom({ art, guests = [], onSave = () => {} }) {
   const hold = o => {
     o.hand = true;
     o.v = 0;
+    if (o.kind === 'cup') {
+      if (o.on) {
+        grab.z = o.z = o.y - o.on.y;
+        o.on = null;
+      }
+      Object.assign(o, { a: 0, va: 0, vx: 0, hits: 0, down: false, tip: null, by: null });
+    }
   };
   function pointerMove(x, y) {
     R.ptr = { x, y };
@@ -473,11 +625,18 @@ export function createRoom({ art, guests = [], onSave = () => {} }) {
     if (Math.hypot(x - grab.x0, y - grab.y0) > 5) grab.moved = true;
     if (!grab.moved) return;
     let o = grab.o;
-    if (o?.pick === 'home') return 'pointer';
+    if (o?.pick === 'home' || o?.pick === 'none') return 'pointer';
+    if (o?.pick === 'dot' || o?.pick === 'can') return 'pointer';
+    if (HIS.has(o?.pick)) {
+      R.basket.open = 0;
+      grab = null; // from here on it is his: the ball in your hand, to throw; the others come to him by themselves
+      give(o.pick, { x, y });
+      return 'grabbing';
+    }
     if (o?.pick) {
       // out of the basket, into the room, in your hand
       const k = o.pick;
-      if (k !== 'fish' && k !== 'tree' && R[k]) {
+      if (k !== 'fish' && k !== 'tree' && k !== 'cup' && R[k]) {
         grab.o = R[k];
       } else if (k === 'tree') {
         grab.o = put(k, x, { hand: true, y });
@@ -514,9 +673,25 @@ export function createRoom({ art, guests = [], onSave = () => {} }) {
     grab = null;
     if (!Q || !Q.o) return null;
     let o = Q.o;
+    if (o.pick === 'none') return 'pick';
     if (o.pick === 'home') {
       R.basket.open = 0;
       if (!Q.moved) home();
+      return 'pick';
+    }
+    if (HIS.has(o.pick)) {
+      R.basket.open = 0;
+      give(o.pick);
+      return 'pick';
+    }
+    if (o.pick === 'dot') {
+      R.basket.open = 0;
+      light();
+      return 'pick';
+    }
+    if (o.pick === 'can') {
+      R.basket.open = 0;
+      open(Q.moved ? R.ptr.x : R.W / 2, Q.moved);
       return 'pick';
     }
     if (o.pick) {
@@ -528,6 +703,10 @@ export function createRoom({ art, guests = [], onSave = () => {} }) {
           ])
           .find(([s, h]) => !R.shelves.some(q => q.side === s && Math.abs(q.up - h * R.S) < 1.6 * R.S)) || [1, 3];
         put('tree', 0, { side: u[0], up: u[1] * R.S }).fresh = true;
+      } else if (o.pick === 'cup') {
+        const s = free();
+        const n = put('cup', s ? end(s) : clamp(R.basket.x + (R.basket.x > R.W / 2 ? -3 : 3) * R.S, R.L, R.R));
+        n.z = s ? n.y - s.y + 0.8 * R.S : 1.2 * R.S;
       } else if (o.pick !== 'fish' && R[o.pick]) away(R[o.pick]);
       else {
         const n = put(o.pick, clamp(R.basket.x + (R.basket.x > R.W / 2 ? -1 : 1) * rr(2.6, 4.5) * R.S, R.L, R.R), {
@@ -571,7 +750,8 @@ export function createRoom({ art, guests = [], onSave = () => {} }) {
       away(o);
       return 'away';
     }
-    o.fresh = Q.moved;
+    o.fresh = Q.moved && o.kind !== 'cup';
+    if (o.kind === 'cup' && !o.z) o.z = 0.01;
     onSave();
     return 'thing';
   }
@@ -613,6 +793,10 @@ export function createRoom({ art, guests = [], onSave = () => {} }) {
   /** Your hand comes to him and stays: then he is there to be stroked, till it has left. A cat who walks in under a hand at
    * rest lets it through until it moves: you were there first. 小导演 opens the card, so a plain click has to reach him. */
   function wanted(c, dt) {
+    if (R.dot) {
+      c.yours = false; // your pointer is the dot now, not a hand
+      return { on: false, thin: false };
+    }
     const on = c.hit(R.ptr.x, R.ptr.y);
     if (Math.hypot(R.ptr.x - R.rest.x, R.ptr.y - R.rest.y) > 7) R.rest = { ...R.ptr, t: R.t };
     if (!on) c.since = null;
@@ -651,6 +835,34 @@ export function createRoom({ art, guests = [], onSave = () => {} }) {
   // ---------------------------------------------------------------- time
   function step(dt) {
     R.t += dt;
+    if (R.dot) {
+      if (Math.hypot(R.ptr.x - R.dot.x, R.ptr.y - R.dot.y) > 3) R.dot.t = R.t;
+      if (dt > 0) R.dot.v += ((R.ptr.x - R.dot.x) / dt - R.dot.v) * Math.min(1, dt / 220);
+      // and slower: about where your hand plays, and where the whole of it is going
+      const k = Math.min(1, dt / 700),
+        mx = R.dot.mx + (R.ptr.x - R.dot.mx) * k;
+      if (dt > 0) R.dot.u += ((mx - R.dot.mx) / dt - R.dot.u) * k;
+      Object.assign(R.dot, { x: R.ptr.x, y: R.ptr.y, mx });
+      if (R.t - R.dot.t > DOT_REST) light(false);
+      else
+        for (const c of R.cats)
+          if (c.busy !== 'dot' && c.mind.free('dot') && (!c.asleep || Math.hypot(c.mid - R.dot.x, c.y - R.dot.y) < 1.2 * R.S)) spot(c);
+    }
+    if (R.can && (R.t > R.can.till || R.can.eaten >= 1)) R.can = null;
+    // he was on his way somewhere when it was opened, and stopped short of his place: once more
+    if (R.can && R.t > (R.can.again || R.can.t + 1500))
+      for (const g of guests)
+        if (R.can.at.has(g) && !g.moving && Math.abs(g.x - R.can.at.get(g)) > 0.3 * R.S) {
+          R.can.again = R.t + 3000;
+          g.call(R.can.at.get(g));
+        }
+    for (const o of R.cups) {
+      fall(o, dt / 1000);
+      if (o.fresh && !o.hand && !o.z) {
+        o.fresh = false;
+        news(o);
+      }
+    }
     for (const l of R.later.filter(q => q.t <= R.t)) {
       R.later.splice(R.later.indexOf(l), 1);
       l.f();
@@ -763,7 +975,7 @@ export function createRoom({ art, guests = [], onSave = () => {} }) {
       R.out,
       R.basket.open ? 1 : 0,
       f(R.basket.x),
-      R.basket.open ? f(R.ptr.x) >> 4 : 0,
+      R.basket.open ? [f(R.ptr.x) >> 4, f(R.ptr.y) >> 4] : 0,
       ...R.cats.flatMap(c => [
         c.clip,
         c.i,
@@ -778,6 +990,9 @@ export function createRoom({ art, guests = [], onSave = () => {} }) {
       w && [f(w.ax), f(w.top), Math.round(w.th * 400), f(w.len), w.ptr && f(w.ptr.x), Math.round((w.see ?? 1) * 50)],
       ...[R.mat, ...R.shelves, ...R.fish].map(o => o && [f(o.x), o.kind === 'tree' ? f(o.y) : f(o.z), o.held ? 1 : 0, Math.round((o.see ?? 1) * 50)]),
       ...guests.map(q => Math.round((q.see ?? 1) * 50)),
+      R.dot && [f(R.dot.x), f(R.dot.y)],
+      R.can && [f(R.can.x), Math.round(Math.min(1, (R.t - R.can.t) / 700) * 40), Math.round(R.can.eaten * 20)],
+      ...R.cups.map(o => [f(o.x), f(cupY(o)), Math.round(o.a * 40)]),
       ...R.edge.map(e => Math.round((e.see ?? 1) * 50)),
       ...R.marks.map(m => Math.round(m.t / 16)),
     ].join();
@@ -798,6 +1013,7 @@ export function createRoom({ art, guests = [], onSave = () => {} }) {
       else L.push(feather());
     } else if (grab?.o?.kind) L.unshift({ x: R.ptr.x - 40, y: R.ptr.y - 40, w: 80, h: 80 });
     for (const f of R.fish) if (!f.held) L.push(fishRect(f));
+    for (const o of R.cups) if (!o.hand) L.push(cupRect(o));
     for (const o of R.shelves) if (o.yours) L.push(shelfRect(o));
     if (R.mat) L.push(matRect(R.mat));
     if (w && !w.ptr) L.push(foot());
@@ -820,6 +1036,8 @@ export function createRoom({ art, guests = [], onSave = () => {} }) {
       .map(o =>
         o.kind === 'tree'
           ? { k: 'tree', side: o.side, up: o.up / R.S }
+          : o.on
+            ? { k: 'cup', side: o.on.side, up: o.on.up / R.S }
           : { k: o.kind, x: o.x / R.W, h: o.kind === 'wand' ? o.high / R.S : undefined },
       ),
   });
@@ -832,9 +1050,14 @@ export function createRoom({ art, guests = [], onSave = () => {} }) {
       for (const o of s.things)
         if (o.k === 'tree') {
           if (Number.isFinite(o.up)) put('tree', 0, { side: o.side < 0 ? -1 : 1, up: o.up * R.S });
-        } else if (KINDS.some(k => k[0] === o.k)) put(o.k, (Number.isFinite(o.x) ? o.x : 0.5) * R.W, { high: (o.h || 0.9) * R.S });
+        } else if (LIES.has(o.k)) put(o.k, (Number.isFinite(o.x) ? o.x : 0.5) * R.W, { high: (o.h || 0.9) * R.S });
     }
     if (!s.edges) dress();
+    for (const o of s.things)
+      if (o.k === 'cup') {
+        const t = Number.isFinite(o.up) && R.shelves.find(q => q.side === (o.side < 0 ? -1 : 1) && Math.abs(q.up - o.up * R.S) < 0.6 * R.S);
+        put('cup', t ? end(t) : (Number.isFinite(o.x) ? o.x : 0.5) * R.W).on = t || null;
+      }
     if (!!s.out !== R.out) home(!!s.out);
   };
   /** what lies about is gone, for another scene */
@@ -843,7 +1066,7 @@ export function createRoom({ art, guests = [], onSave = () => {} }) {
       if (c.on || c.carry) c.want({ name: 'rest', go: () => (c.on ? c.mind.down() : c.mind.stay()) }, true);
       c.carry = null;
     }
-    Object.assign(R, { wand: null, mat: null, fish: [], shelves: [] });
+    Object.assign(R, { wand: null, mat: null, fish: [], shelves: [], cups: [], dot: null, can: null });
     R.uses.clear();
     grab = null;
   }
@@ -851,12 +1074,14 @@ export function createRoom({ art, guests = [], onSave = () => {} }) {
   const dress = () => {
     for (const [side, up] of FIRST) if (up * R.S < R.H - 2.5 * R.S) put('tree', 0, { side, up: up * R.S });
   };
-  const paint = createPainter(R, art, { KINDS, card, basketRect, shelfRect, inside, order, holding: () => !!grab });
+  const paint = createPainter(R, art, { cupY, card, basketRect, shelfRect, inside, order, holding: () => !!grab });
   return Object.assign(R, {
     dress,
     arrive,
     stand,
     home,
+    light,
+    open,
     layout,
     step,
     back: paint.back,
