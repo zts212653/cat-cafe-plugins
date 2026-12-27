@@ -176,7 +176,7 @@ test('cats speak there when the owner says so, and so does he; nobody else gets 
   await assert.rejects(say({ text: '自己想说' }, { ...ours.says(threadId), originTriggerMessageId: ours.shown[0]?.messageId ?? '' }), /没人叫你/);
   await assert.rejects(say({ text: '长'.repeat(4_001) }, ours.says(threadId)), /4000 字/);
 
-  assert.deepEqual(write?.body, { act: 'say', id });
+  assert.deepEqual([write?.body, write?.usual], [{ act: 'say', id }, true]);
   assert.equal((await ours.page.press('say', id, ' 我是铲屎官 @砚砚你好 ')).ok, true);
   assert.match((await ours.page.press('say', id, '@橘座 在吗')).reason ?? '', /^群里有 2 只橘座，写清是哪家的：@(橘座家|竹林猫舍)\/橘座、@(橘座家|竹林猫舍)\/橘座$/);
   await assert.rejects(say({ text: '@砚砚 @橘座 在吗' }, ours.says(threadId)), /群里有 2 只橘座/);
