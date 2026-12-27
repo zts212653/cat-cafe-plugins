@@ -8,7 +8,7 @@ const target = new URL('../ios/CatCafeKit/Sources/CatCafeKit/Resources/todo-shel
 const pkg = fileURLToPath(new URL('../', import.meta.url));
 
 export const namespaces = new Set([
-  'approvalEffectCopy', 'approvalHistoryCopy', 'approvalMemberCopy', 'approvalResultLineCopy',
+  'approvalEffectCopy', 'backgroundCopy', 'approvalHistoryCopy', 'approvalMemberCopy', 'approvalResultLineCopy',
   'chatApprovalReceiptCopy', 'chatComposerCopy', 'clipboardCopy', 'composerContextCopy', 'composerRoutingCopy',
   'conversationViewCopy', 'decisionResultCopy', 'domainApprovalCopy', 'effortCopy', 'handledHistoryCopy',
   'headerCountsCopy', 'homeConstellationCopy', 'humanDispositionCopy', 'listenModeCopy', 'mailboxEntryCopy', 'memoryGroupCopy',
@@ -21,6 +21,11 @@ export const individualKeys = new Set([
   // A task's state and whether it waits on him, as the desktop's schedule words them.
   'scheduleCopy.needsJudgment', 'scheduleCopy.status.blocked', 'scheduleCopy.status.doing', 'scheduleCopy.status.done',
   'scheduleCopy.status.todo',
+
+  // Other threads' tasks an approve can bring along (F342 AC-A2), as the desktop handover card words them.
+  'threadHandoverCopy.otherConversationsHeading', 'threadHandoverCopy.otherSelectedCount', 'threadHandoverCopy.statusTodo',
+  'threadHandoverCopy.statusDoing', 'threadHandoverCopy.statusBlocked', 'threadHandoverCopy.statusDone',
+  'threadHandoverCopy.statusCancelled', 'threadHandoverCopy.otherOrdinaryWaitNote', 'threadHandoverCopy.otherEntrustedWaitNote',
 
   // Account usage: the button that moves a family to another account.
   'quotaCopy.switchTo',

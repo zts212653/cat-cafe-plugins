@@ -66,15 +66,14 @@ export interface Conversation {
   readonly homePinned: boolean;
   /** Carries the 「总」 label: the conversation opened by the bottom 「总」 tab. */
   readonly isGeneral?: boolean;
+  /** Left out when nothing runs in it, or the host does not say. */
+  readonly run?: ConversationRun;
 }
 
 /** What runs in a conversation, as the host judged it (thread-run.ts): a cat at work, a command on its own, or one to look at. */
 export interface ConversationRun extends Omit<ThreadRun, 'catIds'> {
   readonly cats: readonly CatRef[];
 }
-
-/** A conversation in the list of those opened from another; no `run` when nothing runs in it, or the host does not say. */
-export type SubConversation = Conversation & { readonly run?: ConversationRun };
 
 export interface ChildrenSummary {
   readonly total: number;

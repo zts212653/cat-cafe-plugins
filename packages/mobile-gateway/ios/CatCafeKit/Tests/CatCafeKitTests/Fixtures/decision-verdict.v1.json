@@ -1,0 +1,695 @@
+{
+  "v": 1,
+  "way": "verdict",
+  "manifest": [
+    {
+      "id": "F321",
+      "lifecycleVersion": 1,
+      "cardContractVersion": 1,
+      "label": "记忆更正",
+      "badgeLabel": "Memory correction",
+      "colorToken": "var(--accent-event, #f97316)",
+      "decisionEndpointBase": "/api/event-memory-corrections",
+      "decision": {
+        "input": "verdict",
+        "surfaces": ["chat", "mailbox", "memory-page", "phone", "cat-tool"]
+      },
+      "sourcePolicy": "message-or-event",
+      "systemOriginExemption": "server_attested",
+      "history": true,
+      "decisionReceipt": {
+        "mode": "shared-origin-thread"
+      },
+      "humanDispositionReasonCodes": null
+    },
+    {
+      "id": "F260",
+      "lifecycleVersion": 1,
+      "cardContractVersion": 1,
+      "label": "实体",
+      "badgeLabel": "Entity",
+      "colorToken": "var(--accent-entity, #06b6d4)",
+      "decisionEndpointBase": "/api/entity-proposals",
+      "decision": {
+        "input": "verdict",
+        "conflict": "resolve-on-card",
+        "surfaces": ["chat", "mailbox", "memory-page", "phone", "cat-tool"]
+      },
+      "sourcePolicy": "message-or-event",
+      "systemOriginExemption": "server_attested",
+      "history": true,
+      "decisionReceipt": {
+        "mode": "shared-origin-thread"
+      },
+      "humanDispositionReasonCodes": null
+    }
+  ],
+  "cases": [
+    {
+      "input": {
+        "name": "F321-open",
+        "item": {
+          "proposalId": "example-f321",
+          "sourceFeatureId": "F321",
+          "requesterCatId": "example-cat",
+          "ownerUserId": "example-owner",
+          "createdAt": 1700000000000,
+          "inlineApprovable": false,
+          "summary": "Example F321",
+          "detail": {
+            "eventId": "example-event",
+            "reason": "The date in the summary is a day late.",
+            "expectedRevision": 3
+          },
+          "points": [
+            {
+              "label": "Event",
+              "value": "example-event"
+            }
+          ],
+          "navigation": {
+            "state": "anchored",
+            "originRef": {
+              "kind": "message",
+              "threadId": "example-origin",
+              "messageId": "example-source"
+            },
+            "approvalCardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F321"
+            }
+          },
+          "resolution": "open",
+          "materialization": {
+            "state": "not_started"
+          }
+        },
+        "original": null,
+        "ui": {
+          "verified": true,
+          "now": 1700000001000
+        }
+      },
+      "expected": {
+        "producerId": "F321",
+        "cardContractVersion": 1,
+        "proposalId": "example-f321",
+        "title": "Example F321",
+        "mode": "native",
+        "fields": [],
+        "content": {
+          "reason": "The date in the summary is a day late.",
+          "points": [
+            {
+              "label": "Event",
+              "value": "example-event"
+            }
+          ]
+        },
+        "actions": [
+          {
+            "id": "approve",
+            "enabled": true,
+            "copyKey": "mailboxEntryCopy.approve",
+            "request": {
+              "method": "POST",
+              "path": "/api/event-memory-corrections/example-f321/approve"
+            }
+          },
+          {
+            "id": "reject",
+            "enabled": true,
+            "copyKey": "mailboxEntryCopy.reject",
+            "request": {
+              "method": "POST",
+              "path": "/api/event-memory-corrections/example-f321/reject"
+            }
+          }
+        ],
+        "receiptKeys": []
+      }
+    },
+    {
+      "input": {
+        "name": "F321-busy",
+        "item": {
+          "proposalId": "example-f321",
+          "sourceFeatureId": "F321",
+          "requesterCatId": "example-cat",
+          "ownerUserId": "example-owner",
+          "createdAt": 1700000000000,
+          "inlineApprovable": false,
+          "summary": "Example F321",
+          "detail": {
+            "eventId": "example-event",
+            "reason": "The date in the summary is a day late.",
+            "expectedRevision": 3
+          },
+          "points": [
+            {
+              "label": "Event",
+              "value": "example-event"
+            }
+          ],
+          "navigation": {
+            "state": "anchored",
+            "originRef": {
+              "kind": "message",
+              "threadId": "example-origin",
+              "messageId": "example-source"
+            },
+            "approvalCardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F321"
+            }
+          },
+          "resolution": "open",
+          "materialization": {
+            "state": "not_started"
+          }
+        },
+        "original": null,
+        "ui": {
+          "verified": true,
+          "now": 1700000001000,
+          "busy": true
+        }
+      },
+      "expected": {
+        "producerId": "F321",
+        "cardContractVersion": 1,
+        "proposalId": "example-f321",
+        "title": "Example F321",
+        "mode": "native",
+        "fields": [],
+        "content": {
+          "reason": "The date in the summary is a day late.",
+          "points": [
+            {
+              "label": "Event",
+              "value": "example-event"
+            }
+          ]
+        },
+        "actions": [
+          {
+            "id": "approve",
+            "enabled": false,
+            "copyKey": "mailboxEntryCopy.approve",
+            "request": {
+              "method": "POST",
+              "path": "/api/event-memory-corrections/example-f321/approve"
+            }
+          },
+          {
+            "id": "reject",
+            "enabled": false,
+            "copyKey": "mailboxEntryCopy.reject",
+            "request": {
+              "method": "POST",
+              "path": "/api/event-memory-corrections/example-f321/reject"
+            }
+          }
+        ],
+        "receiptKeys": []
+      }
+    },
+    {
+      "input": {
+        "name": "F321-unverified",
+        "item": {
+          "proposalId": "example-f321",
+          "sourceFeatureId": "F321",
+          "requesterCatId": "example-cat",
+          "ownerUserId": "example-owner",
+          "createdAt": 1700000000000,
+          "inlineApprovable": false,
+          "summary": "Example F321",
+          "detail": {
+            "eventId": "example-event",
+            "reason": "The date in the summary is a day late.",
+            "expectedRevision": 3
+          },
+          "points": [
+            {
+              "label": "Event",
+              "value": "example-event"
+            }
+          ],
+          "navigation": {
+            "state": "anchored",
+            "originRef": {
+              "kind": "message",
+              "threadId": "example-origin",
+              "messageId": "example-source"
+            },
+            "approvalCardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F321"
+            }
+          },
+          "resolution": "open",
+          "materialization": {
+            "state": "not_started"
+          }
+        },
+        "original": null,
+        "ui": {
+          "verified": false,
+          "now": 1700000001000
+        }
+      },
+      "expected": {
+        "producerId": "F321",
+        "cardContractVersion": 1,
+        "proposalId": "example-f321",
+        "title": "Example F321",
+        "mode": "read-only",
+        "fields": [],
+        "content": {
+          "reason": "The date in the summary is a day late.",
+          "points": [
+            {
+              "label": "Event",
+              "value": "example-event"
+            }
+          ]
+        },
+        "actions": [
+          {
+            "id": "approve",
+            "enabled": false,
+            "copyKey": "mailboxEntryCopy.approve",
+            "request": {
+              "method": "POST",
+              "path": "/api/event-memory-corrections/example-f321/approve"
+            }
+          },
+          {
+            "id": "reject",
+            "enabled": false,
+            "copyKey": "mailboxEntryCopy.reject",
+            "request": {
+              "method": "POST",
+              "path": "/api/event-memory-corrections/example-f321/reject"
+            }
+          }
+        ],
+        "receiptKeys": []
+      }
+    },
+    {
+      "input": {
+        "name": "F321-stale",
+        "item": {
+          "proposalId": "example-f321",
+          "sourceFeatureId": "F321",
+          "requesterCatId": "example-cat",
+          "ownerUserId": "example-owner",
+          "createdAt": 1700000000000,
+          "inlineApprovable": false,
+          "summary": "Example F321",
+          "detail": {
+            "eventId": "example-event",
+            "reason": "The date in the summary is a day late.",
+            "expectedRevision": 3
+          },
+          "points": [
+            {
+              "label": "Event",
+              "value": "example-event"
+            }
+          ],
+          "expiresAt": 1700000000500,
+          "navigation": {
+            "state": "anchored",
+            "originRef": {
+              "kind": "message",
+              "threadId": "example-origin",
+              "messageId": "example-source"
+            },
+            "approvalCardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F321"
+            }
+          },
+          "resolution": "open",
+          "materialization": {
+            "state": "not_started"
+          }
+        },
+        "original": null,
+        "ui": {
+          "verified": true,
+          "now": 1700000001000
+        }
+      },
+      "expected": {
+        "producerId": "F321",
+        "cardContractVersion": 1,
+        "proposalId": "example-f321",
+        "title": "Example F321",
+        "mode": "native",
+        "fields": [],
+        "content": {
+          "reason": "The date in the summary is a day late.",
+          "points": [
+            {
+              "label": "Event",
+              "value": "example-event"
+            }
+          ]
+        },
+        "actions": [
+          {
+            "id": "approve",
+            "enabled": true,
+            "copyKey": "mailboxEntryCopy.approve",
+            "request": {
+              "method": "POST",
+              "path": "/api/event-memory-corrections/example-f321/approve"
+            }
+          },
+          {
+            "id": "reject",
+            "enabled": true,
+            "copyKey": "mailboxEntryCopy.clear",
+            "request": {
+              "method": "POST",
+              "path": "/api/event-memory-corrections/example-f321/reject"
+            }
+          }
+        ],
+        "receiptKeys": []
+      }
+    },
+    {
+      "input": {
+        "name": "F321-no-reason",
+        "item": {
+          "proposalId": "example-f321",
+          "sourceFeatureId": "F321",
+          "requesterCatId": "example-cat",
+          "ownerUserId": "example-owner",
+          "createdAt": 1700000000000,
+          "inlineApprovable": false,
+          "summary": "Example F321",
+          "detail": {},
+          "navigation": {
+            "state": "anchored",
+            "originRef": {
+              "kind": "message",
+              "threadId": "example-origin",
+              "messageId": "example-source"
+            },
+            "approvalCardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F321"
+            }
+          },
+          "resolution": "open",
+          "materialization": {
+            "state": "not_started"
+          }
+        },
+        "original": null,
+        "ui": {
+          "verified": true,
+          "now": 1700000001000
+        }
+      },
+      "expected": {
+        "producerId": "F321",
+        "cardContractVersion": 1,
+        "proposalId": "example-f321",
+        "title": "Example F321",
+        "mode": "native",
+        "fields": [],
+        "content": {
+          "reason": null,
+          "points": []
+        },
+        "actions": [
+          {
+            "id": "approve",
+            "enabled": true,
+            "copyKey": "mailboxEntryCopy.approve",
+            "request": {
+              "method": "POST",
+              "path": "/api/event-memory-corrections/example-f321/approve"
+            }
+          },
+          {
+            "id": "reject",
+            "enabled": true,
+            "copyKey": "mailboxEntryCopy.reject",
+            "request": {
+              "method": "POST",
+              "path": "/api/event-memory-corrections/example-f321/reject"
+            }
+          }
+        ],
+        "receiptKeys": []
+      }
+    },
+    {
+      "input": {
+        "name": "F321-accepted",
+        "item": {
+          "proposalId": "example-f321",
+          "sourceFeatureId": "F321",
+          "requesterCatId": "example-cat",
+          "ownerUserId": "example-owner",
+          "createdAt": 1700000000000,
+          "inlineApprovable": false,
+          "summary": "Example F321",
+          "detail": {
+            "eventId": "example-event",
+            "reason": "The date in the summary is a day late.",
+            "expectedRevision": 3
+          },
+          "points": [
+            {
+              "label": "Event",
+              "value": "example-event"
+            }
+          ],
+          "navigation": {
+            "state": "anchored",
+            "originRef": {
+              "kind": "message",
+              "threadId": "example-origin",
+              "messageId": "example-source"
+            },
+            "approvalCardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F321"
+            }
+          },
+          "resolution": "accepted",
+          "materialization": {
+            "state": "outcome_unknown"
+          }
+        },
+        "original": null,
+        "ui": {
+          "verified": true,
+          "now": 1700000001000
+        }
+      },
+      "expected": {
+        "producerId": "F321",
+        "cardContractVersion": 1,
+        "proposalId": "example-f321",
+        "title": "Example F321",
+        "mode": "native",
+        "fields": [],
+        "actions": [],
+        "receiptKeys": ["approvalResultLineCopy.resolutions.accepted"]
+      }
+    },
+    {
+      "input": {
+        "name": "F321-rejected",
+        "item": {
+          "proposalId": "example-f321",
+          "sourceFeatureId": "F321",
+          "requesterCatId": "example-cat",
+          "ownerUserId": "example-owner",
+          "createdAt": 1700000000000,
+          "inlineApprovable": false,
+          "summary": "Example F321",
+          "detail": {
+            "eventId": "example-event",
+            "reason": "The date in the summary is a day late.",
+            "expectedRevision": 3
+          },
+          "points": [
+            {
+              "label": "Event",
+              "value": "example-event"
+            }
+          ],
+          "navigation": {
+            "state": "anchored",
+            "originRef": {
+              "kind": "message",
+              "threadId": "example-origin",
+              "messageId": "example-source"
+            },
+            "approvalCardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F321"
+            }
+          },
+          "resolution": "rejected",
+          "materialization": {
+            "state": "not_started"
+          }
+        },
+        "original": null,
+        "ui": {
+          "verified": true,
+          "now": 1700000001000
+        }
+      },
+      "expected": {
+        "producerId": "F321",
+        "cardContractVersion": 1,
+        "proposalId": "example-f321",
+        "title": "Example F321",
+        "mode": "native",
+        "fields": [],
+        "actions": [],
+        "receiptKeys": ["approvalResultLineCopy.resolutions.rejected"]
+      }
+    },
+    {
+      "input": {
+        "name": "F260-open",
+        "item": {
+          "proposalId": "example-f260",
+          "sourceFeatureId": "F260",
+          "requesterCatId": "example-cat",
+          "ownerUserId": "example-owner",
+          "createdAt": 1700000000000,
+          "inlineApprovable": false,
+          "summary": "Example F260",
+          "detail": {
+            "rationale": "A new name."
+          },
+          "navigation": {
+            "state": "anchored",
+            "originRef": {
+              "kind": "message",
+              "threadId": "example-origin",
+              "messageId": "example-source"
+            },
+            "approvalCardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F260"
+            }
+          },
+          "resolution": "open",
+          "materialization": {
+            "state": "not_started"
+          }
+        },
+        "original": null,
+        "ui": {
+          "verified": true,
+          "now": 1700000001000
+        }
+      },
+      "expected": {
+        "producerId": "F260",
+        "cardContractVersion": 1,
+        "proposalId": "example-f260",
+        "title": "Example F260",
+        "mode": "native",
+        "fields": [],
+        "content": {
+          "reason": "A new name.",
+          "points": []
+        },
+        "actions": [
+          {
+            "id": "approve",
+            "enabled": true,
+            "copyKey": "mailboxEntryCopy.approve",
+            "request": {
+              "method": "POST",
+              "path": "/api/entity-proposals/example-f260/approve"
+            }
+          },
+          {
+            "id": "reject",
+            "enabled": true,
+            "copyKey": "mailboxEntryCopy.reject",
+            "request": {
+              "method": "POST",
+              "path": "/api/entity-proposals/example-f260/reject"
+            }
+          }
+        ],
+        "receiptKeys": []
+      }
+    },
+    {
+      "input": {
+        "name": "F260-conflict",
+        "item": {
+          "proposalId": "example-f260",
+          "sourceFeatureId": "F260",
+          "requesterCatId": "example-cat",
+          "ownerUserId": "example-owner",
+          "createdAt": 1700000000000,
+          "inlineApprovable": false,
+          "summary": "Example F260",
+          "detail": {
+            "rationale": "A clash.",
+            "conflict": {
+              "fingerprint": "example"
+            }
+          },
+          "navigation": {
+            "state": "anchored",
+            "originRef": {
+              "kind": "message",
+              "threadId": "example-origin",
+              "messageId": "example-source"
+            },
+            "approvalCardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F260"
+            }
+          },
+          "resolution": "open",
+          "materialization": {
+            "state": "not_started"
+          }
+        },
+        "original": null,
+        "ui": {
+          "verified": true,
+          "now": 1700000001000
+        }
+      },
+      "expected": {
+        "producerId": "F260",
+        "cardContractVersion": 1,
+        "proposalId": "example-f260",
+        "title": "Example F260",
+        "mode": "read-only",
+        "originalText": {
+          "rationale": "A clash.",
+          "conflict": {
+            "fingerprint": "example"
+          }
+        },
+        "actions": [],
+        "receiptKeys": []
+      }
+    }
+  ]
+}

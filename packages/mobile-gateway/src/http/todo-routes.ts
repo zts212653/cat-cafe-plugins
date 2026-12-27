@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { DeviceRecord } from '../pairing/devices.js';
 import type { RawResponse } from '../upstream/http.js';
+import { createDecisionRoutes } from './decision-routes.js';
 import { HttpError, readJson, safeId, sendUpstreamRaw } from './io.js';
 import type { RouteServices } from './routes.js';
 
@@ -137,10 +138,18 @@ export function createTodoRoutes(s: RouteServices, guards: TodoRouteGuards) {
     });
   }
 
-  /** `GET /v1/approval-hub/pending` → `GET /api/approval-hub/pending` (carries manifest with cardContractVersion). */
-  async function approvalHubPending(res: ServerResponse): Promise<void> {
-    return forwardGet('/api/approval-hub/pending', res);
-  }
+  /** Decisions by the host catalog's addresses; the pending read (carrying the manifest) goes through them. */
+  const decisions = createDecisionRoutes({
+    read: async (upstreamPath) => {
+      try {
+        return await s.upstream.forward('GET', upstreamPath, {});
+      } catch {
+        throw new HttpError(503, 'upstream_unavailable', 'Cat Café is not reachable on this Mac right now');
+      }
+    },
+    forwardGet: (upstreamPath, res) => forwardGet(upstreamPath, res),
+    forwardPost: (upstreamPath, device, req, res) => forwardPost(upstreamPath, device, req, res),
+  });
 
   /** `GET /v1/approval-hub/settled/page` → `GET /api/approval-hub/settled/page` (paginated Handled approvals). */
   async function approvalHubSettledPage(url: URL, res: ServerResponse): Promise<void> {
@@ -314,7 +323,9 @@ export function createTodoRoutes(s: RouteServices, guards: TodoRouteGuards) {
     ownerAttention,
     ownerAttentionItem,
     ownerAttentionActions,
-    approvalHubPending,
+    approvalHubPending: decisions.pending,
+    readApproval: decisions.read,
+    decideApproval: decisions.decide,
     approvalHubSettledPage,
     handledMentions,
     restoreHandledMention,

@@ -4,10 +4,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { parse } from 'yaml';
-import { createWeixinPluginModule } from '../packages/connector-weixin/src/plugin-entrypoint.ts';
-import { WeixinAdapter } from '../packages/connector-weixin/src/WeixinAdapter.ts';
-import { createFeishuPluginModule } from '../packages/connector-feishu/src/plugin-entrypoint.ts';
-import { createWeComBotPluginModule } from '../packages/connector-wecom-bot/src/plugin-entrypoint.ts';
 import { createPersonalChromePluginModule } from '../packages/personal-chrome-companion/src/plugin-entrypoint.ts';
 import { authorizePersonalChromeConversation, readPersonalChromeConversationAuthorizations } from '../packages/personal-chrome-companion/native-host/conversation-binding.mjs';
 import { createWeixinMpPluginModule } from '../packages/weixin-mp/src/plugin-entrypoint.ts';
@@ -22,66 +18,6 @@ function host(values = {}, secrets = {}) {
       compareAndSet: async () => { throw Error('unexpected CAS'); },
     } };
 }
-const noRuntime = () => { throw Error('settings must not construct the messaging runtime'); };
-
-test('Weixin QR survives settings disposal and repeated polls without starting runtime', async () => {
-  const generate = WeixinAdapter.fetchQrCode, poll = WeixinAdapter.pollQrCodeStatus;
-  let polls = 0;
-  WeixinAdapter.fetchQrCode = async () => ({ qrUrl: 'https://fixture.example/qr', qrPayload: 'original-weixin-challenge' });
-  WeixinAdapter.pollQrCodeStatus = async payload => { assert.equal(payload, 'original-weixin-challenge'); return ++polls === 1 ? { status: 'waiting' } : { status: 'confirmed', botToken: 'confirmed-token' }; };
-  try {
-    const entry = createWeixinPluginModule(noRuntime), declaration = await manifest('connector-weixin'), ports = host();
-    let settings = await entry.create(declaration).settings(ports);
-    assert.equal((await settings.actions['weixin.qr-status']({ input: { qrPayload: 'forged-body' } })).advance, false);
-    assert.equal(polls, 0);
-    let result = await settings.actions['weixin.qr-generate']({ input: {} });
-    assert.match(result.data.url, /^data:image\/png/); assert.equal(result.data.qrPayload, undefined); assert.equal((await ports.storage.get('weixin.qr-session.v1')).value.qrPayload,'original-weixin-challenge');
-    await settings.dispose?.();
-    settings = await entry.create(declaration).settings(ports);
-    result = await settings.actions['weixin.qr-status']({ input: {}, operationState: {step:0} });
-    assert.equal(result.advance, false); assert.equal(result.data.qrPayload, undefined); assert.equal((await ports.storage.get('weixin.qr-session.v1')).value.qrPayload,'original-weixin-challenge');
-    await settings.dispose?.(); settings = await entry.create(declaration).settings(ports);
-    result = await settings.actions['weixin.qr-status']({ input: {}, operationState: {step:0} });
-    assert.deepEqual(result.targetValues, { botToken: 'confirmed-token' }); assert.equal((await ports.storage.get('weixin.qr-session.v1')).value,null);
-    await ports.storage.set('provider-session', { getUpdatesBuf: 'old-cursor' });
-    assert.deepEqual((await settings.actions['weixin.disconnect']({ input: {} })).targetValues, { botToken: '' });
-    assert.equal((await ports.storage.get('provider-session')).value, null);
-    assert.equal(Object.keys(settings.actions).some(key => /outbound|permissions|media/.test(key)), false);
-  } finally { WeixinAdapter.fetchQrCode = generate; WeixinAdapter.pollQrCodeStatus = poll; }
-});
-
-test('Feishu QR keeps challenge in private plugin storage across fresh settings instances', async () => {
-  let polls = 0;
-  const entry = createFeishuPluginModule(noRuntime, () => ({ create: async () => ({ qrUrl: 'data:image/png;base64,cXI=', qrPayload: 'original-device-code' }),
-    poll: async payload => { assert.equal(payload, 'original-device-code'); return ++polls === 1 ? { status: 'waiting' } : { status: 'confirmed', appId: 'new-app', appSecret: 'new-secret' }; } }));
-  const declaration = await manifest('connector-feishu'), ports = host();
-  let settings = await entry.create(declaration).settings(ports);
-  assert.equal((await settings.actions['feishu.qr-status']({ input: { qrPayload: 'forged-body' } })).advance, false);
-  assert.equal(polls, 0);
-  let result = await settings.actions['feishu.qr-generate']({ input: {} });
-  assert.equal(result.data.qrPayload, undefined); assert.equal((await ports.storage.get('feishu.qr-session.v1')).value.qrPayload,'original-device-code');
-  settings = await entry.create(declaration).settings(ports);
-  result = await settings.actions['feishu.qr-status']({ input: {}, operationState: {step:0} });
-  assert.equal(result.advance, false); assert.equal(result.data.qrPayload, undefined); assert.equal((await ports.storage.get('feishu.qr-session.v1')).value.qrPayload,'original-device-code');
-  settings = await entry.create(declaration).settings(ports);
-  result = await settings.actions['feishu.qr-status']({ input: {}, operationState: {step:0} });
-  assert.deepEqual(result.targetValues, { appId: 'new-app', appSecret: 'new-secret', connectionMode: 'websocket' }); assert.equal((await ports.storage.get('feishu.qr-session.v1')).value,null);
-  assert.deepEqual((await settings.actions['feishu.disconnect']({ input: {} })).targetValues, { appId: '', appSecret: '' });
-});
-
-test('WeCom validate uses unsaved input and saved secret without connecting a runtime', async () => {
-  const calls = [];
-  const entry = createWeComBotPluginModule(noRuntime, async (id, secret) => { calls.push([id, secret]); return { valid: id === 'valid' }; });
-  const settings = await entry.create(await manifest('connector-wecom-bot')).settings(host({ botId: 'saved' }, { botSecret: 'saved-secret' }));
-  const rejected = await settings.actions['wecom-bot.validate']({ input: { botId: 'invalid' } });
-  assert.equal(rejected.advance, false); assert.equal(rejected.targetValues, undefined);
-  const result = await settings.actions['wecom-bot.validate']({ input: { botId: 'valid' } });
-  assert.deepEqual(result.targetValues, { botId: 'valid', botSecret: 'saved-secret' });
-  assert.deepEqual(calls, [['invalid', 'saved-secret'], ['valid', 'saved-secret']]);
-  assert.equal((await settings.actions['wecom-bot.validate']({ input: { botId: 'valid', botSecret: '' } })).advance, false);
-  assert.equal(calls.length, 2, 'explicit empty credentials cannot silently reuse the saved secret');
-  assert.deepEqual((await settings.actions['wecom-bot.disconnect']({ input: {} })).targetValues, { botId: '', botSecret: '' });
-});
 
 test('Official Account test reuses its check_status handler without activating limb methods', async () => {
   let invalidated = 0, checked = 0;

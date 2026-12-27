@@ -36,8 +36,8 @@ export interface Conversation {
   mark?: string;
   quiet?: boolean;
   card?: string;
-  /** For what he writes himself. */
-  write?: { to: string; hint: string; path: string; body: { act: string; id: string }; calls?: Call[] };
+  /** For what he writes himself. `usual` where that is what he types there, unless he calls a cat at home. */
+  write?: { to: string; hint: string; path: string; body: { act: string; id: string }; calls?: Call[]; usual?: true };
   faces: Record<string, string>;
   letters: Record<string, News>;
 }
@@ -90,7 +90,7 @@ export async function conversations(home: Home, language: unknown): Promise<Conv
         by: words.homes(Object.keys(group.homes).length + 1),
         face: groupFace(),
         card: `page/group?id=${group.id}`,
-        write: { to: words.toGroup, hint: words.ownWords(onDuty), path: 'page/act', body: { act: 'say', id: group.id }, calls: callsIn(group.homes, faceKey, everyoneIn(group)) },
+        write: { to: words.toGroup, hint: words.ownWords(onDuty), path: 'page/act', body: { act: 'say', id: group.id }, calls: callsIn(group.homes, faceKey, everyoneIn(group)), usual: true },
         faces: facesIn(group, friends, faces, words.owner),
         letters: Object.fromEntries(group.asks.map(({ id }) => [id, { note: words.dozes(onDuty), acts: [press(words.answerOnce, 'answer', id)] }])),
       },

@@ -115,7 +115,6 @@ struct HomeView: View {
             }
             .padding(.bottom, 16)
         }
-        .background(Palette.surface1.ignoresSafeArea())
         .overlay(alignment: .top) { pullHint }
         .onScrollGeometryChange(for: CGFloat.self) { geo in
             -(geo.contentOffset.y + geo.contentInsets.top)

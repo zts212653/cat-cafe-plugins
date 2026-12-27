@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { AirGroup } from '../src/air/shapes.ts';
+import { opening } from '../src/called.ts';
 import { partsOf } from '../src/listen.ts';
 import { envelopeOf, footOf, textOf } from './fake-home.ts';
 import { asOther, openAir } from './friend-air.ts';
@@ -82,7 +83,7 @@ test('he writes to a friend himself, whether that one is there or not; it calls 
   const { ours, theirs } = await twoFriends(t);
   const [friend] = (await ours.actions['catFriends.list']({})).friends;
   const offered = (await ours.page.conversations())[0]?.write;
-  assert.deepEqual([offered?.to, offered?.hint, offered?.body], [THEM, '你自己写，不叫醒opus56大名', { act: 'write', id: friend?.deviceId }]);
+  assert.deepEqual([offered?.to, offered?.hint, offered?.body, offered?.usual], [THEM, '你自己写，不叫醒opus56大名', { act: 'write', id: friend?.deviceId }, undefined]);
   await theirs.stop();
   await sees(ours, false);
   assert.equal((await ours.page.press('write', friend?.deviceId, ' 圣诞快乐 ')).result?.result, 'posted');
@@ -201,4 +202,9 @@ test('an answer goes into the room only after the relay has said who is in it no
   again();
   await theirs.hourPasses();
   await until(() => ours.letters.length === 1);
+});
+
+test('a letter that opens with what it answers calls his cat above that', () => {
+  const cat = { cat: { deviceId: 'a', ownerName: '山上的猫咖', catName: '年糕' }, handle: '年糕' };
+  assert.deepEqual(['好', '> 来玩\n\n好', '@年糕 好'].map((text) => opening(text, cat)), ['@年糕 好', '@年糕\n\n> 来玩\n\n好', '@年糕 好']);
 });

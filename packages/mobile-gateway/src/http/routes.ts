@@ -22,6 +22,7 @@ import { UpstreamError, type UpstreamClient } from '../upstream/http.js';
 import { createThread, findMessage, previewRouting, readMessages, type MessagePage } from '../upstream/reads.js';
 import { readThreadInto, takeThreadAnswer } from '../state/thread-reads.js';
 import { createAccountsRoutes } from './accounts-routes.js';
+import { createBackgroundRoutes } from './background-routes.js';
 import { createAvatarRoute, type AvatarResizer } from './avatars.js';
 import { createHomeHappeningRoutes } from './home-happening-routes.js';
 import { createHomeRoutes } from './home-routes.js';
@@ -710,6 +711,7 @@ export function createRoutes(s: RouteServices) {
 
   const accounts = createAccountsRoutes(s, { requireNotRevoked });
   const avatar = createAvatarRoute(s);
+  const background = createBackgroundRoutes(s);
   const home = createHomeRoutes(s, { requireNotRevoked, requireConversation });
   const homeHappening = createHomeHappeningRoutes(s, { requireNotRevoked, requireConversation });
   const homeSettings = createHomeSettingsRoutes(s, { requireNotRevoked, requireConversation });
@@ -822,6 +824,8 @@ export function createRoutes(s: RouteServices) {
       return homePortrait[2] ? homeSettings.portraitImage(catId, url, res) : homeSettings.portraits(catId, url, res);
     }
     if (method === 'GET' && path === '/v1/media') return serveMedia(s.upstream, url, res);
+    if (method === 'GET' && path === '/v1/background') return background.state(res);
+    if (method === 'GET' && path === '/v1/background/image') return background.image(url, res);
     if (path === '/v1/ui/shell-copy') {
       if (method !== 'GET') throw new HttpError(405, 'method_not_allowed', 'Method not allowed');
       return todo.shellCopy(req, res);
@@ -898,6 +902,16 @@ export function createRoutes(s: RouteServices) {
       if (method === 'POST' && (verb === 'approve' || verb === 'reject')) {
         return todo.decideOriginalProposal(producer, id, verb, device, req, res);
       }
+      throw new HttpError(405, 'method_not_allowed', 'Method not allowed');
+    }
+    // F342 AC-A2: any kind the host's catalog lists, at the address the catalog gives it.
+    const approvalMatch = path.match(/^\/v1\/approvals\/([^/]+)\/([^/]+)(?:\/(approve|reject))?$/);
+    if (approvalMatch) {
+      const producer = decodeSegment(approvalMatch[1]!);
+      const id = decodeSegment(approvalMatch[2]!);
+      const verb = approvalMatch[3] as 'approve' | 'reject' | undefined;
+      if (method === 'GET' && !verb) return todo.readApproval(producer, id, res);
+      if (method === 'POST' && verb) return todo.decideApproval(producer, id, verb, device, req, res);
       throw new HttpError(405, 'method_not_allowed', 'Method not allowed');
     }
     const tasteProposalMatch = path.match(/^\/v1\/taste-proposals\/([^/]+)(\/(decision-preview|approve|reject))?$/);

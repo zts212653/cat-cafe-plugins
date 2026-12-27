@@ -60,8 +60,10 @@ public extension GatewayClient {
 
     /// `GET /v1/approval-hub/pending` → carries `manifest` with per-producer `cardContractVersion`.
     func fetchApprovalHubPending() async throws -> ApprovalHubPendingResponse {
-        let (data, _) = try await perform("GET", path: ["v1", "approval-hub", "pending"], timeout: 15)
-        return try decode(ApprovalHubPendingResponse.self, data)
+        let (data, response) = try await perform("GET", path: ["v1", "approval-hub", "pending"], timeout: 15)
+        var pending = try decode(ApprovalHubPendingResponse.self, data)
+        pending.decisionRoutes = response.value(forHTTPHeaderField: "x-decision-routes") == "manifest"
+        return pending
     }
 
     /// `GET /v1/approval-hub/settled/page` → paginated Handled history (preserves 503 `APPROVAL_HISTORY_PREPARING`).
@@ -206,6 +208,20 @@ public extension GatewayClient {
     ) async throws {
         _ = try await perform("POST", path: ["v1", producer.route, id, decision.rawValue],
                               body: try encoder.encode(body), timeout: 20)
+    }
+
+    // MARK: - Any kind, at the address its catalog entry gives (F342 AC-A2)
+
+    /// `GET /v1/approvals/:kind/:id`: the kind's own status read, as the host answers it.
+    func fetchApproval(_ producer: String, id: String) async throws -> JSONValue {
+        let (data, _) = try await perform("GET", path: ["v1", "approvals", producer, id])
+        return try decode(JSONValue.self, data)
+    }
+
+    /// `POST /v1/approvals/:kind/:id/(approve|reject)`, with the body the card's contract built.
+    func decideApproval(_ producer: String, id: String, verb: OriginalApprovalDecision, body: JSONValue?) async throws {
+        _ = try await perform("POST", path: ["v1", "approvals", producer, id, verb.rawValue],
+                              body: try encoder.encode(body ?? .object([:])), timeout: 20)
     }
 
     // MARK: - Producer F221 (Taste Proposals)

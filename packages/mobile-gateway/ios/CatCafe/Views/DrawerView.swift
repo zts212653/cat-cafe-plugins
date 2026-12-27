@@ -531,6 +531,7 @@ struct SettingsSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     TextSizeSection()
+                    BackgroundSection()
                     macSection
                     if app.linesShown { LinesSection() }
                     EarlierPairingSection()
@@ -539,7 +540,7 @@ struct SettingsSheet: View {
                 .padding(.top, 12)
                 .padding(.bottom, 30)
             }
-            .background(Palette.surface1)
+            .pageBackground()
             .onAppear { app.refreshEarlier() }
             .navigationTitle("设置")
             .navigationBarTitleDisplayMode(.inline)

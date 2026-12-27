@@ -2,7 +2,7 @@
 
 This guide describes the Host consumption of `configurationVariants` in contract 0.2.0. The contract implementation is part of [plugins PR #101](https://github.com/zts212653/cat-cafe-plugins/pull/101); Host integration is reviewed in [Host PR #1660](https://github.com/zts212653/clowder-ai/pull/1660). These links describe integration work, not a claim that candidate packages have been published.
 
-See the [contract design](proposals/2026-10-21-plugin-config-variants-design.md), [Feishu manifest](../packages/connector-feishu/plugin.yaml), [video-generation manifest](../packages/video-generation/plugin.yaml), and [acceptance procedure](../review-notes/2026-10-21-experience-acceptance-prep.md).
+See the [contract design](proposals/2026-10-21-plugin-config-variants-design.md), [Feishu manifest (package deleted 2026-12-26)](https://github.com/zts212653/cat-cafe-plugins/blob/8903dacc68847a75397e01efc76203f87edb2b74/packages/connector-feishu/plugin.yaml), [video-generation manifest](../packages/video-generation/plugin.yaml), and [acceptance procedure](../review-notes/2026-10-21-experience-acceptance-prep.md).
 
 ## Shared contract API
 

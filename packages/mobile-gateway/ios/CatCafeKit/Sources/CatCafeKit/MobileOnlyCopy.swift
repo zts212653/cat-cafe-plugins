@@ -260,6 +260,13 @@ public enum MobileOnlyCopy {
             reason: "The desktop opens the file in its workspace; the phone has no workspace to open it in.",
             en: "Files in the workspace open on the desktop."
         ),
+        MobileCopyEntry(
+            key: "mobile.background.desktop",
+            platform: .ios,
+            scene: "Settings, chat background: the choice that shows whatever the desktop shows, and changes when it does",
+            reason: "The desktop is where the background is first chosen; the phone shows its picture or one of its own.",
+            en: "Same as desktop"
+        ),
     ]
 
     public static let entriesByKey: [String: MobileCopyEntry] = Dictionary(

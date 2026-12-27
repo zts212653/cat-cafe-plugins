@@ -65,7 +65,8 @@ export const calledIn = (text: string, homes: Record<string, Member>) => clear(h
 export function opening(text: string, { cat: { catName }, handle }: ReturnType<typeof callable>[number]): string {
   const rest = text.slice(catName.length + 1);
   const named = lower(text).startsWith(lower(`@${catName}`)) && !GOES_ON.test(rest);
-  return `@${handle}${named ? rest : ` ${text}`}`;
+  // A line he quotes is one only where it begins a line.
+  return `@${handle}${named ? rest : `${text.startsWith('>') ? '\n\n' : ' '}${text}`}`;
 }
 
 /** Words that call such a name stay here until it is clear who is meant. */

@@ -43,14 +43,13 @@ assert.equal(
 
 // 2. Pack and verify every eligible workspace plugin that Release Catalog publishes.
 const { eligible } = await discoverEligiblePlugins(repoRoot);
-assert.ok(eligible.length >= 32, `expected at least 32 eligible plugins, got ${eligible.length}`);
+assert.ok(eligible.length >= 25, `expected at least 25 eligible plugins, got ${eligible.length}`);
 
 let videoAnalysisChecks = 0;
 let videoGenerationChecks = 0;
 let enterpriseWorkflowChecks = 0;
 let wechatVisibleReaderChecks = 0;
 let weixinMpChecks = 0;
-let connectorChecks = 0;
 
 async function verifyEligiblePlugin(plugin) {
   const temporaryDirectory = await mkdtemp(join(tmpdir(), 'clowder-catalog-pack-'));
@@ -96,40 +95,6 @@ async function verifyEligiblePlugin(plugin) {
     assertPackedRuntimeEntrypoints(manifestValidation.manifest, artifact.files);
     if (!plugin.hasBundledDependencies) {
       assertCatalogBuiltinDependencyLayout(manifestValidation.manifest, artifact.files);
-    }
-
-    if (plugin.pluginId.startsWith('official.connector.')) {
-      connectorChecks += 1;
-      const descriptions = typeof plugin.description === 'string'
-        ? [plugin.description]
-        : [plugin.description.default, ...Object.values(plugin.description.translations)];
-      assert.ok(
-        descriptions.every(description => [...description].length <= 100),
-        `${plugin.pluginId} Agent introductions must not exceed 100 characters per locale`,
-      );
-      assert.equal(manifestValidation.manifest.runtime.transport, 'builtin');
-      assert.equal(
-        manifestValidation.manifest.runtime.entrypoint,
-        'dist/plugin-entrypoint.js',
-      );
-      assert.ok(
-        artifact.files.some((file) => file.path === 'README.md'),
-        `packed ${plugin.pluginId} artifact is missing README.md`,
-      );
-      const connectorReadme = await readFile(
-        join(unpackedDirectory, 'package', 'README.en.md'),
-        'utf8',
-      );
-      assert.match(
-        connectorReadme,
-        /The Host-loadable builtin runtime is implemented in this package/u,
-        `packed ${plugin.pluginId} README must describe its completed builtin runtime`,
-      );
-      assert.doesNotMatch(
-        connectorReadme,
-        /standalone runtime|implementation work in C1/iu,
-        `packed ${plugin.pluginId} README contains stale runtime status`,
-      );
     }
 
     if (plugin.pluginId === 'dev.clowder.video-analysis') {
@@ -385,6 +350,5 @@ assert.equal(
   'wechat-visible-reader package-owned metadata checks must run exactly once',
 );
 assert.equal(weixinMpChecks, 1, 'weixin-mp package-owned metadata checks must run exactly once');
-assert.equal(connectorChecks, 7, 'connector package-owned metadata checks must run exactly once');
 
 console.log('fallback catalog validation and eligible packed plugins verification: ok');

@@ -1,6 +1,6 @@
 {
   "v": 1,
-  "version": "a7672ccb9b7b3aec0f3a1a6c6bbdfd109d3ab36d5bb4e96092c5808dedac40c4",
+  "version": "f28e5bfcc77c8cc302b42d8008635a441beabbc77ecc2375521b81544f8d8765",
   "entries": {
     "approvalEffectCopy.effects.entity-written": {
       "parameters": [],
@@ -88,6 +88,17 @@
       "en": {
         "op": "literal",
         "value": "Taste written"
+      }
+    },
+    "approvalEffectCopy.effects.thread-handover-applied": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "职责已交接"
+      },
+      "en": {
+        "op": "literal",
+        "value": "handed over"
       }
     },
     "approvalEffectCopy.effects.thread-opened": {
@@ -3140,6 +3151,45 @@
         ]
       }
     },
+    "composerRoutingCopy.threadHandover": {
+      "parameters": [
+        "names"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "本对话职责已交接给"
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Responsibility was handed over to "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      }
+    },
     "composerRoutingCopy.threadPolicy": {
       "parameters": [
         "names"
@@ -3352,15 +3402,43 @@
         "value": "View all"
       }
     },
-    "connectionCopy.open": {
-      "parameters": [],
+    "connectorSenderCopy.external": {
+      "parameters": [
+        "platform"
+      ],
       "zh": {
-        "op": "literal",
-        "value": "打开"
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "External · "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
       },
       "en": {
-        "op": "literal",
-        "value": "Open"
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "External · "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
       }
     },
     "conversationViewCopy.chatContentAria": {
@@ -5602,6 +5680,17 @@
       "en": {
         "op": "literal",
         "value": "Memory correction"
+      }
+    },
+    "handledHistoryCopy.kinds.thread-handover": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "换负责猫"
+      },
+      "en": {
+        "op": "literal",
+        "value": "New owner"
       }
     },
     "handledHistoryCopy.mentions": {
@@ -8908,28 +8997,6 @@
         "value": "Ignore"
       }
     },
-    "homeConstellationCopy.peek.ignoreCancel": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "取消"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Cancel"
-      }
-    },
-    "homeConstellationCopy.peek.ignoreConfirm": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "确认忽略"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Confirm ignore"
-      }
-    },
     "homeConstellationCopy.peek.ignoreFailedToast": {
       "parameters": [],
       "zh": {
@@ -8939,28 +9006,6 @@
       "en": {
         "op": "literal",
         "value": "Could not ignore right now. Please try again."
-      }
-    },
-    "homeConstellationCopy.peek.ignoreReasonLabel": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "理由（可选）"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Optional reason"
-      }
-    },
-    "homeConstellationCopy.peek.ignoreReasonPlaceholder": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "附一句理由（可不填，忽略后不再提醒）"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Optional note — leave blank to ignore without waking any cat"
       }
     },
     "homeConstellationCopy.peek.ignoredToast": {
@@ -13017,128 +13062,6 @@
         ]
       }
     },
-    "mailboxEntryCopy.accountabilityHint": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "接受或暂不接受，请在原项目任务中确认。"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Accept or decline in the original Project Task."
-      }
-    },
-    "mailboxEntryCopy.accountabilityKind": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "责任邀请"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Responsibility request"
-      }
-    },
-    "mailboxEntryCopy.accountabilityLead": {
-      "parameters": [
-        "name"
-      ],
-      "zh": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": ""
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": " 邀请你负责"
-          }
-        ]
-      },
-      "en": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": ""
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": " invited you to own"
-          }
-        ]
-      }
-    },
-    "mailboxEntryCopy.accountabilityProject": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "项目"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Project"
-      }
-    },
-    "mailboxEntryCopy.accountabilityRequester": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "邀请人"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Requested by"
-      }
-    },
-    "mailboxEntryCopy.accountabilitySource": {
-      "parameters": [
-        "project"
-      ],
-      "zh": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": "项目「"
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": "」"
-          }
-        ]
-      },
-      "en": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": "Project “"
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": "”"
-          }
-        ]
-      }
-    },
     "mailboxEntryCopy.allTime": {
       "parameters": [],
       "zh": {
@@ -13280,17 +13203,6 @@
       "en": {
         "op": "literal",
         "value": "Close to-do"
-      }
-    },
-    "mailboxEntryCopy.collectiveResultReady": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "查看共同体工作中准备好的成果"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Review the prepared result in its Collective Work"
       }
     },
     "mailboxEntryCopy.consistencyUnknown": {
@@ -14576,17 +14488,6 @@
       "en": {
         "op": "literal",
         "value": "Inbox destinations"
-      }
-    },
-    "mailboxEntryCopy.source.accountability": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "责任邀请"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Responsibility requests"
       }
     },
     "mailboxEntryCopy.source.approvals": {
@@ -16502,28 +16403,6 @@
             "value": " more in this thread"
           }
         ]
-      }
-    },
-    "mailboxV2Copy.nonApprovalKinds.collective": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "共同体"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Collective"
-      }
-    },
-    "mailboxV2Copy.nonApprovalKinds.content_review": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "作品审阅"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Artifact review"
       }
     },
     "mailboxV2Copy.nonApprovalKinds.conversation_decision": {
@@ -20877,6 +20756,56 @@
         "value": "Text"
       }
     },
+    "messageWhisperCopy.revealed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "已揭秘"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Revealed"
+      }
+    },
+    "messageWhisperCopy.to": {
+      "parameters": [
+        "names"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "悄悄话 → "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Whisper → "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      }
+    },
     "microphoneCopy.noTranscript": {
       "parameters": [],
       "zh": {
@@ -21141,28 +21070,6 @@
         "value": "Current project"
       }
     },
-    "newConversationCopy.directoryBrowser.drivesFailed": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "磁盘列表加载失败"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Unable to load drives"
-      }
-    },
-    "newConversationCopy.directoryBrowser.drivesLoading": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "正在加载磁盘列表…"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Loading drives…"
-      }
-    },
     "newConversationCopy.directoryBrowser.folderNamePlaceholder": {
       "parameters": [],
       "zh": {
@@ -21218,17 +21125,6 @@
         "value": "Create folder"
       }
     },
-    "newConversationCopy.directoryBrowser.noDrives": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "未发现可用磁盘"
-      },
-      "en": {
-        "op": "literal",
-        "value": "No drives found"
-      }
-    },
     "newConversationCopy.directoryBrowser.noSubdirectories": {
       "parameters": [],
       "zh": {
@@ -21271,50 +21167,6 @@
       "en": {
         "op": "literal",
         "value": "The runtime folder is read-only here. Choose another folder for the project or to create a folder. Runtime changes can disrupt restarts or updates."
-      }
-    },
-    "newConversationCopy.directoryBrowser.retry": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "重试"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Retry"
-      }
-    },
-    "newConversationCopy.directoryBrowser.switchDrive": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "切换磁盘"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Switch drive"
-      }
-    },
-    "newConversationCopy.directoryBrowser.thisPc": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "此电脑"
-      },
-      "en": {
-        "op": "literal",
-        "value": "This PC"
-      }
-    },
-    "newConversationCopy.directoryBrowser.viewAllDrives": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "查看所有磁盘"
-      },
-      "en": {
-        "op": "literal",
-        "value": "View all drives"
       }
     },
     "newConversationCopy.discussionDraftFailed": {
@@ -25836,17 +25688,6 @@
       "en": {
         "op": "literal",
         "value": "Source unavailable"
-      }
-    },
-    "replyBodyCopy.unboundEdit": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "未关联引用的修改"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Changes without a linked reference"
       }
     },
     "replyBodyCopy.unversionedFileQuote": {
@@ -30438,6 +30279,189 @@
         "value": "Remove from favorites"
       }
     },
+    "threadHandoverCopy.otherConversationsHeading": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "Also held in other conversations"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Also held in other conversations"
+      }
+    },
+    "threadHandoverCopy.otherEntrustedWaitNote": {
+      "parameters": [
+        "toName"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Active deployment wait will close — "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " will need to re-register it."
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Active deployment wait will close — "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " will need to re-register it."
+          }
+        ]
+      }
+    },
+    "threadHandoverCopy.otherOrdinaryWaitNote": {
+      "parameters": [
+        "fromName"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Deployment wait in that conversation will still wake "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": "."
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Deployment wait in that conversation will still wake "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": "."
+          }
+        ]
+      }
+    },
+    "threadHandoverCopy.otherSelectedCount": {
+      "parameters": [
+        "count"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " selected"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " selected"
+          }
+        ]
+      }
+    },
+    "threadHandoverCopy.statusBlocked": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "Blocked"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Blocked"
+      }
+    },
+    "threadHandoverCopy.statusCancelled": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "Cancelled"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Cancelled"
+      }
+    },
+    "threadHandoverCopy.statusDoing": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "Doing"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Doing"
+      }
+    },
+    "threadHandoverCopy.statusDone": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "Done"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Done"
+      }
+    },
+    "threadHandoverCopy.statusTodo": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "To do"
+      },
+      "en": {
+        "op": "literal",
+        "value": "To do"
+      }
+    },
     "threadProposalCopy.approved": {
       "parameters": [
         "title"
@@ -32714,93 +32738,466 @@
         "value": "Works are unavailable"
       }
     },
-    "connectorSenderCopy.external": {
-      "parameters": [
-        "platform"
-      ],
-      "zh": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": "External · "
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": ""
-          }
-        ]
-      },
-      "en": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": "External · "
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": ""
-          }
-        ]
-      }
-    },
-    "messageWhisperCopy.revealed": {
+    "connectionCopy.open": {
       "parameters": [],
       "zh": {
         "op": "literal",
-        "value": "已揭秘"
+        "value": "打开"
       },
       "en": {
         "op": "literal",
-        "value": "Revealed"
+        "value": "Open"
       }
     },
-    "messageWhisperCopy.to": {
-      "parameters": [
-        "names"
-      ],
+    "mailboxEntryCopy.accountabilityHint": {
+      "parameters": [],
       "zh": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": "悄悄话 → "
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": ""
-          }
-        ]
+        "op": "literal",
+        "value": "接受或暂不接受，请在原项目任务中确认。"
       },
       "en": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": "Whisper → "
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": ""
-          }
-        ]
+        "op": "literal",
+        "value": "Accept or decline in the original Project Task."
+      }
+    },
+    "mailboxEntryCopy.accountabilityProject": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "项目"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Project"
+      }
+    },
+    "mailboxEntryCopy.accountabilityRequester": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "邀请人"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Requested by"
+      }
+    },
+    "mailboxEntryCopy.collectiveResultReady": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "查看共同体工作中准备好的成果"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Review the prepared result in its Collective Work"
+      }
+    },
+    "mailboxV2Copy.nonApprovalKinds.collective": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "共同体"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Collective"
+      }
+    },
+    "mailboxV2Copy.nonApprovalKinds.content_review": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "作品审阅"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Artifact review"
+      }
+    },
+    "homeConstellationCopy.peek.ignoreCancel": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "取消"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Cancel"
+      }
+    },
+    "homeConstellationCopy.peek.ignoreConfirm": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "确认忽略"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Confirm ignore"
+      }
+    },
+    "homeConstellationCopy.peek.ignoreReasonLabel": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "理由（可选）"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Optional reason"
+      }
+    },
+    "homeConstellationCopy.peek.ignoreReasonPlaceholder": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "附一句理由（可不填，忽略后不再提醒）"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Optional note — leave blank to ignore without waking any cat"
+      }
+    },
+    "backgroundCopy.back": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "返回对话设置"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Back to conversation settings"
+      }
+    },
+    "backgroundCopy.cafe": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "Café 夜晚"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Café at night"
+      }
+    },
+    "backgroundCopy.center": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "居中"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Center"
+      }
+    },
+    "backgroundCopy.familyCloud": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "云上歇班"
+      },
+      "en": {
+        "op": "literal",
+        "value": "A day off in the clouds"
+      }
+    },
+    "backgroundCopy.familyNap": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "围着你打盹"
+      },
+      "en": {
+        "op": "literal",
+        "value": "A circle of sleepy cats"
+      }
+    },
+    "backgroundCopy.familyWindow": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "窗边陪你"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Window companions"
+      }
+    },
+    "backgroundCopy.fill": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "铺满"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Fill"
+      }
+    },
+    "backgroundCopy.global": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "所有对话的默认背景"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Default for all chats"
+      }
+    },
+    "backgroundCopy.imageFailed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "图片读取失败，请换一张 PNG、JPEG 或 WebP 图片"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Could not read the image. Choose a PNG, JPEG or WebP image."
+      }
+    },
+    "backgroundCopy.inherit": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "使用默认背景"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Use default background"
+      }
+    },
+    "backgroundCopy.loadFailed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "背景加载失败"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Could not load the background"
+      }
+    },
+    "backgroundCopy.none": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "无"
+      },
+      "en": {
+        "op": "literal",
+        "value": "None"
+      }
+    },
+    "backgroundCopy.opacity": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "浓淡"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Opacity"
+      }
+    },
+    "backgroundCopy.pin": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "置顶"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Pin"
+      }
+    },
+    "backgroundCopy.pinFailed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "没能置顶，请重试"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Couldn’t pin. Please retry."
+      }
+    },
+    "backgroundCopy.pinned": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "已置顶"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Pinned"
+      }
+    },
+    "backgroundCopy.placement": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "摆放"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Placement"
+      }
+    },
+    "backgroundCopy.readable": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "这张图在这个浓淡下，字都读得清"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Text stays readable at this opacity"
+      }
+    },
+    "backgroundCopy.retry": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "重试"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Retry"
+      }
+    },
+    "backgroundCopy.saveFailed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "背景未保存，请重试"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Background was not saved. Please retry."
+      }
+    },
+    "backgroundCopy.saving": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "保存中…"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Saving…"
+      }
+    },
+    "backgroundCopy.separate": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "某条对话想用别的图，到那条对话的「⋯ 对话设置 › 对话背景」里换，只用于那条对话。"
+      },
+      "en": {
+        "op": "literal",
+        "value": "For a different image in one chat, open its “… Conversation settings › Chat background”."
+      }
+    },
+    "backgroundCopy.study": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "主星书房"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Main planet study"
+      }
+    },
+    "backgroundCopy.sunset": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "黄昏的云"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Sunset clouds"
+      }
+    },
+    "backgroundCopy.thread": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "只用于这条对话"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Only for this chat"
+      }
+    },
+    "backgroundCopy.tile": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "平铺"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Tile"
+      }
+    },
+    "backgroundCopy.title": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "对话背景"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Chat background"
+      }
+    },
+    "backgroundCopy.upload": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "上传图片"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Upload image"
+      }
+    },
+    "backgroundCopy.uploading": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "准备图片…"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Preparing image…"
+      }
+    },
+    "backgroundCopy.warning": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "再往右，有些灰字会看不清"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Further right, some muted text may become hard to read"
+      }
+    },
+    "backgroundCopy.familyHome": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "Welcome home"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Welcome home"
       }
     }
   }

@@ -26,6 +26,9 @@ Dev-only behaviour, to reach every state of the app from the simulator:
 - PUT /v1/conversations/:id/home {"onHome": bool} pins or unpins the conversation
   (homePinned everywhere it shows; a star past the first twelve folds again when
   unpinned) and pushes a home event, like the gateway's 「首页」 label.
+- POST /dev/decision-ways seeds a thread handover and an F321 correction decided by their way (F342 AC-A2): pending
+  carries `x-decision-routes: manifest`, GET /v1/approvals/<kind>/<id> reads the handover's status, POST
+  .../approve|reject settles and records its body; GET /dev/decision-ways reads what was sent.
 - POST /v1/todo/actions on what waits on home (`home_asks_fixture.py`) answers it as the mailbox does: off home, with
   a home event, `x-home-run` / `x-home-version` on the answer, and an undo for 处理了 and 忽略.
 - Lead presentation: every message carries `bubbles` and `process` (made up from
@@ -482,11 +485,15 @@ class State(home_asks.HomeAsks):
         self.todo_items = []
         self.todo_originals = {}
         self.handoff_outage = None
+        # F342 AC-A2: kinds the phone decides by their way. Off until /dev/decision-ways, like an older gateway.
+        self.decision_routes = False
+        self.decision_reads = {}
+        self.decision_posts = []
         self.todo_manifest = [
-            {"id": "F128", "label": "线程", "badgeLabel": "Thread", "cardContractVersion": 2, "lifecycleVersion": 1, "decisionSurface": "inline_card"},
-            {"id": "F139", "label": "定时", "badgeLabel": "Schedule", "cardContractVersion": 2, "lifecycleVersion": 1, "decisionSurface": "inline_card"},
-            {"id": "F221", "label": "品味", "badgeLabel": "Taste", "cardContractVersion": 1, "lifecycleVersion": 1, "decisionSurface": "inline_card"},
-            {"id": "F225", "label": "会话交接", "badgeLabel": "Handoff", "cardContractVersion": 1, "lifecycleVersion": 1, "decisionSurface": "inline_card"},
+            {"id": "F128", "label": "线程", "badgeLabel": "Thread", "cardContractVersion": 2, "lifecycleVersion": 1, "decisionSurface": "inline_card", "decisionEndpointBase": "/api/proposals"},
+            {"id": "F139", "label": "定时", "badgeLabel": "Schedule", "cardContractVersion": 2, "lifecycleVersion": 1, "decisionSurface": "inline_card", "decisionEndpointBase": "/api/schedule-proposals"},
+            {"id": "F221", "label": "品味", "badgeLabel": "Taste", "cardContractVersion": 1, "lifecycleVersion": 1, "decisionSurface": "inline_card", "decisionEndpointBase": "/api/taste-proposals"},
+            {"id": "F225", "label": "会话交接", "badgeLabel": "Handoff", "cardContractVersion": 1, "lifecycleVersion": 1, "decisionSurface": "inline_card", "decisionEndpointBase": "/api/session-handoff"},
         ]
         self.todo_settled = []
         self.todo_handled_mentions = []
@@ -1601,6 +1608,52 @@ v.addEventListener('webkitbeginfullscreen', function () {
                 "running": running["id"],
             }
 
+    def seed_decision_ways(self):
+        """F342 AC-A2: a thread handover (full text, other threads' tasks) and an F321 correction (verdict), as the host
+        sends them: catalog entries carrying their way, pending marked as routed by the manifest, the handover's status
+        read on /v1/approvals/<kind>/<id>. Decisions are recorded for GET /dev/decision-ways."""
+        directory = os.path.join(HERE, "..", "CatCafeKit", "Tests", "CatCafeKitTests", "Fixtures")
+        now = now_ms()
+        items, reads, manifest = [], {}, []
+        for way, name in (("full-text", "handover-open"), ("verdict", "F321-open")):
+            with open(os.path.join(directory, f"decision-{way}.v1.json"), encoding="utf-8") as file:
+                fixture = json.load(file)
+            case = next(row["input"] for row in fixture["cases"] if row["input"]["name"] == name)
+            approval = case["item"]
+            approval.pop("ownerUserId", None)
+            approval.update(createdAt=now, expiresAt=now + 86400000)
+            producer, proposal_id = approval["sourceFeatureId"], approval["proposalId"]
+            manifest += [row for row in fixture["manifest"] if row["id"] == producer]
+            decision = {"approval": approval}
+            if case.get("originalCard") is not None:
+                decision["originalApprovalCard"] = case["originalCard"]
+            items.append({
+                "id": f"decision:approval:{producer}:{proposal_id}", "kind": "decision",
+                "version": f"{proposal_id}-revision-1", "group": "decisions", "threadId": "example-origin",
+                "threadTitle": "Example discussion", "catId": approval["requesterCatId"],
+                "ask": approval["summary"], "at": now, "decision": decision,
+            })
+            if case.get("statusRead") is not None:
+                read = case["statusRead"]
+                for group in (read.get("livePreview") or {}).get("otherConversations", [])[:1]:
+                    # One task carries an entrusted deployment wait, so the card says what moving it does to that wait.
+                    group["tasks"].append({"taskId": "example-task-c", "shortId": "e5f6", "title": "Example task C",
+                                           "status": "doing", "hasActiveDeploymentWait": True, "isEntrusted": True})
+                reads[f"{producer}/{proposal_id}"] = read
+        with self.lock:
+            ids = {row["id"] for row in manifest}
+            self.todo_manifest = [row for row in self.todo_manifest if row["id"] not in ids] + manifest
+            self.decision_routes = True
+            self.decision_reads = reads
+            self.decision_posts = []
+            self.todo_items = items
+            self.todo_settled = []
+            self.todo_settled_by_item_id = {}
+            self.todo_snapshot_version += 1
+            ver = self.todo_snapshot_version
+        self.emit("attention", {"snapshotVersion": ver, "generatedAt": now})
+        return {"snapshotVersion": ver}
+
     def seed_original_approvals(self, version=2, fail_first_rejection=False):
         """Serve the actual contract inputs in the owner-attention wire shape, with live timestamps."""
         directory = os.path.join(HERE, "..", "CatCafeKit", "Tests", "CatCafeKitTests", "Fixtures")
@@ -1614,7 +1667,10 @@ v.addEventListener('webkitbeginfullscreen', function () {
             approval.pop("ownerUserId", None)
             approval.update(createdAt=now, expiresAt=now + 86400000)
             proposal_id = approval["proposalId"]
-            manifest.append({"id": producer, "cardContractVersion": version, "lifecycleVersion": 1})
+            manifest.append({
+                "id": producer, "cardContractVersion": version, "lifecycleVersion": 1,
+                "decisionEndpointBase": "/api/session-handoff" if producer == "F225" else "/api/profile-updates",
+            })
             items.append({
                 "id": f"decision:approval:{producer}:{proposal_id}", "kind": "decision",
                 "version": f"{proposal_id}-revision-1", "group": "decisions", "threadId": "example-origin",
@@ -2565,6 +2621,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"requests": [r for r in STATE.requests if r["seq"] > since]})
         if parts == ["dev", "outbox"]:
             return self.phone_outbox(query.get("conversationId") or "thread_demo_main")
+        if parts == ["dev", "decision-ways"]:
+            # Read back by the test like /dev/requests, so it needs no phone key.
+            with STATE.lock:
+                return self.send_json(200, {"posts": copy.deepcopy(STATE.decision_posts)})
+        if parts == ["dev", "background-kept"]:
+            return self.background_kept()
         request_path = self.path if parts[:3] == ["v1", "home", "portraits"] and parts[-1] == "image" else url.path
         STATE.log_request("GET", request_path, None)
         if not self.authorized():
@@ -2699,7 +2761,12 @@ class Handler(BaseHTTPRequestHandler):
             with STATE.lock:
                 approvals = [copy.deepcopy(it["decision"]["approval"]) for it in STATE.todo_items if (it.get("decision") or {}).get("approval")]
                 manifest = copy.deepcopy(STATE.todo_manifest)
-            return self.send_json(200, {"items": approvals, "count": len(approvals), "manifest": manifest})
+                routed = {"x-decision-routes": "manifest"} if STATE.decision_routes else None
+            return self.send_json(200, {"items": approvals, "count": len(approvals), "manifest": manifest}, routed)
+        if len(parts) == 4 and parts[:2] == ["v1", "approvals"]:
+            with STATE.lock:
+                read = copy.deepcopy(STATE.decision_reads.get(f"{parts[2]}/{parts[3]}")) if STATE.decision_routes else None
+            return self.send_json(200, read) if read is not None else self.error(404, "NOT_FOUND", "No such approval")
         if parts == ["v1", "approval-hub", "settled", "page"]:
             limit = int(query.get("limit") or 30)
             with STATE.lock:
@@ -2813,6 +2880,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.avatar(parts[2])
         if parts == ["v1", "media"]:
             return self.media(query.get("u") or "")
+        if parts == ["v1", "background"]:
+            return self.send_json(200, background_offer())
+        if parts == ["v1", "background", "image"]:
+            return self.background_image(query.get("u") or "")
         self.error(404, "bad_request", "没有这个口")
 
     def do_POST(self):
@@ -2889,6 +2960,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {})
         if parts == ["dev", "ask-edit"]:
             return self.send_json(200 if STATE.edit_ask(body.get("id"), body.get("text") or "") else 404, {})
+        if parts == ["dev", "background"]:
+            # {"slowMs": n} holds every background picture that long; {"fail": {url: status}} answers those with that status.
+            BACKGROUND["slow_ms"] = int(body.get("slowMs", 0))
+            BACKGROUND["fail"] = dict(body.get("fail") or {})
+            return self.send_json(200, {})
         if parts == ["dev", "offline"]:
             STATE.offline_until = time.time() + float(body.get("seconds", 25))
             with STATE.lock:
@@ -2981,6 +3057,22 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {"count": len(STATE.conversations)})
         if parts == ["dev", "polish-fixtures"]:
             return self.send_json(200, STATE.seed_polish_fixtures())
+        if parts == ["dev", "decision-ways"]:
+            return self.send_json(200, STATE.seed_decision_ways())
+        if len(parts) == 5 and parts[:2] == ["v1", "approvals"] and parts[4] in ("approve", "reject"):
+            producer, proposal_id, verb = parts[2], parts[3], parts[4]
+            with STATE.lock:
+                known = STATE.decision_routes and any(row["id"] == producer for row in STATE.todo_manifest)
+                if known:
+                    STATE.decision_posts.append({"producer": producer, "id": proposal_id, "verb": verb, "body": body})
+                    read = STATE.decision_reads.get(f"{producer}/{proposal_id}")
+                    if read is not None:
+                        read["proposal"]["status"] = "approved" if verb == "approve" else "rejected"
+            if not known:
+                return self.error(404, "NOT_FOUND", "No such approval")
+            return self.send_json(200, STATE.todo_settle_proposal(
+                producer, proposal_id, "accepted" if verb == "approve" else "rejected"
+            ))
         if parts == ["dev", "original-approvals"]:
             return self.send_json(200, STATE.seed_original_approvals(
                 body.get("version", 2), body.get("failFirstRejection", False)
@@ -3440,6 +3532,36 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "private, no-store" if (work or cover) else "private, max-age=86400")
         self.end_headers()
         self.wfile.write(data)
+
+    def background_image(self, url):
+        # Like the gateway: one picture file stands for every background (--background), the thumbnail too.
+        if not ARGS.background or url not in {c["url"] for c in background_offer()["choices"]}:
+            return self.error(404, "background_not_found", "没有这张背景")
+        if BACKGROUND["slow_ms"]:
+            time.sleep(BACKGROUND["slow_ms"] / 1000)
+        if url in BACKGROUND["fail"]:
+            return self.error(int(BACKGROUND["fail"][url]), "upstream_error", "示例：网页端出错")
+        with open(ARGS.background, "rb") as f:
+            data = f.read()
+        mime = "image/webp" if ARGS.background.endswith(".webp") else "image/png" if ARGS.background.endswith(".png") else "image/jpeg"
+        self.send_response(200)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "private, max-age=86400")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def background_kept(self):
+        # Whether the app keeps a background picture on disk (`DiskStore(folder: "CatCafeBackground")`).
+        if not ARGS.sim:
+            return self.error(409, "no_sim", "start the mock with --sim <simulator udid>")
+        out = subprocess.run(["xcrun", "simctl", "get_app_container", ARGS.sim, "ai.clowder.catcafe", "data"],
+                             capture_output=True, text=True)
+        if out.returncode != 0:
+            return self.error(409, "no_app", "the app is not installed")
+        path = os.path.join(out.stdout.strip(), "Library", "Application Support", "CatCafeBackground", "picture")
+        exists = os.path.exists(path)
+        return self.send_json(200, {"exists": exists, "bytes": os.path.getsize(path) if exists else 0})
 
     # -- PR2 endpoints ----------------------------------------------------
 
@@ -4080,6 +4202,18 @@ def phone_folder():
     return os.path.join(out.stdout.strip(), "Library", "Application Support", "CatCafe-pairings", FINGERPRINT)
 
 
+BACKGROUND = {"slow_ms": 0, "fail": {}}
+
+
+def background_offer():
+    """`GET /v1/background`: with --background, the desktop shows the first of two pictures; without, none and no choices."""
+    if not ARGS.background:
+        return {"desktop": {"kind": "none"}, "choices": []}
+    choices = [{"key": "familyHome", "url": "/backgrounds/family-home-lights.webp"},
+               {"key": "cafe", "url": "/backgrounds/cafe-night.jpg"}]
+    return {"desktop": {"kind": "image", "url": choices[0]["url"], "name": "Welcome home"}, "choices": choices}
+
+
 def main():
     global ARGS, STATE, FINGERPRINT
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -4088,6 +4222,7 @@ def main():
     parser.add_argument("--ip", default=None, help="ip= in the link (default: 127.0.0.1, or the LAN IP when --bind 0.0.0.0)")
     parser.add_argument("--host-name", default="localhost", help="h= in the link, normally <mac>.local")
     parser.add_argument("--avatars", default=None, help="folder with <catId>.jpg/.png served at /v1/avatars/")
+    parser.add_argument("--background", default=None, help="a picture served for every background (/v1/background)")
     parser.add_argument("--page-size", type=int, default=10, help="page size of the full list (the gateway uses 50)")
     parser.add_argument("--cert-dir", default=os.path.join(tempfile.gettempdir(), "catcafe-devmock-cert"),
                         help="where the throwaway certificate lives (reused so pairing survives restarts)")

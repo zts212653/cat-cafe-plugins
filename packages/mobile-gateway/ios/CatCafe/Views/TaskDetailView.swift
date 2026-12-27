@@ -77,7 +77,7 @@ struct ConversationTasksSheet: View {
                     .refreshable { await load() }
                 }
             }
-            .background(Palette.surface1.ignoresSafeArea())
+            .pageBackground()
             .navigationTitle("这条线里的任务")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -264,7 +264,7 @@ struct TaskDetailView: View {
                     .refreshable { await load() }
                 }
             }
-            .background(Palette.surface1.ignoresSafeArea())
+            .pageBackground()
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if let task = detail, !task.targetThreadId.isEmpty {
                     TaskBottomComposerStrip(
