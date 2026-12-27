@@ -56,14 +56,16 @@ struct StarRow: View {
         .contentShape(Rectangle())
     }
 
-    /// That a cat is working there, when it was last spoken in, and that something is new.
+    /// That something runs there, when it was last spoken in, and that something is new. The cat is blue for a cat at work,
+    /// violet for a command that runs without one, amber for one to look at.
     @ViewBuilder private var signs: some View {
         if running {
+            let run = star.conversation.saidRun
             Text("ᓚᘏᗢ")
                 .font(.footnote)
-                .foregroundStyle(Palette.info)
+                .foregroundStyle(run.map { Palette.run($0.kind) } ?? Palette.info)
                 .lineLimit(1)
-                .accessibilityLabel(app.todo.t("threadSignalsCopy.working"))
+                .accessibilityLabel(run.map { app.todo.happening.line($0, now: nowMs) } ?? app.todo.t("threadSignalsCopy.working"))
         }
         Text(HomeWords.activityTime(activityAt, now: nowMs, copy: app.todo))
             .font(.footnote)

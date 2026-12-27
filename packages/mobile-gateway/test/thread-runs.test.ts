@@ -6,7 +6,7 @@ import test from 'node:test';
 import { parseThreadRuns } from '../src/model/thread-run.ts';
 import { DeviceRegistry } from '../src/pairing/devices.ts';
 import { call, events, until } from './https-client.ts';
-import { boot, CHILD, MAIN, MIN, now, state } from './integration-world.ts';
+import { boot, CHILD, LEARN, MAIN, MIN, now, state } from './integration-world.ts';
 
 const COMMAND = 'thread_demo_command';
 const SILENT = 'thread_demo_silent';
@@ -101,6 +101,19 @@ test("home's working list carries the same call for the slips", async (t) => {
     Object.fromEntries(home.working.map((w: any) => [w.id, w.run?.kind])),
     { [SILENT]: 'needsLook', [OVERDUE]: 'needsLook', [CHILD]: 'working', [COMMAND]: 'jobs' },
   );
+});
+
+test('wherever a conversation is shown it says so: on home, among all of them, on its own page', async (t) => {
+  const fake = world();
+  fake.executions!.push(command('job_demo_learn', LEARN, now - 5 * MIN));
+  fake.threadRuns!.push({ threadId: LEARN, kind: 'jobs', catIds: ['opus55'], job: { startedAt: now - 5 * MIN, limitMs: null, finalizing: false } });
+  const g = await start(fake);
+  t.after(g.close);
+  const kinds = (list: any[]) => Object.fromEntries(list.filter((c) => c.run).map((c) => [c.id, c.run.kind]));
+  assert.deepEqual(kinds((await g.get('/v1/home')).stars), { [LEARN]: 'jobs' });
+  const all = { [LEARN]: 'jobs', [SILENT]: 'needsLook', [OVERDUE]: 'needsLook', [CHILD]: 'working', [COMMAND]: 'jobs' };
+  assert.deepEqual(kinds((await g.get('/v1/conversations')).conversations), all);
+  assert.equal((await g.get(`/v1/conversations/${LEARN}`)).conversation.run.kind, 'jobs');
 });
 
 test('a host older than threadRuns: the running ones first as before, and no split made up here', async (t) => {
