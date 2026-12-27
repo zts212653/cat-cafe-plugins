@@ -6,13 +6,6 @@ import { parse } from 'yaml';
 
 import { buildGateSteps, LANES, laneSteps, loadArtifactToolchainEnv } from './ci-gate.mjs';
 
-test('real connector command module journey is reachable after SDK and connector builds', () => {
-  const steps = buildGateSteps();
-  const index = steps.findIndex(step => step.name === 'Connector command entrypoint parity');
-  assert.ok(index > steps.findIndex(step => step.name === 'Connector package gates'));
-  assert.equal(steps[index].command, 'node --import tsx --test scripts/connector-command-entrypoints.test.mjs');
-});
-
 const workflowText = readFileSync(
   new URL('../.github/workflows/contract-ci.yml', import.meta.url),
   'utf8',
@@ -92,18 +85,6 @@ test('machine catalog validation runs after SDK build and before final packing',
   assert.equal(steps[catalog + 1].command, 'pnpm pack:gate');
 });
 
-test('contract build precedes unit tests so artifact-consistency packs a built package', () => {
-  const steps = buildGateSteps();
-  const build = steps.findIndex(
-    (entry) => entry.name === 'Build' && entry.command === 'pnpm --filter @clowder-ai/plugin-contract build',
-  );
-  const tests = steps.findIndex(
-    (entry) => entry.name === 'Unit tests' && entry.command === 'pnpm --filter @clowder-ai/plugin-contract test',
-  );
-  assert.ok(build !== -1 && tests !== -1, 'contract build and unit test steps must exist');
-  assert.ok(build < tests, 'artifact-consistency packs packages/plugin-contract; a clean checkout has no dist until the build step');
-});
-
 test('catalog check builds workspace packages and special release targets before packing', () => {
   const command = workspacePackage.scripts['catalog:check'];
   assert.ok(
@@ -118,28 +99,6 @@ test('catalog check builds workspace packages and special release targets before
     command.includes('pnpm --filter @clowder-ai/memory-plugin run build:release'),
     'catalog check must build the release memory bundle',
   );
-});
-
-test('connector gate covers all seven connectors in the workflow order', () => {
-  const step = buildGateSteps().find((entry) => entry.name === 'Connector package gates');
-  const expected = [
-    '@clowder-ai/connector-telegram',
-    '@clowder-ai/connector-dingtalk',
-    '@clowder-ai/connector-feishu',
-    '@clowder-ai/connector-wecom-agent',
-    '@clowder-ai/connector-wecom-bot',
-    '@clowder-ai/connector-weixin',
-    '@clowder-ai/connector-xiaoyi',
-  ];
-  for (const pkg of expected) {
-    assert.ok(step.command.includes(pkg), `connector gate missing ${pkg}`);
-    const name = pkg.split('/')[1];
-    const manifest = JSON.parse(readFileSync(new URL(`../packages/${name}/package.json`, import.meta.url), 'utf8'));
-    assert.equal(manifest.scripts.test, 'node --import tsx --test src/**/*.test.ts', 'bounded gate must preserve each package test command');
-  }
-  assert.match(step.command, /typecheck; NODE_OPTIONS=/);
-  assert.ok(step.command.includes(new URL('./test-file-deadline.mjs', import.meta.url).href));
-  assert.match(step.command, /pnpm --filter "\$package" test; pnpm --filter "\$package" build/);
 });
 
 test('every package gate runs typecheck, test, lint, and build like the workflow', () => {

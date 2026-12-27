@@ -142,7 +142,7 @@ web 不自行解释分支，调用 §2.4 的同一个纯函数，输入为**已�
 
 ## 4. 插件实例
 
-完整声明直接参见 [connector-feishu/plugin.yaml](../../packages/connector-feishu/plugin.yaml) 与 [video-generation/plugin.yaml](../../packages/video-generation/plugin.yaml)，避免文档副本与候选版本漂移。
+完整声明直接参见 [connector-feishu/plugin.yaml（包已于 2026-12-26 删除）](https://github.com/zts212653/cat-cafe-plugins/blob/8903dacc68847a75397e01efc76203f87edb2b74/packages/connector-feishu/plugin.yaml) 与 [video-generation/plugin.yaml](../../packages/video-generation/plugin.yaml)，避免文档副本与候选版本漂移。
 
 - Feishu：`connectionMode` 默认 `webhook`；Webhook 分支包含必填的 `verificationToken`，WebSocket 分支不包含它。公共 `appId`/`appSecret` 始终必填。分支仅决定字段适用性，必填性仍由字段的 `required`/`requiredWhen` 决定。
 - Feishu 在 WebSocket 模式下沿用已有 webhook 跳过行为，不增加 contribution 条件引擎。

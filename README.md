@@ -19,7 +19,7 @@
 │ 输出事件流 · manifest · 双向协议      │
 ├────────────────────────────────────────────┤
 │ 插件（本仓实现）                             │
-│ 前台猫 · 桌面探针 · 语音包 · IM connectors    │
+│ 前台猫 · 桌面探针 · 语音包                    │
 └────────────────────────────────────────────┘
 ```
 
@@ -73,7 +73,7 @@ Host Broker ─────┐
 
 ## 已有插件源码
 
-`packages/` 已包含 IM 渠道、微信公众号、个人 Chrome、微信可见读取、企业工作流、GitHub、Collective、飞书纪要、视频分析/生成、GenOffice、Companion、象棋等插件。每包的 `plugin.yaml` 和 README 描述实际能力。
+`packages/` 已包含微信公众号、个人 Chrome、微信可见读取、企业工作流、GitHub、Collective、飞书纪要、视频分析/生成、GenOffice、Companion、象棋等插件。每包的 `plugin.yaml` 和 README 描述实际能力。
 
 源码存在、制品发布和兼容 Host 验收是不同状态。官方 npm 安装目录以 `catalog/catalog.json` 为准；不要把所有源码包都视为已发布或完整验收。
 

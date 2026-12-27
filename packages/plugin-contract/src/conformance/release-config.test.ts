@@ -246,33 +246,6 @@ test('SDK changes execute pull-request validation', () => {
   );
 });
 
-test('connector changes execute the aggregate package gate', () => {
-  const connectorDirectories = [
-    'connector-dingtalk',
-    'connector-feishu',
-    'connector-telegram',
-    'connector-wecom-agent',
-    'connector-wecom-bot',
-    'connector-weixin',
-    'connector-xiaoyi',
-  ];
-
-  assert.match(contractWorkflow, /^      - 'packages\/\*\*'$/m);
-  for (const directory of connectorDirectories) {
-    assert.ok(
-      localGate.includes(`'@clowder-ai/${directory}'`),
-      `local gate must gate @clowder-ai/${directory}`,
-    );
-  }
-  assert.match(localGate, /name: 'Connector package gates'/);
-  for (const script of ['typecheck', 'test', 'build']) {
-    assert.ok(
-      localGate.includes(`pnpm --filter "$package" ${script}`),
-      `connector package gates must run ${script}`,
-    );
-  }
-});
-
 test('loopback fixture changes execute pull-request validation', () => {
   assertRequiredStatusRunsTheGate();
   assert.match(

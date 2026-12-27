@@ -14,16 +14,6 @@ const workspaceSdk = JSON.parse(await readFile(join(repoRoot, 'packages/plugin-s
 const workspaceContract = JSON.parse(await readFile(join(repoRoot, 'packages/plugin-contract/package.json'), 'utf8'));
 
 
-const connectorPackages = [
-  { name: '@clowder-ai/connector-telegram', directory: 'packages/connector-telegram' },
-  { name: '@clowder-ai/connector-dingtalk', directory: 'packages/connector-dingtalk' },
-  { name: '@clowder-ai/connector-feishu', directory: 'packages/connector-feishu' },
-  { name: '@clowder-ai/connector-wecom-agent', directory: 'packages/connector-wecom-agent' },
-  { name: '@clowder-ai/connector-wecom-bot', directory: 'packages/connector-wecom-bot' },
-  { name: '@clowder-ai/connector-weixin', directory: 'packages/connector-weixin' },
-  { name: '@clowder-ai/connector-xiaoyi', directory: 'packages/connector-xiaoyi' },
-];
-
 function run(command, args, cwd) {
   const result = spawnSync(command, args, {
     cwd,
@@ -58,7 +48,7 @@ function runNpm(args, cwd) {
 
 function currentPairOverrides(sdk, contract) {
   return Object.fromEntries([
-    ...['personal-chrome-companion','weixin-mp','wechat-visible-reader','enterprise-workflow','feishu-meeting-intake',...connectorPackages.map(({name})=>name.slice('@clowder-ai/'.length))].map(name => [
+    ...['personal-chrome-companion','weixin-mp','wechat-visible-reader','enterprise-workflow','feishu-meeting-intake'].map(name => [
       `@clowder-ai/${name}`, {
         [`@clowder-ai/plugin-contract@${workspaceContract.version}`]: contract,
         [`@clowder-ai/plugin-sdk@${workspaceSdk.version}`]: { '.': sdk,
@@ -132,7 +122,6 @@ test('packed public packages install and import in a fresh npm consumer', async 
       '@clowder-ai/genoffice-docx',
       '@clowder-ai/enterprise-workflow',
       '@clowder-ai/github-operations',
-      ...connectorPackages.map(({ name }) => name),
       '@clowder-ai/xiangqi',
     ]) {
       const build = packageName === '@clowder-ai/genoffice-docx' ? 'build:renderer' : 'build';
@@ -152,7 +141,6 @@ test('packed public packages install and import in a fresh npm consumer', async 
       pack('packages/weixin-mp', packs),
       pack('packages/wechat-visible-reader', packs),
       pack('packages/genoffice-docx', packs),
-      ...connectorPackages.map(({ directory }) => pack(directory, packs)),
       enterpriseTarball,
       pack('packages/github-operations', packs),
     ];
@@ -353,7 +341,7 @@ test('packed public packages install and import in a fresh npm consumer', async 
     // retain their registry resolution and are exercised by the installation.
     const sdkBytes = await readFile(tarballs[1]);
     const contractBytes = await readFile(tarballs[0]);
-    for (const directory of ['personal-chrome-companion','weixin-mp','wechat-visible-reader','enterprise-workflow',...connectorPackages.map(({directory})=>directory.slice('packages/'.length))]) {
+    for (const directory of ['personal-chrome-companion','weixin-mp','wechat-visible-reader','enterprise-workflow']) {
       const lock = JSON.parse(await readFile(join(repoRoot,'packages',directory,'npm-shrinkwrap.json'),'utf8'));
       for (const [name, version, bytes] of [['plugin-sdk',workspaceSdk.version,sdkBytes],['plugin-contract',workspaceContract.version,contractBytes]]) {
         const entry=lock.packages[`node_modules/@clowder-ai/${name}`];
@@ -381,7 +369,6 @@ test('packed public packages install and import in a fresh npm consumer', async 
       'feishu-meeting-intake', 'personal-chrome-companion', 'video-analysis',
       'video-generation', 'weixin-mp', 'wechat-visible-reader', 'genoffice-docx',
       'enterprise-workflow', 'github-operations', 'xiangqi',
-      ...connectorPackages.map(({ name }) => name.slice('@clowder-ai/'.length)),
     ];
     for (const name of guidePackages) {
       const installedRoot = join(consumer, 'node_modules/@clowder-ai', name);
@@ -553,7 +540,6 @@ test('packed public packages install and import in a fresh npm consumer', async 
     // Resolve from each consumer rather than assuming all chose the workspace SDK.
     for (const directory of [
       'personal-chrome-companion', 'weixin-mp', 'wechat-visible-reader', 'enterprise-workflow',
-      ...connectorPackages.map(({ name }) => name.slice('@clowder-ai/'.length)),
     ]) {
       const source = JSON.parse(await readFile(join(repoRoot, 'packages', directory, 'package.json'), 'utf8'));
       const expected = source.dependencies['@clowder-ai/plugin-sdk'];
@@ -593,29 +579,6 @@ test('packed public packages install and import in a fresh npm consumer', async 
       'list',
       'the installed artifact must select the generic Host Settings rows renderer',
     );
-    for (const { name, directory } of connectorPackages) {
-      const installedRoot = join(consumer, 'node_modules', name);
-      const packageJson = JSON.parse(await readFile(join(installedRoot, 'package.json'), 'utf8'));
-      const manifestText = await readFile(join(installedRoot, 'plugin.yaml'), 'utf8');
-      const manifest = parseYaml(manifestText);
-      const manifestValidation = installedContract.validateManifest(manifest);
-      assert.equal(
-        manifestValidation.valid,
-        true,
-        manifestValidation.valid ? undefined : JSON.stringify(manifestValidation.errors),
-      );
-      assert.equal(manifest.version, packageJson.version);
-      const sourceManifest = parseYaml(await readFile(join(repoRoot, directory, 'plugin.yaml'), 'utf8'));
-      assert.equal(manifest.contractVersion, sourceManifest.contractVersion);
-      assert.equal(manifest.runtime.transport, 'builtin');
-      assert.equal(typeof manifest.runtime.entrypoint, 'string');
-      const namespace = await import(
-        pathToFileURL(join(installedRoot, manifest.runtime.entrypoint)).href
-      );
-      const entrypoint = installedSdk.requirePluginModuleEntrypoint(namespace.default);
-      const definition = entrypoint.create(manifest);
-      assert.equal(typeof definition.start, 'function');
-    }
     const videoManifestText = await readFile(
       join(consumer, 'node_modules/@clowder-ai/video-analysis/plugin.yaml'),
       'utf8',

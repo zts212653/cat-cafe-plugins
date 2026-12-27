@@ -21,7 +21,7 @@ test('conversation mapping survives a plugin restart and concurrent ingress crea
 });
 
 
-for (const directory of ['plugin-sdk','connector-dingtalk','connector-feishu','connector-telegram','connector-wecom-agent','connector-wecom-bot','connector-weixin','connector-xiaoyi','collective-connector','github-operations']) {
+for (const directory of ['plugin-sdk','collective-connector','github-operations']) {
   test(`${directory}: lost ordinary create response allows recreation and saves the successful mapping`, async () => {
     const { threadMappings: mappingsFor } = await import(new URL(`../../${directory}/src/thread-mappings.ts`, import.meta.url).href);
     let revision=0, creates=0; let value:unknown;
