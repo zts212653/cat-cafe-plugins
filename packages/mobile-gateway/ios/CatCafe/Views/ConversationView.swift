@@ -98,7 +98,7 @@ struct ConversationScreen: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
                 messages
             }
-            .background(Palette.surface1.ignoresSafeArea())
+            .pageBackground()
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
                     VStack(spacing: 0) {

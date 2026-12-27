@@ -57,7 +57,7 @@ struct TodoPanelSheet: View {
                 undoBar(undo)
             }
         }
-        .background(Palette.surface1.ignoresSafeArea())
+        .pageBackground()
         .task {
             await todo.refresh(client: app.client, fresh: false)
         }

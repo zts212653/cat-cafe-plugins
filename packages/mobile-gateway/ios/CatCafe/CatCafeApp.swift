@@ -83,7 +83,7 @@ struct RootView: View {
 
                             BottomTabBar(selection: $app.selectedTab)
                         }
-                        .background(Palette.surface1.ignoresSafeArea())
+                        .pageBackground()
                         .toolbar(.hidden, for: .navigationBar)
                         .navigationDestination(for: Route.self) { route in
                             switch route {

@@ -258,7 +258,7 @@ struct GroupView: View {
                     .padding(.top, 6)
             }
         }
-        .background(Palette.surface1.ignoresSafeArea())
+        .pageBackground()
         .navigationTitle(navigationTitle)
         .toolbar(.visible, for: .navigationBar)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { InboxButton(inToolbar: true) } }

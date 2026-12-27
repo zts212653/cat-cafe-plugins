@@ -32858,6 +32858,336 @@
         "op": "literal",
         "value": "Optional note — leave blank to ignore without waking any cat"
       }
+    },
+    "backgroundCopy.back": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "返回对话设置"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Back to conversation settings"
+      }
+    },
+    "backgroundCopy.cafe": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "Café 夜晚"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Café at night"
+      }
+    },
+    "backgroundCopy.center": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "居中"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Center"
+      }
+    },
+    "backgroundCopy.familyCloud": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "云上歇班"
+      },
+      "en": {
+        "op": "literal",
+        "value": "A day off in the clouds"
+      }
+    },
+    "backgroundCopy.familyNap": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "围着你打盹"
+      },
+      "en": {
+        "op": "literal",
+        "value": "A circle of sleepy cats"
+      }
+    },
+    "backgroundCopy.familyWindow": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "窗边陪你"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Window companions"
+      }
+    },
+    "backgroundCopy.fill": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "铺满"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Fill"
+      }
+    },
+    "backgroundCopy.global": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "所有对话的默认背景"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Default for all chats"
+      }
+    },
+    "backgroundCopy.imageFailed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "图片读取失败，请换一张 PNG、JPEG 或 WebP 图片"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Could not read the image. Choose a PNG, JPEG or WebP image."
+      }
+    },
+    "backgroundCopy.inherit": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "使用默认背景"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Use default background"
+      }
+    },
+    "backgroundCopy.loadFailed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "背景加载失败"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Could not load the background"
+      }
+    },
+    "backgroundCopy.none": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "无"
+      },
+      "en": {
+        "op": "literal",
+        "value": "None"
+      }
+    },
+    "backgroundCopy.opacity": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "浓淡"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Opacity"
+      }
+    },
+    "backgroundCopy.pin": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "置顶"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Pin"
+      }
+    },
+    "backgroundCopy.pinFailed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "没能置顶，请重试"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Couldn’t pin. Please retry."
+      }
+    },
+    "backgroundCopy.pinned": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "已置顶"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Pinned"
+      }
+    },
+    "backgroundCopy.placement": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "摆放"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Placement"
+      }
+    },
+    "backgroundCopy.readable": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "这张图在这个浓淡下，字都读得清"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Text stays readable at this opacity"
+      }
+    },
+    "backgroundCopy.retry": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "重试"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Retry"
+      }
+    },
+    "backgroundCopy.saveFailed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "背景未保存，请重试"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Background was not saved. Please retry."
+      }
+    },
+    "backgroundCopy.saving": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "保存中…"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Saving…"
+      }
+    },
+    "backgroundCopy.separate": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "某条对话想用别的图，到那条对话的「⋯ 对话设置 › 对话背景」里换，只用于那条对话。"
+      },
+      "en": {
+        "op": "literal",
+        "value": "For a different image in one chat, open its “… Conversation settings › Chat background”."
+      }
+    },
+    "backgroundCopy.study": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "主星书房"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Main planet study"
+      }
+    },
+    "backgroundCopy.sunset": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "黄昏的云"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Sunset clouds"
+      }
+    },
+    "backgroundCopy.thread": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "只用于这条对话"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Only for this chat"
+      }
+    },
+    "backgroundCopy.tile": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "平铺"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Tile"
+      }
+    },
+    "backgroundCopy.title": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "对话背景"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Chat background"
+      }
+    },
+    "backgroundCopy.upload": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "上传图片"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Upload image"
+      }
+    },
+    "backgroundCopy.uploading": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "准备图片…"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Preparing image…"
+      }
+    },
+    "backgroundCopy.warning": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "再往右，有些灰字会看不清"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Further right, some muted text may become hard to read"
+      }
     }
   }
 }

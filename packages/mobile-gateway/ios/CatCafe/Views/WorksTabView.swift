@@ -46,9 +46,9 @@ struct WorksTabView: View {
             .refreshable {
                 await loadWorks(reset: true)
             }
-            .background(Palette.surface1.ignoresSafeArea())
+            .pageBackground()
         }
-        .background(Palette.surface1.ignoresSafeArea())
+        .pageBackground()
         .toast(Binding(get: { app.toast }, set: { app.toast = $0 }))
         .task(id: queryKey) {
             // Brief debounce while typing search text so we don't flood the gateway.
