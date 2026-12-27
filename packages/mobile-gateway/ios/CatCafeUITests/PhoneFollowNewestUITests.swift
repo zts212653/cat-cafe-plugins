@@ -151,8 +151,12 @@ final class PhoneFollowNewestUITests: XCTestCase {
     /// The gateway starts again under a finger that holds the list at its top, and the list with it: the older page that
     /// waited belongs to messages no longer there, and the reader, still at the top, gets the one before the new list.
     func testAnOlderPageForAListThatStartedOverIsAskedForAnew() throws {
-        try seed("前-\(Int.random(in: 1000...9999))", 60)
+        let held = "前-\(Int.random(in: 1000...9999))"
+        try seed(held, 60)
         try open()
+        // With an event's id in hand, the phone asks to go on from there and is told that it cannot.
+        say("\(held) 第 61 句")
+        XCTAssertTrue(words("\(held) 第 61 句").waitForExistence(timeout: 8))
         let mark = "后-\(Int.random(in: 1000...9999))"
         let mock = mock!, conversation = conversation
         let before = mock.lastSeq()

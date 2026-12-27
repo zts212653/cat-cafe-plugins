@@ -4024,6 +4024,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Connection", "close")
         self.end_headers()
         self.close_connection = True
+        # First, as the gateway does: URLSession tells the app of the answer only once some of its body is there.
+        self.wfile.write(b"retry: 3000\n\n")
         STATE.play_fixture_once()
         stale = False
         with STATE.lock:
