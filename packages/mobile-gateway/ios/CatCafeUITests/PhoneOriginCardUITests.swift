@@ -41,20 +41,24 @@ final class PhoneOriginCardUITests: XCTestCase {
                        "the card he was shown, as read")
         XCTAssertEqual(posts.first?["result"] as? String, "answered")
         waitForGone(decision("accept"), message: "a decided card offers nothing more to press")
+        must(label("Approved"), 8, tag: "the result read back from the host")
+        XCTAssertFalse(label("Request handled.").exists, "the result line says it once, not the card again")
         sleep(1)
         shot("origin-02-answered")
         XCTAssertTrue(card.exists)
     }
 
-    /// The desktop answers first. The phone's answer is refused, it reads the card again and says it was handled there;
-    /// it does not send again.
+    /// The desktop approves first; he then taps Decline on the phone. The phone's answer is refused, it reads back and
+    /// shows what the host settled (Approved), never what he tapped; it does not send again.
     func testAnAnswerFromTheDesktopFirstIsReadBackNotResent() throws {
         try start()
         _ = try openRunCard()
         mock.call("POST", "dev/runtime-decisions/elsewhere", body: ["id": run])
-        decision("accept").tap()
-        must(label("Request handled."), 8, tag: "the card read again says how it ended")
-        waitForGone(label("still waiting for you"), timeout: 3, message: "no line that contradicts the card")
+        decision("decline").tap()
+        must(label("Approved"), 8, tag: "the result the host settled")
+        XCTAssertFalse(label("Declined").exists, "not the decision he tapped")
+        XCTAssertFalse(label("Request handled.").exists, "the result line says it once")
+        waitForGone(label("still waiting for you"), timeout: 3, message: "no line that contradicts the result")
         sleep(2)
         shot("origin-03-answered-elsewhere")
         let posts = try waitForPosts(count: 2)
@@ -85,6 +89,7 @@ final class PhoneOriginCardUITests: XCTestCase {
         _ = try openRunCard()
         decision("decline").tap()
         must(label("This request expired after the connection was lost."), 8, tag: "the card read again")
+        must(label("Closed without a decision"), 5, tag: "the result the host settled")
         waitForGone(label("still waiting for you"), timeout: 3, message: "no line that contradicts the card")
         sleep(1)
         shot("origin-05-waiter-gone")
@@ -97,11 +102,13 @@ final class PhoneOriginCardUITests: XCTestCase {
         _ = try openRunCard()
         decision("cancel").tap()
         waitForGone(decision("cancel"), message: "read back as decided")
+        must(label("Closed without a decision"), 8, tag: "the result read back from the host")
+        XCTAssertTrue(label("You cancelled this request.").exists, "the card says why it closed")
         sleep(3)
         shot("origin-06-reply-lost")
         let posts = try waitForPosts(count: 1)
         XCTAssertEqual(posts.count, 1, "sent once")
-        XCTAssertEqual(posts.first?["result"] as? String, "answered_reply_lost")
+        XCTAssertEqual(posts.first?["result"] as? String, "cancelled_reply_lost")
     }
 
     /// A clash shows both sides; moving a name waits for a new main name, and the name goes as typed, trimmed.

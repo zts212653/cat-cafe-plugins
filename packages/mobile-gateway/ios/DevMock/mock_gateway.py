@@ -1979,15 +1979,26 @@ figcaption{{font-size:13px;color:#5F5D57;margin-top:6px}}img{{display:block;widt
         self.emit("attention", {"snapshotVersion": ver, "generatedAt": now})
         return {"snapshotVersion": ver}
 
+    # How the host ends a provider approval answered with each kind of decision (RuntimeProviderInteractionModel) and
+    # what its approval item settles as (runtimeTerminalDisposition): its status, reason code and resolution.
+    DECISION_ENDS = {
+        "accept": ("answered", "answered", "accepted"),
+        "decline": ("declined", "user_rejected", "rejected"),
+        "cancel": ("cancelled", "user_cancelled", "closed_without_decision"),
+    }
+
     def settle_interaction(self, record, status, reason):
-        """Ends an interaction as the server's terminal CAS does: once, with the next revision."""
+        """Ends an interaction as the server's terminal CAS does: once, with the next revision. Its approval item
+        settles with it (the caller settles the To-do item outside the lock), as the host's F306 adapter lists only
+        pending interactions."""
         record["status"] = status
         record["revision"] += 1
         record["terminal"] = {"status": status, "reasonCode": reason, "settledAt": now_ms()}
         record["updatedAt"] = now_ms()
 
     def answer_elsewhere(self, proposal_id):
-        """The desktop answers first. The phone is not told, so it still shows the card it read."""
+        """The desktop approves first: the interaction is answered and its approval item settles as accepted. The phone
+        is not told, so it still shows the card it read."""
         with self.lock:
             record = (self.decision_reads.get(f"F306/{proposal_id}") or {}).get("interaction")
             if record is None or record["status"] != "pending":
@@ -1995,7 +2006,9 @@ figcaption{{font-size:13px;color:#5F5D57;margin-top:6px}}img{{display:block;widt
             self.settle_interaction(record, "answered", "answered")
             self.decision_posts.append({"producer": "F306", "id": proposal_id, "verb": "respond", "from": "desktop",
                                         "result": "answered", "revision": record["revision"]})
-            return {"revision": record["revision"]}
+            revision = record["revision"]
+        self.todo_settle_proposal("F306", proposal_id, "accepted")
+        return {"revision": revision}
 
     def respond_interaction(self, proposal_id, body):
         """POST .../respond as the server judges it: the card it was asked from, the revision read, still waiting and a
@@ -2023,16 +2036,16 @@ figcaption{{font-size:13px;color:#5F5D57;margin-top:6px}}img{{display:block;widt
             if faults.get("waiterGone"):
                 self.settle_interaction(record, "invalidated", "transport_lost")
                 post["result"] = "transport_lost"
-                return 409, {"error": "The run stopped waiting", "code": "stale"}, None
-            outcome = listed[decision_id]["outcome"]
-            self.settle_interaction(record, "answered", "answered")
-            record["response"] = {"kind": "decision", "decisionId": decision_id}
-            post["result"] = "answered"
+                return 409, {"error": "The run stopped waiting", "code": "stale"}, "closed_without_decision"
+            status, reason, resolution = self.DECISION_ENDS[listed[decision_id]["outcome"]]
+            self.settle_interaction(record, status, reason)
+            record["terminal"]["response"] = {"kind": "decision", "decisionId": decision_id}
+            post["result"] = status
             post["revision"] = record["revision"]
             if faults.pop("loseReply", False):
-                post["result"] = "answered_reply_lost"
-                return 502, {"error": "Bad gateway"}, ("accepted" if outcome == "accept" else "rejected")
-            return 200, {"interaction": copy.deepcopy(record)}, ("accepted" if outcome == "accept" else "rejected")
+                post["result"] = status + "_reply_lost"
+                return 502, {"error": "Bad gateway"}, resolution
+            return 200, {"interaction": copy.deepcopy(record)}, resolution
 
     def resolve_conflict(self, proposal_id, body):
         """POST .../resolve: the clash it was asked about, and a new main name wherever one must move."""

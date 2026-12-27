@@ -139,7 +139,13 @@ struct TodoDecisionCardView: View {
                 DecisionWayBody(item: item, card: derivation)
             }
 
-            if let notices = derivation.noticeKeys, !notices.isEmpty {
+            // Once the result line says "Approved" or "Declined", the origin card's own "handled" / "you declined" says
+            // it again; its other endings (connection lost, cancelled, restarted) say why and stay.
+            let notices = (derivation.noticeKeys ?? []).filter { key in
+                todo.receiptsByItemId[item.id] == nil
+                    || !["mailboxRuntimeCopy.terminal.handled", "mailboxRuntimeCopy.terminal.rejected"].contains(key)
+            }
+            if !notices.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(notices, id: \.self) { noticeKey in
                         Text(todo.t(noticeKey))
