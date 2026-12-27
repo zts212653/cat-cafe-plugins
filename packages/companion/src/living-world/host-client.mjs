@@ -15,6 +15,8 @@
 //   either; the Host sends it when the body opens and whenever it changes. Before the first one he lives as if it is on.
 // - Home: body-household {here, working, askedAt, deliveredAt}, counts and times of what goes on at home (visit.mjs). A Host
 //   that does not send it leaves him to his own life, as before.
+// - Surroundings: body-surroundings {dock, typing}: how high the Dock stands inside this window, and whether the owner is typing
+//   (the room of the other cats steps back). A Host without it sends nothing: no Dock, not typing.
 // - Stored fields (bridge 1.9): body-area may name the scene fields the Host stores (sceneFields). The six of bridge 1.8
 //   are written as before; box (where you moved the box, the owner 11-28 #003454) only while the latest body-area names it.
 //   A body-area without the list is an older Host: no box. The world hears the set whenever it changes.
@@ -64,7 +66,7 @@ export function createBodyHostClient({
   const setRepeat = (callback, ms) => timers.setInterval.call(globalThis, callback, ms);
   const clearRepeat = id => timers.clearInterval.call(globalThis, id);
   let mode = 'idle'; // idle → reading → saved | unsaved; stopped after stop()
-  let world; // {snapshot(), onScene(scene), onSceneLost(), onArea(width, height, standHeight?), onPreferences({behaviorEnabled}), onSceneFields(fields)}
+  let world; // {snapshot(), onScene(scene), onSceneLost(), onArea(width, height, standHeight?), onPreferences({behaviorEnabled}), onSurroundings({dock, typing}), onSceneFields(fields)}
   let fields = SCENE_FIELDS; // the fields the Host stores, as the latest body-area named them
   let sent = {}; // field → JSON of the value last sent (or read) for this body
   const carried = new Set(); // fields of reports the Host did not take
@@ -172,6 +174,8 @@ export function createBodyHostClient({
       world?.onArea(event.width, event.height, standHeight(event.standHeight));
     } else if (event.kind === 'body-preferences' && typeof event.behaviorEnabled === 'boolean') {
       world?.onPreferences({ behaviorEnabled: event.behaviorEnabled });
+    } else if (event.kind === 'body-surroundings' && count(event.dock) && typeof event.typing === 'boolean') {
+      world?.onSurroundings?.({ dock: event.dock, typing: event.typing });
     } else if (event.kind === 'body-gift' && GIFT_KINDS.includes(event.gift)) {
       world?.onGift?.(event.gift);
     } else if (event.kind === 'body-household' && typeof event.here === 'boolean' && (event.working === null || count(event.working))

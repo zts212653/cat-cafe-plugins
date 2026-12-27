@@ -46,7 +46,7 @@ export function createDirectorEngine({ data, now = () => performance.now(), stan
     const dt = prev ? Math.min(100, Math.max(0, ts - prev)) : 16; prev = ts;
     brain.advance(dt);
   }
-  function draw(ctx) { brain.render(ctx); }
+  function draw(ctx, others) { brain.render(ctx, others); }
   function renderKey() { return brain.renderKey(); }
 
   function windowRect(r) {
@@ -72,7 +72,7 @@ export function createDirectorEngine({ data, now = () => performance.now(), stan
   /** What he brings you (bring.mjs): a press on it is a call, as one on him. */
   function thingWindowRect() { return brain.ready() ? windowRect(brain.thingRect()) : null; }
   /** Where a press is his: his frame's box (the press itself is tested on his drawn pixels), the box's grip and his ball. */
-  function hitRects() { return [catWindowRect(), boxGrip(), ballWindowRect(), thingWindowRect()].filter(Boolean); }
+  function hitRects({ cat = true } = {}) { return [cat ? catWindowRect() : null, boxGrip(), ballWindowRect(), thingWindowRect()].filter(Boolean); }
   function anchorRect() { return catWindowRect(); }
   function menuHit(x, y) { return brain.ready() && brain.catHit(x, y); }
 

@@ -2415,10 +2415,12 @@ function drawBox() {
   for (const [tx, ty] of [[-1.55, -0.6], [-0.55, -1.45], [0.55, -1.45], [1.55, -0.6]]) { ctx.beginPath(); ctx.ellipse(tx * u, ty * u, u * 0.52, u * 0.62, 0, 0, Math.PI * 2); ctx.fill(); }
   ctx.restore();
 }
-function render(g) {
+/** behind: drawn on the cleared canvas before him (the room of the other cats); see: how much of him shows (your hand passing over him) */
+function render(g, { behind, see = 1 } = {}) {
   ctx = g;
   ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0); ctx.clearRect(0, 0, V.W, V.H);
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  behind?.(ctx);
   if (!ready() || !started) return;
   drawBox();      // behind him: he sits on it, or walks along the floor in front of it
   drawPapers();   // behind him and under his shadow: he sits on or next to his sheet
@@ -2426,7 +2428,7 @@ function render(g) {
   drawPlanes(false);
   if (cat.seg) { ctx.globalAlpha = cat.alpha; ctx.fillStyle = 'rgba(120,80,50,0.13)'; ctx.beginPath(); ctx.ellipse(cat.fx, (seg(cat.seg) || { y: cat.fy }).y, (WALKCLIPS.has(cat.clip) || cat.clip === 'hub-ST' ? 120 : 95) * V.k, Math.max(1.5, 11 * V.k), 0, 0, Math.PI * 2); ctx.fill(); }
   drawThings(true);   // his back to you: what he holds is on the far side of him
-  ctx.globalAlpha = cat.alpha; {
+  ctx.globalAlpha = cat.alpha * see; {
     const sy = squashY();
     if (swaying()) { const q = sway(); ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.turn); drawFrameOn(ctx, curFrame(), cat.fx - q.x, cat.fy - q.y, cat.facing, V.k); ctx.restore(); }
     else if (sy === 1) drawFrameOn(ctx, curFrame(), cat.fx, cat.fy, cat.facing, V.k);

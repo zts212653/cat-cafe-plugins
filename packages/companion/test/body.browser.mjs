@@ -19,13 +19,15 @@ test('the built body page draws him on the floor of the work area, repaints only
     const pixels = await page.evaluate(({ body: r }) => {
       const context = document.getElementById('world').getContext('2d');
       const alpha = (x, y, w, h) => { let sum = 0; const data = context.getImageData(x, y, w, h).data; for (let i = 3; i < data.length; i += 4) sum += data[i]; return sum; };
-      return { cat: alpha(r.x, r.y, r.width, r.height), sky: alpha(0, 0, 1440, 600) };
+      return { cat: alpha(r.x, r.y, r.width, r.height), sky: alpha(300, 0, 840, 600) };
     }, { body });
     assert.ok(pixels.cat > 0, 'he is drawn');
-    assert.equal(pixels.sky, 0, 'no room: everything above the floor is see-through');
+    assert.equal(pixels.sky, 0, 'no room: between the edges everything above the floor is see-through');
     await page.waitForFunction(() => window.__sent.some(command => command.kind === 'scene.report'));
     assert.deepEqual((await sent('scene.report'))[0].dirty, ['pose', 'ball', 'paper', 'hat', 'activity', 'lastSolo']);
 
+    await page.evaluate(() => window.__xxRoom().home(true));   // the other three move often enough to fill every frame
+    await page.waitForFunction(() => window.__xxRoom().cats.length === 0);
     const before = await page.evaluate(() => ({ draws: window.__draws, frames: window.__frames, renew: window.__sent.filter(c => c.kind === 'body.hit.renew').length }));
     await page.waitForTimeout(2000);
     const later = await page.evaluate(() => ({ draws: window.__draws, frames: window.__frames, renew: window.__sent.filter(c => c.kind === 'body.hit.renew').length }));
@@ -250,7 +252,7 @@ test('the paper ball in a real hand: a press on it takes it, a fling throws it, 
   const { page, errors, sent, cat } = await openBody({ kind: 'scene', status: 'found', revision: 2, snapshot });
   try {
     await page.evaluate(() => { window.__emit({ kind: 'body-preferences', behaviorEnabled: false }); window.__clips = []; });
-    const rects = (await sent('body.hit')).at(-1).rects;
+    const rects = (await page.evaluate(() => window.__own()));
     assert.equal(rects.length, 2, 'his region and his ball');
     const ball = rects[1], [x, y] = [ball.x + ball.width / 2, ball.y + ball.height / 2];
     await page.mouse.move(x, y);
