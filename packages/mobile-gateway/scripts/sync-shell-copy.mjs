@@ -22,6 +22,11 @@ export const individualKeys = new Set([
   'scheduleCopy.needsJudgment', 'scheduleCopy.status.blocked', 'scheduleCopy.status.doing', 'scheduleCopy.status.done',
   'scheduleCopy.status.todo',
 
+  // Other threads' tasks an approve can bring along (F342 AC-A2), as the desktop handover card words them.
+  'threadHandoverCopy.otherConversationsHeading', 'threadHandoverCopy.otherSelectedCount', 'threadHandoverCopy.statusTodo',
+  'threadHandoverCopy.statusDoing', 'threadHandoverCopy.statusBlocked', 'threadHandoverCopy.statusDone',
+  'threadHandoverCopy.statusCancelled', 'threadHandoverCopy.otherOrdinaryWaitNote', 'threadHandoverCopy.otherEntrustedWaitNote',
+
   // Account usage: the button that moves a family to another account.
   'quotaCopy.switchTo',
 

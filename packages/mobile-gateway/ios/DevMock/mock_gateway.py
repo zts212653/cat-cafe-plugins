@@ -26,6 +26,9 @@ Dev-only behaviour, to reach every state of the app from the simulator:
 - PUT /v1/conversations/:id/home {"onHome": bool} pins or unpins the conversation
   (homePinned everywhere it shows; a star past the first twelve folds again when
   unpinned) and pushes a home event, like the gateway's 「首页」 label.
+- POST /dev/decision-ways seeds a thread handover and an F321 correction decided by their way (F342 AC-A2): pending
+  carries `x-decision-routes: manifest`, GET /v1/approvals/<kind>/<id> reads the handover's status, POST
+  .../approve|reject settles and records its body; GET /dev/decision-ways reads what was sent.
 - POST /v1/todo/actions on what waits on home (`home_asks_fixture.py`) answers it as the mailbox does: off home, with
   a home event, `x-home-run` / `x-home-version` on the answer, and an undo for 处理了 and 忽略.
 - Lead presentation: every message carries `bubbles` and `process` (made up from
@@ -481,11 +484,15 @@ class State(home_asks.HomeAsks):
         self.todo_items = []
         self.todo_originals = {}
         self.handoff_outage = None
+        # F342 AC-A2: kinds the phone decides by their way. Off until /dev/decision-ways, like an older gateway.
+        self.decision_routes = False
+        self.decision_reads = {}
+        self.decision_posts = []
         self.todo_manifest = [
-            {"id": "F128", "label": "线程", "badgeLabel": "Thread", "cardContractVersion": 2, "lifecycleVersion": 1, "decisionSurface": "inline_card"},
-            {"id": "F139", "label": "定时", "badgeLabel": "Schedule", "cardContractVersion": 2, "lifecycleVersion": 1, "decisionSurface": "inline_card"},
-            {"id": "F221", "label": "品味", "badgeLabel": "Taste", "cardContractVersion": 1, "lifecycleVersion": 1, "decisionSurface": "inline_card"},
-            {"id": "F225", "label": "会话交接", "badgeLabel": "Handoff", "cardContractVersion": 1, "lifecycleVersion": 1, "decisionSurface": "inline_card"},
+            {"id": "F128", "label": "线程", "badgeLabel": "Thread", "cardContractVersion": 2, "lifecycleVersion": 1, "decisionSurface": "inline_card", "decisionEndpointBase": "/api/proposals"},
+            {"id": "F139", "label": "定时", "badgeLabel": "Schedule", "cardContractVersion": 2, "lifecycleVersion": 1, "decisionSurface": "inline_card", "decisionEndpointBase": "/api/schedule-proposals"},
+            {"id": "F221", "label": "品味", "badgeLabel": "Taste", "cardContractVersion": 1, "lifecycleVersion": 1, "decisionSurface": "inline_card", "decisionEndpointBase": "/api/taste-proposals"},
+            {"id": "F225", "label": "会话交接", "badgeLabel": "Handoff", "cardContractVersion": 1, "lifecycleVersion": 1, "decisionSurface": "inline_card", "decisionEndpointBase": "/api/session-handoff"},
         ]
         self.todo_settled = []
         self.todo_handled_mentions = []
@@ -1597,6 +1604,52 @@ v.addEventListener('webkitbeginfullscreen', function () {
                 "running": running["id"],
             }
 
+    def seed_decision_ways(self):
+        """F342 AC-A2: a thread handover (full text, other threads' tasks) and an F321 correction (verdict), as the host
+        sends them: catalog entries carrying their way, pending marked as routed by the manifest, the handover's status
+        read on /v1/approvals/<kind>/<id>. Decisions are recorded for GET /dev/decision-ways."""
+        directory = os.path.join(HERE, "..", "CatCafeKit", "Tests", "CatCafeKitTests", "Fixtures")
+        now = now_ms()
+        items, reads, manifest = [], {}, []
+        for way, name in (("full-text", "handover-open"), ("verdict", "F321-open")):
+            with open(os.path.join(directory, f"decision-{way}.v1.json"), encoding="utf-8") as file:
+                fixture = json.load(file)
+            case = next(row["input"] for row in fixture["cases"] if row["input"]["name"] == name)
+            approval = case["item"]
+            approval.pop("ownerUserId", None)
+            approval.update(createdAt=now, expiresAt=now + 86400000)
+            producer, proposal_id = approval["sourceFeatureId"], approval["proposalId"]
+            manifest += [row for row in fixture["manifest"] if row["id"] == producer]
+            decision = {"approval": approval}
+            if case.get("originalCard") is not None:
+                decision["originalApprovalCard"] = case["originalCard"]
+            items.append({
+                "id": f"decision:approval:{producer}:{proposal_id}", "kind": "decision",
+                "version": f"{proposal_id}-revision-1", "group": "decisions", "threadId": "example-origin",
+                "threadTitle": "Example discussion", "catId": approval["requesterCatId"],
+                "ask": approval["summary"], "at": now, "decision": decision,
+            })
+            if case.get("statusRead") is not None:
+                read = case["statusRead"]
+                for group in (read.get("livePreview") or {}).get("otherConversations", [])[:1]:
+                    # One task carries an entrusted deployment wait, so the card says what moving it does to that wait.
+                    group["tasks"].append({"taskId": "example-task-c", "shortId": "e5f6", "title": "Example task C",
+                                           "status": "doing", "hasActiveDeploymentWait": True, "isEntrusted": True})
+                reads[f"{producer}/{proposal_id}"] = read
+        with self.lock:
+            ids = {row["id"] for row in manifest}
+            self.todo_manifest = [row for row in self.todo_manifest if row["id"] not in ids] + manifest
+            self.decision_routes = True
+            self.decision_reads = reads
+            self.decision_posts = []
+            self.todo_items = items
+            self.todo_settled = []
+            self.todo_settled_by_item_id = {}
+            self.todo_snapshot_version += 1
+            ver = self.todo_snapshot_version
+        self.emit("attention", {"snapshotVersion": ver, "generatedAt": now})
+        return {"snapshotVersion": ver}
+
     def seed_original_approvals(self, version=2, fail_first_rejection=False):
         """Serve the actual contract inputs in the owner-attention wire shape, with live timestamps."""
         directory = os.path.join(HERE, "..", "CatCafeKit", "Tests", "CatCafeKitTests", "Fixtures")
@@ -1610,7 +1663,10 @@ v.addEventListener('webkitbeginfullscreen', function () {
             approval.pop("ownerUserId", None)
             approval.update(createdAt=now, expiresAt=now + 86400000)
             proposal_id = approval["proposalId"]
-            manifest.append({"id": producer, "cardContractVersion": version, "lifecycleVersion": 1})
+            manifest.append({
+                "id": producer, "cardContractVersion": version, "lifecycleVersion": 1,
+                "decisionEndpointBase": "/api/session-handoff" if producer == "F225" else "/api/profile-updates",
+            })
             items.append({
                 "id": f"decision:approval:{producer}:{proposal_id}", "kind": "decision",
                 "version": f"{proposal_id}-revision-1", "group": "decisions", "threadId": "example-origin",
@@ -2561,6 +2617,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"requests": [r for r in STATE.requests if r["seq"] > since]})
         if parts == ["dev", "outbox"]:
             return self.phone_outbox(query.get("conversationId") or "thread_demo_main")
+        if parts == ["dev", "decision-ways"]:
+            # Read back by the test like /dev/requests, so it needs no phone key.
+            with STATE.lock:
+                return self.send_json(200, {"posts": copy.deepcopy(STATE.decision_posts)})
         request_path = self.path if parts[:3] == ["v1", "home", "portraits"] and parts[-1] == "image" else url.path
         STATE.log_request("GET", request_path, None)
         if not self.authorized():
@@ -2695,7 +2755,12 @@ class Handler(BaseHTTPRequestHandler):
             with STATE.lock:
                 approvals = [copy.deepcopy(it["decision"]["approval"]) for it in STATE.todo_items if (it.get("decision") or {}).get("approval")]
                 manifest = copy.deepcopy(STATE.todo_manifest)
-            return self.send_json(200, {"items": approvals, "count": len(approvals), "manifest": manifest})
+                routed = {"x-decision-routes": "manifest"} if STATE.decision_routes else None
+            return self.send_json(200, {"items": approvals, "count": len(approvals), "manifest": manifest}, routed)
+        if len(parts) == 4 and parts[:2] == ["v1", "approvals"]:
+            with STATE.lock:
+                read = copy.deepcopy(STATE.decision_reads.get(f"{parts[2]}/{parts[3]}")) if STATE.decision_routes else None
+            return self.send_json(200, read) if read is not None else self.error(404, "NOT_FOUND", "No such approval")
         if parts == ["v1", "approval-hub", "settled", "page"]:
             limit = int(query.get("limit") or 30)
             with STATE.lock:
@@ -2977,6 +3042,22 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {"count": len(STATE.conversations)})
         if parts == ["dev", "polish-fixtures"]:
             return self.send_json(200, STATE.seed_polish_fixtures())
+        if parts == ["dev", "decision-ways"]:
+            return self.send_json(200, STATE.seed_decision_ways())
+        if len(parts) == 5 and parts[:2] == ["v1", "approvals"] and parts[4] in ("approve", "reject"):
+            producer, proposal_id, verb = parts[2], parts[3], parts[4]
+            with STATE.lock:
+                known = STATE.decision_routes and any(row["id"] == producer for row in STATE.todo_manifest)
+                if known:
+                    STATE.decision_posts.append({"producer": producer, "id": proposal_id, "verb": verb, "body": body})
+                    read = STATE.decision_reads.get(f"{producer}/{proposal_id}")
+                    if read is not None:
+                        read["proposal"]["status"] = "approved" if verb == "approve" else "rejected"
+            if not known:
+                return self.error(404, "NOT_FOUND", "No such approval")
+            return self.send_json(200, STATE.todo_settle_proposal(
+                producer, proposal_id, "accepted" if verb == "approve" else "rejected"
+            ))
         if parts == ["dev", "original-approvals"]:
             return self.send_json(200, STATE.seed_original_approvals(
                 body.get("version", 2), body.get("failFirstRejection", False)

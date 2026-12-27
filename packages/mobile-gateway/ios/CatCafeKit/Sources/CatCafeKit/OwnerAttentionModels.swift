@@ -133,6 +133,8 @@ public struct ApprovalHubItem: Codable, Sendable, Hashable {
     public let resolution: String
     public let materialization: ApprovalMaterialization
     public let round: ApprovalRoundInfo?
+    /// Its card's key points, the same words on its list item (`approval-points.ts`); not every kind gives them.
+    public let points: JSONValue?
 
     public init(
         proposalId: String,
@@ -148,7 +150,8 @@ public struct ApprovalHubItem: Codable, Sendable, Hashable {
         navigation: ApprovalNavigation,
         resolution: String,
         materialization: ApprovalMaterialization,
-        round: ApprovalRoundInfo?
+        round: ApprovalRoundInfo?,
+        points: JSONValue? = nil
     ) {
         self.proposalId = proposalId
         self.sourceFeatureId = sourceFeatureId
@@ -164,6 +167,7 @@ public struct ApprovalHubItem: Codable, Sendable, Hashable {
         self.resolution = resolution
         self.materialization = materialization
         self.round = round
+        self.points = points
     }
 
     /// Rebinds the outer snapshot's `ownerUserId` onto a host-projected `decision.approval`
@@ -185,7 +189,8 @@ public struct ApprovalHubItem: Codable, Sendable, Hashable {
             navigation: navigation,
             resolution: resolution,
             materialization: materialization,
-            round: round
+            round: round,
+            points: points
         )
     }
 
@@ -206,8 +211,9 @@ public struct ApprovalProducerManifestEntry: Codable, Sendable, Hashable, Identi
     public let label: String?
     public let cardContractVersion: Int?
     public let lifecycleVersion: Int?
-    public let decisionSurface: String?
     public let decisionEndpointBase: String?
+    /// The catalog's rule for deciding this kind (F342 #7): what it takes and which surfaces can give it.
+    public let decision: ApprovalDecisionRule?
 
     public init(
         id: String,
@@ -215,16 +221,31 @@ public struct ApprovalProducerManifestEntry: Codable, Sendable, Hashable, Identi
         label: String? = nil,
         cardContractVersion: Int? = nil,
         lifecycleVersion: Int? = nil,
-        decisionSurface: String? = nil,
-        decisionEndpointBase: String? = nil
+        decisionEndpointBase: String? = nil,
+        decision: ApprovalDecisionRule? = nil
     ) {
         self.id = id
         self.badgeLabel = badgeLabel
         self.label = label
         self.cardContractVersion = cardContractVersion
         self.lifecycleVersion = lifecycleVersion
-        self.decisionSurface = decisionSurface
         self.decisionEndpointBase = decisionEndpointBase
+        self.decision = decision
+    }
+}
+
+/// `approval-producer-catalog.ts`'s `ApprovalDecisionRule`, as the manifest carries it.
+public struct ApprovalDecisionRule: Codable, Sendable, Hashable {
+    public let input: String
+    public let conflict: String?
+    public let otherThreadTasks: String?
+    public let surfaces: [String]
+
+    public init(input: String, conflict: String? = nil, otherThreadTasks: String? = nil, surfaces: [String]) {
+        self.input = input
+        self.conflict = conflict
+        self.otherThreadTasks = otherThreadTasks
+        self.surfaces = surfaces
     }
 }
 
@@ -234,6 +255,10 @@ public struct ApprovalHubPendingResponse: Codable, Sendable {
     public let manifest: [ApprovalProducerManifestEntry]
     public let identity: JSONValue?
     public let coverage: JSONValue?
+    /// The gateway sends decisions wherever the manifest says (`x-decision-routes`); an older one does not.
+    public var decisionRoutes = false
+
+    enum CodingKeys: String, CodingKey { case items, count, manifest, identity, coverage }
 }
 
 public struct SettledApprovalHubItem: Codable, Sendable, Hashable, Identifiable {

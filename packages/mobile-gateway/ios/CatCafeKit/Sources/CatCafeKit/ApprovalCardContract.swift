@@ -1,9 +1,9 @@
 import Foundation
 
-/// Runtime version gate enforcing `approval-cards-architecture.md`:
-/// a mobile approval card renders natively ONLY when both the producer is implemented on iOS
-/// and the host's manifest `cardContractVersion` exactly equals the supported version.
-/// Any missing version (older host), mismatched version, or unimplemented producer falls back
+/// Runtime version gate enforcing `approval-cards-architecture.md`, for the kinds with a card of their own:
+/// such a card renders natively ONLY when the host's manifest `cardContractVersion` exactly equals the supported
+/// version. Every other kind is decided by its way when the phone can vouch for it (`DecisionWayContract`, F342 AC-A2).
+/// Any missing version (older host), mismatched version, or kind neither path supports falls back
 /// to read-only full text + `mobile.todo.unsupportedCardNotice`.
 public enum ApprovalCardVersionGate {
     public static let supportedVersions: [String: Int] = [
@@ -44,6 +44,8 @@ public struct ApprovalCardUIState: Codable, Sendable, Hashable {
     public let revisionSent: Bool?
     public let drifted: Bool?
     public let knownHandles: [String]?
+    /// Other threads' tasks picked to come along (`otherThreadTasks`), in the order they were picked.
+    public let picked: [String]?
 
     public init(
         verified: Bool,
@@ -54,8 +56,10 @@ public struct ApprovalCardUIState: Codable, Sendable, Hashable {
         revisionSending: Bool? = nil,
         revisionSent: Bool? = nil,
         drifted: Bool? = nil,
-        knownHandles: [String]? = nil
+        knownHandles: [String]? = nil,
+        picked: [String]? = nil
     ) {
+        self.picked = picked
         self.verified = verified
         self.now = now
         self.writeBlocked = writeBlocked
@@ -91,6 +95,8 @@ public struct ApprovalCardContractInput: Codable, Sendable {
     public let name: String
     public let item: ApprovalHubItem
     public let original: JSONValue?
+    /// The status read of a kind whose way lets other threads' tasks come along (`otherThreadTasks`, F342 AC-A2).
+    public let statusRead: JSONValue?
     public let ui: ApprovalCardUIState
     public let draft: ThreadApproveDraft?
     public let originalCard: JSONValue?
@@ -100,6 +106,7 @@ public struct ApprovalCardContractInput: Codable, Sendable {
         name: String = "",
         item: ApprovalHubItem,
         original: JSONValue?,
+        statusRead: JSONValue? = nil,
         ui: ApprovalCardUIState,
         draft: ThreadApproveDraft? = nil,
         originalCard: JSONValue? = nil,
@@ -108,6 +115,7 @@ public struct ApprovalCardContractInput: Codable, Sendable {
         self.name = name
         self.item = item
         self.original = original
+        self.statusRead = statusRead
         self.ui = ui
         self.draft = draft
         self.originalCard = originalCard
@@ -401,25 +409,20 @@ public enum ApprovalCardContract {
     private static let validWorkModes: Set<String> = [
         "subtask", "parallel", "investigation", "standalone",
     ]
-    private static let producerEndpointBases: [String: String] = [
-        "F128": "/api/proposals",
-        "F139": "/api/schedule-proposals",
-        "F221": "/api/taste-proposals",
-        "F225": "/api/session-handoff",
-        "F231": "/api/profile-updates",
-        "F260": "/api/entity-proposals",
-        "F266": "/api/eval-repair-proposals",
-        "F276": "/api/person-memory-proposals",
-        "F321": "/api/event-memory-corrections",
-    ]
-
-    /// Live app entrypoint: enforces `ApprovalCardVersionGate` against the host manifest first,
-    /// degrading unknown producers or mismatched `cardContractVersion` to read-only full text.
+    /// Live app entrypoint: enforces `ApprovalCardVersionGate` against the host manifest first. A kind with no card of
+    /// its own is decided by its way when the phone supplies it (`DecisionWayContract`, F342 AC-A2); anything else
+    /// (a mismatched `cardContractVersion`, an unknown way, a gateway that does not route by the manifest) degrades to
+    /// read-only full text.
     public static func deriveForApp(
         input: ApprovalCardContractInput,
-        manifest: [ApprovalProducerManifestEntry]
+        manifest: [ApprovalProducerManifestEntry],
+        decisionRoutes: Bool = false
     ) -> ApprovalCardDerivation {
         let producerId = input.item.sourceFeatureId
+        if let entry = DecisionWayContract.entry(for: producerId, manifest: manifest, routes: decisionRoutes),
+           let card = DecisionWayContract.derive(input, entry: entry) {
+            return card
+        }
         guard ApprovalCardVersionGate.canRenderNatively(producerId: producerId, manifest: manifest) else {
             let hostVersion = manifest.first(where: { $0.id == producerId })?.cardContractVersion ?? 0
             var fullText = input.item.detail
@@ -1368,7 +1371,8 @@ public enum ApprovalCardContract {
     public static func deriveRound(
         _ input: ApprovalRoundContractInput,
         eligibleApproveItemIds: Set<String>? = nil,
-        eligibleRevisionItemIds: Set<String>? = nil
+        eligibleRevisionItemIds: Set<String>? = nil,
+        endpointBases: [String: String] = [:]
     ) -> ApprovalRoundDerivation {
         let decidedSet = Set(input.decidedIds)
         let writingSet = Set(input.writingIds)
@@ -1481,7 +1485,8 @@ public enum ApprovalCardContract {
                     )
                 )
             }
-            guard let base = producerEndpointBases[approval.sourceFeatureId] else { return nil }
+            // Each kind's decision address comes from the host's manifest (`decisionEndpointBase`).
+            guard let base = endpointBases[approval.sourceFeatureId] else { return nil }
             return ApprovalRoundBoundRequest(
                 itemId: item.id,
                 proposalId: approval.proposalId,
@@ -1558,11 +1563,12 @@ public enum ApprovalCardContract {
         if let expiresAt = approval.expiresAt, expiresAt < Int64(Date().timeIntervalSince1970 * 1000) {
             return false
         }
-        let hasEntityConflict = approval.sourceFeatureId == "F260" && approval.detail["conflict"] != nil && approval.detail["conflict"]?.isNull == false
+        // An item waiting for a resolution chosen on its own card (the host's `awaitsResolution`) is never settled by a
+        // plain approve, whatever its kind: the host's `inlineApprovable` does not look at the conflict.
         return approval.resolution == "open"
             && approval.inlineApprovable
             && approval.decisionMode != "claim-select"
-            && !hasEntityConflict
+            && !DecisionWayContract.truthy(approval.detail["conflict"])
     }
 
     // MARK: - Small Helpers

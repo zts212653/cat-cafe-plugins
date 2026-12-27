@@ -135,7 +135,8 @@ struct TodoDecisionCardView: View {
             case "F225", "F231":
                 OriginalApprovalBody(item: item, card: derivation)
             default:
-                EmptyView()
+                // Every other native card is one decided by its way (F342 AC-A2).
+                DecisionWayBody(item: item, card: derivation)
             }
 
             if let notices = derivation.noticeKeys, !notices.isEmpty {
