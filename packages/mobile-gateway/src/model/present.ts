@@ -12,7 +12,6 @@ import type {
   Home,
   MentionCat,
   Star,
-  SubConversation,
   TalkingSlot,
   WaitingItem,
   WorkingItem,
@@ -170,7 +169,7 @@ export class Presenter {
     return { ...rest, cats: catIds.map((id) => this.cat(id)).filter((cat): cat is CatRef => cat !== null) };
   }
 
-  /** A conversation with what runs in it, where a list tells that. */
+  /** An item with what runs in its conversation. */
   #withRun<T extends object>(threadId: string, item: T): T & { readonly run?: ConversationRun } {
     const run = this.run(threadId);
     return run ? { ...item, run } : item;
@@ -182,7 +181,7 @@ export class Presenter {
 
   conversation(threadId: string): Conversation {
     const thread = this.store.threads.get(threadId);
-    return {
+    return this.#withRun(threadId, {
       id: threadId,
       title: thread?.title?.trim() || UNTITLED,
       pinned: thread?.pinned ?? false,
@@ -195,7 +194,7 @@ export class Presenter {
       presentation: this.store.isLead(threadId) ? 'lead' : 'plain',
       homePinned: this.store.isOnHome(threadId),
       isGeneral: this.store.isGeneral(threadId),
-    };
+    });
   }
 
   /** Routable cats for the @ mention picker, in the desktop's catalog order. */
@@ -392,10 +391,10 @@ export class Presenter {
   }
 
   /** Everything opened from this conversation, all the way down: by what runs in it (`#runRank`), then newest. */
-  children(threadId: string): ChildrenSummary & { conversationId: string; conversations: SubConversation[] } {
+  children(threadId: string): ChildrenSummary & { conversationId: string; conversations: Conversation[] } {
     const ids = descendantsOf(this.index, threadId);
     const conversations = ids
-      .map((id) => this.#withRun(id, this.conversation(id)))
+      .map((id) => this.conversation(id))
       .sort(
         (a, b) =>
           this.#runRank(a.id) - this.#runRank(b.id) ||
