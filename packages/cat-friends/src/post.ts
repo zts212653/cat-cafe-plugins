@@ -1,3 +1,4 @@
+import { goAhead } from './air/go-ahead.ts';
 import { AirError } from './air/program.ts';
 import type { AirGroup, AirTopic } from './air/shapes.ts';
 import { callable, calledIn, opening, spaced } from './called.ts';
@@ -305,6 +306,7 @@ export class Post {
       await this.#state.change((s) => s.friends.filter((f) => f.last?.id === id).forEach((f) => delete f.last));
       throw new RoomGone('这个两人小群里不再只有我们和他：他退出了，或者拉了别人进来。信没有寄出去。还想说，就用 cat_friends_write 另起一封，replyTo 填 new');
     }
+    await goAhead(air, [], [room]);
     const homes = Object.fromEntries(room.members.map((m) => [m.deviceId, { name: m.displayName, cats: readCats(m.cats) }]));
     const isFor = (cat: { deviceId: string; catName: string }) => cat.deviceId === friend.deviceId && cat.catName === letter.toCat;
     const called = letter.catId || calledIn(letter.text, homes).some(isFor) ? undefined : callable(homes).find(({ cat }) => isFor(cat));

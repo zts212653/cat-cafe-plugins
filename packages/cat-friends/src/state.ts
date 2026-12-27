@@ -61,8 +61,8 @@ export interface Group {
   us?: Member;
   /** Newest last. */
   asks: Ask[];
-  /** The last thing somebody else said. We hear that it called our cat only after it. */
-  heard?: Ask;
+  /** What has called our cat lately, by ID, whether he answered it or not. Each counts once. */
+  called?: string[];
   /** How often the cat may answer by himself until then. Null for as often as he is called. */
   treat?: { left: number | null; until: number };
   /** The cat has been woken for something said here, and may say this many things. */

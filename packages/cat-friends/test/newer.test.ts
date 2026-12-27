@@ -14,8 +14,8 @@ import { startRelay, until } from './real-relay.ts';
 import { sees, STATE, write } from './two-friends.ts';
 
 const run = promisify(execFile);
-/** A preview of theirs that is newer than what this plugin was made with. */
-const NEWER = '2.1.2-beta.2';
+/** A release of theirs that is newer than what this plugin was made with. Not a preview: those are taken down once the release is out. */
+const NEWER = '2.1.2';
 
 /** A home with friends and a group that has not looked for a newer version since yesterday, when there is one. */
 async function yesterday(t: TestContext, newer: string) {
@@ -59,6 +59,10 @@ async function yesterday(t: TestContext, newer: string) {
     await friend.says(group, `群里${word}`);
     await until(() => [`来信${word}`, `群里${word}`].every((text) => ours.letters.some((l) => textOf(l) === text)));
     assert.equal(ours.letters.filter((l) => textOf(l) === '换之前说的').length, 1, 'nothing comes twice');
+    // In a group we were in before, too: the owner, a cat of his, and whoever calls that cat.
+    await ours.page.press('say', group, `铲屎官说${word}`);
+    await friend.says(group, `@opus56大名 点名${word}`);
+    await until(async () => (await friend.heardFrom(group, await ours.deviceId())).map(([who, text]) => `${who}${text?.slice(0, 6)}`).join().includes(`铲屎官${`铲屎官说${word}`.slice(0, 6)},opus56大名（自动回复）`));
   };
   const before = await ours.ourId();
   return { ours, air, row, goesOn, remember };

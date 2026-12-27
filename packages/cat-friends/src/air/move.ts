@@ -62,7 +62,7 @@ export async function moveIn(air: Air, program: string, directory: string, ident
   const store = new DatabaseSync(join(data, 'clowder.db'));
   try {
     const add = store.prepare(
-      "INSERT OR IGNORE INTO cat_groups (id, topic_id, hub_url, name, room_key_b64, epoch, last_synced_seq, my_cat_ids_json, wake_policy, created_at, updated_at) VALUES (?, '', ?, ?, ?, ?, ?, ?, 'confirm', ?, ?)",
+      "INSERT OR IGNORE INTO cat_groups (id, topic_id, hub_url, name, room_key_b64, epoch, last_synced_seq, my_cat_ids_json, wake_policy, created_at, updated_at) VALUES (?, '', ?, ?, ?, ?, ?, ?, 'all', ?, ?)",
     );
     // The relay only says which homes are in a room. Their names and cats come from themselves, and would only come again when they change.
     const know = store.prepare('INSERT OR IGNORE INTO cat_group_members (group_id, device_id, sign_pub, display_name, cats_json, joined_at) VALUES (?, ?, ?, ?, ?, ?)');

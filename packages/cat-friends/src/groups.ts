@@ -8,7 +8,7 @@ import { isWritten } from './inbox.ts';
 import { partsOf } from './listen.ts';
 import { clean, cut, NAMELESS, readCats } from './names.ts';
 import { hangUp, readEnclosed, withOthers } from './pictures.ts';
-import type { Ask, Group, Member } from './state.ts';
+import type { Group, Member } from './state.ts';
 
 /** When more than this was said since we last looked, before we came in or while we were away, the rest is told in one piece. */
 const LATEST = 8;
@@ -40,9 +40,8 @@ export class Groups {
     const known = (await this.#home.state.read()).groups.find((g) => g.id === id);
     if (!known && others.length < 2) return false;
     const { air, settings, deviceId } = this.#home.running();
-    // Nobody there wakes a cat of ours over there. What calls him is for `Calls` to weigh.
     const cat = await this.#home.signedBy(settings.receptionCat);
-    if (now.wakePolicy !== 'confirm' || now.myCatIds.join() !== cat) await air.patch(`/groups/${id}`, { wakePolicy: 'confirm', myCatIds: [cat] });
+    if (now.myCatIds.join() !== cat) await air.patch(`/groups/${id}`, { myCatIds: [cat] });
     const name = clean(now.name, 48) || '猫猫群';
     if (!known) await this.#announce(id, name, others.length + 1, createdAt);
     await this.#home.state.change((s) => {
@@ -85,8 +84,8 @@ export class Groups {
     });
   }
 
-  /** Lays what was said into our conversation. `done` notes that everything up to there is read. */
-  async read({ id }: AirGroup, said: AirMessage[], done: (seq: number) => Promise<void>): Promise<void> {
+  /** Lays what was said into our conversation. `answeredBy` finds what a turn is about, and `done` notes that everything up to there is read. */
+  async read({ id }: AirGroup, said: AirMessage[], answeredBy: (turn: AirMessage) => Promise<AirMessage | undefined>, done: (seq: number) => Promise<void>): Promise<void> {
     const words = said.filter((one) => this.#wordsOf(one));
     const early = words.length > LATEST ? (words.at(-LATEST)?.seq ?? 0) : 0;
     const earlier = said.filter((one) => one.seq < early);
@@ -95,7 +94,8 @@ export class Groups {
       await done(earlier.at(-1)?.seq ?? 0);
     }
     for (const one of said.slice(earlier.length)) {
-      await this.#hear(id, one);
+      if (this.#wordsOf(one)) await this.#hear(id, one);
+      else await this.#called(id, await answeredBy(one));
       await done(one.seq);
     }
   }
@@ -138,14 +138,7 @@ export class Groups {
     const group = (await this.#home.state.read()).groups.find((g) => g.id === groupId);
     if (!group) return;
     const words = this.#wordsOf(one);
-    if (!words) {
-      // Right after what called our cat comes a note of that program, about nothing else. Or, if we had not told it yet to
-      // leave him alone, the turn of the quiet cat in his place.
-      const isCall = one.senderType === 'agent' || (one.senderType === 'system' && !one.eventMeta);
-      if (!isCall || !group.heard) return;
-      await this.calls.asked(groupId, group.heard);
-      return await this.#remember(groupId, undefined);
-    }
+    if (!words) return;
     const { text, pictures, others, ours, byCat, from, home, deviceId } = words;
     const whole = withOthers(text, others);
     await this.#home.host.messaging.send({
@@ -157,22 +150,15 @@ export class Groups {
       ...(pictures.length ? { sourceEventId: one.id, ...(whole ? { contentBlocks: [{ type: 'text', text: whole }] } : {}) } : {}),
       meta: { said: { id: one.id, from, home, face: faceKey(deviceId, from), ...(ours ? { as: byCat ? (this.#home.spokeAs.get(from) ?? OWNER) : OWNER } : {}) } },
     });
-    // Our owner can name his cat there, and that program takes it for a call. It is not one of theirs.
-    if (ours) return await this.#remember(groupId, undefined);
-    await this.#remember(groupId, { id: one.id, who: `${home}的${from}`, text: cut(text, 1_000), at: Date.now() });
-    await this.#home.state.change((s) => {
+    if (!ours) await this.#home.state.change((s) => {
       const there = s.groups.find((g) => g.id === groupId)?.homes[deviceId];
       if (there && byCat && !there.cats.slice(0, PICTURED).some((c) => c.name === from)) there.others = [...(there.others ?? []).filter((name) => name !== from), from].slice(-PICTURED);
     });
   }
 
-  /** The last thing that somebody else said, as long as it is not known to have called our cat. */
-  #remember(groupId: string, heard: Ask | undefined): Promise<void> {
-    return this.#home.state.change((s) => {
-      const group = s.groups.find((g) => g.id === groupId);
-      if (!group) return;
-      if (heard) group.heard = heard;
-      else delete group.heard;
-    });
+  /** The quiet cat in his place took a turn for this, so it called ours. Our owner can name him there too; that is not a call of theirs. */
+  async #called(groupId: string, one: AirMessage | undefined): Promise<void> {
+    const words = one && this.#wordsOf(one);
+    if (words && !words.ours) await this.calls.asked(groupId, { id: one.id, who: `${words.home}的${words.from}`, text: cut(words.text, 1_000), at: Date.now() });
   }
 }

@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { keepCopy, putBack, tidy } from './air/copies.ts';
+import { goAhead } from './air/go-ahead.ts';
 import { moveIn } from './air/move.ts';
 import { isNewer, latest, programIn, VERSION } from './air/release.ts';
 import type { AirGroup, AirPeople } from './air/shapes.ts';
@@ -142,7 +143,9 @@ export class Engine {
     await air.put('/relay/config', { relayUrl, deviceName: homeName });
     await air.patch('/friends/profile', { activated: true, displayName: homeName, acceptRequests: openDoor, lanEnabled: false });
     await air.patch('/friends/profile', { defaultCatId: await this.#home.signedBy(receptionCat) });
-    this.#home.deviceId = (await air.get<AirPeople>('/friends')).deviceId;
+    const [{ deviceId, friends }, { groups }] = await Promise.all([air.get<AirPeople>('/friends'), air.get<{ groups: AirGroup[] }>('/groups')]);
+    await goAhead(air, friends, groups);
+    this.#home.deviceId = deviceId;
   }
 
   stop(): Promise<void> {

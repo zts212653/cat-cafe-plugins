@@ -33,6 +33,7 @@ export class Befriend {
     if (theirs) return await this.settle(deviceId, true, owner);
     // A request of ours that they turned down makes room for the next one.
     await this.#home.state.change((s) => void (s.requests = s.requests.filter((r) => r.deviceId !== deviceId || !r.outcome)));
+    if (calledThere) this.#home.foundAs.set(deviceId, clean(calledThere, 48));
     const asked = await air.post<{ status: 'accepted' | 'pending' | 'queued'; request?: AirRequest }>('/friends/add', { code: friendIdOf(deviceId), note: clean(note, 120) }).catch((error) => {
       if (!(error instanceof AirError)) throw error;
       // Their "no" usually comes as they wrote it, with the same status as any other.
@@ -44,7 +45,6 @@ export class Befriend {
     if (asked.status === 'accepted') return await this.#added(deviceId);
     const name = await this.#home.state.change((s) => {
       const request = s.requests.find((r) => r.deviceId === deviceId && r.by === 'us');
-      if (request && calledThere && request.name === friendIdOf(deviceId)) request.name = clean(calledThere, 48);
       if (request && caller) request.askedIn = { threadId: caller.threadId, catId: caller.catId };
       return request?.name ?? friendIdOf(deviceId);
     });

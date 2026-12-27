@@ -2,10 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { AirGroup } from '../src/air/shapes.ts';
 import { opening } from '../src/called.ts';
-import { partsOf } from '../src/listen.ts';
 import { envelopeOf, footOf, textOf } from './fake-home.ts';
 import { asOther, openAir } from './friend-air.ts';
-import { nextSecond, noAnswerTo, placeOf, sees, twoFriends, twoStrangers, until, write } from './two-friends.ts';
+import { noAnswerTo, placeOf, sees, twoFriends, twoStrangers, until, write } from './two-friends.ts';
 
 const US = '河边的猫咖';
 const THEM = '山上的猫咖';
@@ -126,7 +125,7 @@ test('he picks which of their cats he calls, and otherwise it is the one they ar
   await until(async () => (await they.air.get<{ groups: AirGroup[] }>('/groups')).groups.length === 1);
   const room = (await they.air.get<{ groups: AirGroup[] }>('/groups')).groups[0]?.id ?? '';
   await until(async () => (await they.heardFrom(room, us)).length === 1);
-  // From here on that program notes under each message that it would have woken someone for it.
+  // From here on that program notes for each message that it would have woken someone for it.
   await they.air.patch(`/groups/${room}`, { wakePolicy: 'confirm' });
   const calling = [
     ['@砚砚 圣诞快乐', '砚砚', '@砚砚 圣诞快乐'],
@@ -144,10 +143,9 @@ test('he picks which of their cats he calls, and otherwise it is the one they ar
     ['代码是 `@砚砚你好`', '橘座', '@橘座 代码是 `@砚砚你好`'],
   ] as const;
   for (const [text] of calling) await says(text);
-  const heard = async () => (await they.read('group', room)).filter((m) => /^收到群内 @ 唤醒请求/.test(m.content) || partsOf(m.eventMeta?.title).dev === us).map((m) => (m.eventMeta ? m.content : 'wakes'));
-  await until(async () => (await heard()).filter((line) => line !== 'wakes').length === calling.length + 1);
-  await nextSecond();
-  assert.deepEqual((await heard()).slice(-2 * calling.length), calling.flatMap(([, , said]) => [said, 'wakes']));
+  await until(async () => (await they.heardFrom(room, us)).length === calling.length + 1);
+  assert.deepEqual((await they.heardFrom(room, us)).slice(1).map(([, text]) => text), calling.map(([, , said]) => said));
+  await until(async () => (await they.calledBy(room)).length === calling.length + 1);
   assert.deepEqual(ours.shown.slice(1).map((m) => envelopeOf(m)?.to), calling.map(([, to]) => to));
 });
 
