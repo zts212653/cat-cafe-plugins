@@ -77,6 +77,8 @@ export function createBackgroundRoutes(s: RouteServices) {
         choices: Promise.all(
           BACKGROUND_CHOICES.map(async (choice) => {
             const got = await fromWeb(choice.url, false);
+            // A web restarting answers 5xx: that is not knowing, and is not kept.
+            if (got.status >= 500) throw new Error(`web answered ${got.status}`);
             return got.status === 200 && imageType(got.headers) ? choice : null;
           }),
         ).then((found) => found.filter((choice): choice is BackgroundChoice => choice !== null)),
@@ -138,7 +140,14 @@ export function createBackgroundRoutes(s: RouteServices) {
   async function thumbnail(url: string): Promise<Buffer> {
     let entry = thumbs.get(url);
     if (!entry || s.now() - entry.at >= KEEP_MS) {
-      const made = { at: s.now(), image: original(url).then((picture) => s.resizeAvatar(picture.body)) };
+      const made = {
+        at: s.now(),
+        image: original(url).then((picture) =>
+          s.resizeAvatar(picture.body).catch(() => {
+            throw new HttpError(502, 'thumbnail_failed', 'Could not make a small copy of the picture');
+          }),
+        ),
+      };
       thumbs.set(url, made);
       made.image.catch(() => {
         if (thumbs.get(url) === made) thumbs.delete(url);

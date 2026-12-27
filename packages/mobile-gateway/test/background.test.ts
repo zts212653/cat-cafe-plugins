@@ -15,7 +15,7 @@ import { call } from './https-client.ts';
 const MIN = 60_000;
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]);
 
-async function boot(extra: Partial<FakeState>, web: Map<string, Buffer>) {
+async function boot(extra: Partial<FakeState>, web: Map<string, Buffer>, resizeFails = false) {
   const resized: number[] = [];
   const state: FakeState = {
     cats: [],
@@ -33,6 +33,7 @@ async function boot(extra: Partial<FakeState>, web: Map<string, Buffer>) {
   const storage = memoryStorage();
   const host = { dataPath, storage, config: { get: async () => undefined }, log: silentLog };
   const resizeAvatar = async (image: Buffer) => {
+    if (resizeFails) throw new Error('resizer timed out');
     resized.push(image.length);
     return Buffer.from(`thumb-of-${image.length}`);
   };
@@ -150,4 +151,21 @@ test('a missing picture is background_not_found; a path the host could not keep 
   }
   assert.equal((await g.get(`${image64('/backgrounds/a.jpg')}&thumb=2`)).status, 400);
   assert.equal((await g.get(`${image64('/backgrounds/a.jpg')}&size=big`)).status, 400);
+});
+
+test('a web that is restarting (5xx) is not remembered as having no pictures', async (t) => {
+  const web = new Map(BACKGROUND_CHOICES.map((c, i) => [c.url, image(i + 1)] as const));
+  const g = await boot({ webBackgroundStatus: 503 }, web);
+  t.after(g.close);
+  assert.deepEqual((await g.get('/v1/background')).body.choices, []);
+  g.state.webBackgroundStatus = undefined;
+  // Without waiting out the ten minutes: the failed look was not kept.
+  assert.equal((await g.get('/v1/background')).body.choices.length, BACKGROUND_CHOICES.length);
+});
+
+test('a thumbnail the resizer could not make is an upstream error, not a missing picture', async (t) => {
+  const g = await boot({}, new Map([['/backgrounds/sunset-clouds.jpg', image(3, 120)]]), true);
+  t.after(g.close);
+  const res = await g.get(`${image64('/backgrounds/sunset-clouds.jpg')}&thumb=1`);
+  assert.deepEqual([res.status, res.body.code], [502, 'thumbnail_failed']);
 });

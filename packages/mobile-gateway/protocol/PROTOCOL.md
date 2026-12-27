@@ -719,7 +719,8 @@ desktop's choice. Same paired-device Bearer authentication as `/v1/home`.
   `/backgrounds/<file>`, png, jpg or webp). A web picture with an upright drawing for phones is served as that drawing;
   the others as they are, for the phone to cut to its shape. An upload is read with the owner session. `thumb=1` is a
   small PNG for the picker. `cache-control: private, max-age=86400`. The host's 403, 404 or 410 is
-  `404 background_not_found`; a file that is not a picture `415 not_an_image`.
+  `404 background_not_found`; a file that is not a picture `415 not_an_image`; a small copy that could not be made
+  `502 thumbnail_failed`. A web answering 5xx while it restarts is not remembered as offering nothing.
 
 ## Dictation through the Mac recognizer
 

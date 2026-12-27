@@ -59,6 +59,8 @@ export interface FakeState {
   chatBackgrounds?: unknown;
   /** Answer `GET /api/config/chat-background` with this status instead. */
   chatBackgroundStatus?: number;
+  /** Answer every `/backgrounds/…` request of the web with this status instead (a web restarting: 503). */
+  webBackgroundStatus?: number;
   /** The next message send is stored, then the connection drops before the answer (a lost answer). */
   dropResponseAfterSendOnce?: boolean;
   /** Answer `POST /api/routing/preview` (cat-cafe routes/routing-preview.ts); default: no targets, `default_cat`. */
@@ -370,13 +372,13 @@ export async function startFakeUpstream(state: FakeState): Promise<FakeUpstream>
     const url = new URL(req.url ?? '/', 'http://fake');
     const path = url.pathname;
     const avatar = path === '/avatars/opus.png' ? PNG : state.avatars?.get(path);
-    if (avatar) {
+    if (avatar && !(state.webBackgroundStatus && path.startsWith('/backgrounds/'))) {
       res.writeHead(200, { 'content-type': 'image/png' });
       res.end(avatar);
       return;
     }
     // The web's own pictures need no session; one it does not have is its 404 page.
-    if (path.startsWith('/backgrounds/')) return json(res, 404, { error: 'Not Found' });
+    if (path.startsWith('/backgrounds/')) return json(res, state.webBackgroundStatus ?? 404, { error: 'Not Found' });
     if (path === '/api/session') {
       const token = tokenOf(req);
       if (token && valid.has(token)) return json(res, 200, { userId: 'default-user', csrfToken: `csrf-${token}` });

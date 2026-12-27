@@ -85,9 +85,7 @@ struct GeneralPickerView: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 24)
             }
-            .pageBackground()
         }
-        .pageBackground()
         .task { await loadCandidates() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("generalPicker")
