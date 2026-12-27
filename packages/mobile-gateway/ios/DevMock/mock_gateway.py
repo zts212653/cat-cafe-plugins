@@ -2007,7 +2007,8 @@ figcaption{{font-size:13px;color:#5F5D57;margin-top:6px}}img{{display:block;widt
             self.decision_posts.append({"producer": "F306", "id": proposal_id, "verb": "respond", "from": "desktop",
                                         "result": "answered", "revision": record["revision"]})
             revision = record["revision"]
-        self.todo_settle_proposal("F306", proposal_id, "accepted")
+        # Settled on the host, so his next read finds it handled; the push that would tell the phone has not come yet.
+        self.todo_settle_proposal("F306", proposal_id, "accepted", notify=False)
         return {"revision": revision}
 
     def respond_interaction(self, proposal_id, body):
@@ -2857,7 +2858,7 @@ figcaption{{font-size:13px;color:#5F5D57;margin-top:6px}}img{{display:block;widt
         self.emit("attention", {"snapshotVersion": ver, "generatedAt": now})
         return out
 
-    def todo_settle_proposal(self, feature_id, proposal_id, resolution):
+    def todo_settle_proposal(self, feature_id, proposal_id, resolution, notify=True):
         now = now_ms()
         with self.lock:
             orig = self.todo_originals.get(proposal_id)
@@ -2886,7 +2887,8 @@ figcaption{{font-size:13px;color:#5F5D57;margin-top:6px}}img{{display:block;widt
                 self.todo_settled_by_item_id[item_id] = settled_entry
             self.todo_snapshot_version += 1
             ver = self.todo_snapshot_version
-        self.emit("attention", {"snapshotVersion": ver, "generatedAt": now})
+        if notify:
+            self.emit("attention", {"snapshotVersion": ver, "generatedAt": now})
         return {"ok": True, "proposalId": proposal_id, "resolution": resolution}
 
     def todo_request_revision(self, proposal_ids, instruction):
