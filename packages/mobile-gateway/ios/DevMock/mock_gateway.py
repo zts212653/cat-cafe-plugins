@@ -2874,6 +2874,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.avatar(parts[2])
         if parts == ["v1", "media"]:
             return self.media(query.get("u") or "")
+        if parts == ["v1", "background"]:
+            return self.send_json(200, background_offer())
+        if parts == ["v1", "background", "image"]:
+            return self.background_image(query.get("u") or "")
         self.error(404, "bad_request", "没有这个口")
 
     def do_POST(self):
@@ -3518,6 +3522,20 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def background_image(self, url):
+        # Like the gateway: one picture file stands for every background (--background), the thumbnail too.
+        if not ARGS.background or url not in {c["url"] for c in background_offer()["choices"]}:
+            return self.error(404, "background_not_found", "没有这张背景")
+        with open(ARGS.background, "rb") as f:
+            data = f.read()
+        mime = "image/webp" if ARGS.background.endswith(".webp") else "image/png" if ARGS.background.endswith(".png") else "image/jpeg"
+        self.send_response(200)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "private, max-age=86400")
+        self.end_headers()
+        self.wfile.write(data)
+
     # -- PR2 endpoints ----------------------------------------------------
 
     def list_works(self, query):
@@ -4155,6 +4173,15 @@ def phone_folder():
     return os.path.join(out.stdout.strip(), "Library", "Application Support", "CatCafe-pairings", FINGERPRINT)
 
 
+def background_offer():
+    """`GET /v1/background`: with --background, the desktop shows the first of two pictures; without, none and no choices."""
+    if not ARGS.background:
+        return {"desktop": {"kind": "none"}, "choices": []}
+    choices = [{"key": "familyHome", "url": "/backgrounds/family-home-lights.webp"},
+               {"key": "cafe", "url": "/backgrounds/cafe-night.jpg"}]
+    return {"desktop": {"kind": "image", "url": choices[0]["url"], "name": "Welcome home"}, "choices": choices}
+
+
 def main():
     global ARGS, STATE, FINGERPRINT
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -4163,6 +4190,7 @@ def main():
     parser.add_argument("--ip", default=None, help="ip= in the link (default: 127.0.0.1, or the LAN IP when --bind 0.0.0.0)")
     parser.add_argument("--host-name", default="localhost", help="h= in the link, normally <mac>.local")
     parser.add_argument("--avatars", default=None, help="folder with <catId>.jpg/.png served at /v1/avatars/")
+    parser.add_argument("--background", default=None, help="a picture served for every background (/v1/background)")
     parser.add_argument("--page-size", type=int, default=10, help="page size of the full list (the gateway uses 50)")
     parser.add_argument("--cert-dir", default=os.path.join(tempfile.gettempdir(), "catcafe-devmock-cert"),
                         help="where the throwaway certificate lives (reused so pairing survives restarts)")
