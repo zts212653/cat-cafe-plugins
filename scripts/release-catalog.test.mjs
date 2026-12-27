@@ -11,6 +11,7 @@ import {
   commitAndPushCatalogBranch,
   compareSemVer,
   discoverEligiblePlugins,
+  dropDeletedPlugins,
   isExcludedPluginDirectory,
   isSupportedHostContractVersion,
   mergeReleasedArtifactsIntoCatalog,
@@ -261,7 +262,28 @@ test('discoverEligiblePlugins skips retired agent-* packages and above-ceiling c
     eligible.map((item) => item.pluginId),
     ['official.sample-home'],
   );
-  assert.equal(skipped.length, 2);
+  assert.deepEqual(
+    skipped.map((item) => item.pluginId),
+    ['official.agent-codex', 'official.memory'],
+    'a package that is not published still has its source here, so its catalog entry stays',
+  );
+});
+
+test('dropDeletedPlugins takes only the plugins whose package is gone out of the catalog', () => {
+  const entry = (pluginId) => ({ pluginId, versions: [{ version: '0.1.0' }] });
+  const baseline = {
+    schemaVersion: '1',
+    plugins: [entry('official.agent-codex'), entry('official.companion'), entry('official.connector.feishu')],
+  };
+  const before = structuredClone(baseline);
+
+  const { catalog, dropped } = dropDeletedPlugins(baseline, ['official.companion', 'official.agent-codex']);
+  assert.deepEqual(dropped, ['official.connector.feishu']);
+  assert.deepEqual(catalog.plugins, [entry('official.agent-codex'), entry('official.companion')]);
+  assert.deepEqual(baseline, before);
+
+  assert.deepEqual(dropDeletedPlugins(catalog, ['official.companion', 'official.agent-codex']).dropped, []);
+  assert.throws(() => dropDeletedPlugins(baseline, []), /no plugin packages/u);
 });
 
 test('commitAndPushCatalogBranch creates a clean catalog commit without touching the checked-out working tree', async (t) => {

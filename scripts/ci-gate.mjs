@@ -32,21 +32,9 @@ export function loadArtifactToolchainEnv(workflowText) {
   return env;
 }
 
-const CONNECTORS = [
-  '@clowder-ai/connector-telegram',
-  '@clowder-ai/connector-dingtalk',
-  '@clowder-ai/connector-feishu',
-  '@clowder-ai/connector-wecom-agent',
-  '@clowder-ai/connector-wecom-bot',
-  '@clowder-ai/connector-weixin',
-  '@clowder-ai/connector-xiaoyi',
-];
-
 function chain(pkg, scripts) {
   return scripts.map((script) => `pnpm --filter ${pkg} ${script}`).join(' && ');
 }
-
-const deadlinePreload = "'" + new URL('./test-file-deadline.mjs', import.meta.url).href.replaceAll("'", "'\\''") + "'";
 
 // One machine of Contract CI each. Together they run every step; the time a PR
 // waits is the slowest lane, so a new step belongs where there is room.
@@ -96,16 +84,7 @@ export function buildGateSteps() {
       command: 'pnpm --filter @clowder-ai/plugin-contract generate:check',
     },
     { name: 'Typecheck', lane: 'contract', command: 'pnpm --filter @clowder-ai/plugin-contract typecheck' },
-    {
-      // The artifact-consistency test packs packages/plugin-contract and
-      // compares it against the published pin, so the contract build must
-      // complete before any test step: a clean checkout has no dist yet and
-      // packing the unbuilt package would produce bytes that can never match
-      // the pin.
-      name: 'Build',
-      lane: SETUP,
-      command: 'pnpm --filter @clowder-ai/plugin-contract build',
-    },
+    { name: 'Build', lane: SETUP, command: 'pnpm --filter @clowder-ai/plugin-contract build' },
     { name: 'Unit tests', lane: 'contract', command: 'pnpm --filter @clowder-ai/plugin-contract test' },
     { name: 'SDK typecheck', lane: 'contract', command: 'pnpm --filter @clowder-ai/plugin-sdk typecheck' },
     { name: 'SDK unit tests', lane: 'contract', command: 'pnpm --filter @clowder-ai/plugin-sdk test' },
@@ -131,22 +110,11 @@ export function buildGateSteps() {
       command: chain('@clowder-ai/music-generation', ['build', 'typecheck', 'test', 'test:installed']),
     },
     {
-      name: 'Connector package gates',
-      lane: 'contract',
-      command:
-        'set -e; for package in ' +
-        CONNECTORS.join(' ') +
-        '; do pnpm --filter "$package" typecheck; NODE_OPTIONS="${NODE_OPTIONS:-} --import="' +
-        deadlinePreload +
-        ' pnpm --filter "$package" test; pnpm --filter "$package" build; done',
-    },
-    {
       name: 'Enterprise workflow package gates',
       lane: 'plugins-1',
       command: chain('@clowder-ai/enterprise-workflow', ['typecheck', 'test', 'lint', 'build']),
     },
     { name: 'Dot plugin gates', lane: 'plugins-2', command: chain('@clowder-ai/chatgpt-dot', ['typecheck', 'test', 'lint', 'build']) },
-    { name: 'Connector command entrypoint parity', lane: 'contract', command: 'node --import tsx --test scripts/connector-command-entrypoints.test.mjs' },
     { name: 'Script test coverage', lane: 'contract', command: 'node scripts/assert-script-tests-covered.mjs' },
     { name: 'Script-only unit tests', lane: 'contract', command: 'pnpm test:scripts' },
     {

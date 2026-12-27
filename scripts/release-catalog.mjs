@@ -376,12 +376,12 @@ export async function discoverEligiblePlugins(
     const manifestFile = join(packageRoot, 'plugin.yaml');
     if (!existsSync(manifestFile)) continue;
 
+    const rawManifest = parseYaml(await readFile(manifestFile, 'utf8'));
     if (isExcludedPluginDirectory(dir)) {
-      skipped.push({ dir, reason: 'retired-agent-adapter' });
+      skipped.push({ dir, pluginId: rawManifest.pluginId, reason: 'retired-agent-adapter' });
       continue;
     }
 
-    const rawManifest = parseYaml(await readFile(manifestFile, 'utf8'));
     const pkg = JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8'));
     const validation = validateManifest(rawManifest);
     assert.equal(
@@ -464,6 +464,21 @@ export function selectPluginsToPublish(eligiblePlugins, baselineCatalog) {
   }
 
   return { toPublish, unchanged };
+}
+
+/**
+ * Deleting a plugin's package from this repository takes the plugin off the
+ * market: its catalog entry goes with the next publish. Packages that are only
+ * skipped still count as present. Release archives and npm versions stay up.
+ */
+export function dropDeletedPlugins(catalog, workspacePluginIds) {
+  const present = new Set(workspacePluginIds);
+  assert.ok(present.size > 0, 'no plugin packages found; refusing to empty the catalog');
+  const dropped = catalog.plugins.filter((entry) => !present.has(entry.pluginId)).map((entry) => entry.pluginId);
+  return {
+    catalog: { ...catalog, plugins: catalog.plugins.filter((entry) => present.has(entry.pluginId)) },
+    dropped,
+  };
 }
 
 export function mergeReleasedArtifactsIntoCatalog(
@@ -918,7 +933,7 @@ async function main() {
 
   const repoRoot = defaultRepoRoot;
   const repositorySlug = values.repo;
-  const { catalog: baselineCatalog, parentCommitSha, source: baselineSource } = await readBaselineCatalog(repoRoot, {
+  const { catalog: publishedCatalog, parentCommitSha, source: baselineSource } = await readBaselineCatalog(repoRoot, {
     catalogBranch: values['catalog-branch'],
     remoteName: values.remote,
     baselinePath: values.baseline,
@@ -927,6 +942,10 @@ async function main() {
   const { eligible, skipped } = await discoverEligiblePlugins(repoRoot, {
     maxContractVersion: values['max-contract-version'],
   });
+  const { catalog: baselineCatalog, dropped } = dropDeletedPlugins(
+    publishedCatalog,
+    [...eligible, ...skipped].map((plugin) => plugin.pluginId),
+  );
   const onlyFilter = values.only
     ? new Set(values.only.split(',').map((item) => item.trim()).filter(Boolean))
     : null;
@@ -935,7 +954,7 @@ async function main() {
     : eligible;
 
   const { toPublish, unchanged } = selectPluginsToPublish(filteredEligible, baselineCatalog);
-  if (toPublish.length === 0 && parentCommitSha !== null) {
+  if (toPublish.length === 0 && dropped.length === 0 && parentCommitSha !== null) {
     process.stdout.write(
       `${JSON.stringify({
         status: 'up-to-date',
@@ -1019,11 +1038,16 @@ async function main() {
 
     let catalogCommitSha = null;
     if (values.publish) {
-      const summaryList =
-        releasedItems.length === 0
-          ? 'bootstrap catalog branch from baseline'
-          : releasedItems.map((item) => `${item.plugin.pluginId}@${item.plugin.version}`).join(', ');
-      const commitMessage = `chore(catalog): publish ${releasedItems.length} release(s) from ${headSha.slice(0, 12)}\n\nReleases: ${summaryList}`;
+      const summary = [
+        ...(releasedItems.length > 0
+          ? [`Releases: ${releasedItems.map((item) => `${item.plugin.pluginId}@${item.plugin.version}`).join(', ')}`]
+          : []),
+        ...(dropped.length > 0 ? [`Dropped, package deleted: ${dropped.join(', ')}`] : []),
+      ];
+      const commitMessage = [
+        `chore(catalog): publish ${releasedItems.length} release(s), drop ${dropped.length} plugin(s) from ${headSha.slice(0, 12)}`,
+        summary.length > 0 ? summary.join('\n') : 'Bootstrap catalog branch from baseline',
+      ].join('\n\n');
       catalogCommitSha = commitAndPushCatalogBranch(repoRoot, catalogJsonText, {
         parentCommitSha,
         remoteName: values.remote,
@@ -1042,6 +1066,7 @@ async function main() {
         publishedCount: releasedItems.length,
         unchangedCount: unchanged.length,
         skippedCount: skipped.length,
+        dropped,
         releases: releasedItems.map((item) => ({
           pluginId: item.plugin.pluginId,
           version: item.plugin.version,
