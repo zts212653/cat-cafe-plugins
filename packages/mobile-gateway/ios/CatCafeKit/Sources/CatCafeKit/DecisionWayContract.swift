@@ -5,35 +5,47 @@ import Foundation
 /// what lets the phone decide it; nothing here names a kind.
 public enum DecisionWayContract {
     /// The ways a kind without a card of its own is drawn by.
-    static let ways: Set<String> = ["verdict", "full-text"]
+    static let ways: Set<String> = ["verdict", "full-text", "origin-card"]
     /// The options of those ways the phone offers or honours; a rule with any other stays read-only here.
     static let otherThreadTasks: Set<String> = ["optional"]
     static let conflicts: Set<String> = ["resolve-on-card"]
 
     /// The manifest entry the phone decides this kind by, or nil when it shows the kind read-only: the gateway sends
     /// decisions by the manifest, the host lists the phone among the kind's surfaces (an older host does not), and the
-    /// way and every option of it are ones the phone supplies.
+    /// way and every option of it are ones the phone supplies. An origin card is answered at its producer's route, and
+    /// only through a gateway that forwards an answer (`respond` in `x-decision-verbs`).
     public static func entry(
-        for producerId: String, manifest: [ApprovalProducerManifestEntry], routes: Bool
+        for producerId: String, manifest: [ApprovalProducerManifestEntry], routes: Bool, verbs: Set<String> = []
     ) -> ApprovalProducerManifestEntry? {
         // One `/api/<name>` segment, the shape the gateway forwards (`DECISION_BASE` in decision-routes.ts).
-        func isHostApiBase(_ base: String) -> Bool { base.range(of: "^/api/[a-z0-9-]+$", options: .regularExpression) != nil }
+        func isHostApiBase(_ base: String?) -> Bool {
+            base?.range(of: "^/api/[a-z0-9-]+$", options: .regularExpression) != nil
+        }
         guard routes, ApprovalCardVersionGate.supportedVersion(for: producerId) == nil,
               let entry = manifest.first(where: { $0.id == producerId }), let rule = entry.decision,
-              let base = entry.decisionEndpointBase, isHostApiBase(base),
               rule.surfaces.contains("phone"), ways.contains(rule.input),
               rule.otherThreadTasks.map(otherThreadTasks.contains) ?? true,
               rule.conflict.map(conflicts.contains) ?? true
         else { return nil }
-        return entry
+        if rule.input == "origin-card" {
+            return verbs.contains("respond") && isHostApiBase(entry.decisionReceipt?.routePrefix) ? entry : nil
+        }
+        return isHostApiBase(entry.decisionEndpointBase) ? entry : nil
     }
 
-    /// The card, or nil when this item is shown read-only: it waits for a resolution chosen on its own card, or the full
-    /// text it is decided on did not come with it.
-    public static func derive(_ input: ApprovalCardContractInput, entry: ApprovalProducerManifestEntry) -> ApprovalCardDerivation? {
-        guard let rule = entry.decision, let base = entry.decisionEndpointBase else { return nil }
+    /// The card, or nil when this item is shown read-only: a clash the gateway cannot settle (`resolve`) or the
+    /// conflict does not fully describe, or the full text it is decided on did not come with it.
+    public static func derive(
+        _ input: ApprovalCardContractInput, entry: ApprovalProducerManifestEntry, verbs: Set<String> = []
+    ) -> ApprovalCardDerivation? {
+        guard let rule = entry.decision else { return nil }
         let item = input.item
-        if rule.conflict == "resolve-on-card", truthy(item.detail["conflict"]) { return nil }
+        if item.resolution == "open" {
+            if rule.conflict == "resolve-on-card", truthy(item.detail["conflict"]) {
+                return verbs.contains("resolve") ? entityConflict(input, entry: entry) : nil
+            }
+            if rule.input == "origin-card" { return originCard(input, entry: entry) }
+        }
         let version = entry.cardContractVersion ?? 1
         func card(
             title: String, mode: String, read: String? = nil, content: JSONValue? = nil,
@@ -52,6 +64,7 @@ public enum DecisionWayContract {
             )
             return card(title: item.summary, mode: "native", receiptKeys: words)
         }
+        guard let base = entry.decisionEndpointBase else { return nil }
         let fullText = rule.input == "full-text"
         let block = fullText ? originalBlock(item, proof: input.originalCard) : nil
         if fullText && block == nil { return nil }
@@ -156,7 +169,7 @@ public enum DecisionWayContract {
     }
 
     /// `encodeURIComponent`'s unreserved characters.
-    private static let segment = CharacterSet(
+    static let segment = CharacterSet(
         charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.!~*'()"
     )
 }

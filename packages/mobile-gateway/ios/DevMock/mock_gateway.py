@@ -29,6 +29,9 @@ Dev-only behaviour, to reach every state of the app from the simulator:
 - POST /dev/decision-ways seeds a thread handover and an F321 correction decided by their way (F342 AC-A2): pending
   carries `x-decision-routes: manifest`, GET /v1/approvals/<kind>/<id> reads the handover's status, POST
   .../approve|reject settles and records its body; GET /dev/decision-ways reads what was sent.
+- POST /dev/runtime-decisions {faults?} seeds an F306 run approval answered on its origin card and an F260 clash resolved
+  on its card (F342 AC-A2): pending adds `x-decision-verbs: respond resolve`; POST .../respond and .../resolve are judged
+  as the server judges them. POST /dev/runtime-decisions/elsewhere answers the F306 card from the desktop first.
 - POST /v1/todo/actions on what waits on home (`home_asks_fixture.py`) answers it as the mailbox does: off home, with
   a home event, `x-home-run` / `x-home-version` on the answer, and an undo for 处理了 and 忽略.
 - Lead presentation: every message carries `bubbles` and `process` (made up from
@@ -540,6 +543,9 @@ class State(home_asks.HomeAsks):
         # Avatars set with POST /dev/avatar, and every avatar request (GET /dev/avatar-asks).
         self.dev_avatars = {}
         self.avatar_asks = []
+        # F342 AC-A2: answers on an origin card and resolutions of a clash. Off until /dev/runtime-decisions.
+        self.decision_verbs = False
+        self.runtime_faults = {}
         self.todo_manifest = [
             {"id": "F128", "label": "线程", "badgeLabel": "Thread", "cardContractVersion": 2, "lifecycleVersion": 1, "decisionSurface": "inline_card", "decisionEndpointBase": "/api/proposals"},
             {"id": "F139", "label": "定时", "badgeLabel": "Schedule", "cardContractVersion": 2, "lifecycleVersion": 1, "decisionSurface": "inline_card", "decisionEndpointBase": "/api/schedule-proposals"},
@@ -1928,6 +1934,126 @@ figcaption{{font-size:13px;color:#5F5D57;margin-top:6px}}img{{display:block;widt
         self.emit("attention", {"snapshotVersion": ver, "generatedAt": now})
         return {"snapshotVersion": ver}
 
+    def seed_runtime_decisions(self, faults=None):
+        """F342 AC-A2: an F306 run approval answered on its origin card and an F260 clash resolved on its card, from the
+        host's fixtures. Pending carries `x-decision-verbs: respond resolve`; GET /v1/approvals/F306/<id> reads the
+        interaction. `faults` plays the server's answers: `unavailable` (how many 409s a passing verification failure
+        gives first), `loseReply` (the answer lands but its reply is lost: 502), `waiterGone` (the run stopped
+        waiting). Every post and how it ended is kept for GET /dev/decision-ways."""
+        directory = os.path.join(HERE, "..", "CatCafeKit", "Tests", "CatCafeKitTests", "Fixtures")
+        now = now_ms()
+        items, reads, manifest = [], {}, []
+        for way, name in (("origin-card", "origin-open"), ("conflict", "conflict-collision")):
+            with open(os.path.join(directory, f"decision-{way}.v1.json"), encoding="utf-8") as file:
+                fixture = json.load(file)
+            case = next(row["input"] for row in fixture["cases"] if row["input"]["name"] == name)
+            approval = case["item"]
+            approval.update(ownerUserId="owner_demo", createdAt=now, expiresAt=now + 86400000)
+            producer, proposal_id = approval["sourceFeatureId"], approval["proposalId"]
+            manifest += [row for row in fixture["manifest"] if row["id"] == producer]
+            items.append({
+                "id": f"decision:approval:{producer}:{proposal_id}", "kind": "decision",
+                "version": f"{proposal_id}-revision-1", "group": "decisions", "threadId": "example-origin",
+                "threadTitle": "Example discussion", "catId": approval["requesterCatId"],
+                "ask": approval["summary"], "at": now, "decision": {"approval": approval},
+            })
+            if case.get("statusRead") is not None:
+                read = case["statusRead"]
+                read["interaction"]["request"]["owner"]["userId"] = "owner_demo"
+                read["interaction"]["request"]["createdAt"] = now
+                read["interaction"]["updatedAt"] = now
+                reads[f"{producer}/{proposal_id}"] = read
+        with self.lock:
+            ids = {row["id"] for row in manifest}
+            self.todo_manifest = [row for row in self.todo_manifest if row["id"] not in ids] + manifest
+            self.decision_routes = True
+            self.decision_verbs = True
+            self.runtime_faults = dict(faults or {})
+            self.decision_reads = reads
+            self.decision_posts = []
+            self.todo_items = items
+            self.todo_settled = []
+            self.todo_settled_by_item_id = {}
+            self.todo_snapshot_version += 1
+            ver = self.todo_snapshot_version
+        self.emit("attention", {"snapshotVersion": ver, "generatedAt": now})
+        return {"snapshotVersion": ver}
+
+    def settle_interaction(self, record, status, reason):
+        """Ends an interaction as the server's terminal CAS does: once, with the next revision."""
+        record["status"] = status
+        record["revision"] += 1
+        record["terminal"] = {"status": status, "reasonCode": reason, "settledAt": now_ms()}
+        record["updatedAt"] = now_ms()
+
+    def answer_elsewhere(self, proposal_id):
+        """The desktop answers first. The phone is not told, so it still shows the card it read."""
+        with self.lock:
+            record = (self.decision_reads.get(f"F306/{proposal_id}") or {}).get("interaction")
+            if record is None or record["status"] != "pending":
+                return None
+            self.settle_interaction(record, "answered", "answered")
+            self.decision_posts.append({"producer": "F306", "id": proposal_id, "verb": "respond", "from": "desktop",
+                                        "result": "answered", "revision": record["revision"]})
+            return {"revision": record["revision"]}
+
+    def respond_interaction(self, proposal_id, body):
+        """POST .../respond as the server judges it: the card it was asked from, the revision read, still waiting and a
+        live waiter, then the one terminal CAS. Returns (status, body, settle)."""
+        with self.lock:
+            record = (self.decision_reads.get(f"F306/{proposal_id}") or {}).get("interaction")
+            post = {"producer": "F306", "id": proposal_id, "verb": "respond", "from": "phone", "body": body}
+            self.decision_posts.append(post)
+            if record is None:
+                post["result"] = "not_found"
+                return 404, {"error": "Not found"}, None
+            faults = self.runtime_faults
+            decision_id = ((body or {}).get("response") or {}).get("decisionId")
+            listed = {row["id"]: row for row in record["request"]["decisions"]}
+            if (body or {}).get("cardRef") != record["cardRef"] or decision_id not in listed:
+                post["result"] = "wrong_card"
+                return 404, {"error": "Not found"}, None
+            if faults.get("unavailable", 0) > 0:
+                faults["unavailable"] -= 1
+                post["result"] = "unavailable"
+                return 409, {"error": "Confirmation is unavailable right now", "code": "unavailable"}, None
+            if record["status"] != "pending" or body.get("expectedRevision") != record["revision"]:
+                post["result"] = "stale"
+                return 409, {"error": "This request changed", "code": "stale"}, None
+            if faults.get("waiterGone"):
+                self.settle_interaction(record, "invalidated", "transport_lost")
+                post["result"] = "transport_lost"
+                return 409, {"error": "The run stopped waiting", "code": "stale"}, None
+            outcome = listed[decision_id]["outcome"]
+            self.settle_interaction(record, "answered", "answered")
+            record["response"] = {"kind": "decision", "decisionId": decision_id}
+            post["result"] = "answered"
+            post["revision"] = record["revision"]
+            if faults.pop("loseReply", False):
+                post["result"] = "answered_reply_lost"
+                return 502, {"error": "Bad gateway"}, ("accepted" if outcome == "accept" else "rejected")
+            return 200, {"interaction": copy.deepcopy(record)}, ("accepted" if outcome == "accept" else "rejected")
+
+    def resolve_conflict(self, proposal_id, body):
+        """POST .../resolve: the clash it was asked about, and a new main name wherever one must move."""
+        with self.lock:
+            item = next((it for it in self.todo_items if it["id"] == f"decision:approval:F260:{proposal_id}"), None)
+            post = {"producer": "F260", "id": proposal_id, "verb": "resolve", "body": body}
+            self.decision_posts.append(post)
+            conflict = (((item or {}).get("decision") or {}).get("approval") or {}).get("detail", {}).get("conflict")
+            if conflict is None:
+                post["result"] = "not_found"
+                return 404, {"error": "Not found"}
+            action = (body or {}).get("action")
+            names = (body or {}).get("replacementCanonicalNames") or {}
+            needs = action in ("correct", "transfer")
+            if body.get("fingerprint") != conflict["fingerprint"] or action not in conflict["allowedActions"] \
+                    or (needs and any(not str(names.get(e, "")).strip() for e in conflict["canonicalReplacementRequiredFor"])):
+                post["result"] = "refused"
+                return 409, {"error": "Conflict changed", "code": "conflict_changed"}
+            post["result"] = "resolved"
+            return 200, {"ok": True}
+
     def seed_original_approvals(self, version=2, fail_first_rejection=False):
         """Serve the actual contract inputs in the owner-attention wire shape, with live timestamps."""
         directory = os.path.join(HERE, "..", "CatCafeKit", "Tests", "CatCafeKitTests", "Fixtures")
@@ -3136,6 +3262,8 @@ class Handler(BaseHTTPRequestHandler):
                 approvals = [copy.deepcopy(it["decision"]["approval"]) for it in STATE.todo_items if (it.get("decision") or {}).get("approval")]
                 manifest = copy.deepcopy(STATE.todo_manifest)
                 routed = {"x-decision-routes": "manifest"} if STATE.decision_routes else None
+                if routed and STATE.decision_verbs:
+                    routed["x-decision-verbs"] = "respond resolve"
             return self.send_json(200, {"items": approvals, "count": len(approvals), "manifest": manifest}, routed)
         if len(parts) == 4 and parts[:2] == ["v1", "approvals"]:
             with STATE.lock:
@@ -3455,6 +3583,24 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, STATE.seed_polish_fixtures())
         if parts == ["dev", "decision-ways"]:
             return self.send_json(200, STATE.seed_decision_ways())
+        if parts == ["dev", "runtime-decisions"]:
+            return self.send_json(200, STATE.seed_runtime_decisions(body.get("faults")))
+        if parts == ["dev", "runtime-decisions", "elsewhere"]:
+            answered = STATE.answer_elsewhere(body.get("id") or "example-f306")
+            return self.send_json(200, answered) if answered else self.error(409, "NOT_PENDING", "Not waiting")
+        if len(parts) == 5 and parts[:2] == ["v1", "approvals"] and parts[4] in ("respond", "resolve"):
+            producer, proposal_id, verb = parts[2], parts[3], parts[4]
+            known = STATE.decision_verbs and any(row["id"] == producer for row in STATE.todo_manifest)
+            if not known or (producer, verb) not in (("F306", "respond"), ("F260", "resolve")):
+                return self.error(404, "NOT_FOUND", "No such approval")
+            if verb == "respond":
+                status, reply, settle = STATE.respond_interaction(proposal_id, body)
+            else:
+                status, reply = STATE.resolve_conflict(proposal_id, body)
+                settle = "accepted" if status == 200 else None
+            if settle:
+                STATE.todo_settle_proposal(producer, proposal_id, settle)
+            return self.send_json(status, reply)
         if len(parts) == 5 and parts[:2] == ["v1", "approvals"] and parts[4] in ("approve", "reject"):
             producer, proposal_id, verb = parts[2], parts[3], parts[4]
             with STATE.lock:

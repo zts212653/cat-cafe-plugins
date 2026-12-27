@@ -19,6 +19,11 @@ struct DecisionWayBody: View {
             if let markdown = card.content?["bodyMarkdown"]?.stringValue, !markdown.isEmpty {
                 MarkdownView(text: markdown, size: .beside)
             }
+            // An origin card's whole request: the command, where it runs and why, as the card in the chat shows it.
+            if let description = card.content?["description"]?.stringValue, !description.isEmpty {
+                Text(verbatim: description).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    .accessibilityIdentifier("originCardDescription-\(card.proposalId)")
+            }
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: row.label).font(.footnote).foregroundStyle(Palette.muted)
@@ -27,6 +32,9 @@ struct DecisionWayBody: View {
             }
             if let tasks = card.content?["otherThreadTasks"], !(tasks["groups"]?.arrayValue ?? []).isEmpty {
                 otherThreadTasks(tasks)
+            }
+            if let conflict = card.content?["conflict"] {
+                EntityConflictBody(item: item, proposalId: card.proposalId, conflict: conflict)
             }
         }
         .font(.subheadline)

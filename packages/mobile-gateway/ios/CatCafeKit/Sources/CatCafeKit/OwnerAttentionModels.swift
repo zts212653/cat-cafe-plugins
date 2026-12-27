@@ -214,6 +214,8 @@ public struct ApprovalProducerManifestEntry: Codable, Sendable, Hashable, Identi
     public let decisionEndpointBase: String?
     /// The catalog's rule for deciding this kind (F342 #7): what it takes and which surfaces can give it.
     public let decision: ApprovalDecisionRule?
+    /// Where an origin card is read and answered (`routePrefix`, F342 AC-A2); other kinds use `decisionEndpointBase`.
+    public let decisionReceipt: ApprovalDecisionReceipt?
 
     public init(
         id: String,
@@ -222,7 +224,8 @@ public struct ApprovalProducerManifestEntry: Codable, Sendable, Hashable, Identi
         cardContractVersion: Int? = nil,
         lifecycleVersion: Int? = nil,
         decisionEndpointBase: String? = nil,
-        decision: ApprovalDecisionRule? = nil
+        decision: ApprovalDecisionRule? = nil,
+        decisionReceipt: ApprovalDecisionReceipt? = nil
     ) {
         self.id = id
         self.badgeLabel = badgeLabel
@@ -231,7 +234,15 @@ public struct ApprovalProducerManifestEntry: Codable, Sendable, Hashable, Identi
         self.lifecycleVersion = lifecycleVersion
         self.decisionEndpointBase = decisionEndpointBase
         self.decision = decision
+        self.decisionReceipt = decisionReceipt
     }
+}
+
+/// `approval-producer-catalog.ts`'s `decisionReceipt`, as the manifest carries it.
+public struct ApprovalDecisionReceipt: Codable, Sendable, Hashable {
+    public let routePrefix: String?
+
+    public init(routePrefix: String? = nil) { self.routePrefix = routePrefix }
 }
 
 /// `approval-producer-catalog.ts`'s `ApprovalDecisionRule`, as the manifest carries it.
@@ -257,6 +268,8 @@ public struct ApprovalHubPendingResponse: Codable, Sendable {
     public let coverage: JSONValue?
     /// The gateway sends decisions wherever the manifest says (`x-decision-routes`); an older one does not.
     public var decisionRoutes = false
+    /// The decisions past approve and reject the gateway forwards (`x-decision-verbs`: `respond`, `resolve`).
+    public var decisionVerbs: Set<String> = []
 
     enum CodingKeys: String, CodingKey { case items, count, manifest, identity, coverage }
 }

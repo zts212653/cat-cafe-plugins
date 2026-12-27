@@ -170,7 +170,9 @@ struct TodoDecisionCardView: View {
             } else if !derivation.receiptKeys.isEmpty {
                 let text = derivation.receiptKeys.map { todo.t($0) }.joined(separator: " · ")
                 receiptPill(text, isError: false, isUnconfirmed: false)
-            } else if derivation.mode == "read-only" && derivation.actions.allSatisfy({ !$0.enabled }) {
+            } else if derivation.mode == "read-only" && derivation.actions.allSatisfy({ !$0.enabled })
+                        && !(derivation.onConflict != nil && !(derivation.noticeKeys ?? []).isEmpty) {
+                // An origin card that says why it cannot be answered here needs no second line about reading it.
                 Text(todo.t("mailboxV2Copy.unconfirmedRead"))
                     .font(.footnote)
                     .foregroundStyle(Palette.warningText)
@@ -179,7 +181,7 @@ struct TodoDecisionCardView: View {
             if !derivation.actions.isEmpty
                 && !todo.decidedItemIds.contains(item.id)
                 && todo.receiptsByItemId[item.id]?.isUnconfirmed != true {
-                actionBar(derivation.actions)
+                actionBar(derivation.actions, details: Self.decisionDetails(derivation))
             }
         }
         .sheet(item: $rejectingHandoff, onDismiss: { todo.setEditing(item.id, editing: false) }) { presented in
@@ -517,36 +519,76 @@ struct TodoDecisionCardView: View {
         }
     }
 
-    private func actionBar(_ actions: [ApprovalContractAction]) -> some View {
-        HStack(spacing: 8) {
-            ForEach(actions) { action in
-                let isPrimary = action.id == "approve" || action.id == "request-revision"
-                Button {
-                    if item.decision?.approval?.sourceFeatureId == "F225" && action.id == "reject" {
-                        guard let draft = todo.handoffRejection(for: item) else { return }
-                        todo.setEditing(item.id, editing: true)
-                        rejectingHandoff = draft
-                    } else {
-                        Task { await todo.executeCardAction(action, for: item, client: app.client) }
-                    }
-                } label: {
-                    Text(todo.t(action.copyKey))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(isPrimary ? Color.white : Palette.ink)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .frame(maxWidth: .infinity)
-                        .background(
-                            isPrimary ? Palette.primary : Palette.surface2,
-                            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        )
-                        .opacity(action.enabled ? 1 : 0.45)
-                }
-                .buttonStyle(.plain)
-                .disabled(!action.enabled)
-                .accessibilityIdentifier("todoAction-\(item.decision?.approval?.proposalId ?? item.id)-\(action.id)")
+    /// What each of an origin card's decisions grants, by its action id (F342 AC-A2), shown under its button.
+    private static func decisionDetails(_ derivation: ApprovalCardDerivation) -> [String: String] {
+        var details: [String: String] = [:]
+        for decision in derivation.content?["decisions"]?.arrayValue ?? [] {
+            if let id = decision["id"]?.stringValue, let text = decision["description"]?.stringValue, !text.isEmpty {
+                details["decision:" + id] = text
             }
         }
+        return details
+    }
+
+    /// Side by side; an origin card's own decisions or a clash's resolutions (F342 AC-A2) one under another at full
+    /// width so every label reads whole, each with what it grants beneath it.
+    @ViewBuilder
+    private func actionBar(_ actions: [ApprovalContractAction], details: [String: String] = [:]) -> some View {
+        if actions.contains(where: { $0.label != nil || $0.id.hasPrefix("resolve:") }) {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(actions) { action in
+                    VStack(alignment: .leading, spacing: 4) {
+                        actionButton(action)
+                        if let detail = details[action.id] {
+                            Text(verbatim: detail)
+                                .font(.footnote)
+                                .foregroundStyle(Palette.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
+        } else {
+            HStack(spacing: 8) {
+                ForEach(actions) { action in actionButton(action) }
+            }
+        }
+    }
+
+    private func actionButton(_ action: ApprovalContractAction) -> some View {
+        // An origin card's decision looks like its outcome: accepting is the primary look, declining warns, stopping is
+        // quiet. Nothing is chosen ahead.
+        let isPrimary = action.outcome.map { $0 == "accept" } ?? (action.id == "approve" || action.id == "request-revision")
+        let declines = action.outcome == "decline"
+        return Button {
+            if item.decision?.approval?.sourceFeatureId == "F225" && action.id == "reject" {
+                guard let draft = todo.handoffRejection(for: item) else { return }
+                todo.setEditing(item.id, editing: true)
+                rejectingHandoff = draft
+            } else {
+                Task { await todo.executeCardAction(action, for: item, client: app.client) }
+            }
+        } label: {
+            Text(verbatim: action.label ?? todo.t(action.copyKey))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(isPrimary ? Color.white : declines ? Palette.critical : Palette.ink)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity)
+                .background(
+                    isPrimary ? Palette.primary : Palette.surface2,
+                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(declines ? Palette.critical : Color.clear, lineWidth: 1)
+                )
+                .opacity(action.enabled ? 1 : 0.45)
+        }
+        .buttonStyle(.plain)
+        .disabled(!action.enabled)
+        .accessibilityIdentifier("todoAction-\(item.decision?.approval?.proposalId ?? item.id)-\(action.id)")
     }
 
     private func receiptPill(_ text: String, isError: Bool, isUnconfirmed: Bool) -> some View {

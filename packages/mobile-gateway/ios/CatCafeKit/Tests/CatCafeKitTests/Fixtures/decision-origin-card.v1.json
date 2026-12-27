@@ -1,0 +1,2007 @@
+{
+  "v": 1,
+  "way": "origin-card",
+  "manifest": [
+    {
+      "id": "F306",
+      "lifecycleVersion": 1,
+      "cardContractVersion": 1,
+      "label": "运行",
+      "badgeLabel": "Runtime",
+      "colorToken": "var(--semantic-warning, #f59e0b)",
+      "decisionEndpointBase": null,
+      "decision": {
+        "input": "origin-card",
+        "surfaces": ["chat", "mailbox", "phone"]
+      },
+      "sourcePolicy": "message-required",
+      "systemOriginExemption": "server_attested",
+      "history": true,
+      "decisionReceipt": {
+        "mode": "shared-origin-thread",
+        "routePrefix": "/api/runtime-interactions"
+      },
+      "humanDispositionReasonCodes": null
+    }
+  ],
+  "cases": [
+    {
+      "input": {
+        "name": "origin-open",
+        "item": {
+          "proposalId": "example-f306",
+          "sourceFeatureId": "F306",
+          "requesterCatId": "example-cat",
+          "ownerUserId": "example-owner",
+          "createdAt": 1700000000000,
+          "inlineApprovable": false,
+          "summary": "运行这条命令？",
+          "detail": {},
+          "navigation": {
+            "state": "anchored",
+            "originRef": {
+              "kind": "message",
+              "threadId": "example-origin",
+              "messageId": "example-source"
+            },
+            "approvalCardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F306"
+            }
+          },
+          "resolution": "open",
+          "materialization": {
+            "state": "not_started"
+          }
+        },
+        "original": null,
+        "statusRead": {
+          "interaction": {
+            "request": {
+              "version": 1,
+              "interactionId": "example-f306",
+              "owner": {
+                "userId": "example-owner",
+                "threadId": "example-origin",
+                "catId": "example-cat",
+                "invocationId": "example-invocation"
+              },
+              "provider": {
+                "providerId": "codex",
+                "method": "item/commandExecution/requestApproval",
+                "requestId": 7,
+                "threadId": "example-provider-thread"
+              },
+              "createdAt": 1700000000000,
+              "title": "运行这条命令？",
+              "kind": "approval",
+              "description": "Command: pnpm test\nWorking directory: /example/repo",
+              "decisions": [
+                {
+                  "id": "accept",
+                  "label": "允许一次",
+                  "outcome": "accept"
+                },
+                {
+                  "id": "acceptForSession",
+                  "label": "本次会话允许",
+                  "outcome": "accept"
+                },
+                {
+                  "id": "acceptWithExecpolicyAmendment",
+                  "label": "允许并应用命令规则",
+                  "description": "Adds the rule `pnpm test` to the command rules.",
+                  "outcome": "accept"
+                },
+                {
+                  "id": "decline",
+                  "label": "拒绝",
+                  "outcome": "decline"
+                },
+                {
+                  "id": "cancel",
+                  "label": "拒绝并停止本轮",
+                  "outcome": "cancel"
+                }
+              ]
+            },
+            "source": {
+              "kind": "provider_request",
+              "provider": {
+                "providerId": "codex",
+                "method": "item/commandExecution/requestApproval",
+                "requestId": 7,
+                "threadId": "example-provider-thread"
+              }
+            },
+            "returnBinding": {
+              "kind": "provider_waiter"
+            },
+            "status": "pending",
+            "hostEpoch": "example-epoch",
+            "revision": 2,
+            "cardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F306",
+              "blockId": "example-runtime-block",
+              "blockDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "publishedAt": 1700000000010
+            },
+            "updatedAt": 1700000000020
+          }
+        },
+        "ui": {
+          "verified": true,
+          "now": 1700000001000
+        }
+      },
+      "expected": {
+        "producerId": "F306",
+        "cardContractVersion": 1,
+        "proposalId": "example-f306",
+        "title": "运行这条命令？",
+        "read": "/api/runtime-interactions/example-f306",
+        "fields": [],
+        "onConflict": "reread",
+        "mode": "native",
+        "content": {
+          "description": "Command: pnpm test\nWorking directory: /example/repo",
+          "decisions": [
+            {
+              "id": "accept",
+              "label": "允许一次",
+              "description": null,
+              "outcome": "accept"
+            },
+            {
+              "id": "acceptForSession",
+              "label": "本次会话允许",
+              "description": null,
+              "outcome": "accept"
+            },
+            {
+              "id": "acceptWithExecpolicyAmendment",
+              "label": "允许并应用命令规则",
+              "description": "Adds the rule `pnpm test` to the command rules.",
+              "outcome": "accept"
+            },
+            {
+              "id": "decline",
+              "label": "拒绝",
+              "description": null,
+              "outcome": "decline"
+            },
+            {
+              "id": "cancel",
+              "label": "拒绝并停止本轮",
+              "description": null,
+              "outcome": "cancel"
+            }
+          ]
+        },
+        "actions": [
+          {
+            "id": "decision:accept",
+            "enabled": true,
+            "label": "允许一次",
+            "outcome": "accept",
+            "request": {
+              "method": "POST",
+              "path": "/api/runtime-interactions/example-f306/respond",
+              "body": {
+                "cardRef": {
+                  "threadId": "example-origin",
+                  "messageId": "example-card-F306",
+                  "blockId": "example-runtime-block",
+                  "blockDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "publishedAt": 1700000000010
+                },
+                "expectedRevision": 2,
+                "response": {
+                  "kind": "decision",
+                  "decisionId": "accept"
+                }
+              }
+            }
+          },
+          {
+            "id": "decision:acceptForSession",
+            "enabled": true,
+            "label": "本次会话允许",
+            "outcome": "accept",
+            "request": {
+              "method": "POST",
+              "path": "/api/runtime-interactions/example-f306/respond",
+              "body": {
+                "cardRef": {
+                  "threadId": "example-origin",
+                  "messageId": "example-card-F306",
+                  "blockId": "example-runtime-block",
+                  "blockDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "publishedAt": 1700000000010
+                },
+                "expectedRevision": 2,
+                "response": {
+                  "kind": "decision",
+                  "decisionId": "acceptForSession"
+                }
+              }
+            }
+          },
+          {
+            "id": "decision:acceptWithExecpolicyAmendment",
+            "enabled": true,
+            "label": "允许并应用命令规则",
+            "outcome": "accept",
+            "request": {
+              "method": "POST",
+              "path": "/api/runtime-interactions/example-f306/respond",
+              "body": {
+                "cardRef": {
+                  "threadId": "example-origin",
+                  "messageId": "example-card-F306",
+                  "blockId": "example-runtime-block",
+                  "blockDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "publishedAt": 1700000000010
+                },
+                "expectedRevision": 2,
+                "response": {
+                  "kind": "decision",
+                  "decisionId": "acceptWithExecpolicyAmendment"
+                }
+              }
+            }
+          },
+          {
+            "id": "decision:decline",
+            "enabled": true,
+            "label": "拒绝",
+            "outcome": "decline",
+            "request": {
+              "method": "POST",
+              "path": "/api/runtime-interactions/example-f306/respond",
+              "body": {
+                "cardRef": {
+                  "threadId": "example-origin",
+                  "messageId": "example-card-F306",
+                  "blockId": "example-runtime-block",
+                  "blockDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "publishedAt": 1700000000010
+                },
+                "expectedRevision": 2,
+                "response": {
+                  "kind": "decision",
+                  "decisionId": "decline"
+                }
+              }
+            }
+          },
+          {
+            "id": "decision:cancel",
+            "enabled": true,
+            "label": "拒绝并停止本轮",
+            "outcome": "cancel",
+            "request": {
+              "method": "POST",
+              "path": "/api/runtime-interactions/example-f306/respond",
+              "body": {
+                "cardRef": {
+                  "threadId": "example-origin",
+                  "messageId": "example-card-F306",
+                  "blockId": "example-runtime-block",
+                  "blockDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "publishedAt": 1700000000010
+                },
+                "expectedRevision": 2,
+                "response": {
+                  "kind": "decision",
+                  "decisionId": "cancel"
+                }
+              }
+            }
+          }
+        ],
+        "receiptKeys": []
+      }
+    },
+    {
+      "input": {
+        "name": "origin-busy",
+        "item": {
+          "proposalId": "example-f306",
+          "sourceFeatureId": "F306",
+          "requesterCatId": "example-cat",
+          "ownerUserId": "example-owner",
+          "createdAt": 1700000000000,
+          "inlineApprovable": false,
+          "summary": "运行这条命令？",
+          "detail": {},
+          "navigation": {
+            "state": "anchored",
+            "originRef": {
+              "kind": "message",
+              "threadId": "example-origin",
+              "messageId": "example-source"
+            },
+            "approvalCardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F306"
+            }
+          },
+          "resolution": "open",
+          "materialization": {
+            "state": "not_started"
+          }
+        },
+        "original": null,
+        "statusRead": {
+          "interaction": {
+            "request": {
+              "version": 1,
+              "interactionId": "example-f306",
+              "owner": {
+                "userId": "example-owner",
+                "threadId": "example-origin",
+                "catId": "example-cat",
+                "invocationId": "example-invocation"
+              },
+              "provider": {
+                "providerId": "codex",
+                "method": "item/commandExecution/requestApproval",
+                "requestId": 7,
+                "threadId": "example-provider-thread"
+              },
+              "createdAt": 1700000000000,
+              "title": "运行这条命令？",
+              "kind": "approval",
+              "description": "Command: pnpm test\nWorking directory: /example/repo",
+              "decisions": [
+                {
+                  "id": "accept",
+                  "label": "允许一次",
+                  "outcome": "accept"
+                },
+                {
+                  "id": "acceptForSession",
+                  "label": "本次会话允许",
+                  "outcome": "accept"
+                },
+                {
+                  "id": "acceptWithExecpolicyAmendment",
+                  "label": "允许并应用命令规则",
+                  "description": "Adds the rule `pnpm test` to the command rules.",
+                  "outcome": "accept"
+                },
+                {
+                  "id": "decline",
+                  "label": "拒绝",
+                  "outcome": "decline"
+                },
+                {
+                  "id": "cancel",
+                  "label": "拒绝并停止本轮",
+                  "outcome": "cancel"
+                }
+              ]
+            },
+            "source": {
+              "kind": "provider_request",
+              "provider": {
+                "providerId": "codex",
+                "method": "item/commandExecution/requestApproval",
+                "requestId": 7,
+                "threadId": "example-provider-thread"
+              }
+            },
+            "returnBinding": {
+              "kind": "provider_waiter"
+            },
+            "status": "pending",
+            "hostEpoch": "example-epoch",
+            "revision": 2,
+            "cardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F306",
+              "blockId": "example-runtime-block",
+              "blockDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "publishedAt": 1700000000010
+            },
+            "updatedAt": 1700000000020
+          }
+        },
+        "ui": {
+          "verified": true,
+          "now": 1700000001000,
+          "busy": true
+        }
+      },
+      "expected": {
+        "producerId": "F306",
+        "cardContractVersion": 1,
+        "proposalId": "example-f306",
+        "title": "运行这条命令？",
+        "read": "/api/runtime-interactions/example-f306",
+        "fields": [],
+        "onConflict": "reread",
+        "mode": "native",
+        "content": {
+          "description": "Command: pnpm test\nWorking directory: /example/repo",
+          "decisions": [
+            {
+              "id": "accept",
+              "label": "允许一次",
+              "description": null,
+              "outcome": "accept"
+            },
+            {
+              "id": "acceptForSession",
+              "label": "本次会话允许",
+              "description": null,
+              "outcome": "accept"
+            },
+            {
+              "id": "acceptWithExecpolicyAmendment",
+              "label": "允许并应用命令规则",
+              "description": "Adds the rule `pnpm test` to the command rules.",
+              "outcome": "accept"
+            },
+            {
+              "id": "decline",
+              "label": "拒绝",
+              "description": null,
+              "outcome": "decline"
+            },
+            {
+              "id": "cancel",
+              "label": "拒绝并停止本轮",
+              "description": null,
+              "outcome": "cancel"
+            }
+          ]
+        },
+        "actions": [
+          {
+            "id": "decision:accept",
+            "enabled": false,
+            "label": "允许一次",
+            "outcome": "accept",
+            "request": {
+              "method": "POST",
+              "path": "/api/runtime-interactions/example-f306/respond",
+              "body": {
+                "cardRef": {
+                  "threadId": "example-origin",
+                  "messageId": "example-card-F306",
+                  "blockId": "example-runtime-block",
+                  "blockDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "publishedAt": 1700000000010
+                },
+                "expectedRevision": 2,
+                "response": {
+                  "kind": "decision",
+                  "decisionId": "accept"
+                }
+              }
+            }
+          },
+          {
+            "id": "decision:acceptForSession",
+            "enabled": false,
+            "label": "本次会话允许",
+            "outcome": "accept",
+            "request": {
+              "method": "POST",
+              "path": "/api/runtime-interactions/example-f306/respond",
+              "body": {
+                "cardRef": {
+                  "threadId": "example-origin",
+                  "messageId": "example-card-F306",
+                  "blockId": "example-runtime-block",
+                  "blockDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "publishedAt": 1700000000010
+                },
+                "expectedRevision": 2,
+                "response": {
+                  "kind": "decision",
+                  "decisionId": "acceptForSession"
+                }
+              }
+            }
+          },
+          {
+            "id": "decision:acceptWithExecpolicyAmendment",
+            "enabled": false,
+            "label": "允许并应用命令规则",
+            "outcome": "accept",
+            "request": {
+              "method": "POST",
+              "path": "/api/runtime-interactions/example-f306/respond",
+              "body": {
+                "cardRef": {
+                  "threadId": "example-origin",
+                  "messageId": "example-card-F306",
+                  "blockId": "example-runtime-block",
+                  "blockDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "publishedAt": 1700000000010
+                },
+                "expectedRevision": 2,
+                "response": {
+                  "kind": "decision",
+                  "decisionId": "acceptWithExecpolicyAmendment"
+                }
+              }
+            }
+          },
+          {
+            "id": "decision:decline",
+            "enabled": false,
+            "label": "拒绝",
+            "outcome": "decline",
+            "request": {
+              "method": "POST",
+              "path": "/api/runtime-interactions/example-f306/respond",
+              "body": {
+                "cardRef": {
+                  "threadId": "example-origin",
+                  "messageId": "example-card-F306",
+                  "blockId": "example-runtime-block",
+                  "blockDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "publishedAt": 1700000000010
+                },
+                "expectedRevision": 2,
+                "response": {
+                  "kind": "decision",
+                  "decisionId": "decline"
+                }
+              }
+            }
+          },
+          {
+            "id": "decision:cancel",
+            "enabled": false,
+            "label": "拒绝并停止本轮",
+            "outcome": "cancel",
+            "request": {
+              "method": "POST",
+              "path": "/api/runtime-interactions/example-f306/respond",
+              "body": {
+                "cardRef": {
+                  "threadId": "example-origin",
+                  "messageId": "example-card-F306",
+                  "blockId": "example-runtime-block",
+                  "blockDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "publishedAt": 1700000000010
+                },
+                "expectedRevision": 2,
+                "response": {
+                  "kind": "decision",
+                  "decisionId": "cancel"
+                }
+              }
+            }
+          }
+        ],
+        "receiptKeys": []
+      }
+    },
+    {
+      "input": {
+        "name": "origin-write-blocked",
+        "item": {
+          "proposalId": "example-f306",
+          "sourceFeatureId": "F306",
+          "requesterCatId": "example-cat",
+          "ownerUserId": "example-owner",
+          "createdAt": 1700000000000,
+          "inlineApprovable": false,
+          "summary": "运行这条命令？",
+          "detail": {},
+          "navigation": {
+            "state": "anchored",
+            "originRef": {
+              "kind": "message",
+              "threadId": "example-origin",
+              "messageId": "example-source"
+            },
+            "approvalCardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F306"
+            }
+          },
+          "resolution": "open",
+          "materialization": {
+            "state": "not_started"
+          }
+        },
+        "original": null,
+        "statusRead": {
+          "interaction": {
+            "request": {
+              "version": 1,
+              "interactionId": "example-f306",
+              "owner": {
+                "userId": "example-owner",
+                "threadId": "example-origin",
+                "catId": "example-cat",
+                "invocationId": "example-invocation"
+              },
+              "provider": {
+                "providerId": "codex",
+                "method": "item/commandExecution/requestApproval",
+                "requestId": 7,
+                "threadId": "example-provider-thread"
+              },
+              "createdAt": 1700000000000,
+              "title": "运行这条命令？",
+              "kind": "approval",
+              "description": "Command: pnpm test\nWorking directory: /example/repo",
+              "decisions": [
+                {
+                  "id": "accept",
+                  "label": "允许一次",
+                  "outcome": "accept"
+                },
+                {
+                  "id": "acceptForSession",
+                  "label": "本次会话允许",
+                  "outcome": "accept"
+                },
+                {
+                  "id": "acceptWithExecpolicyAmendment",
+                  "label": "允许并应用命令规则",
+                  "description": "Adds the rule `pnpm test` to the command rules.",
+                  "outcome": "accept"
+                },
+                {
+                  "id": "decline",
+                  "label": "拒绝",
+                  "outcome": "decline"
+                },
+                {
+                  "id": "cancel",
+                  "label": "拒绝并停止本轮",
+                  "outcome": "cancel"
+                }
+              ]
+            },
+            "source": {
+              "kind": "provider_request",
+              "provider": {
+                "providerId": "codex",
+                "method": "item/commandExecution/requestApproval",
+                "requestId": 7,
+                "threadId": "example-provider-thread"
+              }
+            },
+            "returnBinding": {
+              "kind": "provider_waiter"
+            },
+            "status": "pending",
+            "hostEpoch": "example-epoch",
+            "revision": 2,
+            "cardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F306",
+              "blockId": "example-runtime-block",
+              "blockDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "publishedAt": 1700000000010
+            },
+            "updatedAt": 1700000000020
+          }
+        },
+        "ui": {
+          "verified": true,
+          "now": 1700000001000,
+          "writeBlocked": true
+        }
+      },
+      "expected": {
+        "producerId": "F306",
+        "cardContractVersion": 1,
+        "proposalId": "example-f306",
+        "title": "运行这条命令？",
+        "read": "/api/runtime-interactions/example-f306",
+        "fields": [],
+        "onConflict": "reread",
+        "mode": "native",
+        "content": {
+          "description": "Command: pnpm test\nWorking directory: /example/repo",
+          "decisions": [
+            {
+              "id": "accept",
+              "label": "允许一次",
+              "description": null,
+              "outcome": "accept"
+            },
+            {
+              "id": "acceptForSession",
+              "label": "本次会话允许",
+              "description": null,
+              "outcome": "accept"
+            },
+            {
+              "id": "acceptWithExecpolicyAmendment",
+              "label": "允许并应用命令规则",
+              "description": "Adds the rule `pnpm test` to the command rules.",
+              "outcome": "accept"
+            },
+            {
+              "id": "decline",
+              "label": "拒绝",
+              "description": null,
+              "outcome": "decline"
+            },
+            {
+              "id": "cancel",
+              "label": "拒绝并停止本轮",
+              "description": null,
+              "outcome": "cancel"
+            }
+          ]
+        },
+        "actions": [
+          {
+            "id": "decision:accept",
+            "enabled": false,
+            "label": "允许一次",
+            "outcome": "accept",
+            "request": {
+              "method": "POST",
+              "path": "/api/runtime-interactions/example-f306/respond",
+              "body": {
+                "cardRef": {
+                  "threadId": "example-origin",
+                  "messageId": "example-card-F306",
+                  "blockId": "example-runtime-block",
+                  "blockDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "publishedAt": 1700000000010
+                },
+                "expectedRevision": 2,
+                "response": {
+                  "kind": "decision",
+                  "decisionId": "accept"
+                }
+              }
+            }
+          },
+          {
+            "id": "decision:acceptForSession",
+            "enabled": false,
+            "label": "本次会话允许",
+            "outcome": "accept",
+            "request": {
+              "method": "POST",
+              "path": "/api/runtime-interactions/example-f306/respond",
+              "body": {
+                "cardRef": {
+                  "threadId": "example-origin",
+                  "messageId": "example-card-F306",
+                  "blockId": "example-runtime-block",
+                  "blockDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "publishedAt": 1700000000010
+                },
+                "expectedRevision": 2,
+                "response": {
+                  "kind": "decision",
+                  "decisionId": "acceptForSession"
+                }
+              }
+            }
+          },
+          {
+            "id": "decision:acceptWithExecpolicyAmendment",
+            "enabled": false,
+            "label": "允许并应用命令规则",
+            "outcome": "accept",
+            "request": {
+              "method": "POST",
+              "path": "/api/runtime-interactions/example-f306/respond",
+              "body": {
+                "cardRef": {
+                  "threadId": "example-origin",
+                  "messageId": "example-card-F306",
+                  "blockId": "example-runtime-block",
+                  "blockDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "publishedAt": 1700000000010
+                },
+                "expectedRevision": 2,
+                "response": {
+                  "kind": "decision",
+                  "decisionId": "acceptWithExecpolicyAmendment"
+                }
+              }
+            }
+          },
+          {
+            "id": "decision:decline",
+            "enabled": false,
+            "label": "拒绝",
+            "outcome": "decline",
+            "request": {
+              "method": "POST",
+              "path": "/api/runtime-interactions/example-f306/respond",
+              "body": {
+                "cardRef": {
+                  "threadId": "example-origin",
+                  "messageId": "example-card-F306",
+                  "blockId": "example-runtime-block",
+                  "blockDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "publishedAt": 1700000000010
+                },
+                "expectedRevision": 2,
+                "response": {
+                  "kind": "decision",
+                  "decisionId": "decline"
+                }
+              }
+            }
+          },
+          {
+            "id": "decision:cancel",
+            "enabled": false,
+            "label": "拒绝并停止本轮",
+            "outcome": "cancel",
+            "request": {
+              "method": "POST",
+              "path": "/api/runtime-interactions/example-f306/respond",
+              "body": {
+                "cardRef": {
+                  "threadId": "example-origin",
+                  "messageId": "example-card-F306",
+                  "blockId": "example-runtime-block",
+                  "blockDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "publishedAt": 1700000000010
+                },
+                "expectedRevision": 2,
+                "response": {
+                  "kind": "decision",
+                  "decisionId": "cancel"
+                }
+              }
+            }
+          }
+        ],
+        "receiptKeys": []
+      }
+    },
+    {
+      "input": {
+        "name": "origin-unverified",
+        "item": {
+          "proposalId": "example-f306",
+          "sourceFeatureId": "F306",
+          "requesterCatId": "example-cat",
+          "ownerUserId": "example-owner",
+          "createdAt": 1700000000000,
+          "inlineApprovable": false,
+          "summary": "运行这条命令？",
+          "detail": {},
+          "navigation": {
+            "state": "anchored",
+            "originRef": {
+              "kind": "message",
+              "threadId": "example-origin",
+              "messageId": "example-source"
+            },
+            "approvalCardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F306"
+            }
+          },
+          "resolution": "open",
+          "materialization": {
+            "state": "not_started"
+          }
+        },
+        "original": null,
+        "statusRead": {
+          "interaction": {
+            "request": {
+              "version": 1,
+              "interactionId": "example-f306",
+              "owner": {
+                "userId": "example-owner",
+                "threadId": "example-origin",
+                "catId": "example-cat",
+                "invocationId": "example-invocation"
+              },
+              "provider": {
+                "providerId": "codex",
+                "method": "item/commandExecution/requestApproval",
+                "requestId": 7,
+                "threadId": "example-provider-thread"
+              },
+              "createdAt": 1700000000000,
+              "title": "运行这条命令？",
+              "kind": "approval",
+              "description": "Command: pnpm test\nWorking directory: /example/repo",
+              "decisions": [
+                {
+                  "id": "accept",
+                  "label": "允许一次",
+                  "outcome": "accept"
+                },
+                {
+                  "id": "acceptForSession",
+                  "label": "本次会话允许",
+                  "outcome": "accept"
+                },
+                {
+                  "id": "acceptWithExecpolicyAmendment",
+                  "label": "允许并应用命令规则",
+                  "description": "Adds the rule `pnpm test` to the command rules.",
+                  "outcome": "accept"
+                },
+                {
+                  "id": "decline",
+                  "label": "拒绝",
+                  "outcome": "decline"
+                },
+                {
+                  "id": "cancel",
+                  "label": "拒绝并停止本轮",
+                  "outcome": "cancel"
+                }
+              ]
+            },
+            "source": {
+              "kind": "provider_request",
+              "provider": {
+                "providerId": "codex",
+                "method": "item/commandExecution/requestApproval",
+                "requestId": 7,
+                "threadId": "example-provider-thread"
+              }
+            },
+            "returnBinding": {
+              "kind": "provider_waiter"
+            },
+            "status": "pending",
+            "hostEpoch": "example-epoch",
+            "revision": 2,
+            "cardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F306",
+              "blockId": "example-runtime-block",
+              "blockDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "publishedAt": 1700000000010
+            },
+            "updatedAt": 1700000000020
+          }
+        },
+        "ui": {
+          "verified": false,
+          "now": 1700000001000
+        }
+      },
+      "expected": {
+        "producerId": "F306",
+        "cardContractVersion": 1,
+        "proposalId": "example-f306",
+        "title": "运行这条命令？",
+        "read": "/api/runtime-interactions/example-f306",
+        "fields": [],
+        "onConflict": "reread",
+        "mode": "read-only",
+        "content": {
+          "description": "Command: pnpm test\nWorking directory: /example/repo",
+          "decisions": [
+            {
+              "id": "accept",
+              "label": "允许一次",
+              "description": null,
+              "outcome": "accept"
+            },
+            {
+              "id": "acceptForSession",
+              "label": "本次会话允许",
+              "description": null,
+              "outcome": "accept"
+            },
+            {
+              "id": "acceptWithExecpolicyAmendment",
+              "label": "允许并应用命令规则",
+              "description": "Adds the rule `pnpm test` to the command rules.",
+              "outcome": "accept"
+            },
+            {
+              "id": "decline",
+              "label": "拒绝",
+              "description": null,
+              "outcome": "decline"
+            },
+            {
+              "id": "cancel",
+              "label": "拒绝并停止本轮",
+              "description": null,
+              "outcome": "cancel"
+            }
+          ]
+        },
+        "actions": [
+          {
+            "id": "decision:accept",
+            "enabled": false,
+            "label": "允许一次",
+            "outcome": "accept",
+            "request": {
+              "method": "POST",
+              "path": "/api/runtime-interactions/example-f306/respond",
+              "body": {
+                "cardRef": {
+                  "threadId": "example-origin",
+                  "messageId": "example-card-F306",
+                  "blockId": "example-runtime-block",
+                  "blockDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "publishedAt": 1700000000010
+                },
+                "expectedRevision": 2,
+                "response": {
+                  "kind": "decision",
+                  "decisionId": "accept"
+                }
+              }
+            }
+          },
+          {
+            "id": "decision:acceptForSession",
+            "enabled": false,
+            "label": "本次会话允许",
+            "outcome": "accept",
+            "request": {
+              "method": "POST",
+              "path": "/api/runtime-interactions/example-f306/respond",
+              "body": {
+                "cardRef": {
+                  "threadId": "example-origin",
+                  "messageId": "example-card-F306",
+                  "blockId": "example-runtime-block",
+                  "blockDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "publishedAt": 1700000000010
+                },
+                "expectedRevision": 2,
+                "response": {
+                  "kind": "decision",
+                  "decisionId": "acceptForSession"
+                }
+              }
+            }
+          },
+          {
+            "id": "decision:acceptWithExecpolicyAmendment",
+            "enabled": false,
+            "label": "允许并应用命令规则",
+            "outcome": "accept",
+            "request": {
+              "method": "POST",
+              "path": "/api/runtime-interactions/example-f306/respond",
+              "body": {
+                "cardRef": {
+                  "threadId": "example-origin",
+                  "messageId": "example-card-F306",
+                  "blockId": "example-runtime-block",
+                  "blockDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "publishedAt": 1700000000010
+                },
+                "expectedRevision": 2,
+                "response": {
+                  "kind": "decision",
+                  "decisionId": "acceptWithExecpolicyAmendment"
+                }
+              }
+            }
+          },
+          {
+            "id": "decision:decline",
+            "enabled": false,
+            "label": "拒绝",
+            "outcome": "decline",
+            "request": {
+              "method": "POST",
+              "path": "/api/runtime-interactions/example-f306/respond",
+              "body": {
+                "cardRef": {
+                  "threadId": "example-origin",
+                  "messageId": "example-card-F306",
+                  "blockId": "example-runtime-block",
+                  "blockDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "publishedAt": 1700000000010
+                },
+                "expectedRevision": 2,
+                "response": {
+                  "kind": "decision",
+                  "decisionId": "decline"
+                }
+              }
+            }
+          },
+          {
+            "id": "decision:cancel",
+            "enabled": false,
+            "label": "拒绝并停止本轮",
+            "outcome": "cancel",
+            "request": {
+              "method": "POST",
+              "path": "/api/runtime-interactions/example-f306/respond",
+              "body": {
+                "cardRef": {
+                  "threadId": "example-origin",
+                  "messageId": "example-card-F306",
+                  "blockId": "example-runtime-block",
+                  "blockDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "publishedAt": 1700000000010
+                },
+                "expectedRevision": 2,
+                "response": {
+                  "kind": "decision",
+                  "decisionId": "cancel"
+                }
+              }
+            }
+          }
+        ],
+        "receiptKeys": []
+      }
+    },
+    {
+      "input": {
+        "name": "origin-no-read",
+        "item": {
+          "proposalId": "example-f306",
+          "sourceFeatureId": "F306",
+          "requesterCatId": "example-cat",
+          "ownerUserId": "example-owner",
+          "createdAt": 1700000000000,
+          "inlineApprovable": false,
+          "summary": "运行这条命令？",
+          "detail": {},
+          "navigation": {
+            "state": "anchored",
+            "originRef": {
+              "kind": "message",
+              "threadId": "example-origin",
+              "messageId": "example-source"
+            },
+            "approvalCardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F306"
+            }
+          },
+          "resolution": "open",
+          "materialization": {
+            "state": "not_started"
+          }
+        },
+        "original": null,
+        "ui": {
+          "verified": true,
+          "now": 1700000001000
+        }
+      },
+      "expected": {
+        "producerId": "F306",
+        "cardContractVersion": 1,
+        "proposalId": "example-f306",
+        "title": "运行这条命令？",
+        "read": "/api/runtime-interactions/example-f306",
+        "fields": [],
+        "onConflict": "reread",
+        "mode": "read-only",
+        "content": {
+          "description": "",
+          "decisions": []
+        },
+        "noticeKeys": ["mailboxRuntimeCopy.readonly"],
+        "actions": [],
+        "receiptKeys": []
+      }
+    },
+    {
+      "input": {
+        "name": "origin-other-card",
+        "item": {
+          "proposalId": "example-f306",
+          "sourceFeatureId": "F306",
+          "requesterCatId": "example-cat",
+          "ownerUserId": "example-owner",
+          "createdAt": 1700000000000,
+          "inlineApprovable": false,
+          "summary": "运行这条命令？",
+          "detail": {},
+          "navigation": {
+            "state": "anchored",
+            "originRef": {
+              "kind": "message",
+              "threadId": "example-origin",
+              "messageId": "example-source"
+            },
+            "approvalCardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F306"
+            }
+          },
+          "resolution": "open",
+          "materialization": {
+            "state": "not_started"
+          }
+        },
+        "original": null,
+        "statusRead": {
+          "interaction": {
+            "request": {
+              "version": 1,
+              "interactionId": "example-f306",
+              "owner": {
+                "userId": "example-owner",
+                "threadId": "example-origin",
+                "catId": "example-cat",
+                "invocationId": "example-invocation"
+              },
+              "provider": {
+                "providerId": "codex",
+                "method": "item/commandExecution/requestApproval",
+                "requestId": 7,
+                "threadId": "example-provider-thread"
+              },
+              "createdAt": 1700000000000,
+              "title": "运行这条命令？",
+              "kind": "approval",
+              "description": "Command: pnpm test\nWorking directory: /example/repo",
+              "decisions": [
+                {
+                  "id": "accept",
+                  "label": "允许一次",
+                  "outcome": "accept"
+                },
+                {
+                  "id": "acceptForSession",
+                  "label": "本次会话允许",
+                  "outcome": "accept"
+                },
+                {
+                  "id": "acceptWithExecpolicyAmendment",
+                  "label": "允许并应用命令规则",
+                  "description": "Adds the rule `pnpm test` to the command rules.",
+                  "outcome": "accept"
+                },
+                {
+                  "id": "decline",
+                  "label": "拒绝",
+                  "outcome": "decline"
+                },
+                {
+                  "id": "cancel",
+                  "label": "拒绝并停止本轮",
+                  "outcome": "cancel"
+                }
+              ]
+            },
+            "source": {
+              "kind": "provider_request",
+              "provider": {
+                "providerId": "codex",
+                "method": "item/commandExecution/requestApproval",
+                "requestId": 7,
+                "threadId": "example-provider-thread"
+              }
+            },
+            "returnBinding": {
+              "kind": "provider_waiter"
+            },
+            "status": "pending",
+            "hostEpoch": "example-epoch",
+            "revision": 2,
+            "cardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-other-card",
+              "blockId": "example-runtime-block",
+              "blockDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "publishedAt": 1700000000010
+            },
+            "updatedAt": 1700000000020
+          }
+        },
+        "ui": {
+          "verified": true,
+          "now": 1700000001000
+        }
+      },
+      "expected": {
+        "producerId": "F306",
+        "cardContractVersion": 1,
+        "proposalId": "example-f306",
+        "title": "运行这条命令？",
+        "read": "/api/runtime-interactions/example-f306",
+        "fields": [],
+        "onConflict": "reread",
+        "mode": "read-only",
+        "content": {
+          "description": "Command: pnpm test\nWorking directory: /example/repo",
+          "decisions": []
+        },
+        "noticeKeys": ["mailboxRuntimeCopy.readonly"],
+        "actions": [],
+        "receiptKeys": []
+      }
+    },
+    {
+      "input": {
+        "name": "origin-other-owner",
+        "item": {
+          "proposalId": "example-f306",
+          "sourceFeatureId": "F306",
+          "requesterCatId": "example-cat",
+          "ownerUserId": "example-owner",
+          "createdAt": 1700000000000,
+          "inlineApprovable": false,
+          "summary": "运行这条命令？",
+          "detail": {},
+          "navigation": {
+            "state": "anchored",
+            "originRef": {
+              "kind": "message",
+              "threadId": "example-origin",
+              "messageId": "example-source"
+            },
+            "approvalCardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F306"
+            }
+          },
+          "resolution": "open",
+          "materialization": {
+            "state": "not_started"
+          }
+        },
+        "original": null,
+        "statusRead": {
+          "interaction": {
+            "request": {
+              "version": 1,
+              "interactionId": "example-f306",
+              "owner": {
+                "userId": "example-other-owner",
+                "threadId": "example-origin",
+                "catId": "example-cat",
+                "invocationId": "example-invocation"
+              },
+              "provider": {
+                "providerId": "codex",
+                "method": "item/commandExecution/requestApproval",
+                "requestId": 7,
+                "threadId": "example-provider-thread"
+              },
+              "createdAt": 1700000000000,
+              "title": "运行这条命令？",
+              "kind": "approval",
+              "description": "Command: pnpm test\nWorking directory: /example/repo",
+              "decisions": [
+                {
+                  "id": "accept",
+                  "label": "允许一次",
+                  "outcome": "accept"
+                },
+                {
+                  "id": "acceptForSession",
+                  "label": "本次会话允许",
+                  "outcome": "accept"
+                },
+                {
+                  "id": "acceptWithExecpolicyAmendment",
+                  "label": "允许并应用命令规则",
+                  "description": "Adds the rule `pnpm test` to the command rules.",
+                  "outcome": "accept"
+                },
+                {
+                  "id": "decline",
+                  "label": "拒绝",
+                  "outcome": "decline"
+                },
+                {
+                  "id": "cancel",
+                  "label": "拒绝并停止本轮",
+                  "outcome": "cancel"
+                }
+              ]
+            },
+            "source": {
+              "kind": "provider_request",
+              "provider": {
+                "providerId": "codex",
+                "method": "item/commandExecution/requestApproval",
+                "requestId": 7,
+                "threadId": "example-provider-thread"
+              }
+            },
+            "returnBinding": {
+              "kind": "provider_waiter"
+            },
+            "status": "pending",
+            "hostEpoch": "example-epoch",
+            "revision": 2,
+            "cardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F306",
+              "blockId": "example-runtime-block",
+              "blockDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "publishedAt": 1700000000010
+            },
+            "updatedAt": 1700000000020
+          }
+        },
+        "ui": {
+          "verified": true,
+          "now": 1700000001000
+        }
+      },
+      "expected": {
+        "producerId": "F306",
+        "cardContractVersion": 1,
+        "proposalId": "example-f306",
+        "title": "运行这条命令？",
+        "read": "/api/runtime-interactions/example-f306",
+        "fields": [],
+        "onConflict": "reread",
+        "mode": "read-only",
+        "content": {
+          "description": "",
+          "decisions": []
+        },
+        "noticeKeys": ["mailboxRuntimeCopy.readonly"],
+        "actions": [],
+        "receiptKeys": []
+      }
+    },
+    {
+      "input": {
+        "name": "origin-question",
+        "item": {
+          "proposalId": "example-f306",
+          "sourceFeatureId": "F306",
+          "requesterCatId": "example-cat",
+          "ownerUserId": "example-owner",
+          "createdAt": 1700000000000,
+          "inlineApprovable": false,
+          "summary": "运行这条命令？",
+          "detail": {},
+          "navigation": {
+            "state": "anchored",
+            "originRef": {
+              "kind": "message",
+              "threadId": "example-origin",
+              "messageId": "example-source"
+            },
+            "approvalCardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F306"
+            }
+          },
+          "resolution": "open",
+          "materialization": {
+            "state": "not_started"
+          }
+        },
+        "original": null,
+        "statusRead": {
+          "interaction": {
+            "request": {
+              "version": 1,
+              "interactionId": "example-f306",
+              "owner": {
+                "userId": "example-owner",
+                "threadId": "example-origin",
+                "catId": "example-cat",
+                "invocationId": "example-invocation"
+              },
+              "provider": {
+                "providerId": "codex",
+                "method": "item/commandExecution/requestApproval",
+                "requestId": 7,
+                "threadId": "example-provider-thread"
+              },
+              "createdAt": 1700000000000,
+              "title": "运行这条命令？",
+              "kind": "question",
+              "questions": [
+                {
+                  "id": "q",
+                  "header": "Pick",
+                  "question": "Which one?",
+                  "options": [
+                    {
+                      "label": "A"
+                    }
+                  ]
+                }
+              ]
+            },
+            "source": {
+              "kind": "provider_request",
+              "provider": {
+                "providerId": "codex",
+                "method": "item/commandExecution/requestApproval",
+                "requestId": 7,
+                "threadId": "example-provider-thread"
+              }
+            },
+            "returnBinding": {
+              "kind": "provider_waiter"
+            },
+            "status": "pending",
+            "hostEpoch": "example-epoch",
+            "revision": 2,
+            "cardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F306",
+              "blockId": "example-runtime-block",
+              "blockDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "publishedAt": 1700000000010
+            },
+            "updatedAt": 1700000000020
+          }
+        },
+        "ui": {
+          "verified": true,
+          "now": 1700000001000
+        }
+      },
+      "expected": {
+        "producerId": "F306",
+        "cardContractVersion": 1,
+        "proposalId": "example-f306",
+        "title": "运行这条命令？",
+        "read": "/api/runtime-interactions/example-f306",
+        "fields": [],
+        "onConflict": "reread",
+        "mode": "read-only",
+        "content": {
+          "description": "",
+          "decisions": []
+        },
+        "noticeKeys": ["mailboxRuntimeCopy.readonly"],
+        "actions": [],
+        "receiptKeys": []
+      }
+    },
+    {
+      "input": {
+        "name": "origin-staged",
+        "item": {
+          "proposalId": "example-f306",
+          "sourceFeatureId": "F306",
+          "requesterCatId": "example-cat",
+          "ownerUserId": "example-owner",
+          "createdAt": 1700000000000,
+          "inlineApprovable": false,
+          "summary": "运行这条命令？",
+          "detail": {},
+          "navigation": {
+            "state": "anchored",
+            "originRef": {
+              "kind": "message",
+              "threadId": "example-origin",
+              "messageId": "example-source"
+            },
+            "approvalCardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F306"
+            }
+          },
+          "resolution": "open",
+          "materialization": {
+            "state": "not_started"
+          }
+        },
+        "original": null,
+        "statusRead": {
+          "interaction": {
+            "request": {
+              "version": 1,
+              "interactionId": "example-f306",
+              "owner": {
+                "userId": "example-owner",
+                "threadId": "example-origin",
+                "catId": "example-cat",
+                "invocationId": "example-invocation"
+              },
+              "provider": {
+                "providerId": "codex",
+                "method": "item/commandExecution/requestApproval",
+                "requestId": 7,
+                "threadId": "example-provider-thread"
+              },
+              "createdAt": 1700000000000,
+              "title": "运行这条命令？",
+              "kind": "approval",
+              "description": "Command: pnpm test\nWorking directory: /example/repo",
+              "decisions": [
+                {
+                  "id": "accept",
+                  "label": "允许一次",
+                  "outcome": "accept"
+                },
+                {
+                  "id": "acceptForSession",
+                  "label": "本次会话允许",
+                  "outcome": "accept"
+                },
+                {
+                  "id": "acceptWithExecpolicyAmendment",
+                  "label": "允许并应用命令规则",
+                  "description": "Adds the rule `pnpm test` to the command rules.",
+                  "outcome": "accept"
+                },
+                {
+                  "id": "decline",
+                  "label": "拒绝",
+                  "outcome": "decline"
+                },
+                {
+                  "id": "cancel",
+                  "label": "拒绝并停止本轮",
+                  "outcome": "cancel"
+                }
+              ]
+            },
+            "source": {
+              "kind": "provider_request",
+              "provider": {
+                "providerId": "codex",
+                "method": "item/commandExecution/requestApproval",
+                "requestId": 7,
+                "threadId": "example-provider-thread"
+              }
+            },
+            "returnBinding": {
+              "kind": "provider_waiter"
+            },
+            "status": "staged",
+            "hostEpoch": "example-epoch",
+            "revision": 3,
+            "cardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F306",
+              "blockId": "example-runtime-block",
+              "blockDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "publishedAt": 1700000000010
+            },
+            "updatedAt": 1700000000020
+          }
+        },
+        "ui": {
+          "verified": true,
+          "now": 1700000001000
+        }
+      },
+      "expected": {
+        "producerId": "F306",
+        "cardContractVersion": 1,
+        "proposalId": "example-f306",
+        "title": "运行这条命令？",
+        "read": "/api/runtime-interactions/example-f306",
+        "fields": [],
+        "onConflict": "reread",
+        "mode": "read-only",
+        "content": {
+          "description": "Command: pnpm test\nWorking directory: /example/repo",
+          "decisions": []
+        },
+        "noticeKeys": ["mailboxRuntimeCopy.preparing"],
+        "actions": [],
+        "receiptKeys": []
+      }
+    },
+    {
+      "input": {
+        "name": "origin-answered-elsewhere",
+        "item": {
+          "proposalId": "example-f306",
+          "sourceFeatureId": "F306",
+          "requesterCatId": "example-cat",
+          "ownerUserId": "example-owner",
+          "createdAt": 1700000000000,
+          "inlineApprovable": false,
+          "summary": "运行这条命令？",
+          "detail": {},
+          "navigation": {
+            "state": "anchored",
+            "originRef": {
+              "kind": "message",
+              "threadId": "example-origin",
+              "messageId": "example-source"
+            },
+            "approvalCardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F306"
+            }
+          },
+          "resolution": "open",
+          "materialization": {
+            "state": "not_started"
+          }
+        },
+        "original": null,
+        "statusRead": {
+          "interaction": {
+            "request": {
+              "version": 1,
+              "interactionId": "example-f306",
+              "owner": {
+                "userId": "example-owner",
+                "threadId": "example-origin",
+                "catId": "example-cat",
+                "invocationId": "example-invocation"
+              },
+              "provider": {
+                "providerId": "codex",
+                "method": "item/commandExecution/requestApproval",
+                "requestId": 7,
+                "threadId": "example-provider-thread"
+              },
+              "createdAt": 1700000000000,
+              "title": "运行这条命令？",
+              "kind": "approval",
+              "description": "Command: pnpm test\nWorking directory: /example/repo",
+              "decisions": [
+                {
+                  "id": "accept",
+                  "label": "允许一次",
+                  "outcome": "accept"
+                },
+                {
+                  "id": "acceptForSession",
+                  "label": "本次会话允许",
+                  "outcome": "accept"
+                },
+                {
+                  "id": "acceptWithExecpolicyAmendment",
+                  "label": "允许并应用命令规则",
+                  "description": "Adds the rule `pnpm test` to the command rules.",
+                  "outcome": "accept"
+                },
+                {
+                  "id": "decline",
+                  "label": "拒绝",
+                  "outcome": "decline"
+                },
+                {
+                  "id": "cancel",
+                  "label": "拒绝并停止本轮",
+                  "outcome": "cancel"
+                }
+              ]
+            },
+            "source": {
+              "kind": "provider_request",
+              "provider": {
+                "providerId": "codex",
+                "method": "item/commandExecution/requestApproval",
+                "requestId": 7,
+                "threadId": "example-provider-thread"
+              }
+            },
+            "returnBinding": {
+              "kind": "provider_waiter"
+            },
+            "status": "answered",
+            "hostEpoch": "example-epoch",
+            "revision": 3,
+            "cardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F306",
+              "blockId": "example-runtime-block",
+              "blockDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "publishedAt": 1700000000010
+            },
+            "terminal": {
+              "status": "answered",
+              "reasonCode": "answered",
+              "settledAt": 1700000000030
+            },
+            "updatedAt": 1700000000020
+          }
+        },
+        "ui": {
+          "verified": true,
+          "now": 1700000001000
+        }
+      },
+      "expected": {
+        "producerId": "F306",
+        "cardContractVersion": 1,
+        "proposalId": "example-f306",
+        "title": "运行这条命令？",
+        "read": "/api/runtime-interactions/example-f306",
+        "fields": [],
+        "onConflict": "reread",
+        "mode": "read-only",
+        "content": {
+          "description": "Command: pnpm test\nWorking directory: /example/repo",
+          "decisions": []
+        },
+        "noticeKeys": ["mailboxRuntimeCopy.terminal.handled"],
+        "actions": [],
+        "receiptKeys": []
+      }
+    },
+    {
+      "input": {
+        "name": "origin-waiter-gone",
+        "item": {
+          "proposalId": "example-f306",
+          "sourceFeatureId": "F306",
+          "requesterCatId": "example-cat",
+          "ownerUserId": "example-owner",
+          "createdAt": 1700000000000,
+          "inlineApprovable": false,
+          "summary": "运行这条命令？",
+          "detail": {},
+          "navigation": {
+            "state": "anchored",
+            "originRef": {
+              "kind": "message",
+              "threadId": "example-origin",
+              "messageId": "example-source"
+            },
+            "approvalCardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F306"
+            }
+          },
+          "resolution": "open",
+          "materialization": {
+            "state": "not_started"
+          }
+        },
+        "original": null,
+        "statusRead": {
+          "interaction": {
+            "request": {
+              "version": 1,
+              "interactionId": "example-f306",
+              "owner": {
+                "userId": "example-owner",
+                "threadId": "example-origin",
+                "catId": "example-cat",
+                "invocationId": "example-invocation"
+              },
+              "provider": {
+                "providerId": "codex",
+                "method": "item/commandExecution/requestApproval",
+                "requestId": 7,
+                "threadId": "example-provider-thread"
+              },
+              "createdAt": 1700000000000,
+              "title": "运行这条命令？",
+              "kind": "approval",
+              "description": "Command: pnpm test\nWorking directory: /example/repo",
+              "decisions": [
+                {
+                  "id": "accept",
+                  "label": "允许一次",
+                  "outcome": "accept"
+                },
+                {
+                  "id": "acceptForSession",
+                  "label": "本次会话允许",
+                  "outcome": "accept"
+                },
+                {
+                  "id": "acceptWithExecpolicyAmendment",
+                  "label": "允许并应用命令规则",
+                  "description": "Adds the rule `pnpm test` to the command rules.",
+                  "outcome": "accept"
+                },
+                {
+                  "id": "decline",
+                  "label": "拒绝",
+                  "outcome": "decline"
+                },
+                {
+                  "id": "cancel",
+                  "label": "拒绝并停止本轮",
+                  "outcome": "cancel"
+                }
+              ]
+            },
+            "source": {
+              "kind": "provider_request",
+              "provider": {
+                "providerId": "codex",
+                "method": "item/commandExecution/requestApproval",
+                "requestId": 7,
+                "threadId": "example-provider-thread"
+              }
+            },
+            "returnBinding": {
+              "kind": "provider_waiter"
+            },
+            "status": "invalidated",
+            "hostEpoch": "example-epoch",
+            "revision": 3,
+            "cardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F306",
+              "blockId": "example-runtime-block",
+              "blockDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "publishedAt": 1700000000010
+            },
+            "terminal": {
+              "status": "invalidated",
+              "reasonCode": "transport_lost",
+              "settledAt": 1700000000030
+            },
+            "updatedAt": 1700000000020
+          }
+        },
+        "ui": {
+          "verified": true,
+          "now": 1700000001000
+        }
+      },
+      "expected": {
+        "producerId": "F306",
+        "cardContractVersion": 1,
+        "proposalId": "example-f306",
+        "title": "运行这条命令？",
+        "read": "/api/runtime-interactions/example-f306",
+        "fields": [],
+        "onConflict": "reread",
+        "mode": "read-only",
+        "content": {
+          "description": "Command: pnpm test\nWorking directory: /example/repo",
+          "decisions": []
+        },
+        "noticeKeys": ["mailboxRuntimeCopy.terminal.lost"],
+        "actions": [],
+        "receiptKeys": []
+      }
+    },
+    {
+      "input": {
+        "name": "origin-approved",
+        "item": {
+          "proposalId": "example-f306",
+          "sourceFeatureId": "F306",
+          "requesterCatId": "example-cat",
+          "ownerUserId": "example-owner",
+          "createdAt": 1700000000000,
+          "inlineApprovable": false,
+          "summary": "Example F306",
+          "detail": {},
+          "navigation": {
+            "state": "anchored",
+            "originRef": {
+              "kind": "message",
+              "threadId": "example-origin",
+              "messageId": "example-source"
+            },
+            "approvalCardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F306"
+            }
+          },
+          "resolution": "accepted",
+          "materialization": {
+            "state": "outcome_unknown"
+          }
+        },
+        "original": null,
+        "ui": {
+          "verified": true,
+          "now": 1700000001000
+        }
+      },
+      "expected": {
+        "producerId": "F306",
+        "cardContractVersion": 1,
+        "proposalId": "example-f306",
+        "title": "Example F306",
+        "mode": "native",
+        "fields": [],
+        "actions": [],
+        "receiptKeys": ["approvalResultLineCopy.resolutions.accepted"]
+      }
+    }
+  ]
+}

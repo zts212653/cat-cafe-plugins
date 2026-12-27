@@ -1,5 +1,10 @@
 import Foundation
 
+/// A decision past approve and reject (F342 AC-A2): an origin card's answer, or a clash's resolution.
+public enum DecisionWayVerb: String, CaseIterable, Sendable {
+    case respond, resolve
+}
+
 public enum OriginalApprovalDecision: String, CaseIterable, Sendable {
     case approve, reject
 }
@@ -63,6 +68,9 @@ public extension GatewayClient {
         let (data, response) = try await perform("GET", path: ["v1", "approval-hub", "pending"], timeout: 15)
         var pending = try decode(ApprovalHubPendingResponse.self, data)
         pending.decisionRoutes = response.value(forHTTPHeaderField: "x-decision-routes") == "manifest"
+        pending.decisionVerbs = Set(
+            (response.value(forHTTPHeaderField: "x-decision-verbs") ?? "").split(separator: " ").map(String.init)
+        )
         return pending
     }
 
@@ -222,6 +230,13 @@ public extension GatewayClient {
     func decideApproval(_ producer: String, id: String, verb: OriginalApprovalDecision, body: JSONValue?) async throws {
         _ = try await perform("POST", path: ["v1", "approvals", producer, id, verb.rawValue],
                               body: try encoder.encode(body ?? .object([:])), timeout: 20)
+    }
+
+    /// `POST /v1/approvals/:kind/:id/(respond|resolve)`: an origin card's answer or a clash's resolution, as the card's
+    /// contract built it. Only sent when the gateway says it forwards that verb (`x-decision-verbs`).
+    func answerApproval(_ producer: String, id: String, verb: DecisionWayVerb, body: JSONValue) async throws {
+        _ = try await perform("POST", path: ["v1", "approvals", producer, id, verb.rawValue],
+                              body: try encoder.encode(body), timeout: 20)
     }
 
     // MARK: - Producer F221 (Taste Proposals)

@@ -5108,6 +5108,241 @@
         ]
       }
     },
+    "entityConflictCopy.actions.correct": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "纠错归并"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Correct and merge"
+      }
+    },
+    "entityConflictCopy.actions.merge-aliases": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "合并别名"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Merge aliases"
+      }
+    },
+    "entityConflictCopy.actions.polysemy": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "多义并存"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Keep both meanings"
+      }
+    },
+    "entityConflictCopy.actions.replace": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "明确替换"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Replace entry"
+      }
+    },
+    "entityConflictCopy.actions.transfer": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "转移归属"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Move the name"
+      }
+    },
+    "entityConflictCopy.aliases": {
+      "parameters": [
+        "names"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "别名："
+          },
+          {
+            "op": "call",
+            "name": "join",
+            "args": [
+              {
+                "op": "arg",
+                "index": 0
+              },
+              {
+                "op": "literal",
+                "value": "、"
+              }
+            ]
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Aliases: "
+          },
+          {
+            "op": "call",
+            "name": "join",
+            "args": [
+              {
+                "op": "arg",
+                "index": 0
+              },
+              {
+                "op": "literal",
+                "value": ", "
+              }
+            ]
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      }
+    },
+    "entityConflictCopy.collision": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "这个名字已经登记在别的实体上"
+      },
+      "en": {
+        "op": "literal",
+        "value": "This name already belongs to another entity"
+      }
+    },
+    "entityConflictCopy.collisionHint": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "请选择纠错、转移或保留多义；系统不会自动猜测归属。"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Correct it, move the name, or keep both meanings. Nothing is guessed for you."
+      }
+    },
+    "entityConflictCopy.current": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "当前登记"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Registered now"
+      }
+    },
+    "entityConflictCopy.deciding": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "处理中…"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Working…"
+      }
+    },
+    "entityConflictCopy.existing": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "这个实体已有登记，需要明确裁决"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Already registered: choose how to settle it"
+      }
+    },
+    "entityConflictCopy.existingHint": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "比较当前登记与提案内容，然后选择合并别名或完整替换。"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Compare the two, then merge the aliases or replace the whole entry."
+      }
+    },
+    "entityConflictCopy.names": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "冲突名称"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Names in conflict"
+      }
+    },
+    "entityConflictCopy.newName": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "新的主名称"
+      },
+      "en": {
+        "op": "literal",
+        "value": "New main name"
+      }
+    },
+    "entityConflictCopy.proposed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "提案内容"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Proposed"
+      }
+    },
+    "entityConflictCopy.reject": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "拒绝提案"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Reject proposal"
+      }
+    },
+    "entityConflictCopy.renameOld": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "被移走的是旧实体主名称，请为它填写新的主名称："
+      },
+      "en": {
+        "op": "literal",
+        "value": "The main name of the older entity is being moved. Give it a new one:"
+      }
+    },
     "executionDetailCopy.cancel": {
       "parameters": [],
       "zh": {
