@@ -33188,6 +33188,17 @@
         "op": "literal",
         "value": "Further right, some muted text may become hard to read"
       }
+    },
+    "backgroundCopy.familyHome": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "Welcome home"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Welcome home"
+      }
     }
   }
 }
