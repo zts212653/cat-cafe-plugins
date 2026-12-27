@@ -17,6 +17,8 @@ const SPEAKS_WITHIN_MS = 60 * 60_000;
 const DAY_MS = 24 * 60 * 60_000;
 const MAX_TEXT = 4_000;
 const MAX_ASKS = 5;
+/** So many calls back we know which we have noted. The quiet cat's turns come to nothing, and that program then takes another for the same call. */
+const REMEMBERED = 50;
 
 const wokenWithin = (ms: number, { awake }: Group): boolean => Boolean(awake && awake.at > Date.now() - ms);
 /** How often he may still answer by himself today: null for as often as he is called, 0 when he sleeps. */
@@ -39,7 +41,9 @@ export class Calls {
 
   async asked(groupId: string, ask: Ask): Promise<void> {
     const dozes = await this.#change(groupId, (g) => {
-      if (!g.asks.some((a) => a.id === ask.id)) g.asks.push(ask);
+      if (g.called?.includes(ask.id)) return false;
+      g.called = [...(g.called ?? []), ask.id].slice(-REMEMBERED);
+      g.asks.push(ask);
       if (treatOf(g) !== 0 || (g.dozedAt ?? 0) > Date.now() - DAY_MS) return false;
       g.dozedAt = Date.now();
       return true;

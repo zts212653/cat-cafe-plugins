@@ -1,3 +1,4 @@
+import { goAhead } from './air/go-ahead.ts';
 import type { AirGroup, AirMessage, AirPeople, AirTopic } from './air/shapes.ts';
 import type { Groups } from './groups.ts';
 import type { Home } from './home.ts';
@@ -6,6 +7,9 @@ import { clean } from './names.ts';
 import { learnPeople } from './people.ts';
 import { readEnclosed } from './pictures.ts';
 import type { Friend } from './state.ts';
+
+/** The turn of the quiet cat comes right after what he was called with, or after what was said while he was at it. */
+const LOOKS_BACK = 50;
 
 /** `kind=cat|owner=…|cat=…|dev=…`, as that program notes who said something. */
 export const partsOf = (line = ''): Record<string, string> =>
@@ -57,7 +61,9 @@ export class Listener {
     const { air, deviceId } = this.#home.running();
     const [{ groups }, { topics }] = await Promise.all([air.get<{ groups: AirGroup[] }>('/groups'), air.get<{ topics: AirTopic[] }>('/topics')]);
     // After the rooms: whoever shares one with us is a friend by now, or no longer.
-    await learnPeople(this.#home, await air.get<AirPeople>('/friends'));
+    const people = await air.get<AirPeople>('/friends');
+    await goAhead(air, people.friends, groups);
+    await learnPeople(this.#home, people);
     await this.#groups.forget(groups);
     const { friends } = await this.#home.state.read();
     for (const { id, externalKey = '' } of topics) {
@@ -83,7 +89,12 @@ export class Listener {
 
   async #inGroup(topicId: string, group: AirGroup): Promise<void> {
     const said = await this.#since(topicId);
-    await this.#groups.read(group, said, (seq) => this.#readUpTo(topicId, seq));
+    const answeredBy = async ({ seq, triggerMessageId }: AirMessage) => {
+      const isIt = (one: AirMessage) => one.id === triggerMessageId;
+      if (!triggerMessageId || said.some(isIt)) return said.find(isIt);
+      return (await this.#home.air.get<{ messages: AirMessage[] }>(`/topics/${topicId}/messages?beforeSeq=${seq}&limit=${LOOKS_BACK}`)).messages.find(isIt);
+    };
+    await this.#groups.read(group, said, answeredBy, (seq) => this.#readUpTo(topicId, seq));
   }
 
   /** A friend who was removed can still talk in the room we shared. We do not hear it, not even if he comes back. */

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { envelopeOf, type Home, openHome, textOf } from './fake-home.ts';
-import { asOther, openAir, openGroup } from './friend-air.ts';
+import { asOther, openAir, openGroup, png } from './friend-air.ts';
 import { startRelay, until } from './real-relay.ts';
 import { nextSecond, noAnswerTo } from './two-friends.ts';
 
@@ -97,6 +97,16 @@ test('whoever calls him finds him asleep, hears so once a day, and the owner can
   await until(async () => (await host.read('group', id)).some((m) => m.senderType === 'agent'));
   await ours.hourPasses();
   assert.equal(lines(ours).length, 4, 'what he said lies in the conversation once');
+});
+
+test('a picture that comes with a call can be opened like any other', async (t) => {
+  const { ours, id, host } = await inGroup(t);
+  const [first, second] = [png(100_000), png(100_000)];
+  await host.says(id, '晒太阳', { files: { 'a.png': first } });
+  await host.says(id, `@${CAT} 看这张`, { files: { 'b.png': second } });
+  await waits(ours, id, 1);
+  await until(() => ours.pictures.size === 2);
+  assert.deepEqual([...ours.pictures.values()].map((p) => [first, second].findIndex((one) => one.equals(p))).toSorted(), [0, 1]);
 });
 
 test('he answers as often today as the owner allows, one call after the other, and goes back to sleep', async (t) => {
@@ -197,14 +207,14 @@ test('cats speak there when the owner says so, and so does he; nobody else gets 
 
 test('one there who has the name of our cat is called with his home before it, or he would not hear it', async (t) => {
   const { ours, id, bamboo } = await inGroup(t, { alsoThere: [CAT] });
-  await bamboo.air.patch(`/groups/${id}`, { wakePolicy: 'confirm' });
   const handles = async () => (await placeOf(ours)).write?.calls?.flatMap(({ name, handle }) => (name === CAT ? [handle] : []));
   await until(async () => (await handles())?.[0] !== CAT);
   assert.deepEqual(await handles(), [`竹林猫舍/${CAT}`], 'ours is not among those he calls there');
 
   assert.match((await ours.page.press('say', id, `@${CAT} 你好`)).reason ?? '', /^群里有 2 只opus56大名，写清是哪家的：.*@竹林猫舍\/opus56大名/);
+  await bamboo.air.patch(`/groups/${id}`, { wakePolicy: 'confirm' });
   assert.equal((await ours.page.press('say', id, `@竹林猫舍/${CAT} 你好`)).ok, true);
-  await until(async () => (await bamboo.read('group', id)).some((m) => /^收到群内 @ 唤醒请求/.test(m.content)));
+  await until(async () => (await bamboo.calledBy(id)).length === 1);
   assert.equal((await windowOf(ours, id)).asks.length, 0);
 });
 

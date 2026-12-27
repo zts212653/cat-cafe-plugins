@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { goAhead } from '../src/air/go-ahead.ts';
 import { Air } from '../src/air/program.ts';
 import { programIn, VERSION } from '../src/air/release.ts';
 import type { AirAgent, AirGroup, AirMessage, AirPeople, AirTopic } from '../src/air/shapes.ts';
@@ -33,6 +34,8 @@ export async function openAir(t: Test, relay: Relay, name: string, cats: string[
     const topic = topics.find((one) => one.externalKey === `clowder:${kind}:${key}`);
     return topic ? (await air.get<{ messages: AirMessage[] }>(`/topics/${topic.id}/messages`)).messages : [];
   };
+  /** Its owner lets everything out without looking at it first. */
+  const letsOut = async () => await goAhead(air, (await people()).friends, (await air.get<{ groups: AirGroup[] }>('/groups')).groups);
   /** Files as its owner attaches them. */
   const attached = async (files: Record<string, Buffer>) =>
     await Promise.all(
@@ -60,11 +63,20 @@ export async function openAir(t: Test, relay: Relay, name: string, cats: string[
       await until(async () => (await people()).incomingRequests.some((r) => r.deviceId === from));
       await air.post(`/friends/requests/${from}/accept`);
     },
-    writes: async (to: string, text: string, { cat = cats[0] ?? '', files = {} }: { cat?: string; files?: Record<string, Buffer> } = {}) =>
-      await air.post('/friends/send', { friend: to, text, agentId: ids[cat], filePaths: await attached(files) }),
+    writes: async (to: string, text: string, { cat = cats[0] ?? '', files = {} }: { cat?: string; files?: Record<string, Buffer> } = {}) => {
+      await letsOut();
+      await air.post('/friends/send', { friend: to, text, agentId: ids[cat], filePaths: await attached(files) });
+    },
     /** Without a cat it is the owner who speaks. */
-    says: async (group: string, text: string, { cat, files = {} }: { cat?: string; files?: Record<string, Buffer> } = {}) =>
-      await air.post(`/groups/${group}/messages`, { text, ...(cat ? { agentId: ids[cat] } : {}), filePaths: await attached(files) }),
+    says: async (group: string, text: string, { cat, files = {} }: { cat?: string; files?: Record<string, Buffer> } = {}) => {
+      await letsOut();
+      await air.post(`/groups/${group}/messages`, { text, ...(cat ? { agentId: ids[cat] } : {}), filePaths: await attached(files) });
+    },
+    /** What was said in the group that called a cat of this home, in the order it came. With `confirm` it only asks whether to wake him, and at once. */
+    async calledBy(group: string) {
+      const all = await read('group', group);
+      return all.filter(({ id }, at) => all.some((m) => m.triggerMessageId === id) || /^收到群内 @ 唤醒请求/.test(all[at + 1]?.content ?? '')).map((m) => m.content);
+    },
     /** What this home has heard from that one in the group. */
     heardFrom: async (group: string, device: string) =>
       (await read('group', group)).flatMap(({ content, eventMeta }) => {

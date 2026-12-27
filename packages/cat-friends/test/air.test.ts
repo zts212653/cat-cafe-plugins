@@ -94,7 +94,7 @@ test('the home that this plugin used to be itself moves into the program: same I
   await ours.page.press('say', id, '@橘座 我们搬好了');
   await until(async () => (await friend.heardFrom(two, before.deviceId)).length === 2 && (await friend.heardFrom(id, before.deviceId)).length === 2);
   assert.deepEqual((await friend.heardFrom(two, before.deviceId)).at(-1), ['铲屎官', '@年糕 我也来说一句']);
-  await until(async () => (await third.read('group', id)).some((m) => m.senderType === 'system' && !m.eventMeta));
+  await until(async () => (await third.calledBy(id)).includes('@橘座 我们搬好了'));
   assert.equal((await ours.actions['catFriends.write']({ friend: '山上的猫咖', text: '还有句悄悄话', replyTo: 'new' }, ours.says('work'))).result, 'delivered');
   await friend.writes(before.deviceId, '新家好吗');
   await until(() => ours.letters.length === 3);
