@@ -32,6 +32,8 @@ struct BackgroundSection: View {
                             Button(app.todo.t("backgroundCopy.retry")) { Task { await background.refresh(app.client) } }
                                 .font(.subheadline)
                         }
+                        .accessibilityElement(children: .contain)
+                        .accessibilityIdentifier("backgroundLoadFailed")
                     }
                     if background.image != nil {
                         Divider()

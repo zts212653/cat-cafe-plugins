@@ -2621,6 +2621,8 @@ class Handler(BaseHTTPRequestHandler):
             # Read back by the test like /dev/requests, so it needs no phone key.
             with STATE.lock:
                 return self.send_json(200, {"posts": copy.deepcopy(STATE.decision_posts)})
+        if parts == ["dev", "background-kept"]:
+            return self.background_kept()
         request_path = self.path if parts[:3] == ["v1", "home", "portraits"] and parts[-1] == "image" else url.path
         STATE.log_request("GET", request_path, None)
         if not self.authorized():
@@ -2954,6 +2956,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {})
         if parts == ["dev", "ask-edit"]:
             return self.send_json(200 if STATE.edit_ask(body.get("id"), body.get("text") or "") else 404, {})
+        if parts == ["dev", "background"]:
+            # {"slowMs": n} holds every background picture that long; {"fail": {url: status}} answers those with that status.
+            BACKGROUND["slow_ms"] = int(body.get("slowMs", 0))
+            BACKGROUND["fail"] = dict(body.get("fail") or {})
+            return self.send_json(200, {})
         if parts == ["dev", "offline"]:
             STATE.offline_until = time.time() + float(body.get("seconds", 25))
             with STATE.lock:
@@ -3526,6 +3533,10 @@ class Handler(BaseHTTPRequestHandler):
         # Like the gateway: one picture file stands for every background (--background), the thumbnail too.
         if not ARGS.background or url not in {c["url"] for c in background_offer()["choices"]}:
             return self.error(404, "background_not_found", "没有这张背景")
+        if BACKGROUND["slow_ms"]:
+            time.sleep(BACKGROUND["slow_ms"] / 1000)
+        if url in BACKGROUND["fail"]:
+            return self.error(int(BACKGROUND["fail"][url]), "upstream_error", "示例：网页端出错")
         with open(ARGS.background, "rb") as f:
             data = f.read()
         mime = "image/webp" if ARGS.background.endswith(".webp") else "image/png" if ARGS.background.endswith(".png") else "image/jpeg"
@@ -3535,6 +3546,18 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "private, max-age=86400")
         self.end_headers()
         self.wfile.write(data)
+
+    def background_kept(self):
+        # Whether the app keeps a background picture on disk (`DiskStore(folder: "CatCafeBackground")`).
+        if not ARGS.sim:
+            return self.error(409, "no_sim", "start the mock with --sim <simulator udid>")
+        out = subprocess.run(["xcrun", "simctl", "get_app_container", ARGS.sim, "ai.clowder.catcafe", "data"],
+                             capture_output=True, text=True)
+        if out.returncode != 0:
+            return self.error(409, "no_app", "the app is not installed")
+        path = os.path.join(out.stdout.strip(), "Library", "Application Support", "CatCafeBackground", "picture")
+        exists = os.path.exists(path)
+        return self.send_json(200, {"exists": exists, "bytes": os.path.getsize(path) if exists else 0})
 
     # -- PR2 endpoints ----------------------------------------------------
 
@@ -4171,6 +4194,9 @@ def phone_folder():
     if out.returncode != 0:
         return None
     return os.path.join(out.stdout.strip(), "Library", "Application Support", "CatCafe-pairings", FINGERPRINT)
+
+
+BACKGROUND = {"slow_ms": 0, "fail": {}}
 
 
 def background_offer():
