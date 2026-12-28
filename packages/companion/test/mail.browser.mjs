@@ -81,6 +81,50 @@ test('a letter comes to each of them, he stamps it and reads it, and it goes whe
   } finally { await g.page.close(); }
 });
 
+test('what you write while he is at it comes flying too, and lies behind his letter till he has read that as well', async () => {
+  const g = await open();
+  try {
+    await g.settle();
+    const late = who => g.page.evaluate(id => { const q = window.__xxRoom().mail.items.find(i => i.id === id); return q && { late: !!q.late, more: q.more }; }, ID[who]);
+    for (const who of ['yanyan', 'director']) {
+      await g.page.mouse.move(700, 300);
+      await g.turn(who, 1);
+      await g.run(200);
+      await g.turn(who, 0, true);
+      assert.equal(await g.until(who, 'q?.stamped != null', 9000), true);
+      await g.run(1500);
+      assert.deepEqual(await late(who), { late: false, more: 0 }, 'the one he is at');
+      await g.turn(who, 1, true);
+      await g.run(400);
+      assert.deepEqual(await late(who), { late: true, more: 0 }, 'on its way at once');
+      if (OUT) await shot(g.page, `${who}-late-1-on-its-way`);
+      await g.run(600);
+      assert.deepEqual(await late(who), { late: false, more: 1 }, 'it lies behind the other');
+      await g.near(who, `${who}-late-2-waits`);
+      await g.run(3000);
+      assert.deepEqual(await late(who), { late: false, more: 1 }, 'and stays');
+      await g.turn(who, 0, true);
+      await g.run(100);
+      assert.deepEqual(await late(who), { late: false, more: 0 }, 'he has read it');
+      // he reads the next one before it has come down: you see it come all the same
+      await g.turn(who, 1, true);
+      await g.run(200);
+      await g.turn(who, 0, true);
+      await g.run(200);
+      assert.deepEqual(await late(who), { late: true, more: 0 });
+      await g.run(700);
+      assert.deepEqual(await late(who), { late: false, more: 0 });
+      // and one that is under way when it is all over goes with the rest
+      await g.turn(who, 1, true);
+      await g.run(100);
+      await g.turn(who, 0);
+      await g.run(600);
+      assert.equal(await g.mail(who), null);
+    }
+    assert.deepEqual(g.errors, []);
+  } finally { await g.page.close(); }
+});
+
 test('it did not get there, or he broke off: a paper ball, and a press on it sends the same once more', async () => {
   const g = await open();
   try {

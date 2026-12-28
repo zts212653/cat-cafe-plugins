@@ -58,10 +58,54 @@ test('all at home: only the basket is left, and a press on it calls them', async
   } finally { await g.page.close(); }
 });
 
+test('who sits before the basket is pressed, not the basket behind him; beside him it opens', async () => {
+  const g = await openGang(ALL);
+  try {
+    await g.emit({ kind: 'body-preferences', behaviorEnabled: false });
+    await g.run(20000);
+    for (const [id, who] of [['dd', 'director'], ['yy', 'yanyan']]) {
+      await g.still(id);
+      const [on, beside] = await g.page.evaluate(who => {
+        const R = window.__xxRoom(), dd = R.guests[0], away = dd.x > R.W / 2 ? 0.3 : 0.7;
+        R.cats.forEach((c, i) => { Object.assign(c, { x: (c.id === who ? away : 0.45 + 0.05 * i) * R.W, y: R.B - 1 - i, on: null, fly: null, air: 0, glide: null, moving: false, hub: 'SS' }); c.show('hub-SS', 0); c.want({ name: 'rest', go: () => c.mind.stay() }, true); });
+        const c = who === 'dd' ? dd : R.cats.find(q => q.id === who), r = c.rect(), S = R.S;
+        R.basket.x = r.x + r.w / 2 + 0.25 * S;
+        const spots = [];
+        for (let y = R.basket.y - 0.7 * S; y < R.basket.y - 0.1 * S; y += 5) for (let x = R.basket.x - 0.5 * S; x < R.basket.x + 0.5 * S; x += 5) spots.push([x, y]);
+        const all = is => p => [[0, 0], [9, 0], [-9, 0], [0, 9], [0, -9]].every(([i, j]) => c.hit(p[0] + i, p[1] + j) === is), off = p => Math.hypot(p[0] - r.x - r.w / 2, p[1] - r.y - 0.6 * r.h);
+        spots.sort((a, b) => off(a) - off(b));
+        return [spots.find(all(true)), spots.findLast(all(false))];
+      }, id);
+      await g.run(100);
+      assert.ok(on && beside, 'he covers a part of it');
+      const open = () => g.page.evaluate(() => !!window.__xxRoom().basket.open), cards = (await g.sent('body.gang.menu')).length;
+      await g.emit({ kind: 'body-line', who, name: '宪宪', text: '来啦！' });
+      await g.run(100);
+      await g.press(...on);
+      assert.deepEqual([(await g.line()).length, await open()], [0, false], `${who}: the first press takes his words`);
+      await g.press(...on);
+      assert.deepEqual([(await g.sent('body.gang.menu')).length, (await g.sent('body.gang.menu')).at(-1)?.who, await open()], [cards + 1, who, false], 'the next one is for his card');
+      // you come and click at once: it is still him you see there
+      await g.page.mouse.move(700, 100);
+      await g.run(1500);
+      await g.page.mouse.move(...on);
+      await g.page.mouse.down();
+      await g.page.mouse.up();
+      await g.run(50);
+      assert.deepEqual([(await g.sent('body.gang.menu')).length, await open()], [cards + 2, false], `${who}: at once`);
+      await g.press(...beside);
+      assert.equal(await open(), true, `${who}: the basket where it is to be seen`);
+      await g.press(...beside);
+      assert.equal(await open(), false);
+    }
+    assert.deepEqual(g.errors, []);
+  } finally { await g.page.close(); }
+});
+
 test('a press on one of them asks for his card, with where he is; the basket sends them all home', async () => {
   const g = await openGang(ALL);
   try {
-    // everybody rests in a place of his own: nobody walks into the press, nor sits before the basket, where it is always the basket's
+    // everybody rests in a place of his own: nobody walks into the press
     await g.emit({ kind: 'body-preferences', behaviorEnabled: false });
     await g.run(20000);
     await g.page.evaluate(() => {

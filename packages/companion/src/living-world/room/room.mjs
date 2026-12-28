@@ -589,6 +589,8 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
   }
   const basketRect = () => ({ x: R.basket.x - 0.55 * R.S, y: R.basket.y - 0.8 * R.S, w: 1.1 * R.S, h: 0.8 * R.S });
   const inside = (r, x, y, m = 0) => x > r.x - m && x < r.x + r.w + m && y > r.y - m && y < r.y + r.h + m;
+  /** here a press is ours in any case: it is his who sits before it, however short your hand has been on him */
+  const atBasket = (x, y) => inside(basketRect(), x, y);
   const feather = () => {
     const t = R.tip(),
       h = R.F;
@@ -612,25 +614,26 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
         return { pick: R.kinds[i]?.[0] ?? 'none' };
       }
     }
-    if (R.bare) return inside(basketRect(), x, y) ? R.basket : null;
+    if (R.bare) return atBasket(x, y) ? R.basket : null;
     const lost = R.mail.under(x, y);
     if (lost) return lost;
     if (R.wand && (inside(feather(), x, y, 4) || inside(foot(), x, y))) return R.wand;
-    const c = [...R.cats].sort((a, b) => order(b) - order(a)).find(q => q.yours && q.hit(x, y)),
+    const c = [...R.cats].sort((a, b) => order(b) - order(a)).find(q => (q.yours || atBasket(x, y)) && q.hit(x, y)),
       f = R.fish.find(q => !q.held && inside(fishRect(q), x, y, 5));
     if (f && (!c || f.y >= c.y)) return f;
     const cup = R.cups.find(q => inside(cupRect(q), x, y, 3));
     if (cup && !R.dot) return cup;
-    if (inside(basketRect(), x, y)) return R.basket; // also when somebody sits before it: it always opens
+    // who sits before it is no part of the basket: a press on him is his (12-28: four presses on 小导演 opened and shut it, his words stood on)
+    if (atBasket(x, y) && !(c && order(c) > R.basket.y - 0.5)) return R.basket;
     if (c) return c;
     const h = R.shelves.find(q => q.yours && !q.leaving && inside(shelfRect(q), x, y, 4));
     if (h) return h;
     return R.mat && inside(matRect(R.mat), x, y) ? R.mat : null;
   }
   let grab = null;
-  /** `his`: 小导演, his ball or his box is there. They are drawn before the room, so they come first; only the basket, its card
-   * and the wand in your hand lie over them */
-  const mine = (o, his) => (his && o && !o.pick && o !== R.basket && o.kind !== 'lost' && !(o.kind === 'wand' && o.ptr) ? null : o);
+  /** `his`: 小导演, his ball or his box is there. They are drawn before the room, so they come first; only the basket's
+   * card and the wand in your hand lie over them */
+  const mine = (o, his) => (his && o && !o.pick && o.kind !== 'lost' && !(o.kind === 'wand' && o.ptr) ? null : o);
   function pointerDown(x, y, his = false) {
     const o = mine(under(x, y), his);
     grab = { o, x, y, x0: x, y0: y, t: R.t, moved: false };
@@ -1257,6 +1260,7 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
     under,
     press,
     pointerDown,
+    atBasket,
     pointerMove,
     pointerUp,
     pointerCancel,

@@ -71,6 +71,8 @@ export function mountRoom({ engine, room: { cast, art }, loadImage, reduced = ()
     room.arrive(list, reduced());
     onReady();
   }
+  /** 小导演's own: he counts once your hand has stayed on him, before the basket at once */
+  const takes = (x, y) => engine.takes(x, y, guest.yours || room.atBasket(x, y));
   return {
     room,
     guest,
@@ -167,10 +169,10 @@ export function mountRoom({ engine, room: { cast, art }, loadImage, reduced = ()
     get passing() {
       return ready && !guest.yours && guest.hit(room.ptr.x, room.ptr.y);
     },
-    pointerMove: (x, y) => (ready ? room.pointerMove(x, y, engine.takes(x, y, guest.yours)) : ''),
+    pointerMove: (x, y) => (ready ? room.pointerMove(x, y, takes(x, y)) : ''),
     /** a press that is 小导演's own */
     press: (x, y) => ready && room.press(guest, x, y),
-    pointerDown: (x, y) => ready && room.pointerDown(x, y, engine.takes(x, y, guest.yours)),
+    pointerDown: (x, y) => ready && room.pointerDown(x, y, takes(x, y)),
     pointerUp: () => room.pointerUp(),
     pointerCancel: () => room.pointerCancel(),
     holding: () => room.holding(),

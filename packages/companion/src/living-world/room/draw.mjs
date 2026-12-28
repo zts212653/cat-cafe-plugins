@@ -311,12 +311,15 @@ export function createPainter(R, art, { cupY, card, basketRect, shelfRect, insid
     } else {
       const flat = m.phase === 'fly' || m.phase === 'hop' ? 0 : up,
         p = m.phase === 'crumple' ? Math.min(1, m.t / 260) : 0,
-        out = cat && m.x < cat.x ? -1 : 1; // the side of it away from him: there the print and the number are not on his face
+        out = R.mail.away(m, cat);
       if (p < 1) {
         g.globalAlpha = see * m.alpha * (1 - p);
         if (flat) shadow(m.x, m.y - 1, w * 0.46, 0.1);
         // the ones that wait behind it
-        if (more && !p) sheet('letter', m.x + out * w * 0.2, m.y - flat - w * 0.16, w * 0.86, out * 0.1);
+        if (more && !p) {
+          const b = R.mail.behind(m, cat);
+          sheet('letter', b.x, b.y + up - flat, w * 0.86, out * 0.1);
+        }
         const kind = m.open ? 'draft' : 'letter',
           x = m.x,
           y = m.y - flat;
@@ -340,6 +343,13 @@ export function createPainter(R, art, { cupY, card, basketRect, shelfRect, insid
         ball(m.x, m.y - (flat ? r : 0), 0.4 + 0.6 * p, p * 0.9);
       }
     }
+    g.restore();
+  }
+  /** one more on its way to those that lie there */
+  function drawLate({ late, cat }) {
+    g.save();
+    g.globalAlpha = cat?.see ?? 1;
+    sheet('letter', late.x, late.y, 0.86 * R.mail.wide(), late.r, late.s, late.s);
     g.restore();
   }
   /** where it is drawn: before everything while it is on its way, else just behind his paws */
@@ -472,6 +482,7 @@ export function createPainter(R, art, { cupY, card, basketRect, shelfRect, insid
     if (R.wand?.ptr) drawWand();
     for (const o of R.cups) if (o.hand) drawCup(o);
     R.mail.items.filter(({ m }) => flying(m)).forEach(drawMail);
+    R.mail.items.filter(q => q.late).forEach(drawLate);
     const falling = R.guests[0]?.falling;
     if (falling) {
       shadow(falling.x, R.B, 0.26 * R.S, 0.1);
