@@ -27,6 +27,20 @@ interface Call {
   handle: string;
   face: string;
 }
+/**
+ * How he writes to a friend from any other conversation of his: a message that opens with one of these calls goes to
+ * that cat, in his own words. The Host adds `text`, without the call, and the `threadId` it was written in.
+ */
+export interface Elsewhere {
+  hint: string;
+  path: string;
+  calls: (Call & { away?: true; body: { act: string; id: string; cat: string } })[];
+  faces: Record<string, string>;
+  /** For a cat of ours to whom he speaks of one of them. The Host puts the names before it. */
+  forCats: string;
+}
+const FOR_CATS =
+  '他们不在自家名册上，@ 不到。铲屎官要你问他们、告诉他们什么，就写信：plugin_call，pluginId official.cat-friends，contributionId write，toolName cat_friends_write，arguments.friend 照填上面的名字，arguments.text 是信。他想先看看再寄，就加 arguments.ask = true，信会摆在这个对话里，带着「寄出」按钮。上面有好几只、看不出说的是哪只，就做成按钮问铲屎官。只是说起他们，不用写。';
 /** One conversation with another home or a group, for the sidebar, the title above it, and the letters in it. */
 export interface Conversation {
   threadId: string;
@@ -69,7 +83,8 @@ export async function conversations(home: Home, language: unknown): Promise<Conv
       if ('by' in who) return [{ ...base, ...asking(who, words), letters: { ...news, [requestId(who)]: aboutRequest(who, words) } }];
       for (const letter of letters) if (letter.deviceId === who.deviceId) news[letter.id] = aboutLetter(letter, state.friends, words);
       const written = state.received.filter((r) => r.deviceId === who.deviceId);
-      const newest = written.at(-1);
+      // What is taken to another conversation of his is seen there.
+      const newest = written.findLast((r) => !r.home || !(r.prompt || r.brought));
       const last = written.findLast((r) => r.waiting && !isAnswered(r, letters));
       if (last) news[last.receipt] = visit(who);
       return [
@@ -102,6 +117,27 @@ export async function conversations(home: Home, language: unknown): Promise<Conv
     ];
   });
   return [...all, ...(await Promise.all(groups))].flat();
+}
+
+/** His friends' cats, for the @ in every other conversation. */
+export async function elsewhere(home: Home, language: unknown): Promise<Elsewhere> {
+  const words = wordsIn(language);
+  const friends = (await home.state.read()).friends.toSorted((a, b) => a.addedAt - b.addedAt);
+  const known = facesOf(friends);
+  const homes = Object.fromEntries(friends.map((f) => [f.deviceId, f]));
+  const faces = friends.flatMap((f) => {
+    const cats = Object.entries(othersOf(f, [], words.owner, f.faces?.[defaultCat(f.cats)] ?? known.get(f.deviceId) ?? ''));
+    return cats.map(([name, face]) => [faceKey(f.deviceId, name), face] as const);
+  });
+  const calls = callable(homes).map(({ cat: { deviceId, ownerName, catName }, handle }) => ({
+    name: catName,
+    home: ownerName,
+    handle,
+    face: faceKey(deviceId, catName),
+    ...(home.online.has(deviceId) ? {} : { away: true as const }),
+    body: { act: 'write', id: deviceId, cat: catName },
+  }));
+  return { hint: words.straight, path: 'page/act', calls, faces: Object.fromEntries(faces), forCats: FOR_CATS };
 }
 
 const callsIn = (homes: Record<string, Member>, face: typeof faceKey, among = homes): Call[] =>

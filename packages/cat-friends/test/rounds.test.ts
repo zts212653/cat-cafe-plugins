@@ -245,7 +245,7 @@ test('every friend has a conversation of his own, and each round tells the cat w
   const rounds = await ours.hourPasses();
   assert.deepEqual(rounds.map((r) => [r.threadId, r.wake.catId]).sort(), [[bridge, 'opus56'], [hill, 'opus56']].sort());
   const told = textOf(rounds.find((r) => r.threadId === bridge));
-  assert.match(told, /桥下的猫咖家的mochi大名[^]*桥下的猫咖爱打听/);
+  assert.match(told, /桥下的猫咖的mochi大名[^]*桥下的猫咖爱打听/);
   assert.doesNotMatch(told, /山上的猫咖/);
   assert.match(told, /会话记录、思考过程.*都不给/);
 

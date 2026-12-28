@@ -64,9 +64,9 @@ export const picturesOf = async (home: Home, messageId: string): Promise<string[
 /** One of their pictures becomes the face of one of their cats. */
 export async function setFace(home: Home, input: { friend: string; cat?: string; message: string; picture?: number }, caller: Caller) {
   const { friends, received } = await home.state.read();
-  const friend = findFriend(friends, input.friend);
+  const { friend, cat: named } = findFriend(friends, input.friend);
   const known = defaultCat(friend.cats);
-  const cat = input.cat?.trim() || known;
+  const cat = input.cat?.trim() || named || known;
   const theirs = [...friend.cats.map((c) => c.name), ...received.filter((r) => r.deviceId === friend.deviceId).map((r) => r.fromCat)];
   if (cat !== known && !theirs.includes(cat)) throw new Refusal(`${friend.name}家没有叫「${cat}」的猫来过信`);
   const message = await home.host.messaging.get(input.message.trim());

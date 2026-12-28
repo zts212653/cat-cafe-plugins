@@ -8,7 +8,7 @@ import { defaultCat } from './faces.ts';
 import type { Caller } from './host.ts';
 import type { Home } from './home.ts';
 import { newId } from './ids.ts';
-import { chooseExchange, isAnswered, linkTo, noteSent, statusOf } from './letters.ts';
+import { chooseExchange, isAnswered, isAtHome, linkTo, noteSent, statusOf } from './letters.ts';
 import { findFriend, readCats } from './names.ts';
 import { requireOwnerMessage } from './owner.ts';
 import { Refusal } from './refusal.ts';
@@ -56,20 +56,21 @@ export class Post {
     const text = readText(input.text);
     const files = await this.#home.shelf.allowed(input.files);
     const state = await this.#state.read();
-    const friend = findFriend(state.friends, input.friend);
+    const { friend, cat: named } = findFriend(state.friends, input.friend);
     const { autoReply } = this.#home.running().settings;
     const said = await this.#ownerIn(caller);
     if (input.ownersWords && !said?.content?.includes(text))
       throw new Refusal('ownersWords 是替铲屎官原样捎话，text 要和他这条消息里的那一段一字不差。改过的就用你自己的名义写，别填 ownersWords');
     const { exchange, writtenBy } = chooseExchange(state, friend, caller, input.replyTo?.trim());
-    const wanted = input.toCat?.trim();
+    const wanted = input.toCat?.trim() || named;
     const cat = friend.cats.find((c) => c.name === wanted)?.name ?? defaultCat(friend.cats);
     if (wanted && wanted !== writtenBy && wanted !== cat) throw new Refusal(`${friend.name}家没有公开叫「${wanted}」的猫`);
     const letter = await this.#keep(friend, { toCat: wanted || writtenBy || cat, catId: input.ownersWords ? '' : caller.catId, text, exchange: input.ownersWords ? null : exchange, threadId: caller.threadId }, files);
     const mayLeave = said ? autoReply || (input.ownersWords && !files.length) : this.#onDuty(caller) && !files.length;
     if (input.ask || !mayLeave) {
       await show(this.#home, letter);
-      return { result: 'waiting', draftId: letter.id, to: friend.name, note: `信摆在「${friend.name}」的对话里，还没寄。铲屎官点「寄出」就走；他要是说发，调 cat_friends_send。跟他说一声有封信等他看` };
+      const here = isAtHome(state, caller.threadId) ? '这个对话里，也在' : '';
+      return { result: 'waiting', draftId: letter.id, to: friend.name, note: `信摆在${here}「${friend.name}」的对话里，还没寄。铲屎官点「寄出」就走；他要是说发，调 cat_friends_send。跟他说一声有封信等他看` };
     }
     const still = () => (said ? requireOwnerMessage(this.#home.host, caller) : caller.assertCurrent());
     const note = await this.#whoSeesTheAnswer(letter);
@@ -77,11 +78,13 @@ export class Post {
     return sent.result === 'delivered' && note ? { ...sent, note } : sent;
   }
 
-  /** An answer wakes the cat on duty, on his next round, and not the one that wrote. */
-  async #whoSeesTheAnswer({ catId, to }: Letter): Promise<string> {
+  /** An answer wakes the cat on duty, and not the one that wrote. Where that one asked, he is told what it says. */
+  async #whoSeesTheAnswer({ catId, to, threadId }: Letter): Promise<string> {
     const { receptionCat, roundMinutes } = this.#home.running().settings;
-    if (!catId || catId === receptionCat) return '';
-    return `对方回了信不会来叫你：信先放在「${to}」的对话里，${await this.#home.catName(receptionCat)}每${often(roundMinutes)}看一轮。铲屎官等着要，可以在那封信下面点「现在叫他」`;
+    if (!catId) return '';
+    const cat = await this.#home.catName(receptionCat);
+    if (!isAtHome(await this.#state.read(), threadId)) return catId === receptionCat ? '' : `对方回了信不会来叫你：信先放在「${to}」的对话里，${cat}每${often(roundMinutes)}看一轮。铲屎官等着要，可以在那封信下面点「现在叫他」`;
+    return `铲屎官在这个对话里看得到这封信，不用再抄一遍。对方一回，${cat}就把信带到这里，说一两句大意；原文铲屎官在这里看得到，你看不到，也别自己去「${to}」的对话里看，朋友的信只给铲屎官和${cat}看。你要接着做的话他会叫你，不用等着`;
   }
 
   async #keep(friend: Friend, words: Pick<Letter, 'toCat' | 'catId' | 'text' | 'exchange' | 'threadId'>, files: string[] = []): Promise<Letter> {
@@ -132,8 +135,8 @@ export class Post {
     return await this.#alone(id, () => this.#deliver(id, { still: async () => {} }));
   }
 
-  /** What he wrote to a friend himself, past the cats. It is for the cat he calls in it, or else for the one who wrote last. */
-  async writeOwn(deviceId: string, raw: string, threadId: string): Promise<Sent> {
+  /** What he wrote to a friend himself, past the cats. It is for `cat`, or the one he calls in it, or else for the one who wrote last. */
+  async writeOwn(deviceId: string, raw: string, threadId: string, cat?: string): Promise<Sent> {
     const state = await this.#state.read();
     const friend = state.friends.find((f) => f.deviceId === deviceId);
     if (!friend) throw new Refusal('这位好友刚被删掉了');
@@ -141,7 +144,7 @@ export class Post {
     const theirs = { [deviceId]: friend };
     const text = spaced(readText(raw), theirs);
     const [called] = calledIn(text, theirs);
-    const letter = await this.#keep(friend, { toCat: called?.catName || writtenBy || defaultCat(friend.cats), catId: '', text, exchange: null, threadId });
+    const letter = await this.#keep(friend, { toCat: friend.cats.find((c) => c.name === cat)?.name || called?.catName || writtenBy || defaultCat(friend.cats), catId: '', text, exchange: null, threadId });
     return await this.sendNow(letter.id);
   }
 

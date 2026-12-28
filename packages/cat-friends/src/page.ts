@@ -10,7 +10,7 @@ import { friendIdOf, readFriendId } from './ids.ts';
 import { cut } from './names.ts';
 import { commentsOn, lookAround, type Plaza } from './plaza.ts';
 import { Refusal } from './refusal.ts';
-import { conversations } from './view.ts';
+import { conversations, elsewhere } from './view.ts';
 import { langOf } from './words.ts';
 
 const MAX_NOTE = 200;
@@ -83,11 +83,12 @@ export class Page {
   }
 
   async conversations({ headers }: PageRequest) {
-    return json({ threads: await conversations(this.#home, headers?.['accept-language']) });
+    const language = headers?.['accept-language'];
+    return json({ threads: await conversations(this.#home, language), elsewhere: await elsewhere(this.#home, language) });
   }
 
   async act({ body }: PageRequest) {
-    const { act, id = '', value = '', text = '' } = (body ?? {}) as Record<string, string | undefined>;
+    const { act, id = '', value = '', text = '', cat, threadId } = (body ?? {}) as Record<string, string | undefined>;
     const { befriend, post, groups } = this.#friends;
     const free = async () => {};
     const does: Record<string, () => Promise<unknown>> = {
@@ -103,7 +104,7 @@ export class Page {
       note: () => this.#note(id, cut(value.replace(/\s+/g, ' ').trim(), MAX_NOTE)),
       send: () => post.sendNow(id),
       keep: () => post.drop(id),
-      write: () => this.#write(id, text),
+      write: () => this.#write(id, text, cat, threadId),
       visit: () => this.#friends.visit(id),
       say: () => groups.calls.sayOwn(id, text),
       answer: () => groups.calls.answer(id),
@@ -132,8 +133,10 @@ export class Page {
     return { threadId: deviceId ? await existingConversation(this.#home, deviceId) : undefined, friends: 'added' in done };
   }
 
-  async #write(deviceId: string, words: string): Promise<unknown> {
-    return await this.#friends.post.writeOwn(deviceId, words, (await existingConversation(this.#home, deviceId)) ?? '');
+  /** Without `threadId` he wrote in the friend's own conversation. */
+  async #write(deviceId: string, words: string, cat?: string, threadId?: string): Promise<unknown> {
+    const there = threadId && (await this.#home.host.threads.get(threadId))?.id;
+    return await this.#friends.post.writeOwn(deviceId, words, there || ((await existingConversation(this.#home, deviceId)) ?? ''), cat);
   }
 
   #note(deviceId: string, note: string): Promise<void> {

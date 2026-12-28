@@ -9,7 +9,7 @@ import { programIn, VERSION } from '../src/air/release.ts';
 import { readFriendId } from '../src/ids.ts';
 import { createCatFriendsPlugin } from '../src/index.ts';
 import type { Comment, Plaza } from '../src/plaza.ts';
-import type { Conversation } from '../src/view.ts';
+import type { Conversation, Elsewhere } from '../src/view.ts';
 import { newPlace, PROGRAMS } from './place.ts';
 import { until } from './real-relay.ts';
 
@@ -52,8 +52,10 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
   const messages = new Map<string, Message>();
   /** Letters from friends, as they lie in the conversations. */
   const letters: Letter[] = [];
-  /** What the plugin itself lays in a conversation for the owner to read. */
+  /** What the plugin itself lays in a friend's conversation for the owner to read. */
   const shown: Letter[] = [];
+  /** And in one of his other conversations. */
+  const elsewhere: Letter[] = [];
   /** Everything that started a cat's turn. */
   const rounds: (Letter & { wake: { catId: string; exact: true } })[] = [];
   const config: Record<string, string> = { homeName, receptionCat, relayUrl, ...options };
@@ -119,7 +121,7 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
         // Accepted at once, and in the conversation when every picture was fetched or could not be.
         else void Promise.all(refs.map(fetchPicture)).then((images) => publish(images.flat()));
         if (input.wake) rounds.push({ ...input, wake: input.wake, messageId });
-        else if (!before) (input.sender.id === 'cat-friends' ? shown : letters).push({ ...input, messageId });
+        else if (!before) (input.sender.id !== 'cat-friends' ? letters : threadId.startsWith('thread-') ? shown : elsewhere).push({ ...input, messageId });
         await faults.afterPlacing?.();
         placed.set(input.idempotencyKey, { messageId, settled: true });
         return { messageId };
@@ -160,6 +162,7 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
     host,
     letters,
     shown,
+    elsewhere,
     rounds,
     config,
     threads,
@@ -175,6 +178,8 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
         (await running.actions[`catFriends.page.${page}`](asWebhook({ headers: { 'accept-language': language }, query: { id } }))).body as string,
       conversations: async (language = 'zh-CN') =>
         ((await running.actions['catFriends.page.conversations'](asWebhook({ headers: { 'accept-language': language } }))).body as { threads: Conversation[] }).threads,
+      elsewhere: async (language = 'zh-CN') =>
+        ((await running.actions['catFriends.page.conversations'](asWebhook({ headers: { 'accept-language': language } }))).body as { elsewhere: Elsewhere }).elsewhere,
       /** What he gets when he clicks a card: the bytes, or null if there is no such file. */
       file: async (url: string) => {
         const { pathname, searchParams } = new URL(url, 'http://host');
@@ -182,8 +187,8 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
         const { status, body } = await running.actions['catFriends.page.file'](asWebhook({ query: Object.fromEntries(searchParams) }));
         return status === 200 ? await buffer(body as Readable) : null;
       },
-      press: async (act: string, id = '', value = '') =>
-        (await running.actions['catFriends.page.act'](asWebhook({ body: { act, id, [['write', 'say'].includes(act) ? 'text' : 'value']: value } }))).body as { ok: boolean; result?: { threadId?: string; result?: string; friends?: boolean } & Partial<Plaza> & { comments?: Comment[] }; reason?: string; why?: string },
+      press: async (act: string, id = '', value = '', more = {}) =>
+        (await running.actions['catFriends.page.act'](asWebhook({ body: { ...more, act, id, [['write', 'say'].includes(act) ? 'text' : 'value']: value } }))).body as { ok: boolean; result?: { threadId?: string; result?: string; friends?: boolean } & Partial<Plaza> & { comments?: Comment[] }; reason?: string; why?: string },
     },
     stop: () => running.stop(),
     async refresh() {
@@ -214,7 +219,7 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
     /** The cat on duty has seen to all there is so far, and the test begins with what comes after. */
     async greeted() {
       await home.hourPasses();
-      for (const past of [rounds, letters, shown]) past.length = 0;
+      for (const past of [rounds, letters, shown, elsewhere]) past.length = 0;
     },
   };
   return home;

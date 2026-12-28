@@ -16,7 +16,7 @@ test('a letter the owner asked for leaves at once and lies in the conversation o
   const { result, note = '' } = await ours.actions['catFriends.write']({ friend: THEM, text: '热区**多宽**？' }, sonnet);
   assert.equal(result, 'delivered');
   // Who writes is not who is woken by the answer, and would wait for it.
-  assert.match(note, /opus56大名每一小时看一轮/);
+  assert.match(note, /对方一回，opus56大名就把信带到这里，说一两句大意/);
   const [copy, ...more] = ours.shown;
   assert.equal(more.length, 0);
   assert.deepEqual([copy?.threadId, textOf(copy)], [place, '热区**多宽**？']);
@@ -30,7 +30,8 @@ test('a letter the owner asked for leaves at once and lies in the conversation o
   await theirs.actions['catFriends.reply']({ replyTo: theirs.letters[0]?.messageId ?? '', text: '22px' }, theirs.wokenBy(round ?? assert.fail()));
   await until(() => ours.letters.length === 1);
   assert.deepEqual([ours.letters[0]?.threadId, envelopeOf(theirs.shown[0])?.to], [place, 'sonnet大名']);
-  const [woken] = await ours.hourPasses();
+  await until(() => ours.rounds.length === 1);
+  const [woken] = ours.rounds;
   assert.deepEqual([woken?.threadId, woken?.wake.catId], [place, 'opus56']);
 });
 
