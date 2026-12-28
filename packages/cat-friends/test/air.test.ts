@@ -131,7 +131,7 @@ test('when it ends by itself it is started again, and what came in meanwhile is 
   const friend = await openAir(t, relay, '山上的猫咖', ['年糕']);
   await friend.befriend(await asOther(ours));
   const two = (await friend.air.post<{ externalKey: string }>(`/friends/${await ours.deviceId()}/topic`)).externalKey.replace('clowder:group:', '');
-  const { stdout } = await run('/bin/ps', ['-axo', 'pid=,command=']);
+  const { stdout } = await run('/bin/ps', ['-axo', 'pid=,command='], { maxBuffer: 2 ** 26 });
   const [pid] = stdout.split('\n').filter((line) => line.includes(`${ours.host.dataPath}/air/home`) && /clowder serve/.test(line) && !/bin\/sh|sandbox-exec/.test(line)).map((line) => Number.parseInt(line, 10));
   assert.ok(pid);
   process.kill(pid, 'SIGKILL');

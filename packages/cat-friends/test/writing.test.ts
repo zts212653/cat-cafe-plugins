@@ -13,8 +13,10 @@ test('a letter the owner asked for leaves at once and lies in the conversation o
   const { ours, theirs } = await twoFriends(t);
   const place = await placeOf(ours, THEM);
   const sonnet = { ...ours.says('work'), catId: 'sonnet' };
-  const { result } = await ours.actions['catFriends.write']({ friend: THEM, text: '热区**多宽**？' }, sonnet);
+  const { result, note = '' } = await ours.actions['catFriends.write']({ friend: THEM, text: '热区**多宽**？' }, sonnet);
   assert.equal(result, 'delivered');
+  // Who writes is not who is woken by the answer, and would wait for it.
+  assert.match(note, /opus56大名每一小时看一轮/);
   const [copy, ...more] = ours.shown;
   assert.equal(more.length, 0);
   assert.deepEqual([copy?.threadId, textOf(copy)], [place, '热区**多宽**？']);

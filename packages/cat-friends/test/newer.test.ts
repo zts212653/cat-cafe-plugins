@@ -140,7 +140,7 @@ test('a plugin made for a newer version moves the home on by itself', async (t) 
 const rehearsing = (air: string, home: string) => until(() => readdir(join(air, 'rehearsal')).then((names) => names.includes(home), () => false));
 
 /** Whatever of that program still runs for this home. */
-const running = async (air: string) => (await run('/bin/ps', ['-axo', 'command='])).stdout.split('\n').filter((line) => line.includes(`${air}/`) && !line.startsWith('/bin/ps')).length;
+const running = async (air: string) => (await run('/bin/ps', ['-axo', 'command='], { maxBuffer: 2 ** 26 })).stdout.split('\n').filter((line) => line.includes(`${air}/`) && !line.startsWith('/bin/ps')).length;
 
 test('two looks at once are one, and a stop calls off the rehearsal and leaves nothing running', async (t) => {
   const { ours, air, row, remember } = await yesterday(t, NEWER);
@@ -177,7 +177,7 @@ test('a home that goes down during the rehearsal is not held against the newer v
   const { ours, air, row, goesOn } = await yesterday(t, NEWER);
   await ours.tick(Date.now());
   await rehearsing(air, 'third');
-  const { stdout } = await run('/bin/ps', ['-axo', 'pid=,command=']);
+  const { stdout } = await run('/bin/ps', ['-axo', 'pid=,command='], { maxBuffer: 2 ** 26 });
   const [pid] = stdout.split('\n').filter((line) => line.includes(`${air}/home/`) && /clowder serve/.test(line) && !/bin\/sh|sandbox-exec/.test(line)).map((line) => Number.parseInt(line, 10));
   assert.ok(pid);
   process.kill(pid, 'SIGKILL');
