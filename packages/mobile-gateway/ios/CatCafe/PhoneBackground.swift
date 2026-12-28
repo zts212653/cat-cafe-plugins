@@ -257,12 +257,15 @@ struct PageBackdrop: View {
                     GeometryReader { geo in
                         let frame = geo.frame(in: .global)
                         let screen = BackgroundSetting.screenSize
+                        // The system draws a half-height sheet a little smaller than it lays it out; the picture keeps
+                        // its size on the screen, or it would end short of the sheet's right and bottom edges.
+                        let local = frame.width > 0 ? geo.size.width / frame.width : 1
                         Image(uiImage: image)
                             .resizable()
                             .scaledToFill()
-                            .frame(width: screen.width, height: screen.height)
+                            .frame(width: screen.width * local, height: screen.height * local)
                             .clipped()
-                            .offset(x: -frame.minX, y: -frame.minY)
+                            .offset(x: -frame.minX * local, y: -frame.minY * local)
                     }
                     .opacity(background.opacity)
                     .clipped()

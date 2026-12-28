@@ -33,6 +33,18 @@ final class PhoneBackgroundUITests: XCTestCase {
         try shot("conversation")
         app.navigationBars.buttons.element(boundBy: 0).tap()
 
+        for (row, done) in [("drawerAccounts", "accountsDone"), ("drawerMore", "moreDone")] {
+            app.buttons["drawerButton"].tap()
+            wait(element(row))
+            element(row).tap()
+            wait(app.buttons[done])
+            sleep(1)
+            try shot(row)
+            let edge = app.buttons[done].frame
+            XCTAssertLessThan(try bare(rightOf: edge.maxX, at: edge.midY), 3, "\(row): the picture reaches the page's edge")
+            app.buttons[done].tap()
+        }
+
         openSettings()
         element("backgroundChoiceNone").tap()
         gone(element("backgroundOpacity"))
@@ -95,6 +107,20 @@ final class PhoneBackgroundUITests: XCTestCase {
     }
 
     // MARK: Helpers
+
+    /// How many points of one line, from `x` to the screen's edge, show the bare page colour and no picture.
+    private func bare(rightOf x: CGFloat, at y: CGFloat) throws -> Int {
+        let image = try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage)
+        let points = app.frame.size
+        var pixels = [UInt8](repeating: 0, count: Int(points.width) * 4)
+        let context = try XCTUnwrap(CGContext(data: &pixels, width: Int(points.width), height: 1, bitsPerComponent: 8,
+                                              bytesPerRow: pixels.count, space: try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: y - points.height + 1, width: points.width, height: points.height))
+        return (Int(x)..<Int(points.width)).filter { at in
+            zip(pixels[at * 4 ..< at * 4 + 3], [252, 247, 240]).allSatisfy { abs(Int($0) - $1) <= 2 }
+        }.count
+    }
 
     /// A held or failing picture does not outlast this class on the same mock.
     override func tearDown() {

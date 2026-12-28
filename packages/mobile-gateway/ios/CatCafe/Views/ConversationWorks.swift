@@ -63,6 +63,7 @@ struct ConversationWorks: View {
                         }
                     }
                 }
+                .pageBackground()
                 .navigationTitle(app.todo.t("worksPanelCopy.title"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

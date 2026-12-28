@@ -486,7 +486,7 @@ struct MoreSheet: View {
                 .padding(.top, 12)
                 .padding(.bottom, 28)
             }
-            .background(Palette.surface1)
+            .pageBackground()
             .navigationTitle("更多")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

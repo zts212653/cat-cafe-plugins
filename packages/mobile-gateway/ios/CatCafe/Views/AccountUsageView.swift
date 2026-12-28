@@ -23,7 +23,7 @@ struct AccountUsageSheet: View {
                     }
                 }
             }
-            .background(Palette.surface1)
+            .pageBackground()
             .navigationTitle(app.todo.t("quotaPinCopy.title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

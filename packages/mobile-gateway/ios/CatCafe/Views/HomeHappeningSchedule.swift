@@ -221,6 +221,8 @@ struct HomeUpcomingSchedule: View {
                     Section(app.todo.t("happeningCopy.scheduled.laterCount", args: [.int(later.count)])) { rows(later) }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .pageBackground()
             .navigationTitle(app.todo.t("happeningCopy.groups.scheduled"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

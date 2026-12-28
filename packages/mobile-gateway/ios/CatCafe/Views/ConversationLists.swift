@@ -204,7 +204,7 @@ struct ChildrenSheet: View {
                     }
                 }
             }
-            .background(Palette.surface1)
+            .pageBackground()
             .navigationTitle(app.todo.childrenTitle(total))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

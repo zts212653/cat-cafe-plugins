@@ -136,7 +136,7 @@ struct SubagentsSheet: View {
                 .padding(.top, 6)
                 .padding(.bottom, 28)
             }
-            .background(Palette.surface1)
+            .pageBackground()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
@@ -379,7 +379,7 @@ private struct SubagentReportView: View {
             .padding(.bottom, 32)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background(Palette.surface1)
+        .pageBackground()
         .navigationBarTitleDisplayMode(.inline)
         // Another report came in while it is open: read them again.
         .task(id: helper?.reports) { if (helper?.reports ?? 0) > 0 { await read() } }
