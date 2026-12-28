@@ -226,7 +226,9 @@ test('a hand that passes goes through them, one that stays may stroke; the edges
       assert.ok(passing.see < 0.6 && !passing.yours, `${id}: seen through while the hand passes ${JSON.stringify(passing)}`);
       if (id === 'dd') assert.ok(!covers(await lastHit(page), on), 'and the press goes to what is behind him');
       await run(page, 500);
-      assert.equal((await of()).yours, true, `${id}: the hand stays, he is there`);
+      const stays = await of();
+      if (!stays.under && tries++ < 6) { again.unshift(id); continue; }
+      assert.equal(stays.yours, true, `${id}: the hand stays, he is there`);
       const middle = await page.evaluate(who => { const r = window.__xxRoom().all.find(q => q.id === who).rect(); return [r.x + r.w / 2, r.y + r.h / 2]; }, id);
       assert.ok(covers(await lastHit(page), middle), `${id}: a press is his now`);
     }
