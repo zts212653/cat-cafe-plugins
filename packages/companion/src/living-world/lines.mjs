@@ -1,6 +1,6 @@
 // What the cats say over their heads (猫猫团伙; the owner 12-27: 「他们在群里回的也会有气泡给我」). What is said in words stands there
 // until it is pressed away (the owner 12-28: 「一直停留在那个地方，直到我把它点掉」), or he says something newer: no time runs, and having
-// the conversation open does not take it. Who answered without words has a small mark with his name; a press on it opens the
+// the conversation open does not take it. A press on the cat takes it away too. Who answered without words has a small mark with his name; a press on it opens the
 // conversation, and it goes once that has been read. While the owner is typing everything is folded to a mark, and unfolds after.
 // No two of them lie on each other, and none on the face of another cat: it goes higher.
 // Page elements over the canvas: the words are set by the page, and a press is theirs.
@@ -99,6 +99,13 @@ export function createLines({ doc, root, bodies, where, open }) {
       render(l);
     },
     read,
+    /** he himself was pressed: what he says in words goes, as if it had been pressed; true when there was something */
+    heard(who) {
+      const l = lines.get(who);
+      if (!l?.full) return false;
+      drop(l);
+      return true;
+    },
     /** who went home says nothing any more */
     keep: here => [...lines.values()].filter(l => !here.includes(l.who)).forEach(drop),
     step(dt, now) {

@@ -101,7 +101,6 @@ test('a press on one of them asks for his card, with where he is; the basket sen
     await g.emit({ kind: 'body-gang', here: ALL, names: { xianxian: '云朵', somebody: 'x', yanyan: 5 } });
     await g.page.evaluate(() => { const p = CanvasRenderingContext2D.prototype, fill = p.fillText; p.fillText = function (s, ...at) { (window.__written ??= []).push(s); return fill.call(this, s, ...at); }; });
     const written = async ms => { await g.page.evaluate(() => { window.__written = []; }); await g.run(ms); return [...new Set(await g.page.evaluate(() => window.__written))]; };
-    let count = 0;
     for (const [id, who] of [['xx', 'xianxian'], ['dd', 'director'], ['ss', 'naigai']]) {
       const at = await g.still(id), on = await g.page.evaluate(who => {
         const R = window.__xxRoom(), c = who === 'dd' ? R.guests[0] : R.cats.find(q => q.id === who), r = c.rect();
@@ -115,10 +114,15 @@ test('a press on one of them asks for his card, with where he is; the basket sen
         await g.emit({ kind: 'body-line', who, name: '云朵', text: '来啦！' });
         await g.run(100);
         assert.deepEqual(await over(), [], 'what he says begins with his name: it is not written again under it');
-        await g.emit({ kind: 'body-lines-read' });
+        // the owner 12-28: 「点了你好几下，居然还没有收走你的小纸条」: a press on him takes his words away too, and only that
+        await g.press(...on);
+        assert.deepEqual(await g.line(), [], 'the words are gone');
+        assert.equal((await g.sent('body.gang.menu')).length, 1, 'no card with it');
+        await g.press(...on);
+        assert.equal((await g.sent('body.gang.menu')).length, 2, 'the next press is for his card again');
       }
       if (id === 'ss') assert.deepEqual(await over(), ['奶盖'], 'nobody was named for him: the name of the body');
-      const asked = (await g.sent('body.gang.menu'))[count++];
+      const asked = (await g.sent('body.gang.menu')).at(-1);
       assert.equal(asked?.who, who);
       const { rect } = asked;
       assert.ok(at.x > rect.x && at.x < rect.x + rect.width && rect.width < 4 * STAND, 'beside him');

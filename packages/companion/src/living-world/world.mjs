@@ -49,7 +49,7 @@ export function mount(canvas, host, { data, atlasUrls, room: others, lines: line
   const context = canvas.getContext('2d');
   const room = others ? mountRoom({
     engine, room: others, loadImage: url => loadImage(view, url), reduced: () => motionQuery?.matches === true,
-    onCall: callCat, onRest: out => { void host.rest(out); },
+    onCall: pressed, onRest: out => { void host.rest(out); },
     onSave: () => { void host.sceneChanged(); }, onReady: () => schedule(), onError: error => view.console?.error?.(error.message),
   }) : null;
   const lines = room && linesRoot ? createLines({ doc, root: linesRoot, bodies: room.bodies, where: room.where, open: () => host.openConversation() }) : null;
@@ -59,6 +59,8 @@ export function mount(canvas, host, { data, atlasUrls, room: others, lines: line
     const r = room.where(who), x = r && Math.max(0, r.x), y = r && Math.max(0, r.y);
     if (r) void host.callCat(who, { x, y, width: Math.min(engine.view.W, r.x + r.w) - x, height: Math.min(engine.view.H, r.y + r.h) - y });
   }
+  /** a click: the words over his head go first, the next one is for his card */
+  function pressed(who) { if (!lines?.heard(who)) callCat(who); }
   const watch = createDirectorWatch(engine, () => { void host.sceneChanged(); });
   engine.sceneKept = () => host.mode === 'saved';   // a moved box is kept only while this body's scene is read and saving
   const hidden = () => doc.visibilityState === 'hidden';
@@ -174,13 +176,13 @@ export function mount(canvas, host, { data, atlasUrls, room: others, lines: line
     activePointerId = null;
     const action = room?.holding() && room.pointerUp() ? null : engine.pointerUp();
     releaseCapture(event.pointerId);
-    if (action === 'click') call(...at(event));
+    if (action === 'click') call(...at(event), pressed);
   });
   /** his card: of the four each has his own, once the Host has said who is out */
-  function call(x, y) {
+  function call(x, y, then = callCat) {
     if (!room?.calls) return void host.openMenu();
     const who = room.who(x, y);
-    if (who) callCat(who);
+    if (who) then(who);
   }
   const cancel = event => { if (event.pointerId === activePointerId) cancelPointer(); };
   canvas.addEventListener('pointercancel', cancel);
