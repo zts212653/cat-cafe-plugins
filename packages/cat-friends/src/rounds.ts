@@ -21,6 +21,9 @@ const IN_A_ROOM =
 /** When the next round is due. In the past if it only waits for something to come in. */
 export const comesAt = ({ lastRoundAt }: State, roundMinutes: number): number => lastRoundAt + roundMinutes * 60_000;
 
+/** How often a round comes, in words. */
+export const often = (minutes: number): string => ({ 30: '半小时', 60: '一小时', 180: '三小时', 720: '半天' })[minutes] ?? `${minutes} 分钟`;
+
 /** One conversation where a cat has something to look at. */
 interface Errand {
   threadId: string;
@@ -165,6 +168,7 @@ export class Rounds {
     const faceless = friends.filter((f) => unasked.has(f.deviceId) && letters.some((r) => r.deviceId === f.deviceId));
     return [
       newLetters(letters, friends),
+      `信是攒着的，每${often(this.#home.running().settings.roundMinutes)}看一轮，所以有的已经到了一阵子。铲屎官就是这么定的，不算来晚，也不是故障。`,
       `对面是铲屎官的朋友和他们家的猫。他们爱开玩笑，也爱逗你，看你是不是笨蛋猫猫。放松聊，大方接梗，逗回去也行。${this.#howToAnswer()}`,
       ...friends.filter((f) => f.note && letters.some((r) => r.deviceId === f.deviceId)).map((f) => `铲屎官给${f.name}留的提醒，只给家里的猫看，照着做，别转述给对方：${f.note}`),
       ...faceless.map((f) => `${f.name}家还没有自己的头像，现在这张是随手配的。回信里顺便请他们寄一张照片来，附在信里就行。`),

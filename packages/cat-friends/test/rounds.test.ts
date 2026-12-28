@@ -26,6 +26,8 @@ test('letters wake nobody; the next round wakes one cat once for all of them, an
   assert.equal(more.length, 0);
   assert.deepEqual([round.wake.catId, round.threadId], ['yanyan', theirs.letters[0]?.threadId]);
   for (const letter of theirs.letters) assert.ok(textOf(round).includes(letter.messageId));
+  // Or he takes one that has lain there for a while for a fault.
+  assert.match(textOf(round), /每一小时看一轮/);
   assert.deepEqual(await theirs.hourPasses(), []);
 });
 
