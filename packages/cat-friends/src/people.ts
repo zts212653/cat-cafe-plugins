@@ -22,7 +22,7 @@ export async function learnPeople(home: Home, now: AirPeople): Promise<void> {
     const friends = new Set(s.friends.map((f) => f.deviceId));
     for (const r of s.received) if (before.has(r.deviceId) && !friends.has(r.deviceId)) r.waiting = false;
 
-    const asking = [...now.incomingRequests.map((r) => read(r, 'them')), ...now.outgoingRequests.map((r) => read(r, 'us'))];
+    const asking = [...now.incomingRequests.map((r) => read(home, r, 'them')), ...now.outgoingRequests.map((r) => read(home, r, 'us'))];
     const end = (r: Request, how: Fate['end']) => void s.fates.push(settled(r.deviceId, requestId(r), { end: how }));
     s.requests = s.requests.filter((r) => {
       if (friends.has(r.deviceId)) {
@@ -43,9 +43,10 @@ export async function learnPeople(home: Home, now: AirPeople): Promise<void> {
   await home.openMissing();
 }
 
-const read = ({ deviceId, name, note, cats, requestedAt }: AirRequest, by: Request['by']): Request => ({
+const read = ({ foundAs }: Home, { deviceId, name, note, cats, requestedAt }: AirRequest, by: Request['by']): Request => ({
   deviceId,
-  name: clean(name, 48) || friendIdOf(deviceId),
+  // One that program knows nothing about goes by its ID there.
+  name: clean(name, 48).replace(friendIdOf(deviceId), '') || foundAs.get(deviceId) || friendIdOf(deviceId),
   note: clean(note, 120),
   cats: readCats(cats),
   at: Date.parse(requestedAt) || 0,

@@ -103,9 +103,10 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
   second answers slowSecondMs late until POST /dev/slow-off (reads made before it stay late).
 - POST /dev/work-picture {"conversationId"}: a cat posts a picture work (its media is never kept: `no-store`).
 - POST /dev/withdraw: that work is withdrawn; its media answers 404 media_not_found from then on.
-- POST /dev/restart {"putOff": [waiting ids], "push": bool}: as if the gateway started again: the next
+- POST /dev/restart {"putOff": [waiting ids], "push": bool, "forget": bool}: as if the gateway started again: the next
   run, whose versions count from 1, with those waiting items put off on the desktop meanwhile; with
-  "push", its first home goes out as an event at once.
+  "push", its first home goes out as an event at once; with "forget" (while offline), what came until now is not sent
+  again to a phone that comes back.
 - POST /dev/phone-storage {"writable": bool}: the app's folder for this Mac on the simulator (--sim) made
   read-only, as if the phone had no room, or writable again (also when the mock stops).
 - GET /dev/outbox?conversationId=<id> & POST /dev/outbox {"conversationId", "messages"}: reads or seeds the
@@ -1011,10 +1012,13 @@ v.addEventListener('webkitbeginfullscreen', function () {
             self.home_version += 1
             return self.home_version
 
-    def restart(self, put_off, push=False):
+    def restart(self, put_off, push=False, forget=False):
         """Dev: the gateway started again (the next run, versions from 1); meanwhile the desktop put off
         `put_off`. No home is pushed: the app reads one when it connects."""
         with self.lock:
+            if forget:
+                self.events.clear()
+                self.first_event_id = self.next_event_id
             self.run += 1
             self.home_version = 0
             self.home["waiting"] = [w for w in self.home["waiting"] if w["id"] not in put_off]
@@ -2997,7 +3001,7 @@ class Handler(BaseHTTPRequestHandler):
             STATE.focus_fail_delay_ms = int(body.get("ms", 0))
             return self.send_json(200, {})
         if parts == ["dev", "restart"]:
-            STATE.restart(set(body.get("putOff", [])), bool(body.get("push")))
+            STATE.restart(set(body.get("putOff", [])), bool(body.get("push")), bool(body.get("forget")))
             return self.send_json(200, {})
         if parts == ["dev", "process-fail"]:
             STATE.process_fail_once.add(body.get("messageId"))
@@ -4142,6 +4146,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Connection", "close")
         self.end_headers()
         self.close_connection = True
+        # First, as the gateway does: URLSession tells the app of the answer only once some of its body is there.
+        self.wfile.write(b"retry: 3000\n\n")
         STATE.play_fixture_once()
         stale = False
         with STATE.lock:

@@ -14,8 +14,8 @@ import { startRelay, until } from './real-relay.ts';
 import { sees, STATE, write } from './two-friends.ts';
 
 const run = promisify(execFile);
-/** A preview of theirs that is newer than what this plugin was made with. */
-const NEWER = '2.1.2-beta.2';
+/** A release of theirs that is newer than what this plugin was made with. Not a preview: those are taken down once the release is out. */
+const NEWER = '2.1.2';
 
 /** A home with friends and a group that has not looked for a newer version since yesterday, when there is one. */
 async function yesterday(t: TestContext, newer: string) {
@@ -59,6 +59,10 @@ async function yesterday(t: TestContext, newer: string) {
     await friend.says(group, `群里${word}`);
     await until(() => [`来信${word}`, `群里${word}`].every((text) => ours.letters.some((l) => textOf(l) === text)));
     assert.equal(ours.letters.filter((l) => textOf(l) === '换之前说的').length, 1, 'nothing comes twice');
+    // In a group we were in before, too: the owner, a cat of his, and whoever calls that cat.
+    await ours.page.press('say', group, `铲屎官说${word}`);
+    await friend.says(group, `@opus56大名 点名${word}`);
+    await until(async () => (await friend.heardFrom(group, await ours.deviceId())).map(([who, text]) => `${who}${text?.slice(0, 6)}`).join().includes(`铲屎官${`铲屎官说${word}`.slice(0, 6)},opus56大名（自动回复）`));
   };
   const before = await ours.ourId();
   return { ours, air, row, goesOn, remember };
@@ -136,7 +140,7 @@ test('a plugin made for a newer version moves the home on by itself', async (t) 
 const rehearsing = (air: string, home: string) => until(() => readdir(join(air, 'rehearsal')).then((names) => names.includes(home), () => false));
 
 /** Whatever of that program still runs for this home. */
-const running = async (air: string) => (await run('/bin/ps', ['-axo', 'command='])).stdout.split('\n').filter((line) => line.includes(`${air}/`) && !line.startsWith('/bin/ps')).length;
+const running = async (air: string) => (await run('/bin/ps', ['-axo', 'command='], { maxBuffer: 2 ** 26 })).stdout.split('\n').filter((line) => line.includes(`${air}/`) && !line.startsWith('/bin/ps')).length;
 
 test('two looks at once are one, and a stop calls off the rehearsal and leaves nothing running', async (t) => {
   const { ours, air, row, remember } = await yesterday(t, NEWER);
@@ -173,7 +177,7 @@ test('a home that goes down during the rehearsal is not held against the newer v
   const { ours, air, row, goesOn } = await yesterday(t, NEWER);
   await ours.tick(Date.now());
   await rehearsing(air, 'third');
-  const { stdout } = await run('/bin/ps', ['-axo', 'pid=,command=']);
+  const { stdout } = await run('/bin/ps', ['-axo', 'pid=,command='], { maxBuffer: 2 ** 26 });
   const [pid] = stdout.split('\n').filter((line) => line.includes(`${air}/home/`) && /clowder serve/.test(line) && !/bin\/sh|sandbox-exec/.test(line)).map((line) => Number.parseInt(line, 10));
   assert.ok(pid);
   process.kill(pid, 'SIGKILL');

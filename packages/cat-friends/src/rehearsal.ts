@@ -1,5 +1,6 @@
 import { mkdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { goAhead } from './air/go-ahead.ts';
 import { Air, freePort, launch } from './air/program.ts';
 import { programIn } from './air/release.ts';
 import type { AirAgent, AirGroup, AirMessage, AirPeople, AirTopic } from './air/shapes.ts';
@@ -102,6 +103,7 @@ async function play({ ours, friend, third, sent, caller, sees, picture }: { ours
   await third.air.post(`/friends/requests/${friend.id}/accept`);
   await ours.befriend.settle(friend.id, true, async () => {});
   await sees('加不上好友', async () => (await ours.list()).friends.some((f) => f.online) && (await friend.people()).friends.length === 2);
+  await goAhead(friend.air, (await friend.people()).friends, []);
 
   await writeFile(picture, PICTURE);
   await friend.air.post('/friends/send', { friend: us, text: '试演来信', agentId: friend.cat, filePaths: [picture] });
@@ -115,7 +117,9 @@ async function play({ ours, friend, third, sent, caller, sees, picture }: { ours
   await ours.post.writeOwn(friend.id, '试演悄悄话', HERE);
   await sees('两人小群里说不了话', () => reached('试演悄悄话'));
 
-  const { id: group } = await friend.air.post<AirGroup>('/groups', { name: '试演的群', myCatIds: [friend.cat], friendDeviceIds: [us, third.id] });
+  const theirs = await friend.air.post<AirGroup>('/groups', { name: '试演的群', myCatIds: [friend.cat], friendDeviceIds: [us, third.id] });
+  await goAhead(friend.air, [], [theirs]);
+  const group = theirs.id;
   await sees('进不了群', async () => (await ours.list()).groups.some((g) => g.id === group && g.homes.length === 2));
   await friend.air.post(`/groups/${group}/messages`, { text: `@${OUR_CAT} 试演点名` });
   await sees('听不到群里的话', () => came('试演点名'));

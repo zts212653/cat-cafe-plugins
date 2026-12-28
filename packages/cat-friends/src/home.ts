@@ -31,6 +31,8 @@ export class Home {
   deviceId: string | null = null;
   settings: Settings | null = null;
   problem: string | null = '还没启动';
+  /** What a home goes by where our owner found it. A relay from 2.1.2 on does not say, and it may be away. */
+  readonly foundAs = new Map<string, string>();
   /** Which of our cats has spoken outside under a name, since we started. */
   readonly spokeAs = new Map<string, string>();
   #listing: Promise<unknown> = Promise.resolve();

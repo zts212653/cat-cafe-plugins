@@ -1,3 +1,4 @@
+import { goAhead } from './air/go-ahead.ts';
 import { AirError } from './air/program.ts';
 import type { AirGroup, AirTopic } from './air/shapes.ts';
 import { callable, calledIn, opening, spaced } from './called.ts';
@@ -10,6 +11,7 @@ import { chooseExchange, isAnswered, linkTo, noteSent, statusOf } from './letter
 import { findFriend, readCats } from './names.ts';
 import { requireOwnerMessage } from './owner.ts';
 import { Refusal } from './refusal.ts';
+import { often } from './rounds.ts';
 import type { Friend, Letter, Link, State, StateStore } from './state.ts';
 
 const MAX_TEXT = 20_000;
@@ -67,7 +69,16 @@ export class Post {
       return { result: 'waiting', draftId: letter.id, to: friend.name, note: `信摆在「${friend.name}」的对话里，还没寄。铲屎官点「寄出」就走；他要是说发，调 cat_friends_send。跟他说一声有封信等他看` };
     }
     const still = () => (said ? requireOwnerMessage(this.#home.host, caller) : caller.assertCurrent());
-    return await this.#alone(letter.id, () => this.#deliver(letter.id, { still }));
+    const note = await this.#whoSeesTheAnswer(letter);
+    const sent = await this.#alone(letter.id, () => this.#deliver(letter.id, { still }));
+    return sent.result === 'delivered' && note ? { ...sent, note } : sent;
+  }
+
+  /** An answer wakes the cat on duty, on his next round, and not the one that wrote. */
+  async #whoSeesTheAnswer({ catId, to }: Letter): Promise<string> {
+    const { receptionCat, roundMinutes } = this.#home.running().settings;
+    if (!catId || catId === receptionCat) return '';
+    return `对方回了信不会来叫你：信先放在「${to}」的对话里，${await this.#home.catName(receptionCat)}每${often(roundMinutes)}看一轮。铲屎官等着要，可以在那封信下面点「现在叫他」`;
   }
 
   async #keep(friend: Friend, words: Pick<Letter, 'toCat' | 'catId' | 'text' | 'exchange' | 'threadId'>): Promise<Letter> {
@@ -305,6 +316,7 @@ export class Post {
       await this.#state.change((s) => s.friends.filter((f) => f.last?.id === id).forEach((f) => delete f.last));
       throw new RoomGone('这个两人小群里不再只有我们和他：他退出了，或者拉了别人进来。信没有寄出去。还想说，就用 cat_friends_write 另起一封，replyTo 填 new');
     }
+    await goAhead(air, [], [room]);
     const homes = Object.fromEntries(room.members.map((m) => [m.deviceId, { name: m.displayName, cats: readCats(m.cats) }]));
     const isFor = (cat: { deviceId: string; catName: string }) => cat.deviceId === friend.deviceId && cat.catName === letter.toCat;
     const called = letter.catId || calledIn(letter.text, homes).some(isFor) ? undefined : callable(homes).find(({ cat }) => isFor(cat));

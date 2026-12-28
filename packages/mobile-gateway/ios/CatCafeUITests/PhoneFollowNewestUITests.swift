@@ -123,22 +123,62 @@ final class PhoneFollowNewestUITests: XCTestCase {
         }
     }
 
-    func testScrollingUpThroughOlderPagesSkipsNothing() throws {
-        let mark = "页-\(Int.random(in: 1000...9999))"
-        try seed(mark, 90)
-        try open()
-        var reached = 91
-        for step in 1...30 where reached > 12 {
+    /// Drags up through the messages that hold `mark`, from what is on screen (`start`: the one before must be) to its
+    /// first ones, and fails where one was skipped.
+    private func goUp(through mark: String, from start: Int? = nil, label: String) throws {
+        var reached = start
+        for step in 1...60 where (reached ?? .max) > 12 {
             let numbers = try shown(mark).compactMap { Int($0.words.filter(\.isNumber).dropFirst(4)) }
-            let (first, last) = (try XCTUnwrap(numbers.min()), try XCTUnwrap(numbers.max()))
-            if last < reached - 1 { try shot("follow-pages-skipped") }
-            XCTAssertGreaterThanOrEqual(last, reached - 1, "step \(step): from \(reached) it went on at \(last)")
-            reached = min(reached, first)
+            guard let first = numbers.min(), let last = numbers.max(), last >= (reached ?? 1) - 1 else {
+                try shot("\(label)-skipped")
+                return XCTFail("step \(step): from \(reached ?? 0) it went on at \(numbers)")
+            }
+            reached = min(reached ?? first, first)
             drag(from: 0.32, to: 0.7, hold: 0.1)
             sleep(1)
         }
-        try shot("follow-pages")
-        XCTAssertLessThanOrEqual(reached, 12, "never got to the older pages")
+        try shot(label)
+        XCTAssertLessThanOrEqual(reached ?? .max, 12, "never got to the older pages")
+    }
+
+    func testScrollingUpThroughOlderPagesSkipsNothing() throws {
+        let mark = "页-\(Int.random(in: 1000...9999))"
+        try seed(mark, 180)
+        try open()
+        try goUp(through: mark, from: 181, label: "follow-pages")
+    }
+
+    /// The gateway starts again under a finger that holds the list at its top, and the list with it: the older page that
+    /// waited belongs to messages no longer there, and the reader, still at the top, gets the one before the new list.
+    func testAnOlderPageForAListThatStartedOverIsAskedForAnew() throws {
+        let held = "前-\(Int.random(in: 1000...9999))"
+        try seed(held, 60)
+        try open()
+        // With an event's id in hand, the phone asks to go on from there and is told that it cannot.
+        say("\(held) 第 61 句")
+        XCTAssertTrue(words("\(held) 第 61 句").waitForExistence(timeout: 8))
+        let mark = "后-\(Int.random(in: 1000...9999))"
+        let mock = mock!, conversation = conversation
+        let before = mock.lastSeq()
+        let away = expectation(description: "the gateway was away")
+        DispatchQueue.global().async {
+            Thread.sleep(forTimeInterval: 4)
+            mock.call("POST", "dev/offline", body: ["seconds": 3])
+            for n in 1...45 { mock.call("POST", "dev/says", body: ["conversationId": conversation, "text": "\(mark) 第 \(n) 句"]) }
+            mock.call("POST", "dev/restart", body: ["forget": true])
+            away.fulfill()
+        }
+        drag(from: 0.32, to: 0.7, hold: 16)
+        wait(for: [away], timeout: 20)
+        sleep(2)
+        try shot("follow-started-over")
+        let list = "/v1/conversations/\(conversation)"
+        let asked = mock.requests(since: before).filter { $0.method == "GET" && [list, list + "/messages"].contains($0.path) }.map(\.path)
+        let page = try XCTUnwrap(asked.firstIndex(of: list + "/messages"), "no older page was asked for: \(asked)")
+        let anew = try XCTUnwrap(asked.lastIndex(of: list), "the list was not read again: \(asked)")
+        XCTAssertLessThan(page, anew, "the page did not wait through it: \(asked)")
+        XCTAssertEqual(asked.last, list + "/messages", "the reader is stuck at the top: \(asked)")
+        try goUp(through: mark, label: "follow-started-over-up")
     }
 
     func testALongMessageFromAnotherDeviceIsFollowedAndSoIsTheReplyToIt() throws {
@@ -174,24 +214,32 @@ final class PhoneFollowNewestUITests: XCTestCase {
         XCTAssertFalse(onScreen(words(newest + " 收尾")), "the reader was pulled down")
     }
 
+    /// More than once: it matters where the list was as each message came in.
     func testADragFromTheBottomIsNotPulledBackByWhatComesInDuringIt() throws {
         try open()
         let mark = "底-\(Int.random(in: 1000...9999))"
         say(long(mark))
         sleep(4)
         XCTAssertTrue(endIsOnScreen(words("\(mark) 第 19 行")))
-        let said = keepSaying(mark + " 边写边来", in: conversation, times: 60)
-        Thread.sleep(forTimeInterval: 1.5)
-        drag(from: 0.35, to: 0.75, hold: 0.1)
-        let letGo = try shown("边写边来")
-        try shot("follow-drag-let-go")
-        wait(for: [said], timeout: 60)
-        sleep(2)
-        let after = try shown("边写边来")
-        try shot("follow-drag")
-        let one = try XCTUnwrap(letGo.first, "nothing to go by")
-        let same = try XCTUnwrap(after.first { $0.words == one.words }, "the reader was taken away from \(one.words)")
-        XCTAssertEqual(same.y, one.y, accuracy: 4, "\(one.words) moved")
+        for round in 1...3 {
+            let said = keepSaying("\(mark) 边写边来\(round)", in: conversation, times: 45)
+            Thread.sleep(forTimeInterval: 0.6)
+            drag(from: 0.35, to: 0.75, hold: 0.1)
+            let letGo = try shown("边写边来")
+            try shot("follow-drag-\(round)-let-go")
+            wait(for: [said], timeout: 60)
+            sleep(1)
+            let after = try shown("边写边来")
+            try shot("follow-drag-\(round)")
+            let one = try XCTUnwrap(letGo.first, "round \(round): nothing to go by")
+            let same = try XCTUnwrap(after.first { $0.words == one.words }, "round \(round): the reader was taken away from \(one.words)")
+            XCTAssertEqual(same.y, one.y, accuracy: 4, "round \(round): \(one.words) moved")
+            let last = words("\(mark) 边写边来\(round) 第 45 句")
+            XCTAssertFalse(onScreen(last), "round \(round): the reader was pulled down")
+            for _ in 1...8 where !onScreen(last) { app.swipeUp(velocity: .fast) }
+            XCTAssertTrue(onScreen(last), "round \(round): never got back to the newest message")
+            sleep(1)
+        }
     }
 
     func testOpeningAtAnOlderMessageStaysThereWhileOthersComeIn() throws {

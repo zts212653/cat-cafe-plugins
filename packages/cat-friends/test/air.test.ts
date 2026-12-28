@@ -94,7 +94,7 @@ test('the home that this plugin used to be itself moves into the program: same I
   await ours.page.press('say', id, '@橘座 我们搬好了');
   await until(async () => (await friend.heardFrom(two, before.deviceId)).length === 2 && (await friend.heardFrom(id, before.deviceId)).length === 2);
   assert.deepEqual((await friend.heardFrom(two, before.deviceId)).at(-1), ['铲屎官', '@年糕 我也来说一句']);
-  await until(async () => (await third.read('group', id)).some((m) => m.senderType === 'system' && !m.eventMeta));
+  await until(async () => (await third.calledBy(id)).includes('@橘座 我们搬好了'));
   assert.equal((await ours.actions['catFriends.write']({ friend: '山上的猫咖', text: '还有句悄悄话', replyTo: 'new' }, ours.says('work'))).result, 'delivered');
   await friend.writes(before.deviceId, '新家好吗');
   await until(() => ours.letters.length === 3);
@@ -131,7 +131,7 @@ test('when it ends by itself it is started again, and what came in meanwhile is 
   const friend = await openAir(t, relay, '山上的猫咖', ['年糕']);
   await friend.befriend(await asOther(ours));
   const two = (await friend.air.post<{ externalKey: string }>(`/friends/${await ours.deviceId()}/topic`)).externalKey.replace('clowder:group:', '');
-  const { stdout } = await run('/bin/ps', ['-axo', 'pid=,command=']);
+  const { stdout } = await run('/bin/ps', ['-axo', 'pid=,command='], { maxBuffer: 2 ** 26 });
   const [pid] = stdout.split('\n').filter((line) => line.includes(`${ours.host.dataPath}/air/home`) && /clowder serve/.test(line) && !/bin\/sh|sandbox-exec/.test(line)).map((line) => Number.parseInt(line, 10));
   assert.ok(pid);
   process.kill(pid, 'SIGKILL');

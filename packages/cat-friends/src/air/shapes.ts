@@ -12,6 +12,8 @@ export interface AirFriend {
   cats: AirCat[];
   addedAt: string;
   status: 'lan' | 'relay' | 'offline';
+  /** Whether it asks its owner before a letter to him leaves. */
+  replyPolicy: string;
 }
 
 export interface AirRequest {
@@ -38,6 +40,7 @@ export interface AirGroup {
   id: string;
   name: string;
   myCatIds: string[];
+  /** Who there may wake our cats and, from 2.1.2 on, whether it asks its owner before anything we say there leaves. */
   wakePolicy: string;
   /** Us among them. Empty until it has asked the relay. */
   members: { deviceId: string; displayName: string; cats: AirCat[] }[];
@@ -64,6 +67,8 @@ export interface AirMessage {
   content: string;
   attachments?: AirFile[];
   eventMeta?: { eventType?: string; title?: string; topicKey?: string };
+  /** What a turn of a cat answers, or what it asks its owner about. */
+  triggerMessageId?: string;
 }
 
 export interface AirAgent {
