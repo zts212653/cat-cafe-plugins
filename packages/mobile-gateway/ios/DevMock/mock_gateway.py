@@ -1146,6 +1146,7 @@ v.addEventListener('webkitbeginfullscreen', function () {
                         meta["color"]["secondary"] = secondary
             self.dev_avatars["opus55"] = demo_png(64, 64, (135, 92, 205), (91, 33, 182))
             self.dev_avatars["gemini-neon"] = demo_png(64, 64, (56, 189, 248), (14, 165, 233))
+            self.fixture_played = True
             self.full_page_cids.add(cid)
             self.messages[cid] = [
                 message(cid, "msg_card_owner_1", OWNER, "先各自汇报一下今天的进展吧", now - 240_000),

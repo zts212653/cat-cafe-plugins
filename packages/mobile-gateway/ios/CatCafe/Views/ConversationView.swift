@@ -331,7 +331,7 @@ struct ConversationScreen: View {
             Button {
                 withAnimation(.easeOut(duration: 0.18)) { onlyCatId = nil }
             } label: {
-                Text("全部显示")
+                Text(String(ui: "全部显示"))
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Palette.primaryActive)
             }

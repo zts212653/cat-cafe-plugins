@@ -14,8 +14,8 @@ final class PhoneCatProfileCardUITests: XCTestCase {
     func testTapCatAvatarOpensCardMentionsAndFiltersSingleCat() throws {
         try openTwoCatConversation()
 
-        let opusMessage = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "设计稿和验收清单都已经齐了")).firstMatch
-        let neonMessage = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "猫卡和单猫筛选都接好了")).firstMatch
+        let opusMessage = messageText(containing: "设计稿和验收清单都已经齐了")
+        let neonMessage = messageText(containing: "猫卡和单猫筛选都接好了")
         wait(opusMessage, seconds: 15)
         wait(neonMessage, seconds: 15)
 
@@ -57,7 +57,7 @@ final class PhoneCatProfileCardUITests: XCTestCase {
 
         // Dismiss keyboard if covering the message plate, then reopen the card.
         if !neonPlate.isHittable {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.25)).tap()
             sleep(1)
         }
         wait(neonPlate, seconds: 8)
@@ -113,6 +113,12 @@ final class PhoneCatProfileCardUITests: XCTestCase {
 
     private func element(_ id: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    private func messageText(containing words: String) -> XCUIElement {
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", words, words))
+            .firstMatch
     }
 
     private func wait(_ e: XCUIElement, seconds: TimeInterval = 12, file: StaticString = #filePath, line: UInt = #line) {
