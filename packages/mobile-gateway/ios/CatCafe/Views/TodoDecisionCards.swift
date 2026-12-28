@@ -231,6 +231,14 @@ struct TodoDecisionCardView: View {
             return rows
         }()
         let hasOriginalSection = !quotes.isEmpty || localizedCorrectionReason != nil || !patchRows.isEmpty
+        let writeFailureText: String? = {
+            guard !todo.decidedItemIds.contains(item.id),
+                  let key = ApprovalCardContract.tasteWriteFailureCopyKey(for: approval),
+                  todo.copyStore.hasKey(key)
+            else { return nil }
+            let text = todo.t(key)
+            return text.isEmpty ? nil : text
+        }()
 
         return VStack(alignment: .leading, spacing: 8) {
             if !takeaway.isEmpty {
@@ -341,6 +349,14 @@ struct TodoDecisionCardView: View {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .strokeBorder(Palette.hairline, lineWidth: 1)
                 )
+            }
+
+            if let writeFailureText {
+                Text(writeFailureText)
+                    .font(.footnote)
+                    .foregroundStyle(Palette.criticalText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("todoF221WriteFailure-\(approval.proposalId)")
             }
         }
     }

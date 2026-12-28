@@ -1169,6 +1169,30 @@ public enum ApprovalCardContract {
 
     // MARK: - F221 Taste Proposal
 
+    /// Copy key for an open F221 taste card whose last approval failed to write on the host
+    /// (`detail.writeFailure.reason`). Returns nil when absent, empty, settled, or not F221.
+    public static func tasteWriteFailureCopyKey(for item: ApprovalHubItem) -> String? {
+        guard item.sourceFeatureId == "F221",
+              item.resolution == "open",
+              let reason = item.detail["writeFailure"]?["reason"]?.stringValue,
+              !reason.isEmpty
+        else { return nil }
+        return "domainApprovalCopy.writeFailed.\(reason)"
+    }
+
+    /// Explanation text for a failed F221 taste write, or nil when absent or missing from the copy table.
+    public static func tasteWriteFailureText(
+        for item: ApprovalHubItem,
+        copyStore: ShellCopyStore,
+        language: ShellLanguage
+    ) -> String? {
+        guard let key = tasteWriteFailureCopyKey(for: item),
+              copyStore.hasKey(key)
+        else { return nil }
+        let text = copyStore.text(key, language: language)
+        return text.isEmpty ? nil : text
+    }
+
     private static func deriveF221(
         item: ApprovalHubItem,
         original: JSONValue?,

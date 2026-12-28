@@ -96,6 +96,8 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
   one is on its way).
 - POST /dev/todo-fixtures {"roundCards"}: a made-up inbox with every kind of item; its batch of open-thread cards has
   that many (2 when left out).
+- POST /dev/taste-write-failure: a focused inbox with three open F221 taste cards (`not_saved`, clean, `source_changed`)
+  for verifying the write-failure line above the buttons and confirming clean cards draw no blank row.
 - POST /dev/approvals {"answers": [{"ms", "status"}, ...]}: how the next open-thread approvals are answered, one each,
   in order: `ms` late, and with a `status` refused, the card still open when it is read again (to look at the other
   cards of a batch meanwhile).
@@ -1697,6 +1699,103 @@ v.addEventListener('webkitbeginfullscreen', function () {
         self.emit("attention", {"snapshotVersion": ver, "generatedAt": now})
         return {"snapshotVersion": ver}
 
+    def seed_taste_write_failure_fixtures(self):
+        """Seed three open F221 taste cards: not_saved, clean (no writeFailure), and source_changed."""
+        now = now_ms()
+        cards = [
+            (
+                "taste_demo_not_saved",
+                "Keep concise labels on compact mobile cards",
+                "Short labels keep action rows legible on narrow screens.",
+                "Mobile card density",
+                "visual-quality",
+                ["mobile", "layout"],
+                "sha256:demo_taste_not_saved",
+                {"at": now - 60_000, "reason": "not_saved"},
+                180_000,
+            ),
+            (
+                "taste_demo_clean",
+                "Reuse desktop copy keys verbatim on shared surfaces",
+                "Keep desktop wording verbatim on shared mobile surfaces.",
+                "Mobile copy parity",
+                "authentic-expression",
+                ["parity", "copy"],
+                "sha256:demo_taste_clean",
+                None,
+                240_000,
+            ),
+            (
+                "taste_demo_source_changed",
+                "Revise card spacing rule after layout update",
+                "Update the existing spacing vignette after the card refresh.",
+                "Approval card revision",
+                "architecture-aesthetics",
+                ["spacing", "correction"],
+                "sha256:demo_taste_source_changed",
+                {"at": now - 120_000, "reason": "source_changed"},
+                300_000,
+            ),
+        ]
+        items = []
+        originals = {}
+        for pid, summary, takeaway, scene, dimension, tags, digest, failure, offset in cards:
+            detail = {
+                "takeaway": takeaway,
+                "scene": scene,
+                "dimension": dimension,
+                "privacy": "sensitive",
+                "tags": tags,
+                "quotes": ["Collapsed sample quote for card layout testing."],
+                "decisionDigest": digest,
+            }
+            if failure is not None:
+                detail["writeFailure"] = failure
+            originals[pid] = {
+                "proposalId": pid,
+                "status": "pending",
+                "decisionDigest": digest,
+            }
+            items.append({
+                "id": f"decision:approval:F221:{pid}",
+                "version": "v1",
+                "group": "decisions",
+                "threadId": "thread_demo_phone",
+                "threadTitle": "手机 App 第一版",
+                "catId": "gemini-neon",
+                "ask": summary,
+                "at": now - offset,
+                "kind": "decision",
+                "decision": {
+                    "approval": {
+                        "proposalId": pid,
+                        "sourceFeatureId": "F221",
+                        "requesterCatId": "gemini-neon",
+                        "createdAt": now - offset,
+                        "inlineApprovable": True,
+                        "decisionMode": "inline",
+                        "summary": summary,
+                        "detail": detail,
+                        "navigation": {
+                            "state": "anchored",
+                            "originRef": {"kind": "message", "threadId": "thread_demo_phone", "messageId": f"msg_{pid}"},
+                            "approvalCardRef": {"threadId": "thread_demo_phone", "messageId": f"msg_{pid}"},
+                        },
+                        "resolution": "open",
+                        "materialization": {"state": "not_started"},
+                    }
+                },
+            })
+        with self.lock:
+            self.todo_originals = originals
+            self.todo_items = items
+            self.todo_settled = []
+            self.todo_settled_by_item_id = {}
+            self.todo_snapshot_version += 1
+            ver = self.todo_snapshot_version
+        self.emit("attention", {"snapshotVersion": ver, "generatedAt": now})
+        return {"snapshotVersion": ver}
+
     def seed_todo_fixtures(self, round_cards=2):
         """Seed rich synthetic To-do Batch 1 fixtures for bilingual zh/en verification (all 7 desktop groups + F128 round + F139 + F221 + F225 fallback + settled history)."""
         now = now_ms()
@@ -3114,6 +3213,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {"snapshotVersion": ver})
         if parts == ["dev", "todo-fixtures"]:
             return self.send_json(200, STATE.seed_todo_fixtures(int(body.get("roundCards", 2))))
+        if parts == ["dev", "taste-write-failure"]:
+            return self.send_json(200, STATE.seed_taste_write_failure_fixtures())
         if parts == ["dev", "todo-partial-mentions"]:
             with STATE.lock:
                 STATE.todo_mentions_omitted = bool(body.get("omitted"))
