@@ -1,4 +1,5 @@
 // How the room looks (room.mjs keeps it): back() is all that stands behind 小导演, front() what comes before him.
+import { clamp } from './cat.mjs';
 /** cut out of tree.webp (measured 12-27): a board, how far under its top his paws are, a piece of the sisal post; px: one standing cat */
 export const ART = { px: 230, board: [686, 265, 328, 44], step: 14, post: [825, 330, 50, 330] };
 
@@ -252,6 +253,97 @@ export function createPainter(R, art, { cupY, card, basketRect, shelfRect, insid
     g.fill();
   }
   /** drawn as far as it is to be seen now (room.mjs wayOut) */
+  /** what you wrote to them (mail.mjs): a letter with a paw print on it, his open sheet, a paper ball */
+  const print = (x, y, w, u) => {
+    // stamped: down on it from above
+    const p = Math.min(1, u),
+      k = (w / 60) * (2.1 - 1.1 * (1 - (1 - p) ** 3));
+    g.save();
+    g.globalAlpha *= Math.min(1, p * 3);
+    g.translate(x, y);
+    g.rotate((-14 * Math.PI) / 180);
+    g.scale(k, k);
+    g.fillStyle = 'rgba(255,251,246,.86)';
+    g.strokeStyle = '#a8452f';
+    g.lineWidth = 3;
+    g.beginPath();
+    g.arc(0, 0, 26, 0, 7);
+    g.fill();
+    g.stroke();
+    g.fillStyle = '#a8452f';
+    for (const [a, b, r, q, t] of [
+      [0, 7, 10, 8, 0],
+      [-12.4, -2, 4.2, 5.4, -0.42],
+      [-4.6, -9.6, 4.2, 5.7, 0],
+      [4.6, -9.6, 4.2, 5.7, 0],
+      [12.4, -2, 4.2, 5.4, 0.42],
+    ]) {
+      g.beginPath();
+      g.ellipse(a, b, r, q, t, 0, 7);
+      g.fill();
+    }
+    g.restore();
+  };
+  const sheet = (id, x, y, w, r = 0, sx = 1, sy = 1) => {
+    const [a, ax, ay, aw, ah] = art[id](),
+      h = (w * ah) / aw;
+    g.save();
+    g.translate(x, y);
+    g.rotate(r);
+    g.scale(sx, sy);
+    if (a) g.drawImage(a, ax, ay, aw, ah, -w / 2, -h / 2, w, h);
+    g.restore();
+  };
+  function drawMail({ id, m, more, asked, cat }) {
+    const w = R.mail.wide(),
+      up = w * 0.28, // its middle, over the place it lies on
+      r = R.mail.radius(),
+      see = m.kind === 'ball' ? 1 : (cat?.see ?? 1),
+      ball = (x, y, k = 1, a = 0) => {
+        shadow(x, y + r - 1, r * 0.9, 0.16);
+        sheet('ball', x, y, 2 * r, a, k, k);
+      };
+    g.save();
+    g.globalAlpha = see * m.alpha;
+    if (m.kind === 'ball') {
+      const j = m.shake ? Math.sin(m.shake / 22) * 3 * Math.min(1, m.shake / 200) : asked ? Math.sin(R.t / 45) * 1.5 : 0,
+        q = m.phase === 'go' ? 1 - m.alpha : 0;
+      ball(m.x + j, m.y - r - q * 0.3 * R.S, 1 - 0.6 * q, m.r);
+    } else {
+      const flat = m.phase === 'fly' || m.phase === 'hop' ? 0 : up,
+        p = m.phase === 'crumple' ? Math.min(1, m.t / 260) : 0;
+      if (p < 1) {
+        g.globalAlpha = see * m.alpha * (1 - p);
+        if (flat) shadow(m.x, m.y - 1, w * 0.46, 0.1);
+        // the ones that wait behind it
+        if (more && !p) sheet('letter', m.x + w * 0.2, m.y - flat - w * 0.16, w * 0.86, 0.1);
+        const kind = m.open ? 'draft' : 'letter',
+          x = m.x,
+          y = m.y - flat;
+        sheet(kind, x, y, w, m.r + p * 0.5, m.s * (1 + m.squash) * (1 - 0.65 * p), m.s * (1 - m.squash) * (1 - 0.5 * p));
+        if (m.stamped != null && !p) print(x - w * 0.36, y - w * 0.24, w * 0.56, m.stamped / R.mail.STAMP);
+        const n = more + (m.kind === 'sealed' ? 1 : 0);
+        if (more && n > 1 && !p) {
+          g.font = '600 12px system-ui, sans-serif';
+          g.textAlign = 'center';
+          g.textBaseline = 'middle';
+          g.fillStyle = '#b05f45';
+          g.beginPath();
+          g.arc(x + w * 0.56, y - w * 0.4, 9, 0, 7);
+          g.fill();
+          g.fillStyle = '#fff';
+          g.fillText(String(Math.min(9, n)), x + w * 0.56, y - w * 0.4 + 0.5);
+        }
+      }
+      if (p) {
+        g.globalAlpha = see * p;
+        ball(m.x, m.y - (flat ? r : 0), 0.4 + 0.6 * p, p * 0.9);
+      }
+    }
+    g.restore();
+  }
+  /** where it is drawn: before everything while it is on its way, else just behind his paws */
+  const flying = m => m.phase === 'fly' || m.phase === 'hop' || m.kind === 'ball' || m.phase === 'crumple';
   const at = (o, f) => {
     if (o.see === 0) return;
     g.globalAlpha = o.see ?? 1;
@@ -320,7 +412,10 @@ export function createPainter(R, art, { cupY, card, basketRect, shelfRect, insid
           g.drawImage(i, b.x, R.basket.y - h, 1.1 * R.S, h);
         },
       },
-      ...R.cats.map(c => ({
+      ...R.mail.items
+        .filter(({ m }) => !flying(m))
+        .map(q => ({ y: q.cat?.guest ? 1e4 : (q.m.on ? R.T + 0.01 : q.m.y) - 0.005, f: () => drawMail(q) })),
+      ...R.cats.filter(c => !c.held).map(c => ({
         y: order(c),
         f: () => {
           g.globalAlpha = c.see ?? 1;
@@ -375,6 +470,13 @@ export function createPainter(R, art, { cupY, card, basketRect, shelfRect, insid
     for (const f of R.fish) if (f.hand) drawFish(f);
     if (R.wand?.ptr) drawWand();
     for (const o of R.cups) if (o.hand) drawCup(o);
+    R.mail.items.filter(({ m }) => flying(m)).forEach(drawMail);
+    if (R.held.cat) {
+      const r = R.held.rect;
+      g.globalAlpha = 1;
+      if (R.held.cat.guest) shadow(r.x + r.w / 2, R.B, 0.26 * R.S, 0.1);
+      R.held.draw(g);
+    }
     if (R.dot) spot(R.dot.x, R.dot.y, 1 + 0.9 * Math.max(0, 1 - (R.t - R.dot.hit) / 260));
     for (const h of R.marks) {
       const u = h.t / 1300;
@@ -456,6 +558,9 @@ export function createPainter(R, art, { cupY, card, basketRect, shelfRect, insid
       if (named) label(...named, true);
     } else if (R.bare) {
       if (inside(basketRect(), R.ptr.x, R.ptr.y) && !holding()) label('叫来玩', R.basket.x, R.basket.y - 0.8 * R.S - 14, true);
+    } else if (!holding() && R.mail.under(R.ptr.x, R.ptr.y)) {
+      const b = R.mail.under(R.ptr.x, R.ptr.y);
+      label('Send again', clamp(b.x, 46, R.W - 46), b.y - 2 * R.mail.radius() - 18, true);
     } else if (R.over && !holding() && !R.spoken.includes(R.over.id)) {
       const c = R.over;
       label(R.names[c.id] ?? c.name, c.mid, c.y - c.air - c.box(c.moving ? 'ST' : c.hub).h - 18, true);

@@ -177,11 +177,22 @@ button:disabled { opacity: .45; cursor: default; }
 .gang-who b { font-size: 14px; font-weight: 600; }
 .gang-who small { color: var(--desktop-muted); font-size: 12px; }
 #menu .gang-head button { width: auto; min-height: 26px; padding: 0 8px; color: var(--desktop-muted); font-size: 12px; white-space: nowrap; }
-.gang-compose { display: flex; align-items: center; gap: 6px; padding: 3px 4px; border: 1.5px solid var(--desktop-primary); border-radius: 10px; background: var(--desktop-paper); }
+.gang-compose { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 3px 4px; border: 1.5px solid var(--desktop-primary); border-radius: 10px; background: var(--desktop-paper); }
 #menu .gang-compose button { width: auto; height: 28px; min-height: 0; flex: none; justify-content: center; padding-block: 0; line-height: 1; }
 #menu #gang-to { display: block; max-width: 45%; overflow: hidden; text-overflow: ellipsis; padding: 0 8px; background: color-mix(in srgb, var(--desktop-primary), transparent 86%); color: #8f4730; font-size: 12px; font-weight: 500; white-space: nowrap; }
 #menu #gang-send { width: 28px; padding: 0; font-size: 14px; }
-#menu #gang-message:placeholder-shown + #gang-send { opacity: .4; }
+#menu #gang-send:disabled { opacity: .4; }
+#menu #gang-attach { width: 26px; padding: 0; margin-right: -4px; color: var(--desktop-muted); }
+#menu #gang-attach .icon { width: 17px; height: 17px; }
+.gang-files { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; padding: 4px 3px 1px; }
+.gang-files[hidden] { display: none; }
+.gang-file { position: relative; display: flex; align-items: center; min-width: 0; height: 46px; border: 1px solid var(--desktop-line); border-radius: 8px; background: var(--desktop-rail); }
+.gang-file > span { max-width: 118px; overflow: hidden; padding: 0 22px 0 9px; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.gang-file.picture { width: 46px; }
+.gang-file img { width: 100%; height: 100%; border-radius: 7px; object-fit: cover; }
+.gang-file[data-coming="true"] :is(img, span) { opacity: .5; }
+.gang-file[data-failed="true"] { border-color: var(--desktop-danger); }
+#menu .gang-file button { position: absolute; top: -5px; right: -5px; width: 18px; height: 18px; min-height: 0; padding: 0; justify-content: center; border: 1px solid var(--desktop-line-strong); border-radius: 50%; background: var(--desktop-paper); color: var(--desktop-ink); font-size: 13px; line-height: 1; }
 #menu #gang-more { margin-right: -8px; }
 #gang-message { min-width: 0; flex: 1; height: 28px; border: 0; background: none; color: inherit; font: inherit; }
 #gang-message:focus-visible { outline: none; }

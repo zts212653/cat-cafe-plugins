@@ -41,6 +41,7 @@ export class Cat {
       on: null,
       pace: 1, // in a hurry: the same drawings, sooner
       busy: '',
+      held: null, // in your hand (held.mjs)
       last: {},
     });
     const C = this.C,
@@ -85,6 +86,7 @@ export class Cat {
 
   // ---- time
   update(dt) {
+    if (this.held) return;
     this.acc += dt;
     let n = 0;
     while (this.acc >= this.ms && n++ < 60) {
@@ -121,7 +123,7 @@ export class Cat {
   }
   /** ask for something else: he comes out of what he is doing at the next place where the drawings allow it. jolt: at once, a fright */
   want(b, jolt = false) {
-    if (this.leaving) return false;
+    if (this.leaving || this.held) return false;
     if (this.next && this.next.jolt && !jolt) return false;
     this.next = { ...b, jolt };
     return true;
@@ -375,6 +377,40 @@ export class Cat {
     this.show('hub-ST', 0);
     this.check();
   }
+  /** let go in the air: he falls from there, and lands on his feet */
+  *fall(x1, y1, landed) {
+    const c = this.C['hop-over'],
+      H = Math.max(0, y1 - this.y) / 4, // so he starts from rest
+      from = Math.max(c.takeoff, c.landing - 4),
+      dur = Math.sqrt((8 * H) / (30 * this.tall)) * 1000;
+    this.moving = true;
+    try {
+      if (H > 1) {
+        this.fly = { x0: this.x, x1, y0: this.y, y1, H, dur, t: -this.acc, fall: true };
+        for (let i = from; i < c.landing; i++) {
+          this.show('hop-over', i);
+          yield dur / (c.landing - from);
+        }
+      }
+      this.fly = null;
+      this.air = 0;
+      this.x = x1;
+      this.y = y1;
+      landed && landed();
+      yield* this.play('hop-over', { from: c.landing });
+    } finally {
+      if (this.fly) {
+        this.x = x1;
+        this.y = y1;
+      }
+      this.fly = null;
+      this.air = 0;
+      this.moving = false;
+      this.hub = 'ST';
+    }
+    this.show('hub-ST', 0);
+    this.check();
+  }
   // ---- where things are on him, room px
   point(p) {
     return {
@@ -389,6 +425,7 @@ export class Cat {
     return this.point(m || this.C['walk-start'].mouth[0]);
   }
   rect() {
+    if (this.held) return this.held.rect;
     const [, , w, h, ox, oy] = this.W.frames[this.C[this.clip].frames[this.i]],
       s = this.W.scale,
       k = this.k;
@@ -415,7 +452,7 @@ export class Cat {
   /** in the air his whole drawing leans the way he flies: up at a shelf nose first, down with his head low; upright again for the landing */
   get lean() {
     const F = this.fly;
-    if (!F) return 0;
+    if (!F || F.fall) return 0;
     const u = clamp(F.t / F.dur, 0, 1),
       up = F.y0 - F.y1 + 4 * F.H * (1 - 2 * u),
       a = clamp(Math.atan2(up, Math.max(0.35 * this.tall, Math.abs(F.x1 - F.x0))), -0.9, 1.1) * 0.8;

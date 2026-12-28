@@ -20,7 +20,7 @@ export function createGuest(engine) {
     moving: false,
     /** on the floor with them: not up the wall, along the top or on his box */
     get here() {
-      return !g.away && brain.ready() && cat.seg === 'floorL' && !cat.wall;
+      return !g.away && !g.held && brain.ready() && cat.seg === 'floorL' && !cat.wall;
     },
     /** at home: not on the desktop at all */
     get away() {
@@ -60,14 +60,28 @@ export function createGuest(engine) {
     },
     on: null,
     air: 0,
-    rect,
+    held: null, // in your hand (held.mjs)
+    rect: () => g.held?.rect ?? rect(),
     box() {
       const r = rect();
       return { l: r.x - cat.fx, r: r.x + r.w - cat.fx, h: cat.fy - r.y };
     },
-    hit: (x, y) => engine.menuHit(x, y),
+    hit: (x, y) => !g.held && engine.menuHit(x, y),
     /** come here (the tin): he walks there and sits, and takes up his own life again after it */
     call: x => brain.callTo(x),
+    /** something comes for him: he sits where he is; asleep he sleeps on */
+    stay() {
+      if (!g.asleep) brain.callTo(cat.fx);
+    },
+    /** he has begun with it: he takes a sheet and is at it */
+    draft: () => brain.giveDraft(),
+    /** where his own sheet lies, from x to x */
+    get sheet() {
+      return brain.info().sheet;
+    },
+    /** into your hand, and out of it: he falls from there */
+    lift: () => brain.lift(),
+    setDown: (x, y) => brain.setDown(x, y),
     /** he is on his way as long as his place on the floor changes */
     step(dt) {
       const d = Math.abs(cat.fx - at);

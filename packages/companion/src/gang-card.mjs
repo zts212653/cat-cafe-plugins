@@ -1,17 +1,22 @@
+import { GangFiles } from './gang-files.mjs';
+
 /** 猫猫团伙 (F336; the owner 12-27: 「点开 某只咪 打字可能就是给他们发消息」): the card of the cat that was pressed. Who lives in which
  * body is chosen in Café; the Host tells it (`gang.read`, private to a Host that grants it) and sends one of them home or calls him
  * back (`gang.write`). Without that grant the card stays the one name card it was. */
 const BODIES = Object.freeze({ director: '小导演', xianxian: '宪宪', yanyan: '砚砚', naigai: '奶盖' });
 
 /** What is sent: to him by his own handle, unless you name somebody yourself or leave it open who answers. */
-export const addressed = (text, mention) => (mention && !text.startsWith('@') ? `${mention} ${text}` : text);
+export const addressed = (text, mention) => (mention && !text.startsWith('@') ? `${mention} ${text}`.trim() : text);
 
 /** send(text): true once it is in the conversation (it says itself why not). It is not written through the conversation's composer: what
  * the owner left half written there in Café stays. */
 export class GangCard {
-  constructor({ document, request, send, openConversation, settings, done, status }) {
+  constructor({ document, request, send, sendFiles, openConversation, settings, done, status }) {
     this.$ = id => document.getElementById(id);
-    Object.assign(this, { request, send, openConversation, done, status, view: null, who: 'director', anyone: false, sending: false });
+    Object.assign(this, { request, send, sendFiles, openConversation, done, status, view: null, who: 'director', anyone: false, sending: false });
+    const trouble = text => { this.failed(true); status(text); };
+    this.files = new GangFiles({ document, request, say: trouble, changed: () => this.render() });
+    this.$('gang-message').oninput = () => this.render();
     this.$('gang-to').onclick = () => { this.anyone = !this.anyone; this.render(); this.focus(); };
     this.$('gang-compose').onsubmit = event => { event.preventDefault(); void this.submit(); };
     this.$('gang-home').onclick = () => void this.sendHome();
@@ -59,7 +64,7 @@ export class GangCard {
     const placeholder = this.anyone ? 'Ask the group…' : `Message ${name}…`;
     this.$('gang-message').placeholder = placeholder;
     this.$('gang-message').setAttribute('aria-label', placeholder);
-    this.$('gang-send').disabled = this.sending;
+    this.$('gang-send').disabled = this.sending || !(this.files.size || this.$('gang-message').value.trim());
   }
 
   /** What the line under the card says is a trouble, not a hint. */
@@ -67,16 +72,30 @@ export class GangCard {
 
   async submit() {
     const input = this.$('gang-message'), text = input.value.trim(), resident = this.body?.resident;
-    if (!text || !resident || this.sending) return;
+    if (!(text || this.files.size) || !resident || this.sending) return;
     this.sending = true;
     this.failed(false);
     this.render();
-    const sent = await this.send(addressed(text, this.anyone ? null : resident.mention));
+    const words = addressed(text, this.anyone ? null : resident.mention);
+    const sent = this.files.size ? await this.sendWith(words) : await this.send(words);
     this.sending = false;
+    if (sent && input.value.trim() === text) input.value = '';
+    if (sent) this.files.clear();
     this.render();
     if (!sent) return this.failed(true);
-    if (input.value.trim() === text) input.value = '';
     this.done();
+  }
+
+  /** His words with what lies on the card. The same id as long as neither has changed: one message, however often it is pressed. */
+  async sendWith(text) {
+    const files = await this.files.ready();
+    if (!files) { this.status('A file did not get there. Try again.'); return false; }
+    const same = JSON.stringify([text, files]);
+    if (this.pending?.same !== same) this.pending = { same, id: crypto.randomUUID() };
+    const reply = await this.sendFiles({ text, clientMessageId: this.pending.id, files });
+    if (reply?.delivery === 'accepted') { this.pending = null; return true; }
+    if (reply?.kind === 'error' && reply.code === 'invalid_request') this.files.again();
+    return false;
   }
 
   async sendHome() {

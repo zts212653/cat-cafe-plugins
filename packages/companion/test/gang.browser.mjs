@@ -2,37 +2,10 @@
 // them, what they say over their heads, and the card beside the one that was pressed.
 // OUT=dir node --test test/gang.browser.mjs leaves pictures.
 import assert from 'node:assert/strict';
-import { mkdirSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
 import { createPreviewServer } from '../scripts/preview.mjs';
-import { openBody } from './body-browser-fixture.mjs';
-
-const SCREEN = { width: 1496, height: 938 }, STAND = 90, OUT = process.env.OUT, ALL = ['director', 'xianxian', 'yanyan', 'naigai'];
-if (OUT) mkdirSync(OUT, { recursive: true });
-const shot = async (page, name, clip) => { if (OUT) { await page.evaluate(() => { document.documentElement.style.background = '#dde3ea'; }); await page.screenshot({ path: `${OUT}/${name}.png`, ...(clip ? { clip } : {}) }); } };
-
-async function openGang(here) {
-  const body = await openBody({ kind: 'scene', status: 'not_found' }, SCREEN, { fast: true, deviceScaleFactor: OUT ? 2 : 1 });
-  const { page } = body, emit = event => page.evaluate(e => window.__emit(e), event), run = ms => page.evaluate(t => window.__run(t), ms);
-  await page.evaluate(() => { let a = 7; Math.random = () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; });
-  await emit({ kind: 'body-area', ...SCREEN, standHeight: STAND });
-  await emit({ kind: 'body-surroundings', dock: 0, typing: false });
-  await emit({ kind: 'body-gang', here });
-  await page.waitForFunction(n => (window.__run(16), window.__xxRoom().cats.length === n), here.filter(id => id !== 'director').length, { polling: 20 });
-  await run(9000);
-  const state = () => page.evaluate(() => {
-    const R = window.__xxRoom(), hits = window.__sent.findLast(c => c.kind === 'body.hit').rects, anchor = window.__sent.findLast(c => c.kind === 'body.anchor').rect;
-    return { cats: R.cats.map(c => c.id).sort(), director: !R.guests[0].away, bare: R.bare, hits, anchor, basket: R.basketAt(), see: R.shelves.map(o => Math.round((o.see ?? 1) * 100)) };
-  });
-  const press = async (x, y) => { await page.mouse.move(x, y); await run(400); await page.mouse.down(); await page.mouse.up(); await run(50); };
-  const sent = kind => page.evaluate(k => window.__sent.filter(c => c.kind === k), kind);
-  const line = () => page.evaluate(() => [...document.querySelectorAll('#lines > button')].filter(b => !b.hidden).map(b => { const r = b.getBoundingClientRect(); return { text: b.textContent, mark: b.classList.contains('mark'), x: r.x, y: r.y, w: r.width, h: r.height }; }));
-  /** a cat who sits still on the floor, by what the page itself draws of him */
-  const head = id => page.evaluate(who => { const R = window.__xxRoom(), c = who === 'dd' ? R.guests[0] : R.cats.find(q => q.id === who), r = c.rect(); return { x: r.x + r.w / 2, y: r.y, w: r.w, h: r.h, moving: !!c.moving || !!c.on }; }, id);
-  const still = async id => { for (let i = 0; i < 400; i++) { const h = await head(id); if (!h.moving) return h; await run(200); } throw new Error(`${id} never sits`); };
-  return { ...body, emit, run, state, press, sent, line, head, still };
-}
+import { ALL, OUT, SCREEN, STAND, openGang, shot } from './gang-fixture.mjs';
 
 test('each of them goes home and comes back by himself, 小导演 too', async () => {
   const g = await openGang(ALL);
@@ -322,6 +295,77 @@ test('not sent: the card and the words stay', async () => {
     await page.waitForFunction(() => document.getElementById('menu').hidden);
     const [first, second] = await asked('text');
     assert.equal(first.clientMessageId, second.clientMessageId, 'the same message once more, not a second one');
+  } finally { await page.close(); }
+});
+
+// the owner 12-28: 「你这里得支持贴图片，也得支持传附件」
+test('a picture is pasted, files are chosen, and they go with his words', async () => {
+  const { page, errors, press, asked, shut } = await openCard(GANG);
+  const paste = (name, type, size) => page.evaluate(([name, type, size]) => {
+    const data = new DataTransfer(), canvas = document.createElement('canvas');
+    canvas.width = 96; canvas.height = 64;
+    const g = canvas.getContext('2d'); g.fillStyle = '#c9d8cf'; g.fillRect(0, 0, 96, 64); g.fillStyle = '#b05f45'; g.arc(48, 32, 20, 0, 7); g.fill();
+    const bytes = size ? new Uint8Array(size).map((_, i) => i % 251) : Uint8Array.from(atob(canvas.toDataURL('image/png').split(',')[1]), c => c.charCodeAt(0));
+    data.items.add(new File([bytes], name, { type }));
+    document.getElementById('gang-message').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  }, [name, type, size]);
+  const files = () => page.evaluate(() => [...document.querySelectorAll('.gang-file')].map(f => f.title));
+  try {
+    await press('xianxian');
+    const low = await page.evaluate(() => document.getElementById('menu').getBoundingClientRect().height);
+    assert.equal(await page.isDisabled('#gang-send'), true, 'nothing to send yet');
+    await paste('image.png', 'image/png');
+    // the system's own window takes the focus: the Host is told, so that the card stays
+    const chooser = page.waitForEvent('filechooser');
+    await page.click('#gang-attach');
+    assert.deepEqual(await asked('gang.pick'), [{ kind: 'gang.pick', open: true }]);
+    await (await chooser).setFiles([{ name: 'plan.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF') }, { name: 'model.gguf', mimeType: 'model/gguf', buffer: Buffer.from('x') }]);
+    assert.deepEqual((await asked('gang.pick')).at(-1), { kind: 'gang.pick', open: false });
+    assert.deepEqual(await files(), ['image.png', 'plan.pdf', 'model.gguf']);
+    await page.waitForTimeout(200);
+    if (OUT) await page.screenshot({ path: `${OUT}/9-card-files.png` });
+    const box = await page.evaluate(() => { const r = document.getElementById('menu').getBoundingClientRect(); return { h: r.height, over: [...document.querySelectorAll('#gang-compose *')].some(e => e.checkVisibility() && e.getBoundingClientRect().right > r.right) }; });
+    assert.ok(box.h > low + 30 && !box.over, `the card grows with them, and nothing sticks out (${JSON.stringify([low, box])})`);
+    await page.click('[aria-label="Remove model.gguf"]');
+    await page.fill('#gang-message', '看这个');
+    await page.keyboard.press('Enter');
+    await shut();
+    const sent = await asked('gang.file'), [letter] = await asked('gang.send');
+    assert.deepEqual(sent.map(f => [f.name, f.mediaType, f.at, f.of]), [['image.png', 'image/png', 0, 1], ['plan.pdf', 'application/pdf', 0, 1], ['model.gguf', 'application/octet-stream', 0, 1]]);
+    assert.equal(sent[1].data, Buffer.from('%PDF').toString('base64'));
+    assert.deepEqual([letter.text, letter.files], ['@opus56 看这个', [sent[0].id, sent[1].id]]);
+    assert.deepEqual(await asked('text'), [], 'once');
+    // the next card is empty again; a picture alone is a message too, and a big one goes in pieces
+    await press('naigai');
+    assert.deepEqual([await files(), await page.inputValue('#gang-message')], [[], '']);
+    await paste('film.mp4', 'video/mp4', 2_500_000);
+    await page.click('#gang-send');
+    await shut();
+    const pieces = (await asked('gang.file')).filter(f => f.name === 'film.mp4');
+    assert.deepEqual(pieces.map(p => [p.at, p.of, p.data.length <= 1_400_000]), [[0, 3, true], [1, 3, true], [2, 3, true]]);
+    assert.equal(Buffer.concat(pieces.map(p => Buffer.from(p.data, 'base64'))).length, 2_500_000);
+    assert.equal((await asked('gang.send')).at(-1).text, '@gemini-neon');
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+});
+
+test('with files, not sent: all of it stays on the card, and is one message when it is pressed again', async () => {
+  const { page, press, asked } = await openCard(GANG);
+  try {
+    await press('naigai');
+    await page.evaluate(() => { let n = 0; window.__gangSend = c => (n++ ? undefined : { kind: 'delivery', delivery: 'unconfirmed', clientMessageId: c.clientMessageId, messageId: null, callId: null }); });
+    await page.setInputFiles('#gang-file-input', Array.from({ length: 6 }, (_, i) => ({ name: `${i}.txt`, mimeType: 'text/plain', buffer: Buffer.from('a') })));
+    assert.equal(await page.locator('.gang-file').count(), 5, 'five at a time');
+    assert.match(await page.textContent('#menu-status'), /Up to 5/);
+    await page.fill('#gang-message', '帮我看看');
+    await page.click('#gang-send');
+    await page.waitForFunction(() => document.getElementById('menu-status').textContent.includes('尚未确认'));
+    assert.deepEqual([await page.locator('.gang-file').count(), await page.inputValue('#gang-message')], [5, '帮我看看']);
+    if (OUT) await page.screenshot({ path: `${OUT}/10-card-files-not-sent.png` });
+    await page.click('#gang-send');
+    await page.waitForFunction(() => document.getElementById('menu').hidden);
+    const [first, second] = await asked('gang.send');
+    assert.equal(first.clientMessageId, second.clientMessageId, 'the same message once more');
   } finally { await page.close(); }
 });
 

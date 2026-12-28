@@ -690,8 +690,9 @@ function spotXY(sp) {
   const x = SPOTS[sp.key] != null ? V.W * SPOTS[sp.key] : sp.key === 'boxtop' ? (s.x0 + s.x1) / 2 : s.x0 + (sp.off || 0);
   return { seg: s.id, x: clamp(x, s.x0, s.x1), ...(sp.near ? { near: sp.near * S.size } : {}) };
 }
+let shuns = () => false;   // places the owner wants free (room/held.mjs)
 function idleSpots() {
-  const out = Object.keys(SPOTS).map(key => ({ key, seg: 'floorL' })).filter(sp => !onLetter(spotXY(sp).x));
+  const out = Object.keys(SPOTS).map(key => ({ key, seg: 'floorL' })).filter(sp => !onLetter(spotXY(sp).x) && !shuns(spotXY(sp).x));
   if (seg('box')) out.push({ key: 'boxtop', seg: 'box' });
   return out;
 }
@@ -2293,7 +2294,7 @@ function pointerRules() {
   }
   // a press becomes your hand: on the hat zone (front sit) rubbing his beret, lower down petting him; during the hat it
   // is still your hand (rubbing again, or petting once the hat is put right), never a click
-  if (d && !d.pet && (d.moved || t - d.t > PRESS_MS) && (reactHub() || (cat.react && ['sniff', 'hat', 'call'].includes(cat.react.why)))) {
+  if (d && !d.pet && !lifts && (d.moved || t - d.t > PRESS_MS) && (reactHub() || (cat.react && ['sniff', 'hat', 'call'].includes(cat.react.why)))) {
     const hub = reactHub(), why = handWhy(d.x, d.y, hub || C[cat.react.name].frm);
     if (cat.react || reactFor(why, hub)) { d.pet = true; d.why = why; if (!cat.react) cat.wantReact = why; }
   }
@@ -3052,6 +3053,40 @@ function resize(W, H, size, dpr = 1) {
   S.goalVer++;   // plan again on the new ground
 }
 
+// ---------------------------------------------------------------- in your hand (room/held.mjs draws him while you carry him)
+let lifts = false;   // a press that lasts picks him up; without that (no room) it is your hand petting him
+/** Out of whatever he is at. False when he is not to be had. */
+function lift() {
+  if (!ready() || !started || atHome()) return false;
+  if (cat.draft && cat.clip === 'fs-draft' && !studied(cat.draft)) cutShort('draft');
+  if (cat.xa && cat.clip === 'ss-groom') cutShort('groom');
+  if (hatAskew()) S.hatKept = true;
+  if (plane && plane.phase === 'held') Object.assign(plane, { phase: 'caught', h: 0, pitch: 0, held: null, landedAt: -1e9 });
+  if (thing && thing.held) { const at = thingAt(); Object.assign(thing, { held: false, x: roomAt(at?.x ?? cat.fx), h: at?.h ?? things.down(V.k), v: 0 }); }
+  onDrawing(); offFeet();
+  S.ptr.down = null;
+  return true;
+}
+/** Nothing of what he was at is left in him: on the floor, at rest. */
+function offFeet() {
+  const fl = seg('floorL');
+  Object.assign(cat, { wall: null, hop: null, pounce: null, run: null, fade: null, bridge: null, rev: false, back: false, alpha: 1, seg: 'floorL', fy: fl.y,
+    path: null, walk: null, play: null, exitRun: null, react: null, wantReact: null, draft: null, xa: null, leap: null });
+  hold('FS', 800);
+}
+/** Let go over x, his feet at y: he falls to the floor there, the way he drops from the top edge, and that is his place now. */
+function setDown(x, y) {
+  measure(); offFeet();
+  S.ptr.down = S.ptr.lure = null; S.ptr.stroke = { ax: [S.ptr.x, 0], ay: [S.ptr.y, 0], turns: [], last: 0, on: false };
+  const fl = seg('floorL'), D = C['hang-drop'];
+  cat.fx = clamp(x, fl.x0, fl.x1);
+  goIdleAt(floorSpotNear(cat.fx));
+  if (!D || reduced() || fl.y - y < 0.1 * S.size) { cat.act = 'idle'; return; }
+  cat.fy = y; cat.seg = null; cat.goalVer = S.goalVer;
+  cat.wall = { side: 1, to: 'floorL', shimmy: 0, fetch: false, x0: cat.fx, y0: y, run: null, off: null, drop: { line: 'floorL' }, down: false };
+  play('hang-drop', D.release);
+}
+
 // ---------------------------------------------------------------- your pointer (the body window forwards every move)
 // A press on him is your hand (pointerRules: held or stroked, petting or the beret); a short one is a click, which the
 // engine answers with the companion menu. A press on his box (when canMoveBox says its new place will be kept) drags it
@@ -3183,6 +3218,7 @@ return {
   ready: () => ready() && started, catRect, frame: curFrame, catHit: (x, y) => catHit(x, y) || thingHit(x, y), thingRect, settled, restHub, boxGeom, boxHit, boxHeld: () => !!boxDrag,
   pointerMove, pointerDown, pointerUp, pointerCancel, releaseBox,
   takes: (x, y, him = true) => ready() && started && !!(ballHit(x, y) || (him && catHit(x, y)) || thingHit(x, y) || boxHit(x, y)),
+  lift, setDown, setHands(on, avoid) { lifts = on; shuns = avoid; },
   callTo, clearToys, goHome, atHome, giveBall, handBall, giveDraft, giveBox, givePlane,
   sceneState, restoreScene, resetScene,
   // off: no moving on, and what this stint was going to hold (his sheet, the ball, settling in, a groom) is dropped unless

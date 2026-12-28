@@ -18,9 +18,9 @@ export class Mind {
     cat.life = this.life();
     cat.mind = this;
   }
-  *life() {
+  *life(wait = rr(0, 600)) {
     const c = this.cat;
-    yield rr(0, 600);
+    yield wait;
     for (;;) {
       const b = c.next || this.choose();
       c.next = null;
@@ -51,11 +51,14 @@ export class Mind {
       }; // up there he stays a while
     if (c.leaving) return { name: 'home', go: () => this.home() };
     this.tired = clamp(this.tired + 0.04, 0, 1);
-    if (!c.asleep && !c.on && this.crowded()) return { name: 'space', go: () => this.space() };
+    if (!c.asleep && !c.on && (this.crowded() || r.held.shuns(c.x, 0.5 * c.tall))) return { name: 'space', go: () => this.space() };
+    const letter = r.mail.of(c.id);
+    if (letter?.read) return { name: 'mail', go: () => this.mail() };
     if (!r.behavior) return { name: 'rest', go: () => this.stay() };
     if (c.yours && r.t - r.rest.t < 15000 && !r.can && !r.wand?.held) return { name: 'rest', go: () => c.rest() }; // your hand is on him: he does not walk off, till it has lain there a while
     if (r.dot && this.free('dot')) add(30, 'dot', () => chase(this));
     if (r.can?.at.has(c)) add(30, 'can', () => dine(this, r.can));
+    if (letter && !o.length) return { name: 'mail', go: () => this.mail() }; // what you wrote to him lies before him: he stays by it
     const cup = r.cups.find(q => r.stands(q) && !r.at(q).length);
     if (cup && this.free('cup'))
       add(
@@ -140,7 +143,9 @@ export class Mind {
           dy = Math.abs(Y - Y2),
           n = 0.4 * c.tall + (q.low || q.hub === 'ST' ? q.half : 0.4 * q.tall);
         return (dx < n * (q === skip ? 0.95 : 1.1) && dy < r.lane * 1.05) || dx < 0.95 * n;
-      });
+      }) ||
+      r.held.shuns(X, 0.5 * c.tall) ||
+      r.mail.lying.some(q => q.id !== c.id && Math.abs(X - q.x) < q.half + 0.3 * c.tall);
     for (let i = -12; i <= 12; i++)
       for (let j = -4; j <= 4; j++) {
         const X = x + i * 0.2 * S,
@@ -567,7 +572,7 @@ export class Mind {
     const c = this.cat,
       r = this.room,
       taken = r.taken(c),
-      all = r.shelves.filter(s => !s.hand && !s.leaving && s !== c.on && !taken.includes(s)),
+      all = r.shelves.filter(s => !s.hand && !s.leaving && s !== c.on && !taken.includes(s) && !r.held.shuns(0, 0, s)),
       out = [],
       from = c.on || null,
       q = [[from, []]],
@@ -649,16 +654,71 @@ export class Mind {
       x = this.perch(s);
     c.land = s;
     try {
-      yield* this.leap(x, s.y, () => {
-        c.on = s;
-        r.say('up', c);
-        // it stands where he comes down: it has to go
-        for (const o of r.cups) if (o.on === s && r.stands(o) && Math.abs(o.x - c.x) < c.box('ST').r * (c.eye === o && c.id !== 'yy' ? 0 : 1)) r.push(o, -s.side, c);
-      });
+      yield* this.leap(x, s.y, () => this.alight(s));
     } finally {
       c.land = null;
     }
   }
+  alight(s) {
+    const c = this.cat,
+      r = this.room;
+    c.on = s;
+    r.say('up', c);
+    // it stands where he comes down: it has to go
+    for (const o of r.cups) if (o.on === s && r.stands(o) && Math.abs(o.x - c.x) < c.box('ST').r * (c.eye === o && c.id !== 'yy' ? 0 : 1)) r.push(o, -s.side, c);
+  }
+  /** out of your hand (held.mjs): onto the board under him or the floor, and there he stays a while */
+  *dropped(x, y, s) {
+    const c = this.cat;
+    c.land = s;
+    try {
+      yield* c.fall(x, y, () => (s ? this.alight(s) : this.room.say('down', c)));
+    } finally {
+      c.land = null;
+    }
+    yield* c.to('SS');
+    yield* c.rest(2);
+  }
+
+  // ---- what you write to him (mail.mjs)
+  /** he sits by it, and what he has begun with he reads */
+  *mail() {
+    const c = this.cat,
+      mail = this.room.mail;
+    if (mail.of(c.id)?.read) return yield* this.read();
+    if (c.hub === 'ST') yield* c.to('SS');
+    yield* c.rest();
+  }
+  /** 宪宪 hooks it, pulls it to him and studies it; the others bend down to it */
+  *read() {
+    const c = this.cat,
+      mail = this.room.mail;
+    mail.begun(c.id);
+    if (c.C['fs-draft']) {
+      yield* c.to('FS', 1.6);
+      yield* c.play('fs-draft', { to: 15 });
+      mail.stamp(c.id);
+      yield* c.play('fs-draft', { from: 15, to: 17, rate: 0.4 });
+      yield 420;
+      yield* c.play('fs-draft', { from: 18, to: 27 });
+      mail.opened(c.id, mail.PULLED);
+      yield* c.play('fs-draft', { from: 28 });
+      c.show('hub-FS', 0);
+    } else {
+      const C = c.C['carry-put'];
+      yield* c.to('ST', 1.4);
+      yield* c.play('carry-put', { from: C.frames.length - 1, to: C.touch, rate: 1.3 });
+      mail.stamp(c.id);
+      yield 650;
+      mail.opened(c.id, mail.SNIFFED);
+      yield* c.play('carry-put', { from: C.touch, to: 0 });
+      c.show('hub-ST', 0);
+      yield* c.to('SS');
+    }
+    c.check();
+    yield* c.rest();
+  }
+
   /** down to the floor in one leap: out over the open end first, then he falls; past whoever sits right there */
   *down(x) {
     const c = this.cat,
@@ -667,7 +727,7 @@ export class Mind {
       const s = c.on,
         y = r.T + 0.5 * r.lane,
         near = clamp(s.x - s.side * (s.w / 2 + 0.75 * c.tall + 0.12 * (r.T - s.y)), this.L * 0.8, r.W - this.L * 0.8),
-        free = X => !r.all.some(q => q !== c && !q.on && Math.abs((q.goal ? q.goal.x : q.mid) - X) < q.half + 0.5 * c.tall),
+        free = X => !r.held.shuns(X, 0.5 * c.tall) && !r.all.some(q => q !== c && !q.on && Math.abs((q.goal ? q.goal.x : q.mid) - X) < q.half + 0.5 * c.tall),
         X = [0, 0.8, 1.6, 2.4].map(n => near - s.side * n * c.tall).find(free) ?? near;
       yield* c.to('ST');
       yield* c.face(-s.side);
