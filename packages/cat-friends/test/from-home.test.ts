@@ -21,7 +21,8 @@ test('what is asked in another conversation is answered there, in a sentence of 
   const { ours, theirs } = await twoFriends(t);
   const place = await placeOf(ours, THEM);
   const sonnet = { ...ours.says('work'), catId: 'sonnet' };
-  const { result, note = '' } = await ours.actions['catFriends.write']({ friend: 'yanyan大名', text: '周六谁先讲？' }, sonnet);
+  // His home and his name, not quite as they are written.
+  const { result, note = '' } = await ours.actions['catFriends.write']({ friend: `@${THEM}`, toCat: 'YanYan大名', text: '周六谁先讲？' }, sonnet);
   assert.equal(result, 'delivered');
   assert.match(note, /opus56大名就把信带到这里，说一两句大意/);
   const [copy, ...more] = ours.elsewhere;
@@ -131,12 +132,22 @@ test('a letter that waits for him can be let go from where it was written', asyn
 
 test('a friend is found by the name of his home or his cat, and two cats of one name are not mixed up', () => {
   const friend = (deviceId: string, name: string, ...cats: string[]): Friend => ({ deviceId, name, cats: cats.map((cat) => ({ id: cat, name: cat })), addedAt: 0 });
-  const friends = [friend('a', THEM, '年糕', 'Mochi'), friend('b', '桥洞下', '年糕'), friend('c', '橘座', '小满')];
-  const found = (query: string) => {
-    const { friend, cat } = findFriend(friends, query);
+  const friends = [friend('a', THEM, '年糕', 'Mochi'), friend('b', '桥洞下', '年糕'), friend('c', '橘座', '小满', '橘座')];
+  const found = (query: string, among = friends) => {
+    const { friend, cat } = findFriend(among, query);
     return [friend.deviceId, cat];
   };
-  assert.deepEqual([found(THEM), found('@mochi'), found('桥洞下/年糕'), found('橘座'), found('b')], [['a', undefined], ['a', 'Mochi'], ['b', '年糕'], ['c', undefined], ['b', undefined]]);
-  assert.throws(() => found('年糕'), /有 2 家好友都有「年糕」：山上的猫咖、桥洞下.*做成选项让他点/);
+  assert.deepEqual([found(THEM), found(`@${THEM}`), found('@mochi'), found('桥洞下/年糕'), found('b')], [['a', undefined], ['a', undefined], ['a', 'Mochi'], ['b', '年糕'], ['b', undefined]]);
+  // A home may be called like its cat.
+  assert.deepEqual(found('橘座'), ['c', '橘座']);
+  assert.throws(() => found('年糕'), /「年糕」可能是 2 家.*friend 填「山上的猫咖\/年糕」.*friend 填「桥洞下\/年糕」.*做成选项让他点/);
+
+  // A home called like a cat somewhere else, however it is written.
+  const clash = [...friends, friend('d', 'mochi', '麻薯')];
+  for (const query of ['mochi', 'Mochi', '@Mochi', '＠mochi']) assert.throws(() => found(query, clash), /可能是 2 家.*friend 填「山上的猫咖\/Mochi」.*friend 填「d」/, query);
+  assert.deepEqual([found('山上的猫咖/mochi', clash), found('mochi/麻薯', clash), found('d', clash)], [['a', 'Mochi'], ['d', '麻薯'], ['d', undefined]]);
+  // Two homes of one name: only the number tells them apart.
+  const twins = [friend('e', '竹林', '豆包'), friend('f', '竹林', '豆包')];
+  for (const query of ['竹林', '竹林/豆包']) assert.throws(() => found(query, twins), /可能是 2 家.*friend 填「e」.*friend 填「f」/, query);
   assert.throws(() => found('豆包'), /没有叫「豆包」的好友/);
 });

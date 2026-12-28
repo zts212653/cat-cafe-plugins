@@ -32,17 +32,34 @@ export function readCats(value: unknown): RemoteCat[] {
 
 const lower = (text: string) => text.trim().replace(/^[@＠]/, '').toLowerCase();
 
-/** The friend meant, by the name of his home or of one of his cats, as in `年糕` or `山上的猫咖/年糕`. */
-export function findFriend(friends: Friend[], query: string): { friend: Friend; cat?: string } {
-  const matches = friends.filter((f) => f.deviceId === query.trim() || f.name === query.trim());
-  if (matches.length === 1 && matches[0]) return { friend: matches[0] };
-  if (!matches.length) {
-    const named = friends.flatMap((friend) => friend.cats.filter(({ name }) => [name, `${friend.name}/${name}`].some((one) => lower(one) === lower(query))).map(({ name }) => ({ friend, cat: name })));
-    if (named.length === 1 && named[0]) return named[0];
-    if (!named.length) throw new Refusal(`没有叫「${query}」的好友，也没有哪位好友家有这只猫`);
-    const homes = named.map(({ friend }) => friend.name).join('、');
-    throw new Refusal(`有 ${named.length} 家好友都有「${query}」：${homes}。信没有写。问铲屎官是哪一家，把这几家做成选项让他点，再用家名填 friend、用猫名填 toCat`);
-  }
-  const ids = matches.map((f) => `${f.deviceId}（${new Date(f.addedAt).toLocaleString('zh-CN')} 加的）`);
-  throw new Refusal(`有 ${matches.length} 位好友都叫「${query}」，friend 改填设备编号：${ids.join('；')}`);
+export const sameName = (one: string, other: string): boolean => lower(one) === lower(other);
+
+interface Found {
+  friend: Friend;
+  cat?: string;
+}
+
+/**
+ * The friend meant, by the name of his home or of one of his cats, as in `年糕` or `山上的猫咖/年糕`. A letter cannot be
+ * taken back, so a name that more than one home answers to is nobody's until the owner says whose.
+ */
+export function findFriend(friends: Friend[], query: string): Found {
+  const byId = friends.find(({ deviceId }) => deviceId === query.trim());
+  if (byId) return { friend: byId };
+  const found = friends.flatMap((friend): Found[] => {
+    const cat = friend.cats.find(({ name }) => sameName(name, query) || sameName(`${friend.name}/${name}`, query))?.name;
+    return cat ? [{ friend, cat }] : sameName(friend.name, query) ? [{ friend }] : [];
+  });
+  const [one, ...others] = found;
+  if (!one) throw new Refusal(`没有叫「${query}」的好友，也没有哪位好友家有这只猫`);
+  if (!others.length) return one;
+  throw new Refusal(`「${query}」可能是 ${found.length} 家，什么都没做：${found.map((each) => called(each, friends)).join('；')}。问铲屎官是哪一家，把这几家做成选项让他点`);
+}
+
+/** Which home that is, and what to put in to mean it and no other. */
+function called({ friend, cat }: Found, friends: Friend[]): string {
+  const twins = friends.filter(({ name }) => sameName(name, friend.name)).length > 1;
+  const whose = `${friend.name}${twins ? `（${new Date(friend.addedAt).toLocaleString('zh-CN')} 加的）` : ''}${cat ? `的${cat}` : ''}`;
+  if (cat && !twins) return `${whose}，friend 填「${friend.name}/${cat}」`;
+  return `${whose}，friend 填「${friend.deviceId}」${cat ? `、toCat 填「${cat}」` : ''}`;
 }

@@ -9,7 +9,7 @@ import type { Caller } from './host.ts';
 import type { Home } from './home.ts';
 import { newId } from './ids.ts';
 import { chooseExchange, isAnswered, isAtHome, linkTo, noteSent, statusOf } from './letters.ts';
-import { findFriend, readCats } from './names.ts';
+import { findFriend, readCats, sameName } from './names.ts';
 import { requireOwnerMessage } from './owner.ts';
 import { Refusal } from './refusal.ts';
 import { often } from './rounds.ts';
@@ -63,9 +63,9 @@ export class Post {
       throw new Refusal('ownersWords 是替铲屎官原样捎话，text 要和他这条消息里的那一段一字不差。改过的就用你自己的名义写，别填 ownersWords');
     const { exchange, writtenBy } = chooseExchange(state, friend, caller, input.replyTo?.trim());
     const wanted = input.toCat?.trim() || named;
-    const cat = friend.cats.find((c) => c.name === wanted)?.name ?? defaultCat(friend.cats);
-    if (wanted && wanted !== writtenBy && wanted !== cat) throw new Refusal(`${friend.name}家没有公开叫「${wanted}」的猫`);
-    const letter = await this.#keep(friend, { toCat: wanted || writtenBy || cat, catId: input.ownersWords ? '' : caller.catId, text, exchange: input.ownersWords ? null : exchange, threadId: caller.threadId }, files);
+    const cat = wanted && friend.cats.find(({ name }) => sameName(name, wanted))?.name;
+    if (wanted && !cat && wanted !== writtenBy) throw new Refusal(`${friend.name}家没有公开叫「${wanted}」的猫`);
+    const letter = await this.#keep(friend, { toCat: cat || wanted || writtenBy || defaultCat(friend.cats), catId: input.ownersWords ? '' : caller.catId, text, exchange: input.ownersWords ? null : exchange, threadId: caller.threadId }, files);
     const mayLeave = said ? autoReply || (input.ownersWords && !files.length) : this.#onDuty(caller) && !files.length;
     if (input.ask || !mayLeave) {
       await show(this.#home, letter);
