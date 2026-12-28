@@ -182,8 +182,8 @@ export function mount(canvas, host, { data, atlasUrls, room: others, window: vie
       } else if (answer.status === 'not_found') {
         // A newly opened body is already its first scene: keep play accepted during the initial read (and retries).
         // Once a scene was loaded, an empty read is a new scene and must not inherit the previous one.
-        if (hasScene) { cancelPointer(); engine.resetScene(); }
-        room?.restore();
+        if (hasScene) { cancelPointer(); engine.resetScene(); room?.restore(); }
+        else room?.first();
         hasScene = true;
       } else if (hasScene) cancelPointer();
       watch.reset();   // a restored scene is what the archive already holds

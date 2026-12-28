@@ -80,11 +80,13 @@ test('the basket: open it, pull things out, put them back; what lies about is ke
   try {
     await run(page, 4000);
     const state = () => page.evaluate(() => { const R = window.__xxRoom(); return { x: R.basket.x, y: R.basket.y, open: !!R.basket.open, things: R.things().map(o => o.kind), out: R.out, cats: R.cats.length }; });
-    const first = await state(), at = [first.x, first.y - 20], cell = 46, row = 46, columns = 7, width = columns * cell + 12;
+    const first = await state(), at = [first.x, first.y - 20], cell = 46, columns = 7;
     const order = ['dot', 'cup', 'can', 'wand', 'fish', 'mat', 'ball', 'plane', 'box', 'draft', 'tree', 'tidy', 'home'];
     assert.deepEqual(first.things, ['tree', 'tree', 'tree', 'tree', 'tree'], 'the first time: five shelves on the edges, the toys in the basket');
     assert.ok(covers(await lastHit(page), at), 'the basket is a place to press');
-    const x0 = Math.min(SCREEN.width - width - 8, Math.max(8, first.x - width / 2)), item = (id, i = order.indexOf(id)) => [x0 + 6 + cell * (i % columns + 0.5), first.y - 1.05 * STAND - (2 * row + 12) + 6 + row * (Math.floor(i / columns) + 0.5)];
+    const k = await page.evaluate(() => window.__xxRoom().card()); assert.deepEqual([k.w, k.h], [columns * cell + 12, 2 * cell + 12], 'no bigger than two rows of a Dock');
+    assert.ok(k.x + k.w < SCREEN.width - 12, 'and beside the post at the edge, not on it');
+    const item = (id, i = order.indexOf(id)) => [k.x + 6 + cell * (i % columns + 0.5), k.y + 6 + cell * (Math.floor(i / columns) + 0.5)];
     const open = async () => { await page.mouse.move(...at); await page.mouse.down(); await page.mouse.up(); await run(page, 100); assert.equal((await state()).open, true); };
     const drag = async (from, to) => { await page.mouse.move(...from); await page.mouse.down(); await page.mouse.move((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, { steps: 4 }); await page.mouse.move(...to, { steps: 4 }); await run(page, 50); await page.mouse.up(); await run(page, 1500); };
     await open(); await shot('2-card');
@@ -136,7 +138,7 @@ test('the basket: open it, pull things out, put them back; what lies about is ke
 
 /** opens the basket and clicks a thing in it */
 async function takeOut(page, id) {
-  const at = () => page.evaluate(who => { const R = window.__xxRoom(), b = R.basket, w = R.columns * 46 + 12, i = R.kinds.findIndex(k => k[0] === who), x0 = Math.min(R.W - w - 8, Math.max(8, b.x - w / 2)); return { basket: [b.x, b.y - 20], thing: [x0 + 6 + 46 * (i % R.columns + 0.5), b.y - 1.05 * R.S - 104 + 6 + 46 * (Math.floor(i / R.columns) + 0.5)] }; }, id);
+  const at = () => page.evaluate(who => { const R = window.__xxRoom(), b = R.basket, k = R.card(), i = R.kinds.findIndex(q => q[0] === who); return { basket: [b.x, b.y - 20], thing: [k.x + 6 + k.c * (i % R.columns + 0.5), k.y + 6 + k.row * (Math.floor(i / R.columns) + 0.5)] }; }, id);
   const press = async p => { await page.mouse.move(...p); await page.mouse.down(); await page.mouse.up(); await run(page, 60); };
   await press((await at()).basket); await press((await at()).thing);
 }
@@ -222,7 +224,7 @@ test('a hand that passes goes through them, one that stays may stroke; the edges
       const of = () => page.evaluate(([who, x, y]) => { const c = window.__xxRoom().all.find(q => q.id === who); return { see: c.see, yours: c.yours, under: c.hit(x, y) }; }, [id, ...on]);
       await page.mouse.move(...on); await run(page, 100);
       const passing = await of();
-      if (!passing.under && tries++ < 6) { again.unshift(id); continue; }   // he turned over just then: the hand is on nothing
+      if ((!passing.under || passing.see > 0.95) && tries++ < 6) { again.unshift(id); continue; }   // he turned over just then: the hand was on nothing
       assert.ok(passing.see < 0.6 && !passing.yours, `${id}: seen through while the hand passes ${JSON.stringify(passing)}`);
       if (id === 'dd') assert.ok(!covers(await lastHit(page), on), 'and the press goes to what is behind him');
       await run(page, 500);
@@ -241,4 +243,61 @@ test('a hand that passes goes through them, one that stays may stroke; the edges
     assert.ok(await edge(1) < 0.5 && await edge(-1) < 0.5, 'you type: both step back');
     assert.deepEqual(errors, []);
   } finally { await page.close(); }
+});
+
+test('小导演 keeps what he can do among them: on his box, on the mat, and his sheet goes with the toys', async () => {
+  const { page, errors, sent } = await openRoom();
+  try {
+    await run(page, 4000);
+    const his = () => page.evaluate(() => { const c = window.__xxRoom().all.concat(window.__guest ?? []).find(q => q.id === 'dd'); return c && (window.__guest = c, { see: c.see, yours: c.yours, here: c.here }); });
+    await his();   // the room lists him while he is on the floor: from here on we keep him
+    const on = () => page.evaluate(() => { const r = window.__guest.rect(); for (const v of [0.6, 0.5, 0.7]) for (const u of [0.5, 0.4, 0.6]) { const p = [r.x + u * r.w, r.y + v * r.h]; if (window.__guest.hit(...p)) return p; } return null; });
+    // on the mat: a click opens his card, though the mat lies there too
+    await page.evaluate(() => { const R = window.__xxRoom(), g = window.__guest; R.home(true); window.__run(500); R.put('mat', g.mid); window.__run(2500); });
+    let at; for (let i = 0; i < 30 && !at; i++) { at = await page.evaluate(() => { const R = window.__xxRoom(), r = window.__guest.rect(); if (window.__guest.moving) return null; for (let y = Math.round(R.mat.y) + 3; y > R.mat.y - 20; y -= 1) for (let x = Math.round(r.x) + 8; x < r.x + r.w - 8; x += 3) if ([-4, 0, 4].every(d => window.__guest.hit(x + d, y)) && R.under(x, y) === R.mat) return [x, y]; return null; }); if (!at) await run(page, 700); }
+    assert.ok(at, 'he and the mat lie over one another');
+    const menus = (await sent('body.menu')).length;
+    await page.mouse.move(...at); await run(page, 400); await page.mouse.down(); await page.mouse.up(); await run(page, 100);
+    assert.equal((await sent('body.menu')).length, menus + 1, 'he is in front: the click is his');
+    // on his box: your hand on him still finds him
+    await page.mouse.move(700, 300); await run(page, 800); await takeOut(page, 'box');
+    let up = false; for (let i = 0; i < 60 && !up; i++) { await run(page, 500); up = await page.evaluate(() => !window.__guest.here && !window.__guest.moving && window.__xxCat().seg === 'box'); }
+    assert.ok(up, 'he is on his box');
+    let there = null; for (let i = 0; i < 20 && !there; i++) { there = await on(); if (!there) await run(page, 400); }
+    await page.mouse.move(...there); await run(page, 700);
+    const g = await his() ?? await page.evaluate(() => ({ yours: window.__guest.yours, see: window.__guest.see }));
+    assert.equal(g.yours, true, 'your hand stays: he is there, on the box too'); assert.ok(g.see > 0.9);
+    const r = await page.evaluate(() => { const q = window.__guest.rect(); return [q.x + q.w / 2, q.y + q.h / 2]; });
+    assert.ok(covers(await lastHit(page), r), 'and a press is his');
+    // his sheet goes with the rest
+    await page.mouse.move(700, 300); await run(page, 800); await takeOut(page, 'draft'); await run(page, 2500);
+    for (let n = 0; n < 40 && await page.evaluate(() => { const c = window.__xxCat(); return !!(c.play || c.draft || c.clip === 'fs-draft' || !c.paper); }); n++) await run(page, 1500);
+    assert.ok(await page.evaluate(() => window.__xxCat().paper), 'a sheet lies about');
+    await takeOut(page, 'tidy'); await run(page, 1500);
+    assert.equal(await page.evaluate(() => window.__xxCat().paper), null, 'put away with the toys');
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+});
+
+test('a cup let go at a board stands on it; what you take out before the first read is back stays', async () => {
+  const { page, errors } = await openRoom();
+  try {
+    await run(page, 4000); await page.evaluate(() => window.__xxRoom().home(true)); await run(page, 300);
+    for (const off of [-20, -4, 0, 5, 14]) {
+      const p = await page.evaluate(() => { const R = window.__xxRoom(), k = R.card(), i = R.kinds.findIndex(q => q[0] === 'cup'), s = R.shelves.find(q => q.side < 0); return { b: [R.basket.x, R.basket.y - 20], cup: [k.x + 6 + k.c * (i % R.columns + 0.5), k.y + 6 + k.row * (Math.floor(i / R.columns) + 0.5)], s: [s.x, s.y] }; });
+      await page.mouse.move(...p.b); await page.mouse.down(); await page.mouse.up(); await run(page, 60);
+      await page.mouse.move(...p.cup); await page.mouse.down(); await page.mouse.move(600, 500, { steps: 4 }); await page.mouse.move(p.s[0], p.s[1] + off, { steps: 4 }); await run(page, 50); await page.mouse.up(); await run(page, 900);
+      assert.ok(await page.evaluate(() => { const o = window.__xxRoom().cups.at(-1), y = o.on?.y; window.__xxRoom().away(o); return y !== undefined; }), `let go ${off} px from the board: on it`);
+    }
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+  const early = await openBody(undefined, SCREEN, { fast: true, deferRead: true });
+  try {
+    await early.page.evaluate(({ width, height, stand }) => { window.__emit({ kind: 'body-area', width, height, standHeight: stand }); window.__run(1500); const R = window.__xxRoom(); R.put('mat', 700); R.pointerDown(R.mat.x + 40, R.mat.y); R.pointerMove(R.mat.x + 90, R.mat.y); R.pointerUp(); }, { ...SCREEN, stand: STAND });
+    await early.page.evaluate(async () => { window.__finishRead({ kind: 'scene', status: 'not_found' }); for (let i = 0; i < 20; i++) await Promise.resolve(); window.__run(500); });
+    const now = await early.page.evaluate(() => window.__xxRoom().things().map(o => o.kind));
+    assert.ok(now.includes('mat') && now.filter(k => k === 'tree').length === 5, `the mat stays, and the edges are there: ${now}`);
+    assert.ok((await early.sent('scene.report')).at(-1).snapshot.pose.room.things.some(o => o.k === 'mat'), 'and the first scene saved says so');
+    assert.deepEqual(early.errors, []);
+  } finally { await early.page.close(); }
 });

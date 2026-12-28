@@ -552,7 +552,8 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
       w = c * columns + 12,
       row = c,
       h = row * 2 + 12,
-      x = clamp(R.basket.x - w / 2, 8, R.W - w - 8),
+      post = (ART.post[2] * R.S) / ART.px + 8, // beside the sisal posts, not on them
+      x = clamp(R.basket.x - w / 2, post, R.W - w - post),
       y = R.basket.y - 1.05 * R.S - h;
     return { x, y, w, h, c, row };
   }
@@ -594,8 +595,11 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
     return R.mat && inside(matRect(R.mat), x, y) ? R.mat : null;
   }
   let grab = null;
-  function pointerDown(x, y) {
-    const o = under(x, y);
+  /** `his`: 小导演, his ball or his box is there. They are drawn before the room, so they come first; only the basket, its card
+   * and the wand in your hand lie over them */
+  const mine = (o, his) => (his && o && !o.pick && o !== R.basket && !(o.kind === 'wand' && o.ptr) ? null : o);
+  function pointerDown(x, y, his = false) {
+    const o = mine(under(x, y), his);
     grab = { o, x, y, x0: x, y0: y, moved: false };
     if (!o) {
       R.basket.open = 0;
@@ -624,10 +628,10 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
       Object.assign(o, { a: 0, va: 0, vx: 0, hits: 0, down: false, tip: null, by: null });
     }
   };
-  function pointerMove(x, y) {
+  function pointerMove(x, y, his = false) {
     R.ptr = { x, y };
     if (!grab) {
-      const o = under(x, y);
+      const o = mine(under(x, y), his);
       R.over = o && !o.kind && !o.pick ? o : null;
       if (R.over) rub(R.over, x);
       if (R.basket.open && !inside(card(), x, y, 90) && !inside(basketRect(), x, y, 60)) R.basket.open = Math.min(R.basket.open, R.t + 1200);
@@ -769,7 +773,13 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
       return 'away';
     }
     o.fresh = Q.moved && o.kind !== 'cup';
-    if (o.kind === 'cup' && !o.z) o.z = 0.01;
+    if (o.kind === 'cup') {
+      // let go at a board, a little under it too: it stands there (your pointer is where its foot is, about)
+      const at = o.y - o.z,
+        b = R.shelves.filter(q => !q.hand && Math.abs(q.x - o.x) < q.w / 2 + 0.1 * R.S && at > q.y - 1 && at < q.y + 0.4 * R.S).sort((a, c) => c.y - a.y)[0];
+      if (b) o.z = o.y - b.y + 1;
+      o.z ||= 0.01;
+    }
     onSave();
     return 'thing';
   }
@@ -844,7 +854,8 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
     if (Math.abs(o.see - to) < 0.01) o.see = to;
   }
   function wayOut(dt) {
-    for (const c of R.all) {
+    for (const c of [...R.cats, ...guests]) {
+      // 小导演 on his box or up the wall too: he is not on the floor with them, but your hand can be on him
       const w = wanted(c, dt);
       see(c, w.thin ? THIN : R.quiet && !c.yours && !c.on && !R.dock ? 0.35 : 1, dt);
     }
@@ -1108,6 +1119,7 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
   const paint = createPainter(R, art, { cupY, card, basketRect, shelfRect, inside, order, holding: () => !!grab });
   return Object.assign(R, {
     dress,
+    card,
     arrive,
     stand,
     home,

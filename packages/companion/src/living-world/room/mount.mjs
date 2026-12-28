@@ -87,6 +87,14 @@ export function mountRoom({ engine, room: { cast, art }, loadImage, reduced = ()
       touched = false;
       lay();
     },
+    /** nothing was kept: the first room, and what you have taken out while that was being asked stays */
+    first() {
+      if (!touched) return void this.restore();
+      scene = null;
+      laying = true;
+      if (!room.shelves.length) room.dress();
+      laying = false;
+    },
     snapshot: () => (ready ? room.snapshot() : (scene ?? undefined)),
     surroundings({ dock, typing }) {
       room.dock = dock;
@@ -108,8 +116,8 @@ export function mountRoom({ engine, room: { cast, art }, loadImage, reduced = ()
     get passing() {
       return ready && !guest.yours && guest.hit(room.ptr.x, room.ptr.y);
     },
-    pointerMove: (x, y) => (ready ? room.pointerMove(x, y) : ''),
-    pointerDown: (x, y) => ready && room.pointerDown(x, y),
+    pointerMove: (x, y) => (ready ? room.pointerMove(x, y, engine.takes(x, y)) : ''),
+    pointerDown: (x, y) => ready && room.pointerDown(x, y, engine.takes(x, y)),
     pointerUp: () => room.pointerUp(),
     pointerCancel: () => room.pointerCancel(),
     holding: () => room.holding(),

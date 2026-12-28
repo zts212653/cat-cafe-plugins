@@ -78,6 +78,8 @@ export function createDirectorEngine({ data, now = () => performance.now(), stan
 
   function pointerMove(x, y) { brain.pointerMove(x, y); }
   function pointerDown(x, y) { return brain.pointerDown(x, y); }
+  /** a press here is his: his ball, him or his box */
+  function takes(x, y) { return brain.takes(x, y); }
   /** 'click' when a short press on him ended (world.mjs opens the companion menu); a box let go is a scene moment. */
   function pointerUp() {
     const what = brain.pointerUp();
@@ -143,7 +145,7 @@ export function createDirectorEngine({ data, now = () => performance.now(), stan
 
   return Object.assign(e, {
     layout, tick, draw, renderKey, hitRects, anchorRect, menuHit, boxGrip,
-    pointerMove, pointerDown, pointerUp, pointerCancel,
+    pointerMove, pointerDown, pointerUp, pointerCancel, takes,
     snapshot, restoreScene, resetScene, setBehaviorEnabled, setHousehold, setSceneFields, give, tidy, debug,
   });
 }

@@ -2487,6 +2487,7 @@ function clearToys() {
   if (ball && !ball.held && !ball.ceil && !S.fetch) { oldBall = { ...ball, v: 0, gone: S.simT }; ball = null; }
   if (plane && plane.phase !== 'fly') { oldPlane = { ...plane, v: 0, gone: S.simT }; plane = null; }
   if (boxFree() && !boxDrag) { T.box = null; measure(); S.goalVer++; }
+  if (!cat.draft) putAway();   // his sheet, unless he is at it
 }
 /** to a place on the floor, from whatever he is doing: he sits there a while (the tin is opened, and the others come too) */
 function callTo(x) {
@@ -3163,6 +3164,7 @@ return {
   ballRect: () => { if (!ball || !BALL || !ready() || !started) return null; const L = seg('floorL'), r = ballR() + 6; return L ? { x: ball.x - r, y: L.y - (ball.h || 0) - ballR() - r, w: 2 * r, h: 2 * r } : null; },
   ready: () => ready() && started, catRect, catHit: (x, y) => catHit(x, y) || thingHit(x, y), thingRect, settled, restHub, boxGeom, boxHit, boxHeld: () => !!boxDrag,
   pointerMove, pointerDown, pointerUp, pointerCancel, releaseBox,
+  takes: (x, y) => ready() && started && !!(ballHit(x, y) || catHit(x, y) || thingHit(x, y) || boxHit(x, y)),
   callTo, clearToys, giveBall, handBall, giveDraft, giveBox, givePlane,
   sceneState, restoreScene, resetScene,
   // off: no moving on, and what this stint was going to hold (his sheet, the ball, settling in, a groom) is dropped unless
