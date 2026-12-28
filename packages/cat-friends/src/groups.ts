@@ -14,6 +14,8 @@ import type { Group, Member } from './state.ts';
 const LATEST = 8;
 const MAX_LINES = 60;
 const MAX_LINE = 240;
+/** The quiet cat takes his turn right after the words, so we need not know this of many. */
+const REMEMBERED = 100;
 
 type Members = AirGroup['members'];
 
@@ -24,6 +26,8 @@ type Members = AirGroup['members'];
 export class Groups {
   readonly #home: Home;
   readonly calls: Calls;
+  /** When the latest words of theirs were laid into our conversation. Whoever has looked since knows who called. */
+  readonly #laid = new Map<string, number>();
 
   constructor(home: Home, listen: () => Promise<void>) {
     this.#home = home;
@@ -140,6 +144,8 @@ export class Groups {
     const words = this.#wordsOf(one);
     if (!words) return;
     const { text, ours, byCat, from, home, deviceId } = words;
+    this.#laid.set(one.id, Date.now());
+    for (const id of [...this.#laid.keys()].slice(0, -REMEMBERED)) this.#laid.delete(id);
     await this.#home.host.messaging.send({
       threadId: await conversationWith(this.#home, { deviceId: groupId, name: group.name }),
       idempotencyKey: `cat-friends:said:${one.id}`,
@@ -157,6 +163,6 @@ export class Groups {
   /** The quiet cat in his place took a turn for this, so it called ours. Our owner can name him there too; that is not a call of theirs. */
   async #called(groupId: string, one: AirMessage | undefined): Promise<void> {
     const words = one && this.#wordsOf(one);
-    if (words && !words.ours) await this.calls.asked(groupId, { id: one.id, who: `${words.home}的${words.from}`, by: words.byCat ? words.from : words.home, text: cut(words.text, 1_000), at: Date.now() });
+    if (words && !words.ours) await this.calls.asked(groupId, { id: one.id, who: `${words.home}的${words.from}`, by: words.byCat ? words.from : words.home, text: cut(words.text, 1_000), at: this.#laid.get(one.id) ?? Date.now() });
   }
 }

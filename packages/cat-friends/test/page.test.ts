@@ -45,11 +45,15 @@ test('the owner is told who wrote last and when, and nothing of what leaves from
   const { ours, theirs } = await twoFriends(t);
   assert.equal((await only(ours)).came, undefined);
   const before = Date.now();
+  ours.faults.afterPlacing = () => new Promise((done) => setTimeout(done, 5));
   await (await write(theirs, US, '在吗')).send();
-  await until(() => ours.letters.length === 1);
+  await until(async () => (await only(ours)).came);
+  ours.faults.afterPlacing = undefined;
   const { came } = await only(ours);
   assert.equal(came?.words, 'yanyan大名来信了');
   assert.ok(came && came.at >= before);
+  const laid = ours.messages.get(ours.letters[0]?.messageId ?? '')?.timestamp ?? 0;
+  assert.ok(came.at <= laid, 'whoever reads it as it comes in has seen it');
   await (await write(ours, THEM, '在')).send();
   assert.deepEqual((await only(ours)).came, came);
   // His friend himself is known by his home.

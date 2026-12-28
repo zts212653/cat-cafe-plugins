@@ -30,6 +30,8 @@ async function inGroup(t: Parameters<typeof openGroup>[0], options = {}) {
 const placeOf = async (home: Home) => (await home.page.conversations()).find((c) => home.threads.get(c.threadId)?.title === NAME) ?? assert.fail('no conversation');
 /** Every message in it, by who said it. */
 const lines = (home: Home) => [...home.shown, ...home.letters].filter((m) => m.meta && 'said' in m.meta).map((m) => [m.sender.name, textOf(m)]);
+/** When the Host laid these words into the conversation. */
+const laidAt = (home: Home, text: string) => home.messages.get(home.letters.find((m) => textOf(m) === text)?.messageId ?? '')?.timestamp ?? assert.fail(text);
 const asides = (home: Home) => home.shown.flatMap((m) => (m.meta && 'aside' in m.meta ? [m.meta.aside] : []));
 /** What the window of the group shows. */
 async function windowOf(home: Home, id: string) {
@@ -177,12 +179,22 @@ test('the owner is told who called his cat and that he answered, and nothing of 
   await waits(ours, id, 1);
   const called = await came();
   assert.equal(called?.words, `橘座喊${CAT}`);
+  assert.ok(called && called.at <= laidAt(ours, `@${CAT} 在吗`), 'whoever reads it as it comes in has seen that he was called');
   await host.says(id, `@${CAT} 出来玩`);
   await waits(ours, id, 2);
   assert.equal((await came())?.words, `山上的猫咖喊${CAT}`);
 
   await ours.page.press('treat', id, '3');
-  await ours.actions['catFriends.say']({ text: '来了' }, ours.wokenBy(ours.rounds[0] as never));
+  const say = ours.actions['catFriends.say'];
+  await assert.rejects(say({ text: '@橘座 来了' }, ours.wokenBy(ours.rounds[0] as never)), /2 只橘座/);
+  // Another one calls him when he has begun to answer and his words are not out yet.
+  let looks = 0;
+  const assertCurrent = async () => {
+    if (++looks < 2) return;
+    await ju.says(id, `@${CAT} 还有我`, { cat: '橘座' });
+    await until(() => ours.rounds.length === 2);
+  };
+  await say({ text: '来了' }, { ...ours.wokenBy(ours.rounds[0] as never), assertCurrent });
   const answered = await came();
   assert.equal(answered?.words, `${CAT}回了山上的猫咖`);
   assert.ok(answered && called && answered.at > called.at);
