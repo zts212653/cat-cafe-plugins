@@ -219,7 +219,7 @@ export function mount(canvas, host, { data, atlasUrls, room: others, lines: line
     onSurroundings(now) { said = now; room?.surroundings(now); },
     onGang(here, names) { room?.gather(here, names); lines?.keep(here); schedule(); },
     onLine(line) { lines?.say(line); schedule(); },
-    onLinesRead() { lines?.clear(); },
+    onLinesRead() { lines?.read(); },
     onHousehold(news) { engine.setHousehold(news); },
     onSceneFields(fields) { engine.setSceneFields(fields); },
     // 逗宪宪: a toy from the companion menu

@@ -1,10 +1,10 @@
-// What the cats say over their heads (猫猫团伙; the owner 12-27: 「他们在群里回的也会有气泡给我」). Only the newest is open, for as long
-// as it takes to read; folded it is a small mark with his name, until it is pressed or the conversation has been read. While the owner is
-// typing everything stays folded, and its time does not run. A press on an open one, or on a mark without words, opens the
-// conversation, where all of it stands. No two of them lie on each other, and none on the face of another cat: it goes higher.
+// What the cats say over their heads (猫猫团伙; the owner 12-27: 「他们在群里回的也会有气泡给我」). What is said in words stands there
+// until it is pressed away (the owner 12-28: 「一直停留在那个地方，直到我把它点掉」), or he says something newer: no time runs, and having
+// the conversation open does not take it. Who answered without words has a small mark with his name; a press on it opens the
+// conversation, and it goes once that has been read. While the owner is typing everything is folded to a mark, and unfolds after.
+// No two of them lie on each other, and none on the face of another cat: it goes higher.
 // Page elements over the canvas: the words are set by the page, and a press is theirs.
-export const MARK_MS = 600000; // a mark nobody pressed goes
-export const readingMs = text => Math.min(20000, 6000 + 110 * text.length);
+export const MARK_MS = 600000; // a mark without words that nobody pressed goes
 const GAP = 10,
   EDGE = 8,
   CLEAR = 4, // between two of them, and from a face
@@ -19,7 +19,7 @@ export function createLines({ doc, root, bodies, where, open }) {
     W = 0,
     H = 0;
 
-  const unfolded = l => l.open && (!typing || l.asked);
+  const unfolded = l => l.text !== null && (!typing || l.asked);
   function render(l) {
     const full = unfolded(l);
     if (l.full === full) return;
@@ -27,6 +27,7 @@ export function createLines({ doc, root, bodies, where, open }) {
     const name = doc.createElement('b');
     name.textContent = l.name;
     l.el.className = full ? 'line' : 'line mark';
+    l.el.title = full ? 'Dismiss' : '';
     l.el.replaceChildren(name, full ? l.text : ' replied');
     l.size = null; // measured where it is placed
   }
@@ -34,14 +35,13 @@ export function createLines({ doc, root, bodies, where, open }) {
     l.el.remove();
     lines.delete(l.who);
   }
-  const clear = () => [...lines.values()].forEach(drop);
+  /** the conversation is before him: the marks that only point there go */
+  const read = () => [...lines.values()].filter(l => l.text === null).forEach(drop);
   async function press(l) {
-    if (l.text !== null && !l.full) {
-      for (const other of lines.values()) other.open = other === l;
-      Object.assign(l, { asked: true, left: readingMs(l.text) });
-      return [...lines.values()].forEach(render);
-    }
-    if (await open()) clear();
+    if (l.text === null) return (await open()) ? read() : undefined;
+    if (l.full) return drop(l);
+    l.asked = true; // he is typing, and wants to see this one all the same
+    render(l);
   }
   const within = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
   const hit = (x, y, w, h, taken) => taken.find(q => x < q.x + q.w + CLEAR && x + w > q.x - CLEAR && y < q.y + q.h + CLEAR && y + h > q.y - CLEAR);
@@ -73,11 +73,12 @@ export function createLines({ doc, root, bodies, where, open }) {
     l.above = above;
     const top = Math.round(within(l.y, EDGE, H - EDGE - h));
     taken.push({ x, y: top, w, h });
-    const seen = `${x},${top},${above}`;
+    const tail = Math.round(within(head - x, TAIL, w - TAIL)),
+      seen = `${x},${top},${above},${tail}`;
     if (seen !== l.seen) {
       l.seen = seen;
       l.el.style.transform = `translate(${x}px, ${top}px)`;
-      l.el.style.setProperty('--tail', `${Math.round(within(head - x, TAIL, w - TAIL))}px`);
+      l.el.style.setProperty('--tail', `${tail}px`);
       l.el.dataset.under = String(!above);
     }
     l.rect = { x, y: top, width: Math.ceil(w), height: Math.ceil(h) };
@@ -86,29 +87,28 @@ export function createLines({ doc, root, bodies, where, open }) {
   return {
     say({ who, name, text }) {
       const old = lines.get(who);
+      // an answer without words does not take away words he has not pressed yet
+      if (old && old.text !== null && text === null) return;
       if (old) drop(old);
       const el = doc.createElement('button');
       el.type = 'button';
-      const l = { who, name, text, el, open: text !== null, left: text === null ? 0 : readingMs(text), age: 0, asked: false };
-      if (l.open) for (const other of lines.values()) other.open = false;
+      const l = { who, name, text, el, age: 0, asked: false };
       el.addEventListener('click', () => void press(l));
-      el.addEventListener('pointerenter', () => (l.held = true));
-      el.addEventListener('pointerleave', () => (l.held = false));
       lines.set(who, l);
       root.append(el);
-      [...lines.values()].forEach(render);
+      render(l);
     },
-    clear,
+    read,
     /** who went home says nothing any more */
     keep: here => [...lines.values()].filter(l => !here.includes(l.who)).forEach(drop),
     step(dt, now) {
       ({ typing, W, H } = now);
       const taken = [];
-      // the open one lies nearest to him, the marks give way
+      // the ones with words lie nearest to their cats, the marks give way
       for (const l of [...lines.values()].sort((a, b) => b.full - a.full)) {
         l.age += dt;
-        if (l.full && !l.held && (l.left -= dt) <= 0) Object.assign(l, { open: false, asked: false });
-        if (!l.open && l.age > MARK_MS) drop(l);
+        if (!typing) l.asked = false;
+        if (l.text === null && l.age > MARK_MS) drop(l);
         else {
           render(l);
           place(l, dt, taken);
