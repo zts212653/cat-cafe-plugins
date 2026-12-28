@@ -264,7 +264,9 @@ test('for minutes on end, in whatever they are doing: none lies on another, and 
     const seen = await g.page.evaluate(all => {
       const R = window.__xxRoom(), lies = [], off = { director: [], yanyan: [] }, root = document.getElementById('lines');
       let frames = 0;
-      for (let i = 0; i < 1500; i++) {
+      // two minutes, and on till both have walked with words over them often enough: who walks when is not the same in every run
+      const walked = () => Object.values(off).every(o => o.length > 20);
+      for (let i = 0; i < 1500 || (!walked() && i < 15000); i++) {
         if (i % 100 === 0) all.forEach((who, n) => window.__emit({ kind: 'body-line', who, name: who, text: n === (i / 100) % 4 ? '来啦！那张图我看过了，猫爬架再往左挪一点就不挡你打字了。' : null }));
         window.__run(80);
         const L = [...root.children].filter(b => !b.hidden).map(b => ({ who: b.querySelector('b').textContent, tail: parseFloat(b.style.getPropertyValue('--tail')), r: b.getBoundingClientRect() }));
