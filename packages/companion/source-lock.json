@@ -58,6 +58,83 @@
       }
     ]
   },
+  "livingRoom": {
+    "package": "the other three cats of 猫猫球 (宪宪, 砚砚, 奶盖, each without clothes) and their things: the feather wand, the mat, the dried fish, the shelves and sisal post of the edges, the basket, the cup of milk tea, the tin",
+    "builder": "cat-cafe .cat-cafe/evidence/f336-production/20261227-desk/pack.py (build_director.py at the scale below), then skins.py beside it",
+    "command": "SCALE=.37 python3 pack.py <xianxian-base | yanyan/v1 | naigai/v1-bare> packs37; python3 skins.py <assets/skins>",
+    "scale": 0.37,
+    "creator": "opus56",
+    "files": [
+      {
+        "destination": "assets/skins/xianxian-base/world.json",
+        "sha256": "0561815a583caa831c8cf15fa630df39d8f3539dd8f99c6136c2f796644f05ec"
+      },
+      {
+        "destination": "assets/skins/xianxian-base/xianxian-base-atlas-0.webp",
+        "sha256": "251eb3c2acbee314881a95cff52e012d02fcef18c5822b020e5de108d2cf36cf"
+      },
+      {
+        "destination": "assets/skins/xianxian-base/xianxian-base-atlas-1.webp",
+        "sha256": "e9706c0ea7a853ace300fc21aacb241f90860eeebf1d7edb92daf45c149a8785"
+      },
+      {
+        "destination": "assets/skins/xianxian-base/xianxian-base-atlas-2.webp",
+        "sha256": "cb1074ac8a211deb79f5a7c535948e5e4750358afb58f400615dd2feb9619add"
+      },
+      {
+        "destination": "assets/skins/yanyan/world.json",
+        "sha256": "6e1e09d89f94e8fa3b98c0db49c66c49c7a0757730afe531a4fbecd429d534e4"
+      },
+      {
+        "destination": "assets/skins/yanyan/yanyan-atlas-0.webp",
+        "sha256": "526e2a96d447bbd173e42d290ff536c4765cec9d8f4a4595b44266c65c5f107b"
+      },
+      {
+        "destination": "assets/skins/yanyan/yanyan-atlas-1.webp",
+        "sha256": "7b2e7a581691ba1e367d42bef06446223c22880a62909b6a8fad6a509ce57d2f"
+      },
+      {
+        "destination": "assets/skins/naigai/world.json",
+        "sha256": "60219a1eb85504e0ea5ce3f492cbb41cd728894fb0e360ff739ae08f4aa71672"
+      },
+      {
+        "destination": "assets/skins/naigai/naigai-atlas-0.webp",
+        "sha256": "2e709e5d1ea11bd55110203474c9b84dfd708d658c60a1aea96e79943d195859"
+      },
+      {
+        "destination": "assets/skins/naigai/naigai-atlas-1.webp",
+        "sha256": "e17d618922bd46586b9025db6fe60d237d5ec939db3e62db61195c5efcac0fdf"
+      },
+      {
+        "destination": "assets/skins/room/basket.webp",
+        "sha256": "b8053b931794e000f4a4167af0576fce9553940f270f76aa5d3c2c0dcc59d5f0"
+      },
+      {
+        "destination": "assets/skins/room/can.webp",
+        "sha256": "7752dfdca7728b872a20ee06967b634f8d6b1314f305edf5ccaa9f2bf68f3f75"
+      },
+      {
+        "destination": "assets/skins/room/cup.webp",
+        "sha256": "061f51a24a6f1d983eac71efa78bf7e81bbb7b5fc8886c5339b79f9c140d01be"
+      },
+      {
+        "destination": "assets/skins/room/fish.webp",
+        "sha256": "7c58f2fec0b0bbed93f24c0345a9bc6e305ae79e49767598e9c26bb5a88366a1"
+      },
+      {
+        "destination": "assets/skins/room/mat.webp",
+        "sha256": "08672eb4332c705b839a25e43671f6c8a0c9d2712ccf725fa56613d034c53a7b"
+      },
+      {
+        "destination": "assets/skins/room/tree.webp",
+        "sha256": "722ebba24a58cca7942e7ea607e8b085ca4a70182859f517f0824f917a9adc9d"
+      },
+      {
+        "destination": "assets/skins/room/wand.webp",
+        "sha256": "37f9fcb0cc9c3c9c8a007b4cf54560bf3fb306adbb9e9243cbf1c471cb4774d1"
+      }
+    ]
+  },
   "still": {
     "purpose": "Stands in for the living cat while the Host has no body window for him, and is the package icon.",
     "derivedFrom": "assets/skins/xianxian-director/director-atlas-0.webp",

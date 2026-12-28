@@ -76,11 +76,12 @@ test('the installable package declares one companion body and contains a closed 
   assert.doesNotMatch(bodyHtml.toString(), /<script(?![^>]*\bsrc=)/u, 'the static-surface policy admits no inline script');
   assert.equal(manifest.configuration.some(field => field.key === 'skin'), false, 'he has one look: nothing to choose');
   assert.doesNotMatch(markup, /外观|settings-skin/u);
-  assert.deepEqual((await readdir(new URL('renderer/skins/', root))).sort(), ['xianxian-director', 'xianxian-still.png'],
+  assert.deepEqual((await readdir(new URL('renderer/skins/', root))).sort(), ['naigai', 'room', 'xianxian-base', 'xianxian-director', 'xianxian-still.png', 'yanyan'],
     'the archived looks stay out of the package');
   const names = [...await readdir(new URL('renderer/', root)),
     ...(await readdir(new URL('renderer/living-world/', root))).map(name => `living-world/${name}`),
-    ...(await readdir(new URL('renderer/skins/xianxian-director/', root))).map(name => `skins/xianxian-director/${name}`)];
+    ...(await readdir(new URL('renderer/living-world/room/', root))).map(name => `living-world/room/${name}`),
+    ...(await Promise.all(['xianxian-director', 'xianxian-base', 'yanyan', 'naigai'].map(async skin => (await readdir(new URL(`renderer/skins/${skin}/`, root))).map(name => `skins/${skin}/${name}`)))).flat()];
   for (const name of names) {
     if (!/\.(html|css|mjs)$/.test(name)) continue;
     const file = new URL(`renderer/${name}`, root);
@@ -140,6 +141,19 @@ test('public imagery provenance pins only distributable assets, without private 
     const packed = await readFile(new URL(file.destination.replace(/^assets\//u, 'renderer/'), root));
     assert.deepEqual(packed, content, `${file.destination} must reach the installable renderer`);
   }
+  const drawn = new Set();
+  for (const file of lock.livingRoom.files) {
+    const content = await readFile(new URL(file.destination, root)), [, , skin, name] = file.destination.split('/');
+    assert.equal(createHash('sha256').update(content).digest('hex'), file.sha256, file.destination);
+    drawn.add(`${skin}/${name}`);
+    if (name === 'world.json') {
+      const { default: packed } = await import(new URL(`renderer/skins/${skin}/world.mjs`, root));
+      assert.deepEqual(packed, JSON.parse(content), `${skin}: the drawings reach the renderer as a module`);
+      assert.equal(packed.scale, lock.livingRoom.scale);
+    } else assert.deepEqual(await readFile(new URL(`renderer/skins/${skin}/${name}`, root)), content, `${file.destination} must reach the installable renderer`);
+  }
+  for (const skin of ['xianxian-base', 'yanyan', 'naigai', 'room'])
+    for (const name of await readdir(new URL(`assets/skins/${skin}/`, root))) assert.ok(drawn.has(`${skin}/${name}`), `${skin}/${name} is named in the lock`);
   const still = await readFile(new URL(lock.still.destination, root));
   assert.equal(createHash('sha256').update(still).digest('hex'), lock.still.sha256);
 

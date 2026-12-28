@@ -5,7 +5,10 @@
 // (createDirectorWatch) reports the scene at once; a context click on him opens the ordinary companion menu. The owner's 自主活动
 // setting arrives as body-preferences and goes to the engine (off: he starts nothing by himself); the scene fields the
 // Host stores arrive with body-area and tell the engine whether the box's place is saved (bridge 1.9).
+// `room` (12-27): 宪宪, 砚砚 and 奶盖 with their toys on the same canvas (room/mount.mjs). 小导演 walks along the front of the floor, they
+// behind him; what lies about is kept in the scene's `pose.room` (the page owns what a field means), so no new scene field is needed.
 import { createDirectorEngine, createDirectorWatch, DEFAULT_STAND_PX } from './engine.mjs';
+import { mountRoom } from './room/mount.mjs';
 
 /** Engine time: the page clock with the time the window spent hidden taken out. */
 export function createEngineClock(performance) {
@@ -30,7 +33,7 @@ function loadImage(view, url) {
 }
 
 // Every atlas loads at once: any of them may be needed at the next moment (a gift, your hand, a trip up the wall).
-export function mount(canvas, host, { data, atlasUrls, window: view = globalThis.window, standPx = DEFAULT_STAND_PX } = {}) {
+export function mount(canvas, host, { data, atlasUrls, room: others, window: view = globalThis.window, standPx = DEFAULT_STAND_PX } = {}) {
   const doc = view.document;
   const clock = createEngineClock(view.performance);
   const hitCanvas = doc.createElement?.('canvas');
@@ -41,10 +44,15 @@ export function mount(canvas, host, { data, atlasUrls, window: view = globalThis
     reducedMotion: () => motionQuery?.matches === true,
   });
   const context = canvas.getContext('2d');
+  const room = others ? mountRoom({
+    engine, room: others, loadImage: url => loadImage(view, url), reduced: () => motionQuery?.matches === true,
+    onSave: () => { void host.sceneChanged(); }, onReady: () => schedule(), onError: error => view.console?.error?.(error.message),
+  }) : null;
   const watch = createDirectorWatch(engine, () => { void host.sceneChanged(); });
   engine.sceneKept = () => host.mode === 'saved';   // a moved box is kept only while this body's scene is read and saving
   const hidden = () => doc.visibilityState === 'hidden';
   let shownKey;
+  let paintedAt = -Infinity;
   let frameId = 0;
   let activePointerId = null;
   let hasScene = false;
@@ -56,6 +64,7 @@ export function mount(canvas, host, { data, atlasUrls, window: view = globalThis
   function cancelPointer() {
     const id = activePointerId;
     activePointerId = null;
+    room?.pointerCancel();
     engine.pointerCancel();
     releaseCapture(id);
   }
@@ -70,13 +79,14 @@ export function mount(canvas, host, { data, atlasUrls, window: view = globalThis
   }
   function paint(now) {
     if (!context) return;
-    const key = engine.renderKey(now);
+    const key = room ? `${engine.renderKey(now)}|${room.key()}` : engine.renderKey(now);
     if (key === shownKey) return;
     shownKey = key;
-    engine.draw(context, now);
+    engine.draw(context, room ? { behind: room.back, see: room.guest.see } : undefined);
+    room?.front(context);
   }
   function publish() {
-    host.setHitRects(engine.hitRects());
+    host.setHitRects(room ? room.hitRects(engine.hitRects({ cat: !room.passing })) : engine.hitRects());
     const anchor = engine.anchorRect();
     if (anchor) host.setAnchor(anchor);
   }
@@ -84,8 +94,10 @@ export function mount(canvas, host, { data, atlasUrls, window: view = globalThis
     frameId = 0;
     const now = clock.now();
     engine.tick(now);
+    room?.tick(now);
     watch.check();
-    paint(now);
+    // four cats: at most 60 pictures a second, on a 120 Hz screen too (12-27)
+    if (!room || now - paintedAt > 14) { paintedAt = now; paint(now); }
     publish();
     schedule();
   }
@@ -107,6 +119,7 @@ export function mount(canvas, host, { data, atlasUrls, window: view = globalThis
     canvas.width = Math.max(1, Math.round(width * dpr));
     canvas.height = Math.max(1, Math.round(height * dpr));
     engine.layout(width, height, stand);
+    room?.layout(width, height, stand);
     shownKey = undefined;   // resizing the canvas cleared it
     paint(clock.now());
     publish();
@@ -126,13 +139,15 @@ export function mount(canvas, host, { data, atlasUrls, window: view = globalThis
 
   const at = event => [event.clientX, event.clientY];
   canvas.addEventListener('pointermove', event => {
-    if (activePointerId === null || event.pointerId === activePointerId) engine.pointerMove(...at(event));
+    if (activePointerId !== null && event.pointerId !== activePointerId) return;
+    engine.pointerMove(...at(event));
+    if (room) canvas.style.cursor = room.pointerMove(...at(event)) || '';
   });
   canvas.addEventListener('pointerdown', event => {
     if (event.button !== 0) { if (activePointerId === null) engine.pointerMove(...at(event)); return; }
     const previous = activePointerId;
     activePointerId = event.pointerId; // any late capture loss belongs to the old hand, not this one
-    engine.pointerDown(...at(event));
+    if (!room?.pointerDown(...at(event))) engine.pointerDown(...at(event));
     if (previous !== activePointerId) releaseCapture(previous);
     canvas.setPointerCapture?.(activePointerId);
   });
@@ -140,7 +155,7 @@ export function mount(canvas, host, { data, atlasUrls, window: view = globalThis
   canvas.addEventListener('pointerup', event => {
     if (event.button !== 0 || event.pointerId !== activePointerId) return;
     activePointerId = null;
-    const action = engine.pointerUp();
+    const action = room?.holding() && room.pointerUp() ? null : engine.pointerUp();
     releaseCapture(event.pointerId);
     if (action === 'click') void host.openMenu();
   });
@@ -149,21 +164,26 @@ export function mount(canvas, host, { data, atlasUrls, window: view = globalThis
   canvas.addEventListener('lostpointercapture', cancel);
   canvas.addEventListener('contextmenu', event => {
     event.preventDefault();
-    if (engine.menuHit(...at(event))) void host.openMenu();
+    if (engine.menuHit(...at(event)) || room?.under(...at(event))) void host.openMenu();
   });
 
   // Ask for the saved scene first; he is drawn and clickable while the answer is on its way.
   const started = host.start({
-    snapshot: () => engine.snapshot(),
+    snapshot() {
+      const scene = engine.snapshot(), kept = room?.snapshot();
+      return kept ? { ...scene, pose: { ...scene.pose, room: kept } } : scene;
+    },
     onScene(answer) {
       if (answer.status === 'found') {
         cancelPointer();
         engine.restoreScene(answer.snapshot);
+        room?.restore(answer.snapshot.pose?.room);
         hasScene = true;
       } else if (answer.status === 'not_found') {
         // A newly opened body is already its first scene: keep play accepted during the initial read (and retries).
         // Once a scene was loaded, an empty read is a new scene and must not inherit the previous one.
-        if (hasScene) { cancelPointer(); engine.resetScene(); }
+        if (hasScene) { cancelPointer(); engine.resetScene(); room?.restore(); }
+        else room?.first();
         hasScene = true;
       } else if (hasScene) cancelPointer();
       watch.reset();   // a restored scene is what the archive already holds
@@ -172,7 +192,8 @@ export function mount(canvas, host, { data, atlasUrls, window: view = globalThis
     // event, so neither the next read's new scene nor its first report can carry the half-way place (Terra #267 round 2 P1)
     onSceneLost: cancelPointer,
     onArea: resize,
-    onPreferences({ behaviorEnabled }) { engine.setBehaviorEnabled(behaviorEnabled); },
+    onPreferences({ behaviorEnabled }) { engine.setBehaviorEnabled(behaviorEnabled); room?.setBehavior(behaviorEnabled); },
+    onSurroundings(now) { room?.surroundings(now); },
     onHousehold(news) { engine.setHousehold(news); },
     onSceneFields(fields) { engine.setSceneFields(fields); },
     // 逗宪宪: a toy from the companion menu
@@ -182,6 +203,7 @@ export function mount(canvas, host, { data, atlasUrls, window: view = globalThis
   watch.reset();
   atlasUrls.forEach((_, index) => loadAtlas(index));
   view.__xxCat = () => engine.debug();
+  view.__xxRoom = () => room?.room;
   schedule();
-  return { engine, started, get area() { return { width: engine.view.W, height: engine.view.H }; } };
+  return { engine, room, started, get area() { return { width: engine.view.W, height: engine.view.H }; } };
 }

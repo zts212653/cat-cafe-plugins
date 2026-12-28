@@ -46,7 +46,7 @@ export function createDirectorEngine({ data, now = () => performance.now(), stan
     const dt = prev ? Math.min(100, Math.max(0, ts - prev)) : 16; prev = ts;
     brain.advance(dt);
   }
-  function draw(ctx) { brain.render(ctx); }
+  function draw(ctx, others) { brain.render(ctx, others); }
   function renderKey() { return brain.renderKey(); }
 
   function windowRect(r) {
@@ -72,12 +72,14 @@ export function createDirectorEngine({ data, now = () => performance.now(), stan
   /** What he brings you (bring.mjs): a press on it is a call, as one on him. */
   function thingWindowRect() { return brain.ready() ? windowRect(brain.thingRect()) : null; }
   /** Where a press is his: his frame's box (the press itself is tested on his drawn pixels), the box's grip and his ball. */
-  function hitRects() { return [catWindowRect(), boxGrip(), ballWindowRect(), thingWindowRect()].filter(Boolean); }
+  function hitRects({ cat = true } = {}) { return [cat ? catWindowRect() : null, boxGrip(), ballWindowRect(), thingWindowRect()].filter(Boolean); }
   function anchorRect() { return catWindowRect(); }
   function menuHit(x, y) { return brain.ready() && brain.catHit(x, y); }
 
   function pointerMove(x, y) { brain.pointerMove(x, y); }
   function pointerDown(x, y) { return brain.pointerDown(x, y); }
+  /** a press here is his: his ball, him or his box */
+  function takes(x, y) { return brain.takes(x, y); }
   /** 'click' when a short press on him ended (world.mjs opens the companion menu); a box let go is a scene moment. */
   function pointerUp() {
     const what = brain.pointerUp();
@@ -124,14 +126,17 @@ export function createDirectorEngine({ data, now = () => performance.now(), stan
   function setHousehold(news) { brain.hear(news); }
   /** The scene fields the Host stores (host-client.mjs): the box's place is saved and movable only once it names box. */
   function setSceneFields(fields) { e.saveBox = fields.includes('box'); if (!e.saveBox) brain.pointerCancel(); }
-  /** A gift from the companion menu (逗宪宪): 'ball', 'draft' or 'box'. False when he cannot take it now. */
-  function give(kind) {
-    if (kind === 'ball') return brain.giveBall();
+  /** A toy of his: 'ball', 'draft', 'box' or 'plane', from the menu (逗宪宪) or the basket; the ball also into your hand, where
+   * it is, to throw. False when he cannot take it now. */
+  function give(kind, hand) {
+    if (kind === 'ball') return hand ? brain.handBall(hand.x, hand.y) : brain.giveBall();
     if (kind === 'draft') return brain.giveDraft();
     if (kind === 'box') return brain.giveBox();
     if (kind === 'plane') return brain.givePlane();
     return false;
   }
+  /** his toys back into the basket, but not out of his paws */
+  const tidy = () => brain.clearToys();
   /** What he is doing, for window.__xxCat and the browser checks: ready once every atlas is in and he has started. */
   function debug() {
     return { ...brain.info(), ready: brain.ready() && brain.atlases.every(Boolean), room: [view.W, view.H], behavior: e.behaviorEnabled,
@@ -140,8 +145,8 @@ export function createDirectorEngine({ data, now = () => performance.now(), stan
 
   return Object.assign(e, {
     layout, tick, draw, renderKey, hitRects, anchorRect, menuHit, boxGrip,
-    pointerMove, pointerDown, pointerUp, pointerCancel,
-    snapshot, restoreScene, resetScene, setBehaviorEnabled, setHousehold, setSceneFields, give, debug,
+    pointerMove, pointerDown, pointerUp, pointerCancel, takes,
+    snapshot, restoreScene, resetScene, setBehaviorEnabled, setHousehold, setSceneFields, give, tidy, debug,
   });
 }
 

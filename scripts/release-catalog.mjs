@@ -36,7 +36,8 @@ export const DEFAULT_REPOSITORY_SLUG = 'zts212653/cat-cafe-plugins';
 export const DEFAULT_MIN_HOST_CONTRACT_VERSION = '0.1.0-beta.13';
 export const DEFAULT_MAX_HOST_CONTRACT_VERSION = '0.4.0-candidate.2';
 export const DEFAULT_CATALOG_BRANCH = 'catalog';
-export const DEFAULT_MAX_ARCHIVE_BYTES = 32 * 1024 * 1024;
+/** The same number as the Host's MAX_PLUGIN_PACKAGE_BYTES. */
+export const DEFAULT_MAX_ARCHIVE_BYTES = 64 * 1024 * 1024;
 
 const SEMVER_PATTERN =
   /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-((?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/u;

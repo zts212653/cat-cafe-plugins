@@ -64,6 +64,12 @@ function installFakeHost({ read, deferRead }) {
     },
     subscribe(callback) { listeners.add(callback); return () => listeners.delete(callback); },
   };
+  // 小导演's own places in the last region sent: him, his box, his ball. The basket and what else is the room's
+  // (living-room.browser.mjs) is left out
+  window.__own = () => {
+    const same = (a, b) => ['x', 'y', 'width', 'height'].every(key => a[key] === b[key]), others = window.__xxRoom?.()?.hitRects() ?? [];
+    return (window.__sent.findLast(command => command.kind === 'body.hit')?.rects ?? []).filter(rect => !others.some(other => same(rect, other)));
+  };
   window.__emit = event => { for (const callback of listeners) callback(event); };
   // the clip sequence, read from window.__xxCat (the director's debug view)
   setInterval(() => {
@@ -75,8 +81,27 @@ function installFakeHost({ read, deferRead }) {
 /** 逗宪宪: the toy the companion menu gives him, as a Host that relays the menu sends it. */
 export const give = (page, gift) => page.evaluate(kind => window.__emit({ kind: 'body-gift', gift: kind }), gift);
 
-export async function openBody(read, viewport = AREA, { deferRead = false, hasTouch = false } = {}) {
-  const page = await browser.newPage({ viewport, hasTouch });
+/** A clock the test turns by hand: __run(ms, stop) steps the page's own frames of 16 ms as fast as it can. */
+function installFastClock() {
+  let time = 1000, id = 0, waiting = new Map();
+  performance.now = () => time;
+  window.requestAnimationFrame = callback => { waiting.set(++id, callback); return id; };
+  window.cancelAnimationFrame = frame => waiting.delete(frame);
+  window.__run = (ms, stop, each) => {
+    for (let t = 0; t < ms; t += 16) {
+      time += 16;
+      const now = waiting; waiting = new Map();
+      for (const callback of now.values()) callback(time);
+      each?.();
+      if (stop?.()) return true;
+    }
+    return false;
+  };
+}
+
+export async function openBody(read, viewport = AREA, { deferRead = false, hasTouch = false, fast = false, deviceScaleFactor = 1 } = {}) {
+  const page = await browser.newPage({ viewport, hasTouch, deviceScaleFactor });
+  if (fast) await page.addInitScript(installFastClock);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
@@ -84,11 +109,17 @@ export async function openBody(read, viewport = AREA, { deferRead = false, hasTo
   await page.goto(`${origin}/body.html`);
   // drawn and clickable once every atlas is in and he has started: his own region (this fake Host names no sceneFields, so
   // a box would stay put and out of the region; the box tests announce it)
-  await page.waitForFunction(() => window.__xxCat?.().ready && window.__sent.some(command => command.kind === 'body.hit' && command.rects.length >= 1));
+  await page.waitForFunction(() => (window.__run?.(16), window.__xxCat?.().ready) && window.__sent.some(command => command.kind === 'body.hit' && command.rects.length >= 1), null, fast ? { polling: 20 } : {});
   const sent = kind => page.evaluate(name => window.__sent.filter(command => command.kind === name), kind);
   const cat = () => page.evaluate(() => window.__xxCat());
   const region = async () => {
-    const [body, box] = (await sent('body.hit')).at(-1).rects;
+    // his hand-passing rule (room.mjs) may take him out of the region for a moment: wait till he is in it
+    const own = await page.waitForFunction(() => {
+      window.__run?.(16);
+      const at = window.__sent.findLast(command => command.kind === 'body.anchor')?.rect, list = window.__own();
+      return at && ['x', 'y', 'width', 'height'].every(key => list[0]?.[key] === at[key]) && list;
+    }, null, { polling: 20 });
+    const [body, box] = await own.jsonValue();
     return { body, box, center: rect => [rect.x + rect.width / 2, rect.y + rect.height / 2] };
   };
   return { page, errors, sent, cat, region };

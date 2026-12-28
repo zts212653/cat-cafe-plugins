@@ -15,8 +15,8 @@ test('two real touch pointers: releasing the old hand leaves the replacement han
         window.__pointers.push({ type, id: e.pointerId, x: e.clientX, trusted: e.isTrusted });
       });
     }, AREA);
-    await page.waitForFunction(() => window.__sent.filter(c => c.kind === 'body.hit').at(-1)?.rects.length === 2);
-    const grip = (await sent('body.hit')).at(-1).rects[1];
+    await page.waitForFunction(() => window.__own().length === 2);
+    const grip = (await page.evaluate(() => window.__own()))[1];
     const x = grip.x + grip.width / 2, y = grip.y + grip.height / 2;
     const cdp = await page.context().newCDPSession(page);
     const point = (id, at) => ({ id, x: at, y });
@@ -55,8 +55,8 @@ for (const end of ['pointercancel', 'lostpointercapture', 'hidden']) {
         window.__emit({ kind: 'body-area', width, height, sceneFields: ['box'] });
         document.getElementById('world').addEventListener('pointerdown', e => { window.__pressedId = e.pointerId; });
       }, AREA);
-      await page.waitForFunction(() => window.__sent.filter(c => c.kind === 'body.hit').at(-1)?.rects.length === 2);
-      const grip = (await sent('body.hit')).at(-1).rects[1];
+      await page.waitForFunction(() => window.__own().length === 2);
+      const grip = (await page.evaluate(() => window.__own()))[1];
       const x = grip.x + grip.width / 2, y = grip.y + grip.height / 2;
       const before = (await cat()).box.x, reportCount = (await sent('scene.report')).length;
       await page.mouse.move(x, y);
@@ -97,9 +97,9 @@ test('a Host that stores the box: it joins the click region, a drag moves it and
       window.__emit({ kind: 'body-preferences', behaviorEnabled: false });
       window.__emit({ kind: 'body-area', width, height, sceneFields: ['box'] });
     }, AREA);
-    await kept.page.waitForFunction(() => window.__sent.some(command => command.kind === 'body.hit' && command.rects.length === 2));
+    await kept.page.waitForFunction(() => window.__own().length === 2);
     const before = (await kept.cat()).box.x;
-    const box = (await kept.sent('body.hit')).at(-1).rects[1];
+    const box = (await kept.page.evaluate(() => window.__own()))[1];
     const [x, y] = [box.x + box.width / 2, box.y + box.height * 0.6];
     await kept.page.mouse.move(x, y);
     await kept.page.mouse.down();
@@ -119,7 +119,7 @@ test('a Host that stores the box: it joins the click region, a drag moves it and
     await give(unread.page, 'box');
     await unread.page.waitForFunction(() => window.__xxCat().box !== null);
     await unread.page.waitForTimeout(800);
-    assert.equal((await unread.sent('body.hit')).at(-1).rects.length, 1, 'unsaved: the box is never offered (Terra #267 P1)');
+    assert.equal((await unread.page.evaluate(() => window.__own())).length, 1, 'unsaved: the box is never offered (Terra #267 P1)');
     assert.equal((await unread.sent('scene.report')).some(command => command.dirty.includes('box')), false);
   } finally {
     await unread.page.close();
@@ -134,8 +134,8 @@ test('a big cat on a small screen (1024x640, standHeight 240): the box offers a 
       window.__emit({ kind: 'body-preferences', behaviorEnabled: false });
       window.__emit({ kind: 'body-area', width, height, standHeight: 240, sceneFields: ['box'] });
     }, small);
-    await page.waitForFunction(() => window.__xxCat().stand === 240 && window.__sent.some(command => command.kind === 'body.hit' && command.rects.length === 2));
-    const rects = (await sent('body.hit')).at(-1).rects;
+    await page.waitForFunction(() => window.__xxCat().stand === 240 && window.__own().length === 2);
+    const rects = (await page.evaluate(() => window.__own()));
     const band = rects[1];
     assert.ok(band.height >= 12 && band.height <= 32, `a band along the rim, not the whole box (${JSON.stringify(band)})`);
     assert.ok(band.width >= 300, 'the whole width of the box');
