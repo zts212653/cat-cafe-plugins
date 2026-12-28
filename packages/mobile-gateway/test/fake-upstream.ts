@@ -88,6 +88,8 @@ export interface FakeState {
   draftStatus?: number;
   /** Runs before a draft PUT/DELETE is applied: a test can type on "another device" in between. */
   beforeDraftWrite?: (threadId: string) => void;
+  /** Plugins that keep conversations with people outside: `GET /api/plugin-ui`, what each answers, and when he last looked. */
+  outside?: { entries: any[]; answer: (path: string, language: string) => unknown; readAt?: Record<string, number>; icon?: string };
   cancel: (threadId: string, executionId: string, body: any) => { status: number; body: unknown };
   /** Hold every `GET /api/messages` this long before answering (to see how many run at once). */
   messagesDelayMs?: number;
@@ -678,6 +680,20 @@ export async function startFakeUpstream(state: FakeState): Promise<FakeUpstream>
         task.updatedAt = Date.now();
         return json(res, 200, task);
       }
+    }
+    if (req.method === 'GET' && path === '/api/plugin-ui') return json(res, 200, { entries: state.outside?.entries ?? [] });
+    if (req.method === 'GET' && path.startsWith('/api/plugin-manager/plugins/') && path.endsWith('/icon') && state.outside?.icon) {
+      res.writeHead(200, { 'content-type': 'image/svg+xml' });
+      return res.end(state.outside.icon);
+    }
+    if (req.method === 'GET' && path.startsWith('/api/plugins/') && state.outside) {
+      const answer = state.outside.answer(path, req.headers['accept-language'] ?? '');
+      return json(res, answer ? 200 : 503, answer ?? { error: 'unavailable' });
+    }
+    if (req.method === 'GET' && path === '/api/threads' && url.searchParams.get('view') === 'sidebar') {
+      const ids = url.searchParams.get('ids')?.split(',') ?? [];
+      const readAt = state.outside?.readAt ?? {};
+      return json(res, 200, { threads: ids.map((id) => ({ id, ...(id in readAt ? { readAt: readAt[id] } : {}) })) });
     }
     if (req.method === 'GET' && path === '/api/threads') {
       await state.holdBeforeThreads?.();

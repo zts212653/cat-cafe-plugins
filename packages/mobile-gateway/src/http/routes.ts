@@ -24,6 +24,7 @@ import { readThreadInto, takeThreadAnswer } from '../state/thread-reads.js';
 import { createAccountsRoutes } from './accounts-routes.js';
 import { createBackgroundRoutes } from './background-routes.js';
 import { createAvatarRoute, type AvatarResizer } from './avatars.js';
+import { createFaceRoute } from './faces.js';
 import { createHomeHappeningRoutes } from './home-happening-routes.js';
 import { createHomeRoutes } from './home-routes.js';
 import { createHomeSettingsRoutes } from './home-settings-routes.js';
@@ -711,6 +712,7 @@ export function createRoutes(s: RouteServices) {
 
   const accounts = createAccountsRoutes(s, { requireNotRevoked });
   const avatar = createAvatarRoute(s);
+  const face = createFaceRoute(s);
   const background = createBackgroundRoutes(s);
   const home = createHomeRoutes(s, { requireNotRevoked, requireConversation });
   const homeHappening = createHomeHappeningRoutes(s, { requireNotRevoked, requireConversation });
@@ -777,6 +779,8 @@ export function createRoutes(s: RouteServices) {
     }
     const avatarMatch = path.match(/^\/v1\/avatars\/([^/]+)$/);
     if (method === 'GET' && avatarMatch) return avatar(decodeSegment(avatarMatch[1]!), req, res);
+    const faceMatch = path.match(/^\/v1\/faces\/([0-9a-f]{32})$/);
+    if (method === 'GET' && faceMatch) return face(faceMatch[1]!, res);
     if (path === '/v1/accounts/usage') {
       if (method !== 'GET') throw new HttpError(405, 'method_not_allowed', 'Method not allowed');
       return accounts.usage(url, res);

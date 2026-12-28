@@ -47,6 +47,9 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
 - POST /dev/avatar {"catId", "color": [r, g, b]}: that cat's avatar becomes a plain square of that colour (as when
   a cat changes its avatar on the desktop). GET /dev/avatar-asks lists every avatar request with the version the
   phone sent (If-None-Match) and the status it got ({"asks": [{"catId", "ifNoneMatch", "status"}]}).
+- POST /dev/outside {"came": [conversation ids]}: home gets the line for those outside (`outside_fixture.py`), with
+  something new from these; reading it there takes that away; {} takes the line away. GET /v1/faces/<id> has their
+  pictures.
 - POST /dev/memory-receipts {"conversationId"?}: a reply that wrote memory (a written and a failed receipt of its
   turn) and a receipt with no reply to sit under; answers their ids. GET /v1/memory/matters/<id>/write-receipt reads them.
 - POST /dev/guest-letter {"conversationId"?}: a letter from a friend's cat, the reply our cat sent and what he says
@@ -124,6 +127,7 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
 import accounts_fixture
 import home_activity_fixture as home_activity
 import home_asks_fixture as home_asks
+import outside_fixture as outside
 import subagents_fixture
 import argparse
 import base64
@@ -422,6 +426,8 @@ class State(home_asks.HomeAsks):
         self.accounts = accounts_fixture.Accounts()
         self.start_asks()
         self.home_removed = set()
+        # To whom of those outside something came; None: this home has no such line.
+        self.outside_came = None
         self.primary_cats = {}
         self.primary_portraits = {}
         self.home_face_delay_ms = 0
@@ -998,6 +1004,8 @@ v.addEventListener('webkitbeginfullscreen', function () {
         with self.lock:
             body = copy.deepcopy(self.home)
             body["stars"] = home_asks.in_his_order([s for s in body["stars"] if s["id"] not in self.home_removed])
+            if self.outside_came is not None:
+                body["outside"] = outside.lines(self.outside_came, now_ms(), [s for s in body["stars"] if not s.get("folded")])
             body["run"] = self.run
             body["version"] = self.next_version()
         body["serverTime"] = now_ms()
@@ -2887,6 +2895,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.group(parts[2])
         if len(parts) == 3 and parts[:2] == ["v1", "avatars"]:
             return self.avatar(parts[2])
+        if len(parts) == 3 and parts[:2] == ["v1", "faces"]:
+            face = outside.found(parts[2])
+            if not face:
+                return self.error(404, "face_not_found", "No such picture")
+            self.send_response(200)
+            self.send_header("Content-Type", face[0])
+            self.send_header("Content-Length", str(len(face[1])))
+            self.end_headers()
+            self.wfile.write(face[1])
+            return None
         if parts == ["v1", "media"]:
             return self.media(query.get("u") or "")
         if parts == ["v1", "background"]:
@@ -2998,6 +3016,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {})
         if parts == ["dev", "ask-delay"]:
             STATE.ask_delay_ms = int(body.get("ms", 0))
+            return self.send_json(200, {})
+        if parts == ["dev", "outside"]:
+            with STATE.lock:
+                STATE.outside_came = set(body["came"]) if "came" in body else None
+                for cid, title, *_ in outside.TALKS:
+                    if cid not in STATE.conversations:
+                        STATE._make(cid, title, None, "idle", "")
+            STATE.emit("home", STATE.home_body())
             return self.send_json(200, {})
         if parts == ["dev", "reset-home"]:
             STATE.reset_home()
@@ -3344,6 +3370,12 @@ class Handler(BaseHTTPRequestHandler):
             seen = body.get("seen")
             if not isinstance(seen, list) or not 1 <= len(seen) <= 50 or not all(isinstance(i, str) and 0 < len(i) <= 100 for i in seen):
                 return self.error(400, "bad_request", "seen must be 1 to 50 message ids")
+            with STATE.lock:
+                looked = parts[2] in (STATE.outside_came or ())
+                if looked:
+                    STATE.outside_came.discard(parts[2])
+            if looked:
+                STATE.emit("home", STATE.home_body())
             return self.send_json(202, {})
         self.error(404, "bad_request", "没有这个口")
 
