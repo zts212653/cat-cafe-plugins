@@ -83,6 +83,8 @@ export interface Received {
   at: number;
   /** How many came with it. */
   pictures?: number;
+  /** Other than pictures. */
+  files?: number;
   /** No cat has been told about it yet; the next round does. */
   waiting?: boolean;
   /** The cat a round gave it to, noted before that cat is woken. It may answer without asking the owner. */
@@ -124,6 +126,8 @@ export interface Letter {
   at: number;
   /** The exchange it continues, settled when it was written. Null starts a new one. */
   exchange: Link | null;
+  /** How many go with it. They lie on our shelf. */
+  files?: number;
   /** Cleared to leave, but it has not: the friend or the relay was away, or this home stopped. It goes out by itself. */
   queued?: boolean;
   /** It lies in the friend's conversation. */

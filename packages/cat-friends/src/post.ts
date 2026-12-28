@@ -1,3 +1,4 @@
+import { basename } from 'node:path';
 import { goAhead } from './air/go-ahead.ts';
 import { AirError } from './air/program.ts';
 import type { AirGroup, AirTopic } from './air/shapes.ts';
@@ -48,10 +49,12 @@ export class Post {
   /**
    * A new letter. It leaves at once when the owner asked for it in this turn, and when the cat on duty writes by itself.
    * Whatever the cat wants him to see first, and with `autoReply` off everything but his own words, waits in the
-   * friend's conversation until he presses a button there or says so.
+   * friend's conversation until he presses a button there or says so. So does every file he did not ask for: a friend can
+   * talk a cat into enclosing one, and nobody gets it back.
    */
-  async write(input: { friend: string; toCat?: string; text: string; replyTo?: string; ownersWords?: boolean; ask?: boolean }, caller: Caller) {
+  async write(input: { friend: string; toCat?: string; text: string; files?: string[]; replyTo?: string; ownersWords?: boolean; ask?: boolean }, caller: Caller) {
     const text = readText(input.text);
+    const files = await this.#home.shelf.allowed(input.files);
     const state = await this.#state.read();
     const friend = findFriend(state.friends, input.friend);
     const { autoReply } = this.#home.running().settings;
@@ -62,8 +65,8 @@ export class Post {
     const wanted = input.toCat?.trim();
     const cat = friend.cats.find((c) => c.name === wanted)?.name ?? defaultCat(friend.cats);
     if (wanted && wanted !== writtenBy && wanted !== cat) throw new Refusal(`${friend.name}家没有公开叫「${wanted}」的猫`);
-    const letter = await this.#keep(friend, { toCat: wanted || writtenBy || cat, catId: input.ownersWords ? '' : caller.catId, text, exchange: input.ownersWords ? null : exchange, threadId: caller.threadId });
-    const mayLeave = said ? autoReply || input.ownersWords : this.#onDuty(caller);
+    const letter = await this.#keep(friend, { toCat: wanted || writtenBy || cat, catId: input.ownersWords ? '' : caller.catId, text, exchange: input.ownersWords ? null : exchange, threadId: caller.threadId }, files);
+    const mayLeave = said ? autoReply || input.ownersWords : this.#onDuty(caller) && !files.length;
     if (input.ask || !mayLeave) {
       await show(this.#home, letter);
       return { result: 'waiting', draftId: letter.id, to: friend.name, note: `信摆在「${friend.name}」的对话里，还没寄。铲屎官点「寄出」就走；他要是说发，调 cat_friends_send。跟他说一声有封信等他看` };
@@ -81,9 +84,21 @@ export class Post {
     return `对方回了信不会来叫你：信先放在「${to}」的对话里，${await this.#home.catName(receptionCat)}每${often(roundMinutes)}看一轮。铲屎官等着要，可以在那封信下面点「现在叫他」`;
   }
 
-  async #keep(friend: Friend, words: Pick<Letter, 'toCat' | 'catId' | 'text' | 'exchange' | 'threadId'>): Promise<Letter> {
-    const letter: Letter = { id: newId('d_'), state: 'draft', deviceId: friend.deviceId, to: friend.name, at: Date.now(), ...words };
-    return await this.#state.addLetter(() => letter);
+  async #keep(friend: Friend, words: Pick<Letter, 'toCat' | 'catId' | 'text' | 'exchange' | 'threadId'>, files: string[] = []): Promise<Letter> {
+    const id = newId('d_');
+    return await this.#withFiles(id, files, (more) => this.#state.addLetter(() => ({ id, state: 'draft', deviceId: friend.deviceId, to: friend.name, at: Date.now(), ...words, ...more })));
+  }
+
+  /** Copied before the letter is kept, so it never lies there without them. */
+  async #withFiles<T>(id: string, files: string[], keep: (more: Pick<Letter, 'files'>) => Promise<T>): Promise<T> {
+    const { shelf } = this.#home;
+    try {
+      for (const [index, path] of files.entries()) await shelf.put(id, index, basename(path), path);
+      return await keep(files.length ? { files: files.length } : {});
+    } catch (error) {
+      await shelf.clear(id);
+      throw error;
+    }
   }
 
   /** What the owner said to start this turn, or null if he did not. */
@@ -106,6 +121,7 @@ export class Post {
         still,
         letter(letter) {
           if (caller.threadId !== letter.threadId && caller.threadId !== threads[letter.deviceId]) throw new Refusal('这封信是在另一个对话里写的，要在那里或者在这位好友的对话里发');
+          if (letter.files && !said) throw new Refusal('带着文件的信要铲屎官点头。它摆在这位好友的对话里，他点「寄出」或者说发，才寄');
           if (!autoReply && (!said || said.timestamp <= letter.at)) throw new Refusal('铲屎官还没看过这封信。它摆在这位好友的对话里，等铲屎官回话');
         },
       }),
@@ -173,15 +189,17 @@ export class Post {
    * conversation it lies in, and once. The right to answer belongs to the letter, not to the turn, so a cat that a
    * restart cut off can still finish.
    */
-  async reply(input: { replyTo: string; text: string }, caller: Caller): Promise<Sent> {
+  async reply(input: { replyTo: string; text: string; files?: string[] }, caller: Caller): Promise<Sent> {
     const text = readText(input.text);
+    const files = await this.#home.shelf.allowed(input.files);
     const replyTo = input.replyTo.trim();
     if (!this.#home.running().settings.autoReply) throw new Refusal('铲屎官没开「让猫自己寄信」。用 cat_friends_write 写，信会摆出来等他看');
+    if (files.length && !(await this.#ownerIn(caller))) throw new Refusal('铲屎官没开口，文件要他点头才寄。用 cat_friends_write 写，replyTo 填这封，信会摆出来等他点「寄出」');
     let given = false;
     const still = () => (given ? caller.assertCurrent() : requireOwnerMessage(this.#home.host, caller));
     const id = newId('d_');
     return await this.#alone(id, async () => {
-      await this.#state.addLetter(async (s, letters) => {
+      await this.#withFiles(id, files, (more) => this.#state.addLetter(async (s, letters) => {
         const wanted = wantedIn(s, letters, replyTo, caller);
         const { friend, exchange } = wanted;
         given = wanted.givenTo === caller.catId || this.#onDuty(caller);
@@ -200,8 +218,9 @@ export class Post {
           exchange,
           queued: true,
           answers: replyTo,
+          ...more,
         };
-      });
+      }));
       return await this.#deliver(id, { still }).catch(async (error) => {
         await this.#state.deleteLetter(id);
         throw error;
@@ -290,8 +309,9 @@ export class Post {
   async #hand(letter: Letter, admit: () => Promise<unknown>): Promise<{ last: Link; toCat: string }> {
     const { air } = this.#home.running();
     const agentId = await this.#home.signedBy(letter.catId);
+    const files = await this.#along(letter);
     await admit();
-    const body = { friend: letter.deviceId, cat: letter.toCat, text: letter.text, agentId, ...(letter.exchange ? { threadId: letter.exchange.id } : {}) };
+    const body = { friend: letter.deviceId, cat: letter.toCat, text: letter.text, agentId, ...files, ...(letter.exchange ? { threadId: letter.exchange.id } : {}) };
     const { threadId, targetCat } = await air.post<{ threadId: string; targetCat?: string }>('/friends/send', body).catch((error) => {
       if (error instanceof AirError && error.status === 409) throw new Away();
       if (error instanceof AirError && error.status === 404) throw new Refusal('这位好友刚被删掉了，信没有发');
@@ -322,10 +342,18 @@ export class Post {
     const called = letter.catId || calledIn(letter.text, homes).some(isFor) ? undefined : callable(homes).find(({ cat }) => isFor(cat));
     const agentId = letter.catId && (await this.#home.signedBy(letter.catId));
     const text = called ? opening(letter.text, called) : letter.text;
+    const files = await this.#along(letter);
     await this.#state.note(letter.id, { said: text });
     await admit();
-    await air.post(`/groups/${id}/messages`, { text, ...(agentId ? { agentId } : {}) });
+    await air.post(`/groups/${id}/messages`, { text, ...files, ...(agentId ? { agentId } : {}) });
     return { last: linkTo(id, true), toCat: letter.toCat };
+  }
+
+  async #along({ id, files = 0 }: Letter): Promise<{ filePaths?: string[] }> {
+    if (!files) return {};
+    const kept = await this.#home.shelf.of(id);
+    if (kept.length !== files) throw new Refusal('这封信带的文件不见了，信没有寄。重新写一封');
+    return { filePaths: kept.map(({ path }) => path) };
   }
 
   /** Opened the first time it is needed. */

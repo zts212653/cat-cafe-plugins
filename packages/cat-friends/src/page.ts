@@ -1,3 +1,4 @@
+import { createReadStream } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { existingConversation } from './conversation.ts';
 import { treatOf } from './calls.ts';
@@ -63,6 +64,14 @@ export class Page {
 
   async plaza(request: PageRequest) {
     return await this.#html(request, await lookAround(this.#home));
+  }
+
+  /** What he clicked in a letter. Nothing here says what kind of file it is, so that no browser runs it as a page of ours. */
+  async file({ query }: PageRequest) {
+    const kept = await this.#home.shelf.find(text(query?.at));
+    if (!kept) return { ...json({ ok: false, reason: 'no such file' }), status: 404 };
+    const { headers, ...rest } = answer(/\.svg$/i.test(kept.name) ? 'image/svg+xml' : 'application/octet-stream', createReadStream(kept.path));
+    return { ...rest, headers: { ...headers, 'content-length': String(kept.size) } };
   }
 
   async #groupNow(id: string): Promise<Shown> {

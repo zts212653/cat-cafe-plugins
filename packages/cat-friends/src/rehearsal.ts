@@ -1,4 +1,5 @@
-import { mkdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { goAhead } from './air/go-ahead.ts';
 import { Air, freePort, launch } from './air/program.ts';
@@ -14,6 +15,8 @@ const OUR_CAT = '小满';
 const HERE = 'here';
 /** One dot. */
 const PICTURE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+
+const PAGE = '<!doctype html><p>试演</p>';
 
 type Sent = Parameters<CatFriendsHost['messaging']['send']>[0];
 
@@ -62,6 +65,8 @@ export async function rehearse(programs: string, version: string, directory: str
   const { host, sent, caller } = stage(join(directory, 'ours'), relayUrl);
   const ours = new CatFriends(host, { programs, version });
   const others = [new Air(() => {}), new Air(() => {})] as const;
+  // What a cat of ours encloses comes from outside of what this plugin keeps.
+  const desk = await mkdtemp(join(tmpdir(), 'cat-friends-'));
   try {
     await sees('中继没起来', () => fetch(relayUrl).then(() => true, () => false));
     // One after the other: if the first fails, the second must not come up once all is cleared away.
@@ -69,11 +74,11 @@ export async function rehearse(programs: string, version: string, directory: str
     const third = await settleIn(others[1], 'third', '试演的路人', '橘座');
     await ours.start();
     await sees('连不上中继', async () => !(await ours.list()).problem);
-    await play({ ours, friend, third, sent, caller, sees, picture: join(directory, 'friend/dot.png') });
+    await play({ ours, friend, third, sent, caller, sees, picture: join(directory, 'friend/dot.png'), page: join(desk, 'page.html') });
   } finally {
     const relayEnds = new Promise<void>((resolve) => (relay.exitCode === null && relay.signalCode === null ? void relay.once('close', () => resolve()).stdin?.end() : resolve()));
     await Promise.all([ours.stop(), ...others.map((air) => air.stop()), relayEnds]);
-    await rm(directory, { recursive: true, force: true });
+    await Promise.all([directory, desk].map((one) => rm(one, { recursive: true, force: true })));
   }
 
   /** A home that uses that program itself, with one cat. */
@@ -89,13 +94,13 @@ export async function rehearse(programs: string, version: string, directory: str
 type Neighbour = { air: Air; name: string; cat: string; id: string; people(): Promise<AirPeople> };
 
 /** All that this plugin needs of that program, once. */
-async function play({ ours, friend, third, sent, caller, sees, picture }: { ours: CatFriends; friend: Neighbour; third: Neighbour; sent: Sent[]; caller: Caller; sees: ReturnType<typeof patiently>; picture: string }) {
+async function play({ ours, friend, third, sent, caller, sees, picture, page }: { ours: CatFriends; friend: Neighbour; third: Neighbour; sent: Sent[]; caller: Caller; sees: ReturnType<typeof patiently>; picture: string; page: string }) {
   const us = readFriendId((await ours.list()).ourFriendId ?? '') ?? '';
   const came = (text: string) => sent.find(({ payload }) => payload.elements.some((e) => e.kind === 'text' && e.payload.text.includes(text)));
   const reached = async (text: string) => {
     const { topics } = await friend.air.get<{ topics: AirTopic[] }>('/topics');
     const said = await Promise.all(topics.map(({ id }) => friend.air.get<{ messages: AirMessage[] }>(`/topics/${id}/messages`)));
-    return said.some(({ messages }) => messages.some((m) => m.content.includes(text)));
+    return said.flatMap(({ messages }) => messages).find((m) => m.content.includes(text));
   };
 
   for (const id of [us, third.id]) await friend.air.post('/friends/add', { code: friendIdOf(id), note: '' });
@@ -105,15 +110,17 @@ async function play({ ours, friend, third, sent, caller, sees, picture }: { ours
   await sees('加不上好友', async () => (await ours.list()).friends.some((f) => f.online) && (await friend.people()).friends.length === 2);
   await goAhead(friend.air, (await friend.people()).friends, []);
 
-  await writeFile(picture, PICTURE);
+  await Promise.all([writeFile(picture, PICTURE), writeFile(page, PAGE)]);
   await friend.air.post('/friends/send', { friend: us, text: '试演来信', agentId: friend.cat, filePaths: [picture] });
   await sees('收不到信', () => came('试演来信'));
   const [hung] = came('试演来信')?.payload.elements.flatMap((e) => (e.kind === 'media_ref' ? [e.payload.reference] : [])) ?? [];
   const pieces: Uint8Array[] = [];
   if (hung) for await (const piece of ours.picture(hung)) pieces.push(piece);
   if (!Buffer.concat(pieces).equals(PICTURE)) throw new Error('打不开信里的图');
-  await ours.post.write({ friend: friend.name, text: '试演去信' }, caller);
+  await ours.post.write({ friend: friend.name, text: '试演去信', files: [page] }, caller);
   await sees('寄不出信', () => reached('试演去信'));
+  const [{ path = '' } = {}] = (await reached('试演去信'))?.attachments ?? [];
+  if (!path || (await readFile(path, 'utf8')) !== PAGE) throw new Error('信里的文件没寄到');
   await ours.post.writeOwn(friend.id, '试演悄悄话', HERE);
   await sees('两人小群里说不了话', () => reached('试演悄悄话'));
 

@@ -8,6 +8,8 @@ type Log = (level: 'debug' | 'info' | 'warn' | 'error', message: string, fields?
 /** macOS looks through a program that it has not run before, and takes seconds for it, or many when it is busy. */
 const STARTS_WITHIN_MS = 60_000;
 const ANSWERS_WITHIN_MS = 60_000;
+/** With files it answers once they are across, there and back if need be. */
+const CARRIES_WITHIN_MS = 5 * 60_000;
 
 /** That program said no, or could not. `status` 0 if it did not even answer. */
 export class AirError extends Error {
@@ -51,7 +53,7 @@ const LEASH = 'exec 3<&0; "$@" & air=$!; (read -r _ <&3; kill $air) & wait $air'
  * finds nor starts any program but itself and the quiet cat. Its network stays open, for on macOS any limit on it also stops it from sending files.
  * What `file-read-data` forbids only `file-read-data` allows again: `file-read*` does not outweigh it, whatever the order.
  */
-export const walls = (own: string, program: string) => {
+export const walls = (own: string, program: string, shelf?: string) => {
   const text = (path: string) => JSON.stringify(path);
   return `(version 1)
 (allow default)
@@ -60,14 +62,14 @@ export const walls = (own: string, program: string) => {
 (deny file-read-data file-write* (subpath "/Users"))
 (deny file-read* (subpath "/opt") (subpath "/usr/local"))
 (deny file-write* (subpath "/"))
-(allow file-read* file-read-data (subpath ${text(dirname(program))}))
+(allow file-read* file-read-data (subpath ${text(dirname(program))})${shelf ? ` (subpath ${text(shelf)})` : ''})
 (allow file-read* file-read-data file-write* (subpath ${text(own)}) (subpath "/dev"))
 `;
 };
 
 /** Runs that program inside its walls and with nothing of its owner's in its environment, until its standard input closes. */
-export function launch(own: string, program: string, args: string[]): ChildProcess {
-  const boxed = process.platform === 'darwin' ? ['/usr/bin/sandbox-exec', '-p', walls(own, program)] : [];
+export function launch(own: string, program: string, args: string[], shelf?: string): ChildProcess {
+  const boxed = process.platform === 'darwin' ? ['/usr/bin/sandbox-exec', '-p', walls(own, program, shelf)] : [];
   return spawn('/bin/sh', ['-c', LEASH, 'air', ...boxed, program, ...args], {
     cwd: own,
     env: { PATH: `${join(own, 'bin')}:/usr/bin:/bin`, HOME: own, TMPDIR: own, DO_NOT_TRACK: '1', CLOWDER_DISABLE_AUTO_UPDATE: '1' },
@@ -103,16 +105,17 @@ export class Air {
     return this.#child !== null;
   }
 
-  /** `directory` holds everything it knows, and is all it can write to. */
-  async start(program: string, directory: string): Promise<void> {
+  /** `directory` holds everything it knows, and is all it can write to. On `shelf` lies what it is to send, for it to read. */
+  async start(program: string, directory: string, shelf?: string): Promise<void> {
     await mkdir(join(directory, 'data/plugins/ourcat'), { recursive: true });
     await mkdir(join(directory, 'bin'), { recursive: true });
-    const [own, itself] = await Promise.all([realpath(directory), realpath(program)]);
+    if (shelf) await mkdir(shelf, { recursive: true, mode: 0o700 });
+    const [own, itself, files] = await Promise.all([realpath(directory), realpath(program), shelf && realpath(shelf)]);
     await writeFile(join(own, 'data/plugins/ourcat/clowder-plugin.json'), JSON.stringify(HARNESS));
     await writeFile(join(own, 'bin/ourcat'), QUIET_CAT);
     await chmod(join(own, 'bin/ourcat'), 0o755);
     const port = await freePort();
-    const child = launch(own, itself, ['serve', '--addr', `127.0.0.1:${port}`, '--data', join(own, 'data/clowder.db')]);
+    const child = launch(own, itself, ['serve', '--addr', `127.0.0.1:${port}`, '--data', join(own, 'data/clowder.db')], files);
     let last = '';
     child.stderr?.on('data', (piece) => (last = (last + piece).slice(-2000)));
     child.once('error', (error) => (last += String(error)));
@@ -161,11 +164,11 @@ export class Air {
     }
   }
 
-  async #ask(method: string, path: string, body?: unknown): Promise<Response> {
+  async #ask(method: string, path: string, body?: unknown, within = ANSWERS_WITHIN_MS): Promise<Response> {
     if (!this.#child) throw new AirError(0, '后台程序没在运行');
     const answer = await fetch(this.#url + path, {
       method,
-      signal: AbortSignal.timeout(ANSWERS_WITHIN_MS),
+      signal: AbortSignal.timeout(within),
       ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
     }).catch((error) => {
       throw new AirError(0, String(error));
@@ -176,7 +179,8 @@ export class Air {
   }
 
   async #json<T>(method: string, path: string, body?: unknown): Promise<T> {
-    const text = await (await this.#ask(method, path, body)).text();
+    const carries = body instanceof Object && 'filePaths' in body;
+    const text = await (await this.#ask(method, path, body, carries ? CARRIES_WITHIN_MS : ANSWERS_WITHIN_MS)).text();
     return (text ? JSON.parse(text) : null) as T;
   }
 
@@ -198,6 +202,6 @@ export class Air {
   /** `path` as that program gives it with a file, from its root on. */
   async file(path: string): Promise<Buffer> {
     if (!path.startsWith('/api/v1/')) throw new Error('not an address of a file');
-    return Buffer.from(await (await this.#ask('GET', path.slice('/api/v1'.length))).arrayBuffer());
+    return Buffer.from(await (await this.#ask('GET', path.slice('/api/v1'.length), undefined, CARRIES_WITHIN_MS)).arrayBuffer());
   }
 }

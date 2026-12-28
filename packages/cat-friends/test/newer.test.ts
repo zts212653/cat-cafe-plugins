@@ -77,10 +77,10 @@ async function broken(t: TestContext, air: string, on: string) {
   await run(join(place, 'clowder'), ['version']);
   const { start } = Air.prototype;
   const tried: string[] = [];
-  t.mock.method(Air.prototype, 'start', async function (this: Air, program: string, directory: string) {
-    if (!program.includes('9.9.9')) return await start.call(this, program, directory);
+  t.mock.method(Air.prototype, 'start', async function (this: Air, program: string, directory: string, shelf?: string) {
+    if (!program.includes('9.9.9')) return await start.call(this, program, directory, shelf);
     tried.push(directory);
-    if (!directory.startsWith(on)) return await start.call(this, program, directory);
+    if (!directory.startsWith(on)) return await start.call(this, program, directory, shelf);
     await writeFile(join(directory, 'data/clowder.db'), 'no longer what it was').catch(() => {});
     throw new Error('这一版起不来');
   });

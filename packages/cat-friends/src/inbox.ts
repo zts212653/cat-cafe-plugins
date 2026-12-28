@@ -1,7 +1,7 @@
 import { conversationWith } from './conversation.ts';
-import { elementsOf, type Envelope, IN_A_ROOM } from './envelope.ts';
+import { type Envelope, IN_A_ROOM } from './envelope.ts';
 import type { Home } from './home.ts';
-import { type Enclosed, hangUp, withOthers } from './pictures.ts';
+import { asItCame, type Enclosed } from './message.ts';
 import type { Link } from './state.ts';
 
 /** A letter as it reached us, whichever way it came. */
@@ -35,18 +35,16 @@ export class Inbox {
     const from = fromHuman ? '铲屎官' : fromCat || '一只猫';
     const envelope: Envelope = { id, from, home: friend.name, at: Date.now(), ...(exchange.room ? { note: IN_A_ROOM } : {}) };
     const { pictures, others } = enclosed;
-    const words = withOthers(text, others);
     const { messageId } = await host.messaging.send({
       threadId,
       idempotencyKey: `cat-friends:${id}`,
       identity: 'cat-friends',
       sender: { id: deviceId, name: `${friend.name}的${from}` },
-      payload: { provenance: { epistemicStatus: 'observation' }, elements: [...elementsOf(id, words), ...(await hangUp(this.#home, id, pictures))] },
-      ...(pictures.length ? { sourceEventId: id, ...(words ? { contentBlocks: [{ type: 'text', text: words }] } : {}) } : {}),
+      ...(await asItCame(this.#home, id, text, enclosed)),
       meta: { letter: envelope },
     });
     await state.change((s) => {
-      s.received.push({ receipt: id, messageId, deviceId, threadId, exchangeId: exchange.id, ...(exchange.room ? { room: true } : {}), fromCat, at: Date.now(), ...(pictures.length ? { pictures: pictures.length } : {}), waiting: true });
+      s.received.push({ receipt: id, messageId, deviceId, threadId, exchangeId: exchange.id, ...(exchange.room ? { room: true } : {}), fromCat, at: Date.now(), ...(pictures.length ? { pictures: pictures.length } : {}), ...(others.length ? { files: others.length } : {}), waiting: true });
       for (const f of s.friends) if (f.deviceId === deviceId) f.last = exchange;
     });
   }

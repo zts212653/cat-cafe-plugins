@@ -83,7 +83,7 @@ export class Engine {
     if (before) await home.state.begin(await moveIn(home.air, program, directory, join(home.host.dataPath, 'identity.key'), before, settings, (catId) => home.signedBy(catId)));
     await putBack(place, last);
     if (version !== last) await keepCopy(place, last);
-    await home.air.start(program, directory);
+    await home.air.start(program, directory, home.shelf.directory);
     if (next && (await this.#held()) !== next.held) throw new Error('猫咖号、好友和群没有都跟过去');
     await this.#introduce(settings);
     signal.throwIfAborted();

@@ -1,33 +1,32 @@
-import { readFile } from 'node:fs/promises';
+import { open, readFile } from 'node:fs/promises';
 import type { AirFile } from './air/shapes.ts';
 import { existingConversation } from './conversation.ts';
 import { defaultCat } from './faces.ts';
 import type { Home } from './home.ts';
 import type { Caller, Element } from './host.ts';
 import { digest } from './ids.ts';
-import { clean, findFriend } from './names.ts';
+import { findFriend } from './names.ts';
 import { Refusal } from './refusal.ts';
+import type { Kept } from './shelf.ts';
 
 const PIECE_BYTES = 512 * 1024;
 const IS_PICTURE = /\.(png|jpe?g|webp|gif)$/i;
 /** What a picture starts with, whatever its name says. */
 const PICTURE_HEAD = /^(\x89PNG|\xff\xd8\xff|GIF8|RIFF[^]{4}WEBP)/;
 
-/** What came with a letter: pictures we can fetch, and the names of all the rest. */
-export interface Enclosed {
-  pictures: AirFile[];
-  others: string[];
-}
+export const isPicture = (name: string): boolean => IS_PICTURE.test(name);
+const startsLikeOne = (bytes: Uint8Array): boolean => PICTURE_HEAD.test(Buffer.from(bytes.subarray(0, 12)).toString('latin1'));
 
-export function readEnclosed(files: AirFile[] = []): Enclosed {
-  const named = files.map(({ name, path, url }) => ({ name: clean(name, 80) || '没有名字', ...(path ? { path } : {}), ...(url ? { url } : {}) }));
-  const isPicture = (file: AirFile) => Boolean(file.path || file.url) && IS_PICTURE.test(file.name);
-  return { pictures: named.filter(isPicture), others: named.filter((file) => !isPicture(file)).map((file) => file.name) };
+/** One of our own files that the Host can show as a picture. */
+export async function looksLikePicture({ name, path }: Kept): Promise<boolean> {
+  if (!isPicture(name)) return false;
+  const file = await open(path);
+  try {
+    return startsLikeOne((await file.read({ buffer: Buffer.alloc(12) })).buffer);
+  } finally {
+    await file.close();
+  }
 }
-
-/** What we have no way to is at least named. */
-export const withOthers = (text: string, others: string[]): string =>
-  [text, others.length ? `（还寄来 ${others.length} 个文件，这边打不开：${others.join('、')}）` : ''].filter(Boolean).join('\n\n');
 
 /** Leaves each picture for the Host to fetch, which keeps its own copy and shows it with the letter. */
 export async function hangUp(home: Home, receipt: string, pictures: AirFile[]): Promise<Element[]> {
@@ -45,7 +44,7 @@ export async function* fetchPicture(home: Home, reference: string): AsyncGenerat
   const file = await home.state.picture(reference);
   if (!file) throw new Error('no such picture');
   const bytes = file.path ? await readFile(file.path) : await home.running().air.file(file.url ?? '');
-  if (!PICTURE_HEAD.test(bytes.subarray(0, 12).toString('latin1'))) throw new Error('not a picture');
+  if (!startsLikeOne(bytes)) throw new Error('not a picture');
   for (let at = 0; at < bytes.length; at += PIECE_BYTES) yield bytes.subarray(at, at + PIECE_BYTES);
 }
 
