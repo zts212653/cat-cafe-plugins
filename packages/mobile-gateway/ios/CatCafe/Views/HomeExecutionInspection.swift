@@ -37,7 +37,7 @@ struct HomeExecutionInspection: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(18)
             }
-            .background(Palette.surface1)
+            .pageBackground()
             .navigationTitle(app.todo.t("executionDetailCopy.title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

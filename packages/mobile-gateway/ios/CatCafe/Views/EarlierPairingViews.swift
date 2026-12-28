@@ -188,7 +188,7 @@ struct EarlierPairingView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
         }
-        .background(Palette.surface1)
+        .pageBackground()
         .navigationTitle(pairing.name)
         .navigationBarTitleDisplayMode(.inline)
     }

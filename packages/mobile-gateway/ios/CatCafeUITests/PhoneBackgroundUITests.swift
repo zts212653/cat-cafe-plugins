@@ -33,6 +33,16 @@ final class PhoneBackgroundUITests: XCTestCase {
         try shot("conversation")
         app.navigationBars.buttons.element(boundBy: 0).tap()
 
+        for (row, done) in [("drawerAccounts", "accountsDone"), ("drawerMore", "moreDone")] {
+            app.buttons["drawerButton"].tap()
+            wait(element(row))
+            element(row).tap()
+            wait(app.buttons[done])
+            sleep(1)
+            try shot(row)
+            app.buttons[done].tap()
+        }
+
         openSettings()
         element("backgroundChoiceNone").tap()
         gone(element("backgroundOpacity"))
