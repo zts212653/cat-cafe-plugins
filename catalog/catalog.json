@@ -811,6 +811,23 @@
       },
       "versions": [
         {
+          "version": "0.1.0-alpha.31",
+          "contractVersion": "0.1.0",
+          "manifestPath": "plugin.yaml",
+          "artifact": {
+            "kind": "github-release",
+            "packageName": "@clowder-ai/cat-friends",
+            "version": "0.1.0-alpha.31",
+            "tarballUrl": "https://github.com/zts212653/cat-cafe-plugins/releases/download/plugin-cat-friends-v0.1.0-alpha.31/clowder-ai-cat-friends-0.1.0-alpha.31-darwin-arm64.tgz",
+            "integrity": "sha512-NPRk8ooFSzAxdLQL4OmU77lncydyo+DldwXsJOaK7ez7qXA250XBojark2zaBMHN5tGj6gmzSOfKnmKYJBIBhg==",
+            "shasum": "0be930c4cd641a9f36a3f143ba56bb832b63b4ba",
+            "provenance": {
+              "repository": "https://github.com/zts212653/cat-cafe-plugins",
+              "sourceDirectory": "packages/cat-friends"
+            }
+          }
+        },
+        {
           "version": "0.1.0-alpha.30",
           "contractVersion": "0.1.0",
           "manifestPath": "plugin.yaml",
