@@ -18,7 +18,8 @@
 // - Surroundings: body-surroundings {dock, typing}: how high the Dock stands inside this window, and whether the owner is typing
 //   (the room of the other cats steps back). A Host without it sends nothing: no Dock, not typing.
 // - 猫猫团伙 (private to a Host that grants it, like body-gift): body-gang {here, names}, who is to be on the desktop and what each is called, by body;
-//   body-line {who, name, text}, what one of them says (text null: he answered without a word for the desktop); body-lines-read:
+//   stickers: two or so small ones of his (webp, base64), for an answer; body-turn {who, letters, working, ended}: what has become of
+//   the owner's words to him (room/mail.mjs); body-line {who, name, text}, what one of them says (text null: he answered without a word for the desktop); body-lines-read:
 //   the owner has the conversation before him. Back go the cat that was pressed, with where he is, the wish to open the
 //   conversation, and the basket's: all home, or all back.
 // - Stored fields (bridge 1.9): body-area may name the scene fields the Host stores (sceneFields). The six of bridge 1.8
@@ -30,6 +31,8 @@ export const KNOWN_SCENE_FIELDS = Object.freeze([...SCENE_FIELDS, 'box']);
 export const RENEW_MS = 500;
 /** 逗宪宪 (F336, 12-15): what the companion menu can give him; a Host that relays the menu's choice sends body-gift. */
 export const GIFT_KINDS = Object.freeze(['ball', 'draft', 'box', 'plane']);
+/** How a turn of his broke off: something went wrong, the owner stopped him, he goes on by himself, it never got to him. */
+export const ENDS = Object.freeze(['failed', 'stopped', 'resumes', 'undelivered']);
 export const BODIES = Object.freeze(['director', 'xianxian', 'yanyan', 'naigai']);
 export const READ_RETRY_FIRST_MS = 1000;
 export const READ_RETRY_MAX_MS = 30000;
@@ -185,7 +188,12 @@ export function createBodyHostClient({
       world?.onSurroundings?.({ dock: event.dock, typing: event.typing });
     } else if (event.kind === 'body-gang' && Array.isArray(event.here)) {
       const named = Object.entries(event.names ?? {}).filter(([body, name]) => BODIES.includes(body) && typeof name === 'string' && name);
-      world?.onGang?.(BODIES.filter(body => event.here.includes(body)), Object.fromEntries(named));
+      const stuck = Object.entries(event.stickers ?? {}).filter(([body, list]) => BODIES.includes(body) && Array.isArray(list));
+      world?.onGang?.(BODIES.filter(body => event.here.includes(body)), Object.fromEntries(named),
+        Object.fromEntries(stuck.map(([body, list]) => [body, list.filter(one => typeof one === 'string' && /^[A-Za-z0-9+/]+=*$/.test(one))])));
+    } else if (event.kind === 'body-turn' && BODIES.includes(event.who) && count(event.letters) && typeof event.working === 'boolean'
+      && (event.ended === null || ENDS.includes(event.ended))) {
+      world?.onTurn?.({ who: event.who, letters: event.letters, working: event.working, ended: event.ended });
     } else if (event.kind === 'body-line' && BODIES.includes(event.who) && typeof event.name === 'string' && (event.text === null || typeof event.text === 'string')) {
       world?.onLine?.({ who: event.who, name: event.name, text: event.text });
     } else if (event.kind === 'body-lines-read') {
@@ -234,6 +242,8 @@ export function createBodyHostClient({
     openMenu: () => asked({ kind: 'body.menu' }),
     /** 猫猫团伙: he was pressed, here (window px); the Host opens his card beside him. */
     callCat: (who, rect) => asked({ kind: 'body.gang.menu', who, rect: copyRect(rect) }),
+    /** The same words and files once more, to him alone: they had not got to him, or he had broken off. */
+    again: who => asked({ kind: 'body.gang.again', who }),
     openConversation: () => asked({ kind: 'body.gang.open' }),
     rest: resting => asked({ kind: 'body.gang.rest', resting }),
     stop() {

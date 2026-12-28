@@ -14,7 +14,7 @@ const sheets = (skin, data) => data.atlases.map(name => `./skins/${skin}/${name}
 const room = {
   cast: [['xx', '宪宪', 'xianxian-base', xianxian], ['yy', '砚砚', 'yanyan', yanyan], ['ss', '奶盖', 'naigai', naigai]]
     .map(([id, name, skin, data]) => ({ id, name, data, atlasUrls: sheets(skin, data) })),
-  art: Object.fromEntries(['wand', 'mat', 'fish', 'tree', 'basket', 'cup', 'can'].map(name => [name, `./skins/room/${name}.webp`])),
+  art: Object.fromEntries(['wand', 'mat', 'fish', 'tree', 'basket', 'cup', 'can', 'held'].map(name => [name, `./skins/room/${name}.webp`])),
 };
 
 if (window.clowderCompanion) {

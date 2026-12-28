@@ -1,19 +1,25 @@
+@import url("./frames.css");
 /* F336 Phase C: the living body covers the primary work area; only the cat is visible. */
 html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
 body { user-select: none; -webkit-user-select: none; cursor: default; }
 #world { display: block; position: fixed; inset: 0 auto auto 0; touch-action: none; }
 /* what the cats say over their heads (living-world/lines.mjs) */
 #lines { position: fixed; inset: 0; pointer-events: none; }
-.line { position: absolute; left: 0; top: 0; width: max-content; max-width: 286px; box-sizing: border-box; margin: 0; padding: 7px 12px; pointer-events: auto; cursor: pointer; text-align: left; color: #3d3d3a; background: #fffbf6; border: 1.5px solid #b05f45; border-radius: 14px; box-shadow: 0 14px 28px #18171526, 0 2px 5px #1817150f; font: 13px/1.45 Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; overflow-wrap: anywhere; will-change: transform; }
+.line { position: absolute; left: 0; top: 0; width: max-content; max-width: 286px; box-sizing: border-box; margin: 0; padding: 7px 12px; pointer-events: auto; cursor: pointer; text-align: left; color: #3d3d3a; background: #fffbf6; border: 1.5px solid var(--his-line, #b05f45); border-radius: 14px; box-shadow: 0 14px 28px #18171526, 0 2px 5px #1817150f; font: 13px/1.45 Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; overflow-wrap: anywhere; will-change: transform; }
 .line b { margin-right: 6px; font-weight: 600; color: #141413; }
-.line::after { content: ""; position: absolute; left: var(--tail, 50%); bottom: -7px; width: 11px; height: 11px; margin-left: -6px; background: inherit; border: solid #b05f45; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
-.line[data-under="true"]::after { bottom: auto; top: -7px; border-width: 1.5px 0 0 1.5px; }
-.line:hover { background: #fcf7f0; }
-.line:focus-visible { outline: 2px solid #b05f45; outline-offset: 3px; }
-.line:not(.mark)::before { content: "×" / ""; float: right; margin: -4px -6px 0 8px; font-size: 16px; line-height: 20px; color: #6b655c; }
-.line:not(.mark):hover::before { color: #b05f45; }
+.mark::after { content: ""; position: absolute; left: var(--tail, 50%); bottom: -7px; width: 11px; height: 11px; margin-left: -6px; background: inherit; border: solid var(--his-line, #b05f45); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.mark[data-under="true"]::after { bottom: auto; top: -5px; border-width: 1.5px 0 0 1.5px; }
+.mark:hover { background: #fcf7f0; }
+.line:focus-visible { outline: 2px solid var(--his, #b05f45); outline-offset: 3px; }
+.line:not(.mark)::before { content: "×" / ""; float: right; margin: -2px -3px 0 8px; font-size: 16px; line-height: 20px; color: #6b655c; }
+.line:not(.mark):hover::before { color: var(--his, #b05f45); }
 .mark { padding: 2px 10px 2px 8px; border-radius: 999px; white-space: nowrap; color: #141413; }
-.mark::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: #b05f45; }
+.mark::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--his, #b05f45); }
 .mark b { margin-right: 0; }
 .mark::after { bottom: -5px; width: 8px; height: 8px; margin-left: -4px; }
-.mark[data-under="true"]::after { top: -5px; }
+.sticker { position: absolute; left: 0; top: 0; padding: 0; border: 0; background: none; pointer-events: auto; cursor: pointer; will-change: transform; }
+.sticker img { display: block; width: 100%; height: 100%; object-fit: contain; rotate: -8deg; filter: drop-shadow(0 2px 3px #18171533); animation: stick .48s cubic-bezier(.3, 1.6, .5, 1); }
+.sticker:hover img { rotate: -3deg; }
+.sticker:focus-visible { outline: 2px solid #b05f45; outline-offset: 2px; border-radius: 12px; }
+@keyframes stick { from { scale: .2; rotate: 20deg; translate: 0 30%; } }
+@media (prefers-reduced-motion: reduce) { .sticker img { animation: none; } }

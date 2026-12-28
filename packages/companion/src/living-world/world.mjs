@@ -49,7 +49,7 @@ export function mount(canvas, host, { data, atlasUrls, room: others, lines: line
   const context = canvas.getContext('2d');
   const room = others ? mountRoom({
     engine, room: others, loadImage: url => loadImage(view, url), reduced: () => motionQuery?.matches === true,
-    onCall: callCat, onRest: out => { void host.rest(out); },
+    onCall: pressed, onRest: out => { void host.rest(out); }, onAgain: who => host.again(who),
     onSave: () => { void host.sceneChanged(); }, onReady: () => schedule(), onError: error => view.console?.error?.(error.message),
   }) : null;
   const lines = room && linesRoot ? createLines({ doc, root: linesRoot, bodies: room.bodies, where: room.where, open: () => host.openConversation() }) : null;
@@ -59,6 +59,8 @@ export function mount(canvas, host, { data, atlasUrls, room: others, lines: line
     const r = room.where(who), x = r && Math.max(0, r.x), y = r && Math.max(0, r.y);
     if (r) void host.callCat(who, { x, y, width: Math.min(engine.view.W, r.x + r.w) - x, height: Math.min(engine.view.H, r.y + r.h) - y });
   }
+  /** a click: the words over his head go first, the next one is for his card */
+  function pressed(who) { if (!lines?.heard(who)) callCat(who); }
   const watch = createDirectorWatch(engine, () => { void host.sceneChanged(); });
   engine.sceneKept = () => host.mode === 'saved';   // a moved box is kept only while this body's scene is read and saving
   const hidden = () => doc.visibilityState === 'hidden';
@@ -93,24 +95,25 @@ export function mount(canvas, host, { data, atlasUrls, room: others, lines: line
     const key = room ? `${engine.renderKey()}|${room.key()}` : engine.renderKey();
     if (key === shownKey) return;
     shownKey = key;
-    engine.draw(context, room ? { behind: room.back, see: room.guest.see } : undefined);
+    engine.draw(context, room ? { behind: room.back, see: room.guest.held || room.guest.falling ? 0 : room.guest.see } : undefined);
     room?.front(context);
   }
   function publish() {
-    host.setHitRects(room ? room.hitRects(engine.hitRects({ cat: !room.passing }), lines?.rects()) : engine.hitRects());
+    const held = room?.guest.held;   // 小导演 in your hand (room/held.mjs): his own place is where he hangs
+    host.setHitRects(room ? room.hitRects([held ? room.held() : null, ...engine.hitRects({ cat: !room.passing && !held })], lines?.rects()) : engine.hitRects());
     // 小导演 at home: the basket is always there, and always a place to press, which is how the Host knows that the window is drawn
-    const anchor = engine.anchorRect() ?? (engine.away() ? room?.basket() : null);
+    const anchor = (held ? room.held() : engine.anchorRect()) ?? (engine.away() ? room?.basket() : null);
     if (anchor) host.setAnchor(anchor);
   }
   function frame() {
     frameId = 0;
     const now = clock.now();
-    engine.tick(now);
+    if (!room?.guest.held) engine.tick(now);   // carried, he does nothing of his own
     room?.tick(now);
     watch.check();
     // four cats: at most 60 pictures a second, on a 120 Hz screen too (12-27)
     if (!room || now - paintedAt > 14) {
-      if (paintedAt > 0) lines?.step(now - paintedAt, { typing: said?.typing === true, W: engine.view.W, H: engine.view.H });
+      if (paintedAt > 0) lines?.step(now - paintedAt, { typing: said?.typing === true, W: engine.view.W, H: engine.view.H, S: room.room.S });
       if (lines) room.speaking(lines.who());
       paintedAt = now;
       paint(now);
@@ -164,7 +167,7 @@ export function mount(canvas, host, { data, atlasUrls, room: others, lines: line
     if (event.button !== 0) { if (activePointerId === null) engine.pointerMove(...at(event)); return; }
     const previous = activePointerId;
     activePointerId = event.pointerId; // any late capture loss belongs to the old hand, not this one
-    if (!room?.pointerDown(...at(event))) engine.pointerDown(...at(event));
+    if (!room?.pointerDown(...at(event)) && engine.pointerDown(...at(event)) === 'cat') room?.press(...at(event));
     if (previous !== activePointerId) releaseCapture(previous);
     canvas.setPointerCapture?.(activePointerId);
   });
@@ -174,13 +177,13 @@ export function mount(canvas, host, { data, atlasUrls, room: others, lines: line
     activePointerId = null;
     const action = room?.holding() && room.pointerUp() ? null : engine.pointerUp();
     releaseCapture(event.pointerId);
-    if (action === 'click') call(...at(event));
+    if (action === 'click') call(...at(event), pressed);
   });
   /** his card: of the four each has his own, once the Host has said who is out */
-  function call(x, y) {
+  function call(x, y, then = callCat) {
     if (!room?.calls) return void host.openMenu();
     const who = room.who(x, y);
-    if (who) callCat(who);
+    if (who) then(who);
   }
   const cancel = event => { if (event.pointerId === activePointerId) cancelPointer(); };
   canvas.addEventListener('pointercancel', cancel);
@@ -217,7 +220,8 @@ export function mount(canvas, host, { data, atlasUrls, room: others, lines: line
     onArea: resize,
     onPreferences({ behaviorEnabled }) { engine.setBehaviorEnabled(behaviorEnabled); room?.setBehavior(behaviorEnabled); },
     onSurroundings(now) { said = now; room?.surroundings(now); },
-    onGang(here, names) { room?.gather(here, names); lines?.keep(here); schedule(); },
+    onGang(here, names, stickers) { room?.gather(here, names); lines?.keep(here); lines?.stick(stickers); schedule(); },
+    onTurn(turn) { room?.turn(turn); schedule(); },
     onLine(line) { lines?.say(line); schedule(); },
     onLinesRead() { lines?.read(); },
     onHousehold(news) { engine.setHousehold(news); },

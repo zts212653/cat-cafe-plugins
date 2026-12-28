@@ -18,6 +18,7 @@ const hisToys = engine =>
       ['ball', 'paper-ball'],
       ['plane', 'plane-glide'],
       ['draft', 'draft-paper'],
+      ['letter', 'letter'],
     ].map(([id, prop]) => [
       id,
       () => {
@@ -27,7 +28,7 @@ const hisToys = engine =>
     ]),
   );
 
-export function mountRoom({ engine, room: { cast, art }, loadImage, reduced = () => false, onCall = () => {}, onRest = () => {}, onSave, onReady = () => {}, onError = () => {} }) {
+export function mountRoom({ engine, room: { cast, art }, loadImage, reduced = () => false, onCall = () => {}, onRest = () => {}, onAgain = () => false, onSave, onReady = () => {}, onError = () => {} }) {
   const pictures = hisToys(engine),
     guest = createGuest(engine),
     room = createRoom({
@@ -37,6 +38,7 @@ export function mountRoom({ engine, room: { cast, art }, loadImage, reduced = ()
       tidy: () => engine.tidy(),
       onCall: cat => onCall(bodyOf(cat.id)),
       onRest: out => onRest(out),
+      onAgain: id => onAgain(bodyOf(id)),
       onSave() {
         if (!laying) touched = true;
         if (!laying) onSave();
@@ -60,6 +62,7 @@ export function mountRoom({ engine, room: { cast, art }, loadImage, reduced = ()
       }),
     );
     ready = true;
+    engine.brain.setHands(true, x => room.held.shuns(x, 0.5 * engine.brain.S.size));
     lay();
     onReady();
     const list = await Promise.all(
@@ -114,8 +117,11 @@ export function mountRoom({ engine, room: { cast, art }, loadImage, reduced = ()
       room.calls = true;
       room.names = Object.fromEntries(Object.entries(names).map(([body, name]) => [BODY[body], name]));
       engine.goHome(!here.includes('director'));
+      room.mail.keep(here.map(body => BODY[body]));
       room.gather(here.map(body => BODY[body]).filter(id => id && id !== guest.id), !here.length);
     },
+    /** what has become of your words to him (mail.mjs) */
+    turn: ({ who, ...turn }) => room.mail.turn(BODY[who], turn),
     get calls() {
       return room.calls;
     },
@@ -130,9 +136,11 @@ export function mountRoom({ engine, room: { cast, art }, loadImage, reduced = ()
       const id = BODY[body],
         c = id !== guest.id ? room.cats.find(q => q.id === id) : engine.brain.ready() && !guest.away ? guest : null;
       if (!c) return null;
-      const r = c.rect();
+      const r = c.falling ? room.held.fallRect(c.falling) : c.rect(),
+        up = 0.08 * room.S; // his hair stands up in your hand
+      if (c.held) return { ...r, y: r.y - up, h: r.h + up, head: c.held.head, foot: r.x + r.w / 2, quick: true };
       const u = headIn(id, c.frame);
-      return { ...r, head: r.x + r.w * (c.facing > 0 ? u : 1 - u), foot: c.x };
+      return { ...r, head: r.x + r.w * (c.facing > 0 ? u : 1 - u), foot: c.x, quick: !!(c.falling || c.fly?.fall) };
     },
     /** whose drawing is under this place */
     who(x, y) {
@@ -140,13 +148,18 @@ export function mountRoom({ engine, room: { cast, art }, loadImage, reduced = ()
       const o = ready && room.under(x, y);
       return o && !o.kind && !o.pick ? bodyOf(o.id) : undefined;
     },
+    /** whom you carry, where he is drawn */
+    held: () => room.heldAt(),
     basket: () => (ready && room.W ? room.basketAt() : null),
     back: g => ready && room.back(g),
     front: g => ready && room.front(g),
     key: () => (ready ? room.key() : ''),
     /** what is said over their heads and 小导演's places first; his own only while your hand is not just passing over him */
     hitRects(his, said = []) {
-      const own = [...said, ...his].filter(Boolean).slice(0, HIT_MOST - 1),
+      // with more said than there are places, the ones nearest to your hand
+      const { x, y } = room.ptr,
+        far = r => Math.hypot(Math.max(r.x - x, 0, x - r.x - r.width), Math.max(r.y - y, 0, y - r.y - r.height)),
+        own = [...his, ...[...said].sort((a, b) => far(a) - far(b))].filter(Boolean).slice(0, HIT_MOST - 1),
         spare = HIT_SHARE * room.W * (room.H - room.dock) - own.reduce((s, r) => s + r.width * r.height, 0);
       return ready ? [...own, ...room.hitRects(HIT_MOST - own.length, spare)] : own;
     },
@@ -155,6 +168,8 @@ export function mountRoom({ engine, room: { cast, art }, loadImage, reduced = ()
       return ready && !guest.yours && guest.hit(room.ptr.x, room.ptr.y);
     },
     pointerMove: (x, y) => (ready ? room.pointerMove(x, y, engine.takes(x, y, guest.yours)) : ''),
+    /** a press that is 小导演's own */
+    press: (x, y) => ready && room.press(guest, x, y),
     pointerDown: (x, y) => ready && room.pointerDown(x, y, engine.takes(x, y, guest.yours)),
     pointerUp: () => room.pointerUp(),
     pointerCancel: () => room.pointerCancel(),

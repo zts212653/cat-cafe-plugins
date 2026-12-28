@@ -139,6 +139,12 @@ if (!window.clowderCompanion) {
       if (sent && !conversation.active) conversation.show('');   // the card closes: that it went is plain
       return sent;
     },
+    async sendFiles(letter) {
+      const reply = await hostRequest({ kind: 'gang.send', ...letter }).catch(error => ({ kind: 'error', code: error?.code ?? 'unavailable' }));
+      if (reply?.delivery === 'accepted') { if (!conversation.active) conversation.show(''); }
+      else showBriefly(explainError({ code: reply?.kind === 'error' ? reply.code : 'unconfirmed' }));
+      return reply;
+    },
     openConversation: () => openGroup(),
     settings: () => void controls.show('settings'),
     done: () => void controls.show('none'),

@@ -117,7 +117,8 @@ export function bindPetControls(client, {
     if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) { event.preventDefault(); void show('menu'); }
   };
   document.addEventListener('pointerdown', event => {
-    if (!event.target.closest('#anchor, .floating')) void show('none');
+    // the room above a framed card, where his clapperboard opens, is not the card
+    if (!event.target.closest('#anchor, .floating') || event.target.matches?.('.framed')) void show('none');
   });
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && panel !== 'none') {

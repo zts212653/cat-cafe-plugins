@@ -4,6 +4,8 @@
 // Every thing has x, y (the strip of floor it stands on), z (how high over it) and falls when let go.
 import { Cat, clamp, rr, rnd } from './cat.mjs';
 import { GAME, chase, dine, seats, shove } from './games.mjs';
+import { LONG, createHeld } from './held.mjs';
+import { createMail } from './mail.mjs';
 import { Mind, setTimeoutSim } from './mind.mjs';
 import { ART, createPainter } from './draw.mjs';
 
@@ -43,7 +45,7 @@ export const SHELVES = 6,
 /** guests: who else is on the floor and has a mind of his own (小导演, guest.mjs). The others see him; the room does not move him.
  * give(kind, hand): one of his own toys, taken out of the basket; hand: where yours is, if you drag it. True: he has it from there.
  * R.calls: a click on a cat is a call (onCall), and who is here is said from outside (gather; onRest: the basket asks for it). */
-export function createRoom({ art, guests = [], give = () => false, tidy = () => {}, onCall = () => {}, onRest = () => {}, onSave = () => {} }) {
+export function createRoom({ art, guests = [], give = () => false, tidy = () => {}, onCall = () => {}, onRest = () => {}, onAgain, onSave = () => {} }) {
   let cast = null;
   const R = {
     calls: false,
@@ -183,9 +185,12 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
     },
   };
   const matW = () => 2.7 * R.S;
+  R.mail = createMail(R, { who: id => R.cats.find(c => c.id === id) ?? guests.find(q => q.id === id && !q.away), onAgain });
+  R.held = createHeld(R, () => art.held);
 
   function layout(W, H, stand = R.S) {
     if (!(W > 60 && H > 60) || (W === R.W && H === R.H && stand === R.asked)) return;
+    setDown();
     const o = { ...R };
     R.asked = stand;
     R.W = W;
@@ -256,6 +261,7 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
   function stand(still) {
     R.still = still;
     if (!still) return;
+    setDown();
     for (const c of R.cats) {
       Object.assign(c, { glide: null, fly: null, air: 0, moving: false, on: null, hub: 'SS', x: clamp(c.x, R.L, R.R), y: clamp(c.y, R.T, R.B) });
       if (c.carry) c.mind.drop(c.carry);
@@ -607,6 +613,8 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
       }
     }
     if (R.bare) return inside(basketRect(), x, y) ? R.basket : null;
+    const lost = R.mail.under(x, y);
+    if (lost) return lost;
     if (R.wand && (inside(feather(), x, y, 4) || inside(foot(), x, y))) return R.wand;
     const c = [...R.cats].sort((a, b) => order(b) - order(a)).find(q => q.yours && q.hit(x, y)),
       f = R.fish.find(q => !q.held && inside(fishRect(q), x, y, 5));
@@ -622,15 +630,15 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
   let grab = null;
   /** `his`: 小导演, his ball or his box is there. They are drawn before the room, so they come first; only the basket, its card
    * and the wand in your hand lie over them */
-  const mine = (o, his) => (his && o && !o.pick && o !== R.basket && !(o.kind === 'wand' && o.ptr) ? null : o);
+  const mine = (o, his) => (his && o && !o.pick && o !== R.basket && o.kind !== 'lost' && !(o.kind === 'wand' && o.ptr) ? null : o);
   function pointerDown(x, y, his = false) {
     const o = mine(under(x, y), his);
-    grab = { o, x, y, x0: x, y0: y, moved: false };
+    grab = { o, x, y, x0: x, y0: y, t: R.t, moved: false };
     if (!o) {
       R.basket.open = 0;
       return false;
     }
-    if (o.kind) {
+    if (o.kind && o.kind !== 'lost') {
       grab.dx = o.x - x;
       grab.z = o.z;
       if (o.kind !== 'basket' && o.kind !== 'wand') hold(o);
@@ -641,6 +649,46 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
       }
     }
     return true;
+  }
+  /** 小导演 is under your hand: the press is his own (brain.mjs), but he is picked up like the others */
+  function press(g, x, y) {
+    if (g.hit(x, y) && inside(g.rect(), x, y)) grab = { o: g, x, y, x0: x, y0: y, t: R.t, moved: false };
+  }
+  /** up he goes, whatever he was at */
+  function lift(c, x, y) {
+    if (c.guest ? !c.lift() : c.fly || c.home) return;
+    R.held.lift(c, x, y);
+    R.over = null;
+    if (c.guest) return;
+    if (c.carry) c.mind.drop(c.carry);
+    c.life.return();
+    Object.assign(c, { on: null, land: null, aim: null, eye: null, goal: null, next: null, moving: false, glide: null, acc: 0, ms: 0, busy: 'held', hub: 'SS' });
+    c.show('hub-SS', 0);
+    c.life = c.mind.life(0);
+  }
+  /** and down again, where you let go of him */
+  function setDown() {
+    const at = R.held.drop();
+    if (!at) return;
+    const { c, was } = at;
+    if (c.guest) {
+      const x = clamp(at.x, R.L, R.R);
+      c.setDown(x, at.y);
+      R.held.free(was, x, null);
+      return onSave();
+    }
+    const m = c.mind,
+      taken = R.taken(c),
+      s = R.shelves
+        .filter(q => !q.hand && !q.leaving && !taken.includes(q) && Math.abs(q.x - at.x) < q.w / 2 + 0.2 * R.S && q.y >= at.y - 0.45 * R.S)
+        .sort((a, b) => a.y - b.y)[0],
+      want = { x: clamp(at.x, m.L, m.R), y: R.T + 0.5 * (R.B - R.T) },
+      near = m.place(want.x, want.y),
+      to = s ? { x: m.perch(s), y: s.y } : near && Math.abs(near.x - want.x) < 1.2 * R.S ? near : want;
+    Object.assign(c, { x: at.x, y: Math.min(at.y, to.y), air: 0 });
+    R.held.free(was, to.x, s ?? null);
+    if (R.still) return Object.assign(c, { x: clamp(at.x, R.L, R.R), y: want.y });
+    c.next = { name: 'drop', go: () => m.dropped(to.x, to.y, s), jolt: true };
   }
   const hold = o => {
     o.hand = true;
@@ -663,9 +711,18 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
       else if (R.basket.open) R.basket.open = R.t + 6000;
       return o ? (o.kind || o.pick ? 'grab' : 'pointer') : '';
     }
+    if (R.held.cat) {
+      R.held.move(x, y);
+      return 'grabbing';
+    }
     if (Math.hypot(x - grab.x0, y - grab.y0) > 5) grab.moved = true;
     if (!grab.moved) return;
     let o = grab.o;
+    if (o?.kind === 'lost') return 'pointer';
+    if (o && !o.kind && !o.pick) {
+      lift(o, x, y);
+      return R.held.cat ? 'grabbing' : '';
+    }
     if (o?.pick === 'home' || o?.pick === 'tidy' || o?.pick === 'none') return 'pointer';
     if (o?.pick === 'dot' || o?.pick === 'can') return 'pointer';
     if (HIS.has(o?.pick)) {
@@ -713,8 +770,16 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
   function pointerUp() {
     const Q = grab;
     grab = null;
-    if (!Q || !Q.o) return null;
+    if (R.held.cat) {
+      setDown();
+      return 'carried';
+    }
+    if (!Q || !Q.o || Q.o.guest) return null;
     let o = Q.o;
+    if (o.kind === 'lost') {
+      if (!Q.moved) void R.mail.press(o);
+      return 'lost';
+    }
     if (o.pick === 'none') return 'pick';
     if (o.pick === 'home') {
       R.basket.open = 0;
@@ -811,7 +876,8 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
   }
   function pointerCancel() {
     const o = grab?.o;
-    if (o?.kind) {
+    setDown();
+    if (o?.kind && o.kind !== 'lost') {
       o.hand = false;
       if (o.kind !== 'fish') o.held = false;
       if (o.kind === 'wand') {
@@ -908,6 +974,15 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
   // ---------------------------------------------------------------- time
   function step(dt) {
     R.t += dt;
+    if (grab?.o && !R.held.cat && !grab.moved && !grab.o.kind && !grab.o.pick && R.t - grab.t > LONG) lift(grab.o, R.ptr.x, R.ptr.y);
+    R.held.step(dt);
+    if (R.held.cat && !R.held.cat.guest) {
+      const c = R.held.cat,
+        r = R.held.rect;
+      Object.assign(c, { x: r.x + r.w / 2, y: R.T + 0.5 * R.lane });
+      c.air = Math.max(0, c.y - r.y - r.h); // for the shadow under him
+    }
+    R.mail.step(dt);
     if (R.dot) {
       if (Math.hypot(R.ptr.x - R.dot.x, R.ptr.y - R.dot.y) > 3) R.dot.t = R.t;
       if (dt > 0) R.dot.v += ((R.ptr.x - R.dot.x) / dt - R.dot.v) * Math.min(1, dt / 220);
@@ -1047,6 +1122,9 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
       R.over && [R.over.id, R.names[R.over.id], R.spoken.includes(R.over.id)].join(),
       R.out,
       R.kinds.length,
+      R.mail.key(),
+      R.held.key(),
+      R.mail.under(R.ptr.x, R.ptr.y)?.id,
       R.bare && inside(basketRect(), R.ptr.x, R.ptr.y),
       R.basket.open ? 1 : 0,
       ...[R.basket, R.can, ...R.cups].map(o => o && Math.round((o.see ?? 1) * 50)),
@@ -1089,6 +1167,8 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
       if (w.ptr) L.unshift({ x: w.ptr.x - 40, y: w.ptr.y - 40, w: 80, h: 80 });
       else L.push(feather());
     } else if (grab?.o?.kind) L.unshift({ x: R.ptr.x - 40, y: R.ptr.y - 40, w: 80, h: 80 });
+    if (R.held.cat) L.unshift({ x: R.ptr.x - 40, y: R.ptr.y - 40, w: 80, h: 80 });
+    L.push(...R.mail.rects());
     for (const f of R.fish) if (!f.held) L.push(fishRect(f));
     for (const o of R.cups) if (!o.hand) L.push(cupRect(o));
     for (const o of R.shelves) if (o.yours) L.push(shelfRect(o));
@@ -1139,6 +1219,7 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
   };
   /** what lies about is gone, for another scene */
   function clear() {
+    setDown();
     for (const c of R.cats) {
       if (c.on || c.carry) c.want({ name: 'rest', go: () => (c.on ? c.mind.down() : c.mind.stay()) }, true);
       c.carry = null;
@@ -1157,6 +1238,7 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
     card,
     /** the basket as it stands in the window */
     basketAt: () => win(basketRect()),
+    heldAt: () => (R.held.cat ? win(R.held.rect) : null),
     gather,
     arrive,
     stand,
@@ -1173,6 +1255,7 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
     hitRects,
     holding: () => !!grab,
     under,
+    press,
     pointerDown,
     pointerMove,
     pointerUp,
