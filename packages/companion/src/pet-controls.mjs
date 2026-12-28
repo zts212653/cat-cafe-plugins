@@ -128,7 +128,7 @@ export function bindPetControls(client, {
   });
   document.querySelectorAll('[data-action]').forEach(button => button.onclick = () => {
     const kind = button.dataset.action;
-    if (kind === 'write' || kind === 'history') { action(kind); void show('chat'); return; }
+    if (kind === 'write' || kind === 'history') { if (action(kind) !== 'elsewhere') void show('chat'); return; }
     if (kind === 'transcript') { void show('transcript'); return; }
     if (kind === 'settings') { void show('settings'); return; }
     if (kind === 'decisions' || kind === 'home') { void show(kind); return; }

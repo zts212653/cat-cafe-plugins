@@ -20,7 +20,11 @@ export function createGuest(engine) {
     moving: false,
     /** on the floor with them: not up the wall, along the top or on his box */
     get here() {
-      return brain.ready() && cat.seg === 'floorL' && !cat.wall;
+      return !g.away && brain.ready() && cat.seg === 'floorL' && !cat.wall;
+    },
+    /** at home: not on the desktop at all */
+    get away() {
+      return engine.away();
     },
     get x() {
       return cat.fx;

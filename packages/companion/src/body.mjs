@@ -18,5 +18,5 @@ const room = {
 };
 
 if (window.clowderCompanion) {
-  mount(document.getElementById('world'), createBodyHostClient({ bridge: window.clowderCompanion }), { data: world, atlasUrls: sheets('xianxian-director', world), room });
+  mount(document.getElementById('world'), createBodyHostClient({ bridge: window.clowderCompanion }), { data: world, atlasUrls: sheets('xianxian-director', world), room, lines: document.getElementById('lines') });
 }

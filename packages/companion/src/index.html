@@ -92,6 +92,14 @@
         <div id="menu-share-context" class="call-share-line" hidden><svg class="icon" aria-hidden="true"><use href="#i-screen"/></svg><span><strong id="menu-share-target"></strong><small>仅共享此窗口</small></span></div>
       </div>
       <div id="menu-scroll" class="menu-scroll">
+        <div id="gang-card" class="gang-card" hidden>
+          <div class="gang-head"><img id="gang-face" alt="" hidden><span class="gang-who"><b id="gang-name"></b><small id="gang-model"></small></span>
+            <button id="gang-home" type="button">Send home</button>
+            <button id="gang-more" type="button" aria-label="设置" title="设置">⋯</button>
+          </div>
+          <form id="gang-compose" class="gang-compose"><button id="gang-to" type="button" title="Switch between him and anyone"></button><input id="gang-message" type="text" maxlength="7900" autocomplete="off"><button id="gang-send" type="submit" class="primary" aria-label="Send">↑</button></form>
+          <button id="gang-choose" class="gang-choose primary" type="button" hidden>Choose who lives here →</button>
+        </div>
         <strong id="menu-name" class="menu-title">猫猫</strong>
         <div id="name-card-actions" class="name-card-actions">
           <button id="begin" class="primary" data-action="begin"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg><span class="label">语音通话</span></button>
@@ -99,9 +107,11 @@
           <button data-action="write"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg><span>聊天</span></button>
         </div>
         <p id="menu-status" role="status" hidden></p>
+        <div id="menu-lines" class="menu-lines">
         <button data-action="decisions"><span aria-hidden="true">◇</span><span>待办</span><span id="menu-pending" class="menu-status">—</span></button>
         <button id="menu-home" data-action="home"><span id="menu-home-dot" class="menu-home-dot" aria-hidden="true"></span><span>正在发生</span><span id="menu-home-count" class="menu-status">—</span></button>
         <button data-action="history"><svg class="icon" aria-hidden="true"><use href="#i-history"/></svg><span>打开聊天</span></button>
+        </div>
         <button id="menu-recall" data-action="recall" hidden><span aria-hidden="true">✦</span><span>重新叫他出来</span></button>
         <div id="menu-gifts" class="menu-gifts" role="group" aria-labelledby="menu-gifts-label" hidden>
           <span aria-hidden="true">✦</span><span id="menu-gifts-label">逗宪宪</span>
@@ -191,6 +201,7 @@
       <p id="settings-loading" class="settings-loading" hidden>正在读取设置…</p>
       <div id="settings-page-main" class="settings-page">
         <button id="settings-partner-open" class="settings-row" type="button" data-setting-control data-drilldown><span>陪伴者</span><span id="settings-partner-value" class="settings-value">—</span></button>
+        <button id="settings-gang-open" class="settings-row" type="button" hidden><span>Who lives in which body</span><span class="settings-value">Choose in the group ↗</span></button>
         <label id="settings-size-field" class="settings-field settings-size"><span>大小</span><div><small>小</small><input id="settings-size" type="range" min="43" max="192" step="1" data-setting-control><small>大</small></div></label>
         <button id="settings-behavior" class="settings-row setting-switch" type="button" role="switch" aria-checked="false" data-setting-control><span><strong>自主活动</strong><small>空闲时自行走动</small></span><i aria-hidden="true"></i></button>
         <button id="settings-proactive" class="settings-row setting-switch" type="button" role="switch" aria-checked="false" data-setting-control><span><strong>主动提示</strong><small>有待办时在猫旁显示数量</small></span><i aria-hidden="true"></i></button>

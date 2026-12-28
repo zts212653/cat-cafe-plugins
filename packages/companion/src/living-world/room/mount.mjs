@@ -6,6 +6,11 @@ import { createGuest } from './guest.mjs';
 /** The Host takes at most 8 places to press and 15% of the work area (engine.mjs HIT_SHARE_BUDGET keeps 小导演 within 14%). */
 const HIT_MOST = 8;
 const HIT_SHARE = 0.145;
+/** the Host's names for the bodies, and the room's */
+const BODY = { director: 'dd', xianxian: 'xx', yanyan: 'yy', naigai: 'ss' };
+const bodyOf = id => Object.keys(BODY).find(body => BODY[body] === id);
+/** how far towards the way he faces his head is, in halves of his width (measured on their drawings 12-28) */
+const HEAD = { FS: 0, SS: 0.28, LOAF: 0.4, NAP: 0.25, ST: 0.55 };
 
 /** his own toys as they lie on his sheets: [image, x, y, w, h], once the sheet is there */
 const hisToys = engine =>
@@ -23,7 +28,7 @@ const hisToys = engine =>
     ]),
   );
 
-export function mountRoom({ engine, room: { cast, art }, loadImage, reduced = () => false, onSave, onReady = () => {}, onError = () => {} }) {
+export function mountRoom({ engine, room: { cast, art }, loadImage, reduced = () => false, onCall = () => {}, onRest = () => {}, onSave, onReady = () => {}, onError = () => {} }) {
   const pictures = hisToys(engine),
     guest = createGuest(engine),
     room = createRoom({
@@ -31,6 +36,8 @@ export function mountRoom({ engine, room: { cast, art }, loadImage, reduced = ()
       guests: [guest],
       give: (kind, hand) => engine.give(kind, hand),
       tidy: () => engine.tidy(),
+      onCall: cat => onCall(bodyOf(cat.id)),
+      onRest: out => onRest(out),
       onSave() {
         if (!laying) touched = true;
         if (!laying) onSave();
@@ -103,12 +110,43 @@ export function mountRoom({ engine, room: { cast, art }, loadImage, reduced = ()
     setBehavior(on) {
       room.behavior = on;
     },
+    /** 猫猫团伙: who is to be on the desktop; the others go home, 小导演 too. From now on a click on any of them is a call */
+    gather(here, names = {}) {
+      room.calls = true;
+      room.names = Object.fromEntries(Object.entries(names).map(([body, name]) => [BODY[body], name]));
+      engine.goHome(!here.includes('director'));
+      room.gather(here.map(body => BODY[body]).filter(id => id && id !== guest.id), !here.length);
+    },
+    get calls() {
+      return room.calls;
+    },
+    /** words stand over these: they begin with his name, so it is not written a second time under them */
+    speaking(who) {
+      room.spoken = who.map(body => BODY[body]);
+    },
+    home: out => room.home(out),
+    bodies: Object.keys(BODY),
+    /** where he is seen now, and where along it his head is; or null */
+    where(body) {
+      const id = BODY[body],
+        c = id !== guest.id ? room.cats.find(q => q.id === id) : engine.brain.ready() && !guest.away ? guest : null;
+      if (!c) return null;
+      const r = c.rect();
+      return { ...r, head: r.x + (r.w / 2) * (1 + c.facing * (HEAD[c.moving ? 'ST' : c.hub] ?? 0)) };
+    },
+    /** whose drawing is under this place */
+    who(x, y) {
+      if (guest.hit(x, y)) return bodyOf(guest.id);
+      const o = ready && room.under(x, y);
+      return o && !o.kind && !o.pick ? bodyOf(o.id) : undefined;
+    },
+    basket: () => (ready && room.W ? room.basketAt() : null),
     back: g => ready && room.back(g),
     front: g => ready && room.front(g),
     key: () => (ready ? room.key() : ''),
-    /** 小导演's places first; his own only while your hand is not just passing over him */
-    hitRects(his) {
-      const own = his.filter(Boolean),
+    /** what is said over their heads and 小导演's places first; his own only while your hand is not just passing over him */
+    hitRects(his, said = []) {
+      const own = [...said, ...his].filter(Boolean).slice(0, HIT_MOST - 1),
         spare = HIT_SHARE * room.W * (room.H - room.dock) - own.reduce((s, r) => s + r.width * r.height, 0);
       return ready ? [...own, ...room.hitRects(HIT_MOST - own.length, spare)] : own;
     },
@@ -116,8 +154,8 @@ export function mountRoom({ engine, room: { cast, art }, loadImage, reduced = ()
     get passing() {
       return ready && !guest.yours && guest.hit(room.ptr.x, room.ptr.y);
     },
-    pointerMove: (x, y) => (ready ? room.pointerMove(x, y, engine.takes(x, y)) : ''),
-    pointerDown: (x, y) => ready && room.pointerDown(x, y, engine.takes(x, y)),
+    pointerMove: (x, y) => (ready ? room.pointerMove(x, y, engine.takes(x, y, guest.yours)) : ''),
+    pointerDown: (x, y) => ready && room.pointerDown(x, y, engine.takes(x, y, guest.yours)),
     pointerUp: () => room.pointerUp(),
     pointerCancel: () => room.pointerCancel(),
     holding: () => room.holding(),

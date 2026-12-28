@@ -251,6 +251,13 @@ export function createPainter(R, art, { cupY, card, basketRect, shelfRect, insid
     g.arc(x, y, 1.8 * u, 0, 7);
     g.fill();
   }
+  /** drawn as far as it is to be seen now (room.mjs wayOut) */
+  const at = (o, f) => {
+    if (o.see === 0) return;
+    g.globalAlpha = o.see ?? 1;
+    f();
+    g.globalAlpha = 1;
+  };
   /** all that stands behind 小导演, who walks along the front of the floor: the edges, the mat, the three, what lies there */
   function back(ctx) {
     g = ctx;
@@ -280,10 +287,11 @@ export function createPainter(R, art, { cupY, card, basketRect, shelfRect, insid
       g.drawImage(art.tree, ...ART.board, q.x, q.y, q.w, q.h);
       g.globalAlpha = 1;
     }
-    if (m) {
-      shadow(m.x, m.y + m.w * 0.02, m.w * 0.5, 0.12);
-      g.drawImage(art.mat, m.x - m.w / 2, m.y - m.z - m.w * 0.1, m.w, m.w * 0.2);
-    }
+    if (m)
+      at(m, () => {
+        shadow(m.x, m.y + m.w * 0.02, m.w * 0.5, 0.12);
+        g.drawImage(art.mat, m.x - m.w / 2, m.y - m.z - m.w * 0.1, m.w, m.w * 0.2);
+      });
     for (const c of R.cats) {
       const q = c.box(c.moving ? 'ST' : c.hub),
         w = (q.r - q.l) * 0.46,
@@ -297,12 +305,13 @@ export function createPainter(R, art, { cupY, card, basketRect, shelfRect, insid
         g.rect(b.x + 3, b.y, b.w - 6, b.h);
         g.clip();
       }
-      shadow(c.mid, y - 1, w * (1 - Math.min(0.55, (0.5 * off) / c.tall)), 0.15 * (1 - Math.min(0.5, (0.3 * off) / c.tall)));
+      shadow(c.mid, y - 1, w * (1 - Math.min(0.55, (0.5 * off) / c.tall)), 0.15 * (c.see ?? 1) * (1 - Math.min(0.5, (0.3 * off) / c.tall)));
       g.restore();
     }
     const L = [
       {
         y: R.basket.y - 0.5,
+        o: R.basket,
         f: () => {
           const b = basketRect();
           shadow(R.basket.x, R.basket.y, 0.52 * R.S);
@@ -332,9 +341,9 @@ export function createPainter(R, art, { cupY, card, basketRect, shelfRect, insid
       })),
       ...R.fish
         .filter(f => !f.held && !f.hand)
-        .map(f => ({ y: f.y - 1, f: () => drawFish(f) })),
-      ...R.cups.filter(o => !o.hand).map(o => ({ y: o.on ? R.T + 0.02 : o.y + 0.5, f: () => drawCup(o) })),
-      ...(R.can ? [{ y: R.can.y, f: drawCan }] : []),
+        .map(f => ({ y: f.y - 1, o: f, f: () => drawFish(f) })),
+      ...R.cups.filter(o => !o.hand).map(o => ({ y: o.on ? R.T + 0.02 : o.y + 0.5, o, f: () => drawCup(o) })),
+      ...(R.can ? [{ y: R.can.y, o: R.can, f: drawCan }] : []),
     ];
     // the rod stands behind them all, the feather hangs before them: behind a head it looks like ears
     if (R.wand && !R.wand.ptr)
@@ -356,7 +365,7 @@ export function createPainter(R, art, { cupY, card, basketRect, shelfRect, insid
           },
         },
       );
-    L.sort((p, q) => p.y - q.y).forEach(o => o.f());
+    L.sort((p, q) => p.y - q.y).forEach(({ o, f }) => (o ? at(o, f) : f()));
     g.restore();
   }
   /** what is in your hand, the hearts, the basket's card and a name */
@@ -445,9 +454,11 @@ export function createPainter(R, art, { cupY, card, basketRect, shelfRect, insid
         if (hot) named = [words, x, top - 9];
       });
       if (named) label(...named, true);
-    } else if (R.over && !holding()) {
+    } else if (R.bare) {
+      if (inside(basketRect(), R.ptr.x, R.ptr.y) && !holding()) label('叫来玩', R.basket.x, R.basket.y - 0.8 * R.S - 14, true);
+    } else if (R.over && !holding() && !R.spoken.includes(R.over.id)) {
       const c = R.over;
-      label(c.name, c.mid, c.y - c.air - c.box(c.moving ? 'ST' : c.hub).h - 18, true);
+      label(R.names[c.id] ?? c.name, c.mid, c.y - c.air - c.box(c.moving ? 'ST' : c.hub).h - 18, true);
     }
     g.restore();
   }

@@ -173,6 +173,9 @@ export function fixture(skin, failure, pending = true, autoTranscript = true, ap
         ],page:{offset:command.offset,limit:command.limit,scope:'known_rows',hasMore:false}}:
         {kind:'decisions',status:'available',approvalCount:0,needsMeCount:0,otherNeedsMeCount:0,approvals:[],otherNeedsMe:[],
           page:{offset:command.offset,limit:command.limit,hasMoreApprovals:false,hasMoreNeedsMe:false}};
+      // 猫猫团伙: a Host that grants it, when the page says who lives where (window.__gang, set before this page runs)
+      case 'gang.read':return window.__gang??{kind:'error',code:'invalid_request'};
+      case 'gang.write':window.__gang={...window.__gang,bodies:window.__gang.bodies.map(body=>body.id===command.body.id?{...body,onDesktop:command.body.onDesktop}:body)};return window.__gang;
       case 'home.read':return {kind:'home',working:9,needsLook:1};
       case 'view.resize':parent.postMessage({kind:'resize',expanded:command.expanded},location.origin);return {kind:'ok'};
       case 'documents':allowed=command.allowed;phase='idle';return identity();

@@ -14,6 +14,7 @@ import { currentCompanionIdentity } from '../src/companion-identity.mjs';
 import { FoldedChatUnread } from '../src/chat-unread.mjs';
 import { COMPACT_BALL_SIZE, compactSizeAction } from '../src/compact-size.mjs';
 import { HomeLine, homeLine, layoutHome } from '../src/home-line.mjs';
+import { GangCard } from '../src/gang-card.mjs';
 import { MeetingStatus, meetingPresentation, renderMeetingStatus } from '../src/meeting-state.mjs';
 import { VisibleTextPresentation } from '../src/visible-text-receipt.mjs';
 import { ConversationHistory } from '../src/conversation-history.mjs';
@@ -196,7 +197,7 @@ function fixture() {
     createCompanionClient: () => client, bindPetControls: (placement, callbacks) => { onControls = callbacks; controls.placement = placement; return controls; },
     CompanionConversation, TranscriptView, CallTranscriptView, SettingsView, RecentBubble, CatStill, LIVING_SKIN, VoicePeer, ScreenShare,
     DecisionPanel, nativeWorkLabel, currentCompanionIdentity,
-    FoldedChatUnread, COMPACT_BALL_SIZE, compactSizeAction, HomeLine, layoutHome, MeetingStatus, meetingPresentation, renderMeetingStatus,
+    FoldedChatUnread, COMPACT_BALL_SIZE, compactSizeAction, HomeLine, layoutHome, GangCard, MeetingStatus, meetingPresentation, renderMeetingStatus,
     VisibleTextPresentation, CallControlsPresentation, CallDuration, AppAssistController, bindAppAssistCountdown,
     DeskDeliveryController, DeskDeliveryView,
     ConversationHistory, ReplyLetterController, ReplyLetterView, HostConversationDraft, ConversationSurface,
