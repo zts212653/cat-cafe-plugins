@@ -338,6 +338,29 @@ test('sent: what is his on the frame plays, then the card goes; another card ope
   } finally { await page.close(); }
 });
 
+test('while it plays he goes on: into the settings, or with a second message that does not get there', async () => {
+  const { page, press } = await openCard(GANG);
+  try {
+    await press('naigai');
+    await page.keyboard.type('一句');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.getElementById('gang-message').value === '');
+    await page.click('#gang-more');
+    await page.waitForTimeout(900);
+    assert.equal(await page.isVisible('#settings'), true, 'the settings he opened stay');
+    await press('naigai');
+    await page.keyboard.type('两句');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.getElementById('gang-message').value === '');
+    // the second is still on its way when the first has played
+    await page.evaluate(() => { const bridge = window.clowderCompanion, asked = bridge.request.bind(bridge); bridge.request = async c => { if (c.kind === 'text') { window.__previewUnconfirmNextText = true; await new Promise(done => setTimeout(done, 1200)); } return asked(c); }; });
+    await page.keyboard.type('三句');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.getElementById('menu-status').checkVisibility());
+    assert.equal(await page.inputValue('#gang-message'), '三句', 'what did not go is still before him');
+  } finally { await page.close(); }
+});
+
 test('not sent: the card and the words stay', async () => {
   const { page, press, asked } = await openCard(GANG);
   try {

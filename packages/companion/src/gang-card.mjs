@@ -108,7 +108,8 @@ export class GangCard {
     this.render();
     if (sent) {
       await played;
-      if (this.opened === opened) this.done(); // else it is the card of another by now
+      // unless he has gone on meanwhile: to the card of another, into the settings, or with a second message
+      if (this.opened === opened && !this.sending && !this.$('menu').hidden) this.done();
       return;
     }
     this.$('menu').classList.remove('sent'); // it did not go: the ball is back
