@@ -1,13 +1,13 @@
 import type { AirGroup, AirMessage } from './air/shapes.ts';
 import { Calls } from './calls.ts';
 import { conversationWith, existingConversation } from './conversation.ts';
-import { elementsOf, OWNER, PLUGIN } from './envelope.ts';
+import { OWNER, PLUGIN } from './envelope.ts';
 import { faceKey, PICTURED } from './faces.ts';
 import type { Home } from './home.ts';
 import { isWritten } from './inbox.ts';
 import { partsOf } from './listen.ts';
+import { asItCame, elementsOf, readEnclosed } from './message.ts';
 import { clean, cut, NAMELESS, readCats } from './names.ts';
-import { hangUp, readEnclosed, withOthers } from './pictures.ts';
 import type { Group, Member } from './state.ts';
 
 /** When more than this was said since we last looked, before we came in or while we were away, the rest is told in one piece. */
@@ -139,15 +139,13 @@ export class Groups {
     if (!group) return;
     const words = this.#wordsOf(one);
     if (!words) return;
-    const { text, pictures, others, ours, byCat, from, home, deviceId } = words;
-    const whole = withOthers(text, others);
+    const { text, ours, byCat, from, home, deviceId } = words;
     await this.#home.host.messaging.send({
       threadId: await conversationWith(this.#home, { deviceId: groupId, name: group.name }),
       idempotencyKey: `cat-friends:said:${one.id}`,
       identity: PLUGIN.id,
       sender: { id: ours ? PLUGIN.id : deviceId, name: `${home}的${from}` },
-      payload: { provenance: { epistemicStatus: 'observation' }, elements: [...elementsOf(one.id, whole), ...(await hangUp(this.#home, one.id, pictures))] },
-      ...(pictures.length ? { sourceEventId: one.id, ...(whole ? { contentBlocks: [{ type: 'text', text: whole }] } : {}) } : {}),
+      ...(await asItCame(this.#home, one.id, text, words)),
       meta: { said: { id: one.id, from, home, face: faceKey(deviceId, from), ...(ours ? { as: byCat ? (this.#home.spokeAs.get(from) ?? OWNER) : OWNER } : {}) } },
     });
     if (!ours) await this.#home.state.change((s) => {

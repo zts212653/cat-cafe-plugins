@@ -3,9 +3,9 @@ import type { AirGroup, AirMessage, AirPeople, AirTopic } from './air/shapes.ts'
 import type { Groups } from './groups.ts';
 import type { Home } from './home.ts';
 import { type Inbox, isWritten } from './inbox.ts';
+import { readEnclosed } from './message.ts';
 import { clean } from './names.ts';
 import { learnPeople } from './people.ts';
-import { readEnclosed } from './pictures.ts';
 import type { Friend } from './state.ts';
 
 /** The turn of the quiet cat comes right after what he was called with, or after what was said while he was at it. */

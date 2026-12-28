@@ -19,10 +19,10 @@ async function withAir(t: Parameters<typeof twoStrangers>[0] & Parameters<typeof
 test('a picture that comes with a letter lies in it, the cat gets to see it, and it becomes their face', async (t) => {
   const { ours, air, us } = await withAir(t);
   const portrait = png(600_000);
-  await air.writes(us, '这是我！', { files: { '窗台.jpg': png(), '砚砚.PNG': portrait, '小游戏.html': Buffer.from('<html>') } });
+  await air.writes(us, '这是我！', { files: { '窗台.jpg': png(), '砚砚.PNG': portrait } });
   await until(() => ours.letters.length === 1);
   const [letter] = ours.letters;
-  assert.equal(textOf(letter), '这是我！\n\n（还寄来 1 个文件，这边打不开：小游戏.html）');
+  assert.equal(textOf(letter), '这是我！');
   await until(() => ours.messages.has(letter?.messageId ?? ''));
   const shown = ours.messages.get(letter?.messageId ?? '')?.contentBlocks ?? [];
   assert.deepEqual(shown.map((b) => b.type), ['text', 'image', 'image']);

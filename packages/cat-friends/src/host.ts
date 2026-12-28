@@ -2,6 +2,7 @@ export type Element = { elementId: string } & (
   | { kind: 'text'; payload: { text: string } }
   /** The Host asks us for the bytes under this reference, once the message is accepted, and shows it when it has them. */
   | { kind: 'media_ref'; payload: { type: 'image'; reference: string; sourceId: string; fileName: string } }
+  | { kind: 'rich_block'; payload: { id: string; kind: 'file'; v: 1; url: string; fileName: string; fileSize: number } }
 );
 
 /** The parts of the module Host this plugin uses. */
@@ -45,7 +46,7 @@ export interface CatFriendsHost {
       };
       /** What `media_ref` elements belong to. */
       sourceEventId?: string;
-      /** Next to pictures the Host shows only what is in here. */
+      /** Next to pictures and files the Host shows only what is in here. */
       contentBlocks?: readonly ({ type: 'text'; text: string } | { type: 'image'; url: string })[];
       /** `letter` is drawn as an envelope around the words, `said` under the face of whoever said it; `aside` folds them away behind one line. */
       meta?: { letter: object } | { said: object } | { aside: string };

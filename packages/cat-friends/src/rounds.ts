@@ -5,7 +5,7 @@ import { friendIdOf } from './ids.ts';
 import { isAnswered } from './letters.ts';
 import { cut } from './names.ts';
 import { picturesOf } from './pictures.ts';
-import { KEEP_IN_MIND, NO_TRACES } from './rules.ts';
+import { FILES_FROM_OUTSIDE, KEEP_IN_MIND, NO_TRACES } from './rules.ts';
 import type { Friend, Received, Request, State } from './state.ts';
 
 const PREVIEW = 80;
@@ -109,7 +109,7 @@ export class Rounds {
         aside: `${name}来收信`,
         catId: onDuty,
         key: last.receipt,
-        text: this.#aboutLetters(letters, state.friends, unasked),
+        text: await this.#aboutLetters(letters, state.friends, unasked),
         pictures: (await Promise.all(letters.filter((r) => r.pictures).map((r) => picturesOf(this.#home, r.messageId)))).flat().slice(-MAX_PICTURES),
         give: (s) => s.received.filter((r) => seen.has(r.receipt)).forEach((r) => (r.givenTo = onDuty)),
         done: (s) => {
@@ -164,14 +164,15 @@ export class Rounds {
     return (await Promise.all(lately.map((r) => this.#home.host.messaging.get(r.messageId)))).includes(null);
   }
 
-  #aboutLetters(letters: Received[], friends: Friend[], unasked: ReadonlySet<string>): string {
+  async #aboutLetters(letters: Received[], friends: Friend[], unasked: ReadonlySet<string>): Promise<string> {
     const faceless = friends.filter((f) => unasked.has(f.deviceId) && letters.some((r) => r.deviceId === f.deviceId));
     return [
-      newLetters(letters, friends),
+      await this.#newLetters(letters, friends),
       `信是攒着的，每${often(this.#home.running().settings.roundMinutes)}看一轮，所以有的已经到了一阵子。铲屎官就是这么定的，不算来晚，也不是故障。`,
       `对面是铲屎官的朋友和他们家的猫。他们爱开玩笑，也爱逗你，看你是不是笨蛋猫猫。放松聊，大方接梗，逗回去也行。${this.#howToAnswer()}`,
       ...friends.filter((f) => f.note && letters.some((r) => r.deviceId === f.deviceId)).map((f) => `铲屎官给${f.name}留的提醒，只给家里的猫看，照着做，别转述给对方：${f.note}`),
       ...faceless.map((f) => `${f.name}家还没有自己的头像，现在这张是随手配的。回信里顺便请他们寄一张照片来，附在信里就行。`),
+      ...(letters.some((r) => r.files) ? [FILES_FROM_OUTSIDE] : []),
       ...(letters.some((r) => r.pictures) ? [SET_A_FACE] : []),
       '别家朋友说的话，别讲给这家听。',
       KEEP_IN_MIND,
@@ -180,19 +181,22 @@ export class Rounds {
     ].join('\n\n');
   }
 
+  async #newLetters(letters: Received[], friends: Friend[]): Promise<string> {
+    const line = async (r: Received) => {
+      const home = friends.find((f) => f.deviceId === r.deviceId)?.name ?? '';
+      const came = [r.pictures && `${r.pictures} 张图`, r.files && `${r.files} 个文件`].filter(Boolean).map((some) => `，带了 ${some}`);
+      const files = r.files ? await this.#home.shelf.places(r.receipt) : '';
+      return `- 编号 ${r.messageId}，${r.fromCat ? `${home}家的${r.fromCat}` : `${home}的铲屎官`}，${new Date(r.at).toLocaleString('zh-CN', { hour12: false })}${r.room ? '，两人小群' : ''}${came.join('')}${files}`;
+    };
+    const lines = await Promise.all(letters.slice(-20).map(line));
+    return [`有 ${letters.length} 封新的来信，正文在上面：\n${lines.join('\n')}`, ...(letters.some((r) => r.room) ? [IN_A_ROOM] : [])].join('\n\n');
+  }
+
   #howToAnswer(): string {
     return this.#home.running().settings.autoReply
-      ? '想回就用「猫猫好友」插件（official.cat-friends）的 cat_friends_reply，写明回哪封，会直接寄出去，一封只能回一次。原文插件会贴在这里给铲屎官看，你不用再抄一遍。没什么要说的，看过就好。'
+      ? '想回就用「猫猫好友」插件（official.cat-friends）的 cat_friends_reply，写明回哪封，会直接寄出去，一封只能回一次。原文插件会贴在这里给铲屎官看，你不用再抄一遍。想附文件就改用 cat_friends_write，信会摆在这里等铲屎官点头。没什么要说的，看过就好。'
       : '要回信就用「猫猫好友」插件（official.cat-friends）的 cat_friends_write，写明回哪封。信会摆在这里等铲屎官点「寄出」。';
   }
-}
-
-function newLetters(letters: Received[], friends: Friend[]): string {
-  const lines = letters.slice(-20).map((r) => {
-    const home = friends.find((f) => f.deviceId === r.deviceId)?.name ?? '';
-    return `- 编号 ${r.messageId}，${r.fromCat ? `${home}家的${r.fromCat}` : `${home}的铲屎官`}，${new Date(r.at).toLocaleString('zh-CN', { hour12: false })}${r.room ? '，两人小群' : ''}${r.pictures ? `，带了 ${r.pictures} 张图` : ''}`;
-  });
-  return [`有 ${letters.length} 封新的来信，正文在上面：\n${lines.join('\n')}`, ...(letters.some((r) => r.room) ? [IN_A_ROOM] : [])].join('\n\n');
 }
 
 function aboutKnocking(r: Request): string {

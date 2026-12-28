@@ -1,5 +1,5 @@
 pluginId: official.cat-friends
-version: 0.1.0-alpha.28
+version: 0.1.0-alpha.29
 contractVersion: 0.1.0
 name: 猫猫好友
 description:
@@ -106,6 +106,7 @@ contributions:
   - { type: webhook, id: page-add, path: page/add, methods: [GET], action: { method: catFriends.page.add } }
   - { type: webhook, id: page-conversations, path: page/conversations, methods: [GET], action: { method: catFriends.page.conversations } }
   - { type: webhook, id: page-friend, path: page/friend, methods: [GET], action: { method: catFriends.page.friend } }
+  - { type: webhook, id: page-file, path: page/file, methods: [GET], action: { method: catFriends.page.file } }
   - { type: webhook, id: page-group, path: page/group, methods: [GET], action: { method: catFriends.page.group } }
   - { type: webhook, id: page-plaza, path: page/plaza, methods: [GET], action: { method: catFriends.page.plaza } }
   - { type: webhook, id: page-act, path: page/act, methods: [POST], action: { method: catFriends.page.act } }
@@ -119,7 +120,7 @@ contributions:
     name: cat_friends_list
     description: >-
       List our own friend ID (猫咖号, for the owner to give to friends), befriended homes, whether each is online, their
-      cats, the group chats we are in, open friend requests, and letters not known to have arrived. Letter states: draft (waiting for the owner's
+      cats, where the files lie that they sent lately, the group chats we are in, open friend requests, and letters not known to have arrived. Letter states: draft (waiting for the owner's
       go-ahead), queued (leaves by itself once the friend is online), unknown (may have arrived; cannot be sent again), archived (the friend was
       removed; readable only). Use before writing to a friend's cat or when the owner asks about friends. Read-only.
     inputSchema:
@@ -172,6 +173,12 @@ contributions:
       properties:
         replyTo: { type: string, minLength: 1, maxLength: 200, description: Message ID of the letter you answer. }
         text: { type: string, minLength: 1, maxLength: 20000 }
+        files:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items: { type: string, minLength: 1, maxLength: 1000 }
+          description: Absolute paths of files to enclose, as in cat_friends_write. Only in a turn the owner started; on your own, enclose them with cat_friends_write.
     action: { method: catFriends.reply }
   - type: tool
     id: write
@@ -194,6 +201,15 @@ contributions:
         friend: { type: string, minLength: 1, maxLength: 100, description: Friend name or device ID from cat_friends_list. }
         toCat: { type: string, minLength: 1, maxLength: 48, description: "One of the friend's cats. Omit to answer the cat that wrote, or their default cat for a new letter." }
         text: { type: string, minLength: 1, maxLength: 20000 }
+        files:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items: { type: string, minLength: 1, maxLength: 1000 }
+          description: >-
+            Absolute paths of files to enclose, up to 20 MB each and 60 MB together. They arrive under the names they have
+            here. In a turn the owner started they leave with the letter; enclosed on your own the letter waits for his yes.
+            NOT for session records, prompts, or anything in a hidden directory, which is refused.
         replyTo: { type: string, minLength: 1, maxLength: 200, description: "Message ID of the friend's letter this answers, or new to start another exchange." }
         ownersWords: { type: boolean, description: "True when the owner asks you to pass on his exact words. They go out as his, not yours; text must be copied unchanged from his message in this turn." }
         ask: { type: boolean, description: True to let the owner see it before it leaves. }
@@ -259,6 +275,7 @@ features:
       - { type: webhook, id: page-add }
       - { type: webhook, id: page-conversations }
       - { type: webhook, id: page-friend }
+      - { type: webhook, id: page-file }
       - { type: webhook, id: page-group }
       - { type: webhook, id: page-plaza }
       - { type: webhook, id: page-act }

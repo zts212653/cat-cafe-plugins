@@ -68,15 +68,16 @@ export function createCatFriendsPlugin() {
                 const by = requireCaller(caller);
                 return told(friends.befriend.settle(input.from, input.accept, () => requireOwnerMessage(host, by)));
               },
-              'catFriends.write': (input: { friend: string; toCat?: string; text: string; replyTo?: string; ownersWords?: boolean; ask?: boolean }, caller?: Caller) =>
+              'catFriends.write': (input: { friend: string; toCat?: string; text: string; files?: string[]; replyTo?: string; ownersWords?: boolean; ask?: boolean }, caller?: Caller) =>
                 told(friends.post.write(input, requireCaller(caller))),
               'catFriends.send': (input: { draftId: string }, caller?: Caller) => told(friends.post.send(input.draftId, requireCaller(caller))),
-              'catFriends.reply': (input: { replyTo: string; text: string }, caller?: Caller) => told(friends.post.reply(input, requireCaller(caller))),
+              'catFriends.reply': (input: { replyTo: string; text: string; files?: string[] }, caller?: Caller) => told(friends.post.reply(input, requireCaller(caller))),
               'catFriends.say': (input: { text: string; group?: string }, caller?: Caller) => told(friends.groups.calls.say(input, requireCaller(caller))),
               'catFriends.face': (input: { friend: string; cat?: string; message: string; picture?: number }, caller?: Caller) => told(friends.setFace(input, requireCaller(caller))),
               'catFriends.tick': () => friends.tick(),
               'catFriends.page.add': ({ request }: PageCall) => friends.page.add(request),
               'catFriends.page.friend': ({ request }: PageCall) => friends.page.friend(request),
+              'catFriends.page.file': ({ request }: PageCall) => friends.page.file(request),
               'catFriends.page.group': ({ request }: PageCall) => friends.page.group(request),
               'catFriends.page.plaza': ({ request }: PageCall) => friends.page.plaza(request),
               'catFriends.page.conversations': ({ request }: PageCall) => friends.page.conversations(request),

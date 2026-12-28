@@ -4,6 +4,7 @@ import { openMissing } from './envelope.ts';
 import type { CatFriendsHost } from './host.ts';
 import { cut } from './names.ts';
 import { Refusal } from './refusal.ts';
+import { Shelf } from './shelf.ts';
 import type { StateStore } from './state.ts';
 
 export interface Settings {
@@ -22,6 +23,7 @@ export class Home {
   readonly host: CatFriendsHost;
   readonly state: StateStore;
   readonly air: Air;
+  readonly shelf: Shelf;
   readonly online = new Set<string>();
   /** We are at the relay. With nobody to hear from and the door shut, that program does not go there. */
   connected = false;
@@ -41,6 +43,7 @@ export class Home {
     this.host = host;
     this.state = state;
     this.air = air;
+    this.shelf = new Shelf(host.dataPath);
   }
 
   running() {

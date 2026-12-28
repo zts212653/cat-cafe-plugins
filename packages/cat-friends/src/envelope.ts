@@ -1,9 +1,9 @@
 import { conversationWith, nextAtTheDoor } from './conversation.ts';
 import { defaultCat } from './faces.ts';
 import type { Home } from './home.ts';
+import { asWeWrote, elementsOf } from './message.ts';
 import type { Fate, Letter, Request } from './state.ts';
 
-const MAX_ELEMENT_BYTES = 64 * 1024;
 export const OWNER = 'owner';
 export const PLUGIN = { id: 'cat-friends', name: '猫猫好友' };
 
@@ -20,23 +20,6 @@ export interface Envelope {
   as?: string;
   at?: number;
   note?: string;
-}
-
-/** The Host takes 64 KiB per element and shows one under the other, so a long text is best parted where a line ends. */
-export function elementsOf(called: string, text: string) {
-  // The pictures of a message are called picture-1 and so on, and an ID from outside may look like that.
-  const id = called.startsWith('picture-') ? `words-${called}` : called;
-  const elements = [];
-  for (let rest = text; rest; ) {
-    let end = rest.length;
-    while (Buffer.byteLength(JSON.stringify({ text: rest.slice(0, end) })) > MAX_ELEMENT_BYTES) end = Math.floor(end * 0.9);
-    const line = end < rest.length ? rest.lastIndexOf('\n', end) : -1;
-    if (line > 0) end = line;
-    else if (end < rest.length && (rest.codePointAt(end - 1) ?? 0) > 0xffff) end--;
-    elements.push({ elementId: elements.length ? `${id}.${elements.length}` : id, kind: 'text' as const, payload: { text: rest.slice(0, end) } });
-    rest = rest.slice(line > 0 ? end + 1 : end);
-  }
-  return elements;
 }
 
 export const IN_A_ROOM = '在两人小群里，以后进群的人也看得到';
@@ -62,7 +45,7 @@ export async function show(home: Home, letter: Letter, arrivedAt?: number): Prom
     idempotencyKey: `cat-friends:letter:${letter.id}`,
     identity: PLUGIN.id,
     sender: { ...PLUGIN, name: `${from}寄给${friend.name}的${to}` },
-    payload: { provenance: { epistemicStatus: 'observation' }, elements: elementsOf(letter.id, letter.text) },
+    ...(await asWeWrote(home, letter.id, letter.text)),
     meta: { letter: envelope },
   });
   await home.state.note(letter.id, { shown: true });

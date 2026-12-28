@@ -17,6 +17,7 @@ import { Rounds } from './rounds.ts';
 import { StateStore } from './state.ts';
 
 const PREVIEW = 80;
+const LETTERS_WITH_FILES = 5;
 const DEFAULT_ROUND_MINUTES = 60;
 /** News comes in bursts, most of all when this home was away for long. */
 const SETTLES_MS = 100;
@@ -107,13 +108,19 @@ export class CatFriends {
 
   /** Letters come shortened; name one to read it in full. */
   async list(draftId?: string) {
-    const { state, deviceId, online, problem, unreachable } = this.#home;
-    const { friends, requests, groups } = await state.read();
+    const { state, shelf, deviceId, online, problem, unreachable } = this.#home;
+    const { friends, requests, groups, received } = await state.read();
+    /** What a friend sent last, for whoever is asked about it in another conversation. */
+    const filesFrom = async (friend: string) => {
+      const letters = received.filter((r) => r.deviceId === friend && r.files).slice(-LETTERS_WITH_FILES);
+      const files = await Promise.all(letters.map(async ({ receipt, at }) => (await shelf.of(receipt)).map(({ name, path }) => ({ name, path, at }))));
+      return files.length ? { files: files.flat() } : {};
+    };
     const letters = await state.letters();
     return {
       problem: problem ?? (unreachable ? '还没连上中继' : null),
       ourFriendId: deviceId ? friendIdOf(deviceId) : null,
-      friends: friends.map((f) => ({
+      friends: await Promise.all(friends.map(async (f) => ({
         name: f.name,
         deviceId: f.deviceId,
         friendId: friendIdOf(f.deviceId),
@@ -121,8 +128,9 @@ export class CatFriends {
         cats: f.cats.map((c) => c.name),
         /** From the owner, for our cats only. */
         ...(f.note ? { ownersNote: f.note } : {}),
+        ...(await filesFrom(f.deviceId)),
         addedAt: f.addedAt,
-      })),
+      }))),
       /** Group chats we are in. Whatever is said there is read by every home in it. */
       groups: groups.map((g) => ({ name: g.name, id: g.id, homes: Object.values(g.homes).map((h) => h.name) })),
       requests: requests

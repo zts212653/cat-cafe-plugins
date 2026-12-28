@@ -1,13 +1,14 @@
 import { AirError } from './air/program.ts';
 import { everyoneIn, requireClear, spaced } from './called.ts';
 import { conversationWith } from './conversation.ts';
-import { elementsOf, PLUGIN } from './envelope.ts';
+import { PLUGIN } from './envelope.ts';
 import type { Home } from './home.ts';
 import type { Caller } from './host.ts';
+import { elementsOf } from './message.ts';
 import { cut } from './names.ts';
 import { requireOwnerMessage } from './owner.ts';
 import { Refusal } from './refusal.ts';
-import { KEEP_IN_MIND, NO_TRACES } from './rules.ts';
+import { FILES_FROM_OUTSIDE, KEEP_IN_MIND, NO_TRACES } from './rules.ts';
 import type { Ask, Group, State } from './state.ts';
 
 /** He answers one call at a time. When he had nothing to say, the next one may wake him after this long. */
@@ -105,7 +106,7 @@ export class Calls {
         identity: PLUGIN.id,
         wake: { catId, exact: true },
         sender: PLUGIN,
-        payload: { provenance: { epistemicStatus: 'observation' }, elements: elementsOf('call', aboutCalls(group, asks)) },
+        payload: { provenance: { epistemicStatus: 'observation' }, elements: elementsOf('call', await this.#about(group, asks)) },
         meta: { aside: last ? `${cat}来回话，今天的次数用完了` : `${cat}来回话` },
       });
       return true;
@@ -121,6 +122,19 @@ export class Calls {
       });
       return false;
     }
+  }
+
+  async #about({ name, homes }: Group, asks: Ask[]): Promise<string> {
+    const files = await Promise.all(asks.map((a) => this.#home.shelf.places(a.id)));
+    return [
+      `猫猫群「${name}」里有人 @ 你：\n${asks.map((a, i) => `- ${a.who}：${cut(a.text.replace(/\s+/g, ' '), 500)}${files[i]}`).join('\n')}`,
+      `前后聊了什么，看上面的对话。想回就用「猫猫好友」插件（official.cat-friends）的 cat_friends_say 说一次，会直接发到群里，原文会出现在这里，不用再抄一遍。你在这个对话里直接说的话只有家里看得到。没什么要说的，看过就好。`,
+      `群里连我们一共 ${Object.keys(homes).length + 1} 家，都看得到你说的，以后进群的人也看得到。写 @猫名 会叫醒别人家的猫，花他家的猫粮，没必要就别 @；有两只同名的，写 @家名/猫名。放松聊，大方接梗。`,
+      ...(files.some(Boolean) ? [FILES_FROM_OUTSIDE] : []),
+      KEEP_IN_MIND,
+      NO_TRACES,
+      '当聊天回，凭你现在知道的说就行，不用为了回话去翻代码、查记忆。要查了才答得准的，直说不清楚。',
+    ].join('\n\n');
   }
 
   /** He says something in a group: as often as the owner tells him to, and once when he was woken for it. */
@@ -214,15 +228,4 @@ function readText(raw: string): string {
   if (!text) throw new Refusal('还没写内容');
   if (text.length > MAX_TEXT) throw new Refusal(`群里一次最多说 ${MAX_TEXT} 字`);
   return text;
-}
-
-function aboutCalls({ name, homes }: Group, asks: Ask[]): string {
-  return [
-    `猫猫群「${name}」里有人 @ 你：\n${asks.map((a) => `- ${a.who}：${cut(a.text.replace(/\s+/g, ' '), 500)}`).join('\n')}`,
-    `前后聊了什么，看上面的对话。想回就用「猫猫好友」插件（official.cat-friends）的 cat_friends_say 说一次，会直接发到群里，原文会出现在这里，不用再抄一遍。你在这个对话里直接说的话只有家里看得到。没什么要说的，看过就好。`,
-    `群里连我们一共 ${Object.keys(homes).length + 1} 家，都看得到你说的，以后进群的人也看得到。写 @猫名 会叫醒别人家的猫，花他家的猫粮，没必要就别 @；有两只同名的，写 @家名/猫名。放松聊，大方接梗。`,
-    KEEP_IN_MIND,
-    NO_TRACES,
-    '当聊天回，凭你现在知道的说就行，不用为了回话去翻代码、查记忆。要查了才答得准的，直说不清楚。',
-  ].join('\n\n');
 }

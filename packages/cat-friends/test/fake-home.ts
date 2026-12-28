@@ -1,5 +1,8 @@
 import { mkdir, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { Readable } from 'node:stream';
+import { buffer } from 'node:stream/consumers';
+import { validateMessagingRowInput } from '@clowder-ai/plugin-contract';
 import type { Envelope } from '../src/envelope.ts';
 import type { Caller, CatFriendsHost, PageRequest } from '../src/host.ts';
 import { programIn, VERSION } from '../src/air/release.ts';
@@ -14,7 +17,6 @@ type Letter = Parameters<CatFriendsHost['messaging']['send']>[0] & { messageId: 
 type Message = NonNullable<Awaited<ReturnType<CatFriendsHost['messaging']['get']>>>;
 const OWNER = 'owner';
 const MAX_VALUE_BYTES = 1024 * 1024;
-const MAX_ELEMENT_BYTES = 64 * 1024;
 
 type Refused = { result: 'refused'; reason: string };
 type Told<A> = { [K in keyof A]: A[K] extends (...args: infer P) => Promise<infer R> ? (...args: P) => Promise<Exclude<R, Refused>> : never };
@@ -100,15 +102,18 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
       send: async (input) => {
         if (input.wake) await faults.waking?.();
         if (input.wake && away.has(input.wake.catId)) throw new Error('explicit plugin recipient is unavailable');
-        if (input.payload.elements.some((e) => Buffer.byteLength(JSON.stringify(e.payload)) > MAX_ELEMENT_BYTES)) throw new Error('element payload exceeds 65536 bytes');
+        const { idempotencyKey, sourceEventId, payload } = input;
+        const checked = validateMessagingRowInput('messaging.send', { address: { kind: 'thread_handle', handle: 'h' }, idempotencyKey, ...(sourceEventId ? { sourceEventId } : {}), payload });
+        if (!checked.valid) throw new Error(`the Host does not take it: ${JSON.stringify(checked.errors)}`);
         const before = placed.get(input.idempotencyKey);
         if (before?.settled) return { messageId: before.messageId };
         const messageId = before?.messageId ?? `m${++count}`;
         placed.set(input.idempotencyKey, { messageId, settled: false });
         const { threadId, contentBlocks = [] } = input;
         const refs = input.payload.elements.flatMap((e) => (e.kind === 'media_ref' ? [e.payload.reference] : []));
+        const cards = cardsIn(input);
         const publish = (images: { type: 'image'; url: string }[]) =>
-          messages.set(messageId, { threadId, userId: OWNER, timestamp: Date.now(), from: { kind: 'plugin' }, contentBlocks: [...contentBlocks, ...images] });
+          messages.set(messageId, { threadId, userId: OWNER, timestamp: Date.now(), from: { kind: 'plugin' }, contentBlocks: [...contentBlocks, ...images], ...(cards.length ? { extra: { rich: { blocks: cards } } } : {}) });
         if (!refs.length) publish([]);
         else if (!input.sourceEventId) throw new Error('media needs a source event');
         // Accepted at once, and in the conversation when every picture was fetched or could not be.
@@ -170,6 +175,13 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
         (await running.actions[`catFriends.page.${page}`](asWebhook({ headers: { 'accept-language': language }, query: { id } }))).body as string,
       conversations: async (language = 'zh-CN') =>
         ((await running.actions['catFriends.page.conversations'](asWebhook({ headers: { 'accept-language': language } }))).body as { threads: Conversation[] }).threads,
+      /** What he gets when he clicks a card: the bytes, or null if there is no such file. */
+      file: async (url: string) => {
+        const { pathname, searchParams } = new URL(url, 'http://host');
+        if (pathname !== '/api/plugins/official.cat-friends/page/file') throw new Error(`no page at ${pathname}`);
+        const { status, body } = await running.actions['catFriends.page.file'](asWebhook({ query: Object.fromEntries(searchParams) }));
+        return status === 200 ? await buffer(body as Readable) : null;
+      },
       press: async (act: string, id = '', value = '') =>
         (await running.actions['catFriends.page.act'](asWebhook({ body: { act, id, [['write', 'say'].includes(act) ? 'text' : 'value']: value } }))).body as { ok: boolean; result?: { threadId?: string; result?: string; friends?: boolean } & Partial<Plaza> & { comments?: Comment[] }; reason?: string; why?: string },
     },
@@ -222,3 +234,10 @@ export const footOf = async (home: Home, letter: Letter | undefined) => {
 };
 /** As the Host shows it: one element under the other. */
 export const textOf = (letter: Letter | undefined) => letter?.payload.elements.flatMap((e) => (e.kind === 'text' ? [e.payload.text] : [])).join('\n') ?? '';
+/** Cards of files, as the Host draws them under the words. */
+export const cardsIn = (letter: Pick<Letter, 'payload'> | undefined) => letter?.payload.elements.flatMap((e) => (e.kind === 'rich_block' ? [e.payload] : [])) ?? [];
+/** What he reads: the Host shows `contentBlocks` where there are any, and otherwise all elements, with a note in brackets for each that is not words. */
+export const readIn = (letter: Letter | undefined) => {
+  const said = letter?.contentBlocks?.flatMap((b) => (b.type === 'text' ? [b.text] : []));
+  return said?.join('\n') ?? letter?.payload.elements.map((e) => (e.kind === 'text' ? e.payload.text : `[${e.kind}:${e.elementId}]`)).join('\n') ?? '';
+};
