@@ -133,7 +133,7 @@ test('a press on one of them asks for his card, with where he is; the basket sen
   } finally { await g.page.close(); }
 });
 
-test('what one of them says stands over his head, folds, and leads to the conversation', async () => {
+test('what one of them says stands over his head until it is pressed away', async () => {
   const g = await openGang(ALL);
   try {
     let at = await g.still('xx');
@@ -144,7 +144,9 @@ test('what one of them says stands over his head, folds, and leads to the conver
     at = await g.head('xx');
     assert.equal(open.text, `宪宪${say}`);
     assert.equal(open.mark, false);
-    assert.ok(Math.abs(open.x + open.w / 2 - at.x) < 1.2 * STAND && open.y + open.h <= at.y + 4, `over his head (${JSON.stringify([open, at])})`);
+    // beside the edge of the screen it stops there, and its tail points at him
+    const middle = Math.abs(open.x + open.w / 2 - at.x) < 1.2 * STAND, edge = open.x <= 8 || open.x + open.w >= SCREEN.width - 8;
+    assert.ok((middle || edge) && open.y + open.h <= at.y + 4, `over his head (${JSON.stringify([open, at])})`);
     assert.ok((await g.state()).hits.some(r => Math.abs(r.x - open.x) <= 1 && Math.abs(r.y - open.y) <= 1), 'a place to press');
     await shot(g.page, '3-says');
     // you are typing: a mark; pressed, it opens all the same
@@ -157,30 +159,45 @@ test('what one of them says stands over his head, folds, and leads to the conver
     await click(open);
     [open] = await g.line();
     assert.equal(open.mark, false);
-    assert.deepEqual(await g.sent('body.gang.open'), []);
-    // the newest is the open one; an answer without words is a mark, and leads there at once
+    // another one speaks, a third answers without words: what was said before still stands there
     await g.emit({ kind: 'body-surroundings', dock: 0, typing: false });
     await g.emit({ kind: 'body-line', who: 'naigai', name: '奶盖', text: '收到，这就去瞄一眼。' });
     await g.emit({ kind: 'body-line', who: 'director', name: '宪宪', text: null });
     await g.run(600);
+    const apart = three => { for (const a of three) for (const b of three) if (a !== b) assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, 'none lies on another'); };
     const three = await g.line();
-    assert.deepEqual(three.map(l => l.mark), [true, false, true]);
-    for (const a of three) for (const b of three) if (a !== b) assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, 'none lies on another');
+    assert.deepEqual(three.map(l => l.mark), [false, false, true]);
+    apart(three);
     await shot(g.page, '5-three');
-    // read long enough: folded too
+    // no time takes the words, nor the conversation open in Café, nor his next answer without any; the mark goes
     await g.page.mouse.move(700, 300);
-    await g.run(30000);
-    assert.deepEqual((await g.line()).map(l => l.mark), [true, true, true]);
+    await g.run(700000);
+    assert.deepEqual((await g.line()).map(l => l.text), [`宪宪${say}`, '奶盖收到，这就去瞄一眼。'], 'nearly twelve minutes later');
+    await g.emit({ kind: 'body-line', who: 'xianxian', name: '宪宪', text: null });
+    await g.emit({ kind: 'body-line', who: 'director', name: '宪宪', text: null });
+    await g.run(100);
+    await g.emit({ kind: 'body-lines-read' });
+    await g.run(100);
+    const left = await g.line();
+    assert.deepEqual(left.map(l => [l.text, l.mark]), [[`宪宪${say}`, false], ['奶盖收到，这就去瞄一眼。', false]]);
+    apart(left);
+    // a press takes away the one that was pressed, and opens nothing
+    await click(left[0]);
+    assert.deepEqual((await g.line()).map(l => l.text), ['奶盖收到，这就去瞄一眼。']);
+    assert.deepEqual(await g.sent('body.gang.open'), []);
+    // something newer from the same one takes its place
+    await g.emit({ kind: 'body-line', who: 'naigai', name: '奶盖', text: '看完啦。' });
+    await g.run(100);
+    assert.deepEqual((await g.line()).map(l => l.text), ['奶盖看完啦。']);
     await g.emit({ kind: 'body-gang', here: ['director', 'xianxian', 'yanyan'] });
-    assert.equal((await g.line()).length, 2, 'who goes home says nothing any more');
+    assert.deepEqual(await g.line(), [], 'who goes home says nothing any more');
+    // a mark without words leads to the conversation
+    await g.emit({ kind: 'body-line', who: 'yanyan', name: '砚砚', text: null });
+    await g.run(600);
     await click((await g.line()).at(-1));
     await g.run(100);
     assert.equal((await g.sent('body.gang.open')).length, 1);
-    assert.deepEqual(await g.line(), [], 'all of it stands there');
-    await g.emit({ kind: 'body-line', who: 'yanyan', name: '砚砚', text: null });
-    await g.run(100);
-    await g.emit({ kind: 'body-lines-read' });
-    assert.deepEqual(await g.line(), [], 'read in Café: gone from here');
+    assert.deepEqual(await g.line(), [], 'it stands there');
     assert.deepEqual(g.errors, []);
   } finally { await g.page.close(); }
 });
