@@ -3,6 +3,7 @@ import { VERSION } from './air/release.ts';
 import { Befriend } from './befriend.ts';
 import { Engine, type Rehearsed } from './engine.ts';
 import { Groups } from './groups.ts';
+import { Homeward } from './homeward.ts';
 import { Home, type Settings } from './home.ts';
 import type { Caller, CatFriendsHost } from './host.ts';
 import { friendIdOf } from './ids.ts';
@@ -29,6 +30,7 @@ export class CatFriends {
   readonly groups: Groups;
   readonly befriend: Befriend;
   readonly post: Post;
+  readonly homeward: Homeward;
   readonly page: Page;
   readonly #rounds: Rounds;
   readonly #engine: Engine;
@@ -41,13 +43,14 @@ export class CatFriends {
     this.befriend = new Befriend(this.#home, listen);
     this.groups = new Groups(this.#home, listen);
     this.post = new Post(this.#home);
+    this.homeward = new Homeward(this.#home);
     this.#listener = new Listener(this.#home, new Inbox(this.#home), this.groups, (friend, words) => this.post.foundInRoom(friend, words));
     this.page = new Page(this, this.#home);
     this.#rounds = new Rounds(this.#home);
     this.#engine = new Engine(this.#home, rehearsed);
     air.onNews = () => {
       clearTimeout(this.#news);
-      this.#news = setTimeout(() => void listen().then(() => this.post.flush()).catch((error) => host.log('error', 'cat friends: could not see to the news', { error: String(error) })), SETTLES_MS);
+      this.#news = setTimeout(() => void listen().then(() => this.post.flush()).then(() => this.#rounds.fetchExpected()).catch((error) => host.log('error', 'cat friends: could not see to the news', { error: String(error) })), SETTLES_MS);
     };
     air.onEnd = () => {
       this.#home.problem = '后台程序停了，几分钟内会自己再开';
@@ -103,7 +106,9 @@ export class CatFriends {
     await this.post.flush();
     // It takes a while, and the timer has other things to see to.
     this.#engine.follow();
-    return await this.#rounds.walk(now);
+    const walked = await this.#rounds.walk(now);
+    await this.homeward.overdue(now);
+    return walked;
   }
 
   /** Letters come shortened; name one to read it in full. */

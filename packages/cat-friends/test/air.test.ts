@@ -87,7 +87,7 @@ test('the home that this plugin used to be itself moves into the program: same I
 
   // It goes on from there, in both directions, and does not move a second time.
   await sees(ours, true);
-  assert.equal((await (await write(ours, '山上的猫咖', '搬好啦')).send()).result, 'posted', 'where the two last talked');
+  assert.equal((await (await write(ours, '山上的猫咖', '搬好啦', 'with-the-friend')).send(ours.says('with-the-friend'))).result, 'posted', 'where the two last talked');
   await ours.page.press('write', friend.deviceId, '我也来说一句');
   // Over there it is noted when somebody calls their cat, even a home they are not friends with.
   await third.air.patch(`/groups/${id}`, { wakePolicy: 'confirm' });

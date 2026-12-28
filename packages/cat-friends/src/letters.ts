@@ -35,7 +35,8 @@ export function describe(letter: Letter, friends: Friend[], max = Number.POSITIV
 
 /**
  * Which exchange a new letter continues: the one of the letter it names, else of the one that started this turn, else
- * the one the two homes last talked in. Null starts a new one.
+ * at home the one that was written from this conversation, so that every answer finds its way back, else the one the
+ * two homes last talked in. Null starts a new one.
  */
 export function chooseExchange(state: State, friend: Friend, caller: Pick<Caller, 'threadId' | 'originTriggerMessageId'>, replyTo?: string): { exchange: Link | null; writtenBy?: string | undefined } {
   if (replyTo === 'new') return { exchange: null };
@@ -43,11 +44,28 @@ export function chooseExchange(state: State, friend: Friend, caller: Pick<Caller
   const answered = received.find((r) => r.messageId === (replyTo ?? caller.originTriggerMessageId));
   if (answered) return { exchange: linkTo(answered.exchangeId, answered.room), writtenBy: answered.fromCat };
   if (replyTo) throw new Refusal(`没有${friend.name}家编号 ${replyTo} 的来信`);
-  return { exchange: friend.last ?? null, writtenBy: received.findLast((r) => r.exchangeId === friend.last?.id)?.fromCat };
+  const last = isAtHome(state, caller.threadId) ? lastFrom(state, friend, caller.threadId) : friend.last;
+  return { exchange: last ?? null, writtenBy: received.findLast((r) => r.exchangeId === (last ?? friend.last)?.id)?.fromCat };
+}
+
+/** One of the conversations that he and his cats have among themselves: nobody outside is talked to in it. */
+export const isAtHome = ({ threads }: State, threadId: string): boolean => Boolean(threadId) && !Object.values(threads).includes(threadId);
+
+/** Not the room for two: what a cat writes there everyone reads who joins it later. */
+function lastFrom({ origins, received }: State, { deviceId }: Friend, threadId: string): Link | undefined {
+  const isRoom = (id: string) => received.some((r) => r.room && r.exchangeId === id);
+  const [found] = Object.entries(origins).filter(([id, o]) => o.deviceId === deviceId && o.threadId === threadId && o.catId && !isRoom(id)).sort(([, a], [, b]) => b.at - a.at);
+  return found && linkTo(found[0]);
 }
 
 /** Records a letter that left, or may have. */
 export function noteSent(state: State, letter: Letter, last: Link | null): void {
   for (const r of state.received) if (r.messageId === letter.answers) Object.assign(r, { answered: true, waiting: false });
-  if (last) for (const f of state.friends) if (f.deviceId === letter.deviceId) f.last = last;
+  if (!last) return;
+  const { deviceId, threadId, catId, at } = letter;
+  for (const f of state.friends) if (f.deviceId === deviceId) f.last = last;
+  // What the cat on duty answers by himself does not change where the talk is held.
+  if (letter.answers) return;
+  if (isAtHome(state, threadId)) state.origins[last.id] = { deviceId, threadId, catId, at };
+  else delete state.origins[last.id];
 }

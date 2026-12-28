@@ -125,7 +125,7 @@ test('a friendship outlives a restart, and friends who share a name are told apa
   const hisId = await namesake.deviceId();
   const second = (await listed(ours)).friends.find((f) => f.deviceId === hisId) ?? assert.fail();
   assert.deepEqual(second.cats, ['huahua大名']);
-  await assert.rejects(write(ours, THEM, '哪位？'), new RegExp(`2 位.*${second.deviceId}`));
+  await assert.rejects(write(ours, THEM, '哪位？'), new RegExp(`2 家.*${second.deviceId}`));
   await (await write(ours, second.deviceId, '就是你')).send();
   await until(() => namesake.letters.length === 1);
 });

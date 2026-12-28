@@ -1,6 +1,7 @@
 import { conversationWith, nextAtTheDoor } from './conversation.ts';
 import { defaultCat } from './faces.ts';
 import type { Home } from './home.ts';
+import { isAtHome } from './letters.ts';
 import { asWeWrote, elementsOf } from './message.ts';
 import type { Fate, Letter, Request } from './state.ts';
 
@@ -20,11 +21,16 @@ export interface Envelope {
   as?: string;
   at?: number;
   note?: string;
+  /** The friend's conversation, for a letter that lies in another one: what becomes of it is told there. */
+  thread?: string;
 }
 
 export const IN_A_ROOM = '在两人小群里，以后进群的人也看得到';
 
-/** Puts a letter of ours into the friend's conversation, once: the first time there is something to say about it. */
+/**
+ * Puts a letter of ours into the friend's conversation, once: the first time there is something to say about it. If it
+ * was written in another one, it lies there as well: he sees what went out where he asked for it.
+ */
 export async function show(home: Home, letter: Letter, arrivedAt?: number): Promise<void> {
   if (letter.shown) return;
   const friend = (await home.state.read()).friends.find((f) => f.deviceId === letter.deviceId);
@@ -40,14 +46,21 @@ export async function show(home: Home, letter: Letter, arrivedAt?: number): Prom
     ...(arrivedAt ? { at: arrivedAt } : {}),
     ...(letter.exchange?.room ? { note: IN_A_ROOM } : {}),
   };
-  await home.host.messaging.send({
-    threadId: await conversationWith(home, friend),
-    idempotencyKey: `cat-friends:letter:${letter.id}`,
-    identity: PLUGIN.id,
-    sender: { ...PLUGIN, name: `${from}寄给${friend.name}的${to}` },
-    ...(await asWeWrote(home, letter.id, letter.text)),
-    meta: { letter: envelope },
-  });
+  const lay = async (threadId: string, again = '', more: Pick<Envelope, 'thread'> = {}) => {
+    const { sourceEventId, ...parts } = await asWeWrote(home, letter.id, letter.text);
+    await home.host.messaging.send({
+      threadId,
+      idempotencyKey: `cat-friends:letter:${letter.id}${again}`,
+      identity: PLUGIN.id,
+      sender: { ...PLUGIN, name: `${from}寄给${friend.name}的${to}` },
+      ...parts,
+      ...(sourceEventId ? { sourceEventId: `${sourceEventId}${again}` } : {}),
+      meta: { letter: { ...envelope, ...more } },
+    });
+  };
+  const place = await conversationWith(home, friend);
+  await lay(place);
+  if (isAtHome(await home.state.read(), letter.threadId) && (await home.host.threads.get(letter.threadId))) await lay(letter.threadId, ':there', { thread: place });
   await home.state.note(letter.id, { shown: true });
 }
 

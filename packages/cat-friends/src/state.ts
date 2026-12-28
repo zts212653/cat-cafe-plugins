@@ -95,6 +95,23 @@ export interface Received {
   givenTo?: string;
   /** The cat on duty answered it on its own and the answer left. Until then the answer itself says so: `Letter.answers`. */
   answered?: boolean;
+  /** It answers what was written in another conversation of ours: where, and which of our cats wrote there, if one did. */
+  home?: Pick<Origin, 'threadId' | 'catId'>;
+  /** The first answer to that. The cat on duty comes for it at once and not on his next round. */
+  prompt?: boolean;
+  /** That conversation has heard of it. */
+  brought?: boolean;
+}
+
+/** The conversation of ours, other than the friend's own, where an exchange is written from. Answers are taken there. */
+export interface Origin {
+  deviceId: string;
+  threadId: string;
+  /** Our cat that wrote; empty when the owner did. */
+  catId: string;
+  at: number;
+  /** An answer to what was last written there has come. */
+  heard?: boolean;
 }
 
 /** Someone who asked to be our friend, or whom we asked. */
@@ -162,6 +179,8 @@ export interface State {
   lastRoundAt: number;
   /** The conversation with each home, by its device, and with each group. It outlives the friendship, so that whoever comes back finds it. */
   threads: Record<string, string>;
+  /** By exchange, or by the room for two. */
+  origins: Record<string, Origin>;
   fates: Fate[];
   /** The program behind this plugin: which version of it our home belongs to, and when we last looked for a newer one. */
   air?: { version: string; lookedAt: number; refused?: { version: string; why: string } };
@@ -175,8 +194,8 @@ const LETTER = 'cat-friends.letter.v1.';
 /** Where a picture is, until the Host has fetched it. The relay throws those of a group away after a week. */
 const PICTURE = 'cat-friends.picture.v1.';
 const PICTURE_LIFE_MS = 7 * 24 * 60 * 60_000;
-const LIMITS = { received: 500, letters: 200, requests: 50, asks: 20, fates: 300, threads: 500 };
-const EMPTY: State = { friends: [], received: [], requests: [], groups: [], read: {}, lastRoundAt: 0, threads: {}, fates: [] };
+const LIMITS = { received: 500, letters: 200, requests: 50, asks: 20, fates: 300, threads: 500, origins: 200 };
+const EMPTY: State = { friends: [], received: [], requests: [], groups: [], read: {}, lastRoundAt: 0, threads: {}, origins: {}, fates: [] };
 
 /** Serializes every read-change-write; the plugin has one running instance. */
 export class StateStore {
@@ -295,6 +314,7 @@ export class StateStore {
     for (const group of state.groups) group.asks = group.asks.slice(-LIMITS.asks);
     state.fates = state.fates.slice(-LIMITS.fates);
     state.threads = Object.fromEntries(Object.entries(state.threads).slice(-LIMITS.threads));
+    state.origins = Object.fromEntries(Object.entries(state.origins).sort(([, a], [, b]) => a.at - b.at).slice(-LIMITS.origins));
     await this.#storage.set(KEY, state);
   }
 

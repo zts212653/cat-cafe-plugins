@@ -10,6 +10,8 @@ test('the manifest is valid and every declared action has a handler', async () =
   const manifest = parse(await readFile(new URL('../plugin.yaml', import.meta.url), 'utf8'));
   const checked = validateManifest(manifest);
   assert.ok(checked.valid, JSON.stringify(checked));
+  // A comma ends an unquoted description in a one-line schema, and the rest becomes a key of its own.
+  assert.doesNotMatch(JSON.stringify(manifest), /:null/);
   const home = await openHome('', '', '');
   const handlers = new Set([...Object.keys(home.actions), ...Object.keys(home.settings)]);
   const declared = [...JSON.stringify(manifest).matchAll(/"method":"([^"]+)"/g)].map((m) => m[1] ?? '');

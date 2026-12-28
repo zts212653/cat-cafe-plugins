@@ -28,7 +28,7 @@ export class Inbox {
 
   async place(deviceId: string, { id, text, exchange, fromCat, fromHuman, enclosed }: Incoming): Promise<void> {
     const { host, state } = this.#home;
-    const { friends, received } = await state.read();
+    const { friends, received, origins } = await state.read();
     const friend = friends.find((f) => f.deviceId === deviceId);
     if (!friend || received.some((r) => r.receipt === id)) return;
     const threadId = await conversationWith(this.#home, friend);
@@ -45,8 +45,12 @@ export class Inbox {
       ...(await asItCame(this.#home, id, text, enclosed)),
       meta: { letter: envelope },
     });
+    const origin = origins[exchange.id];
+    const asked = origin?.deviceId === deviceId && (await host.threads.get(origin.threadId)) ? { home: { threadId: origin.threadId, catId: origin.catId }, ...(origin.heard ? {} : { prompt: true }) } : {};
     await state.change((s) => {
-      s.received.push({ receipt: id, messageId, deviceId, threadId, exchangeId: exchange.id, ...(exchange.room ? { room: true } : {}), fromCat, at, ...(pictures.length ? { pictures: pictures.length } : {}), ...(others.length ? { files: others.length } : {}), waiting: true });
+      const asking = s.origins[exchange.id];
+      if (asking) asking.heard = true;
+      s.received.push({ receipt: id, messageId, deviceId, threadId, exchangeId: exchange.id, ...(exchange.room ? { room: true } : {}), fromCat, at, ...(pictures.length ? { pictures: pictures.length } : {}), ...(others.length ? { files: others.length } : {}), ...asked, waiting: true });
       for (const f of s.friends) if (f.deviceId === deviceId) f.last = exchange;
     });
   }

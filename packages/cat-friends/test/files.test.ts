@@ -98,7 +98,8 @@ test('what the owner has a cat send leaves at once with its files, and he sees w
   const [copy] = ours.shown;
   assert.deepEqual([readIn(copy), cardsIn(copy).map((c) => c.fileName)], ['稿子在这儿', ['稿子 v2.html']]);
   assert.ok((await ours.page.file(cardsIn(copy)[0]?.url ?? ''))?.equals(PAGE));
-  await until(() => ours.pictures.size === 1);
+  // Once for each conversation the letter lies in.
+  await until(() => ours.pictures.size === 2);
 
   // The same in an answer, when it is he who wants it.
   await air.writes(us, '收到，那份表呢');
