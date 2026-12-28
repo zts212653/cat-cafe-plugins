@@ -3,6 +3,7 @@ import { GangFiles } from './gang-files.mjs';
 /** 猫猫团伙 (F336; the owner 12-27: 「点开 某只咪 打字可能就是给他们发消息」): the card of the cat that was pressed. Who lives in which
  * body is chosen in Café; the Host tells it (`gang.read`, private to a Host that grants it) and sends one of them home or calls him
  * back (`gang.write`). Without that grant the card stays the one name card it was. */
+const PLAY_MS = 700; // his clapperboard has clapped, his paper ball has rolled off (frames.css)
 const BODIES = Object.freeze({ director: '小导演', xianxian: '宪宪', yanyan: '砚砚', naigai: '奶盖' });
 
 /** What is sent: to him by his own handle, unless you name somebody yourself or leave it open who answers. */
@@ -13,10 +14,10 @@ export const addressed = (text, mention) => (mention && !text.startsWith('@') ? 
 export class GangCard {
   constructor({ document, request, send, sendFiles, openConversation, settings, done, status }) {
     this.$ = id => document.getElementById(id);
-    Object.assign(this, { request, send, sendFiles, openConversation, done, status, view: null, who: 'director', anyone: false, sending: false });
+    Object.assign(this, { request, send, sendFiles, openConversation, done, status, view: null, who: 'director', anyone: false, sending: false, opened: 0 });
     const trouble = text => { this.failed(true); status(text); };
     this.files = new GangFiles({ document, request, say: trouble, changed: () => this.render() });
-    this.$('gang-message').oninput = () => this.render();
+    this.$('gang-message').oninput = () => { this.render(); this.typing(); };
     this.$('gang-to').onclick = () => { this.anyone = !this.anyone; this.render(); this.focus(); };
     this.$('gang-compose').onsubmit = event => { event.preventDefault(); void this.submit(); };
     this.$('gang-home').onclick = () => void this.sendHome();
@@ -40,6 +41,8 @@ export class GangCard {
   /** His card. What was being written stays: it is only somebody else it goes to. */
   open(who) {
     if (Object.hasOwn(BODIES, who ?? '')) { this.who = who; this.anyone = false; }
+    this.opened++;
+    if (this.active) this.$('menu').classList.remove('sent');
     this.render();
   }
 
@@ -49,6 +52,8 @@ export class GangCard {
     if (!this.active) return;
     const resident = this.body?.resident ?? null, name = resident?.name ?? BODIES[this.who];
     this.$('menu').dataset.gang = '';
+    this.$('menu').dataset.who = this.who;
+    this.$('menu').classList.add('framed');
     this.$('menu').dataset.voice = String(resident?.voice === true);
     this.$('gang-card').hidden = false;
     this.$('settings-gang-open').hidden = false;
@@ -67,6 +72,23 @@ export class GangCard {
     this.$('gang-send').disabled = this.sending || !(this.files.size || this.$('gang-message').value.trim());
   }
 
+  /** What is his on the frame takes part: a little with each letter you type, … */
+  typing() {
+    const { classList } = this.$('menu');
+    classList.add('typing');
+    clearTimeout(this.still);
+    this.still = setTimeout(() => classList.remove('typing'), 170);
+  }
+
+  /** … and in full when it goes: the clapperboard claps, the paper ball rolls off, the tuft springs, the foam wobbles. */
+  play() {
+    const { classList } = this.$('menu');
+    classList.remove('typing');
+    classList.add('sent');
+    const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    return new Promise(over => setTimeout(over, calm ? 0 : PLAY_MS));
+  }
+
   /** What the line under the card says is a trouble, not a hint. */
   failed(on) { this.$('menu-status').dataset.failed = String(on); }
 
@@ -76,6 +98,7 @@ export class GangCard {
     this.sending = true;
     this.failed(false);
     this.render();
+    const played = this.play(), { opened } = this;
     const words = addressed(text, this.anyone ? null : resident.mention), files = await this.files.ready();
     const sent = files?.length ? await this.sendWith(words, files) : files !== null && text !== '' && await this.send(words);
     this.sending = false;
@@ -83,7 +106,12 @@ export class GangCard {
     if (sent && input.value.trim() === text) input.value = '';
     if (sent) this.files.take(files);
     this.render();
-    if (sent) return this.done();
+    if (sent) {
+      await played;
+      if (this.opened === opened) this.done(); // else it is the card of another by now
+      return;
+    }
+    this.$('menu').classList.remove('sent'); // it did not go: the ball is back
     if (files === null) this.status('A file did not get there. Try again.');
     this.failed(files === null || files.length > 0 || text !== '');
   }

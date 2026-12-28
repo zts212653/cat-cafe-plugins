@@ -139,6 +139,50 @@
       }
     ]
   },
+  "frames": {
+    "package": "the four cats' own frames (小导演 a clapperboard, 宪宪 crumpled letter paper, 砚砚 a brush stroke, 奶盖 a cup with milk foam) and what is theirs on them: the clapperboard's stick, the paper ball, the tuft with its star, the foam and a dollop of it",
+    "builder": "scripts/pack-frames.py, from drawings on plain green in cat-cafe .cat-cafe/evidence/f336-production/20261228-frames/out and 20261228-held/out/yanyan-ahoge-v2.png",
+    "command": "python3 -I scripts/pack-frames.py <drawings> <yanyan-ahoge.png>",
+    "creator": "codex6-luna (drawings), opus56",
+    "files": [
+      {
+        "destination": "assets/skins/frames/director-clap.webp",
+        "sha256": "63199021731988b8b43db433a507f985a62dde5502154d3c5e40838fcbc17ff3"
+      },
+      {
+        "destination": "assets/skins/frames/director.webp",
+        "sha256": "7de2922c96f88b4370481296ceb1c52a74615be58e2cca435db4bf2f670dea35"
+      },
+      {
+        "destination": "assets/skins/frames/naigai-dollop.webp",
+        "sha256": "981af135774f88a5f416c8e98e5e3107e855e1e992a49adbf7bae15554d4c0f9"
+      },
+      {
+        "destination": "assets/skins/frames/naigai-foam.webp",
+        "sha256": "c4d07b5334d5eed2e558b7771f13c70a271b708f4eec0150571f650e6d1d5375"
+      },
+      {
+        "destination": "assets/skins/frames/naigai.webp",
+        "sha256": "2d6fd98b782d03980cf1fb3af76f66e1068ec2549f757d03b5ace505cdd33a57"
+      },
+      {
+        "destination": "assets/skins/frames/xianxian-ball.webp",
+        "sha256": "9ae1d7d0d18fd4d6211b07412e2fa0b8731e1febb79c135d44f279063ab6ae8a"
+      },
+      {
+        "destination": "assets/skins/frames/xianxian.webp",
+        "sha256": "3d5b66c18fe91a1694c6c138c72cb56159116c609d57316d3fa48a7d33b8ea6c"
+      },
+      {
+        "destination": "assets/skins/frames/yanyan-tuft.webp",
+        "sha256": "25eb4903aeae0b69899cb097f99e1752d0abfa499e4ba90390abbe3cb3c05382"
+      },
+      {
+        "destination": "assets/skins/frames/yanyan.webp",
+        "sha256": "309857a70f5e7b46ad397bc794fde2c20c7515f16d294c36f0cc67f02634ab7f"
+      }
+    ]
+  },
   "still": {
     "purpose": "Stands in for the living cat while the Host has no body window for him, and is the package icon.",
     "derivedFrom": "assets/skins/xianxian-director/director-atlas-0.webp",

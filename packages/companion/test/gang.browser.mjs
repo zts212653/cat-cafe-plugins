@@ -281,6 +281,63 @@ test('the card is the one of the cat that was pressed: write to him, or leave op
   } finally { await page.close(); }
 });
 
+// the owner 12-28: 「你们每一只猫的那个框框得不一样」
+test('each has his own frame, on his card and round what he says', async () => {
+  const drawn = (page, from) => page.evaluate(q => getComputedStyle(document.querySelector(q), '::before').borderImageSource.match(/frames\/(\w+)\.webp/)?.[1], from);
+  const { page, errors, press, shut } = await openCard(GANG);
+  try {
+    for (const who of ALL) {
+      await press(who);
+      assert.equal(await drawn(page, '#menu > .edge'), who);
+      const at = await page.evaluate(() => {
+        const box = q => document.querySelector(q).getBoundingClientRect(), menu = box('#menu'), frame = box('#menu > .edge');
+        return { over: frame.top - menu.top, frame: [frame.x + frame.width / 2, frame.top + 6], above: [frame.x + frame.width / 2, menu.top + 3], w: menu.width, h: menu.height,
+          out: [...document.querySelectorAll('#menu :is(button, input, b)')].some(e => { const r = e.getBoundingClientRect(); return e.checkVisibility() && (r.right > frame.right || r.left < frame.left || r.bottom > frame.bottom || r.top < frame.top); }) };
+      });
+      assert.ok(at.over > 30 && at.w <= 420 && at.h <= 500 && !at.out, `${who}: room above for what is his on it, all the rest inside (${JSON.stringify(at)})`);
+      await page.mouse.click(...at.frame);
+      assert.equal(await page.isVisible('#menu'), true, 'the frame is his card');
+      await page.mouse.click(...at.above);
+      await shut();
+    }
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+  const g = await openGang(ALL);
+  try {
+    for (const who of ALL) await g.emit({ kind: 'body-line', who, name: who, text: '收到。' });
+    await g.run(300);
+    for (const who of ALL) assert.equal(await drawn(g.page, `.line[data-who="${who}"] > .edge`), who);
+    assert.equal(await g.page.locator('.line > .tail').count(), 4);
+    await g.emit({ kind: 'body-surroundings', dock: 0, typing: true });
+    await g.run(300);
+    assert.deepEqual([await g.page.locator('.edge').count(), await g.page.locator('.mark').count()], [0, 4], 'a mark is only a mark');
+    assert.deepEqual(g.errors, []);
+  } finally { await g.page.close(); }
+});
+
+test('sent: what is his on the frame plays, then the card goes; another card opened meanwhile stays', async () => {
+  const { page, press, shut } = await openCard(GANG);
+  const plays = () => page.evaluate(() => document.getElementById('menu').getAnimations({ subtree: true }).map(a => a.animationName).filter(Boolean));
+  try {
+    await press('director');
+    await page.keyboard.type('开拍');
+    await page.keyboard.press('Enter');
+    assert.deepEqual(await plays(), ['clap']);
+    await shut();
+    await press('director');
+    assert.deepEqual(await plays(), [], 'once');
+    await page.keyboard.type('再来一条');
+    await page.keyboard.press('Enter');
+    await press('naigai');
+    await page.waitForTimeout(900);
+    assert.equal(await page.isVisible('#menu'), true);
+    await page.evaluate(() => { window.__previewUnconfirmNextText = true; });
+    await page.keyboard.type('还在吗');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.getElementById('menu-status').checkVisibility() && !document.getElementById('menu').classList.contains('sent'));
+  } finally { await page.close(); }
+});
+
 test('not sent: the card and the words stay', async () => {
   const { page, press, asked } = await openCard(GANG);
   try {

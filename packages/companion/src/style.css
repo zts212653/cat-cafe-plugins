@@ -1,5 +1,6 @@
 @import url("./theme.css");
 @import url("./desk-delivery.css");
+@import url("./frames.css");
 :root {
   --pet-scale: 1;
   --desktop-paper: #fffbf6;
@@ -196,8 +197,18 @@ button:disabled { opacity: .45; cursor: default; }
 #menu #gang-more { margin-right: -8px; }
 #gang-message { min-width: 0; flex: 1; height: 28px; border: 0; background: none; color: inherit; font: inherit; text-overflow: ellipsis; }
 #gang-message:focus-visible { outline: none; }
+#gang-message::placeholder { overflow: hidden; text-overflow: ellipsis; }
 #menu .gang-choose { min-height: 32px; justify-content: center; }
-#menu[data-gang] { width: 326px; padding: 10px; }
+#menu.framed { --desktop-primary: var(--his-words); }
+#menu.framed .menu-scroll { margin: 0 -7px; padding: 0 7px; } /* what hangs over its edge is not cut off */
+#menu.framed .call-context { margin: 0 0 5px; }
+#menu.framed .menu-footer { margin: 4px 0 0; }
+#menu.framed .gang-compose { border-color: var(--his); }
+#menu.framed .gang-compose:focus-within { box-shadow: 0 0 0 3px var(--his-soft); }
+#menu.framed #gang-to { color: var(--his-words); background: var(--his-soft); }
+#menu.framed #gang-send { background: var(--his); }
+#menu.framed .primary:hover:not(:disabled) { background: color-mix(in srgb, var(--his), #000 18%); }
+#menu.framed button:focus-visible { outline-color: var(--his); }
 #menu[data-gang] :is(#menu-name, #menu-share, #documents, .name-card-actions [data-action="write"], .menu-lines [aria-hidden]) { display: none; }
 #menu[data-gang]:not([data-voice="true"]) .name-card-actions { display: none; }
 #menu[data-gang] .name-card-actions { grid-template-columns: 1fr 1fr; padding: 0 0 8px; }

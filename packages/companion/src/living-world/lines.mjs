@@ -12,7 +12,28 @@ const GAP = 10,
   CLEAR = 10, // between two of them, and from a face: a tail (9) has its place there
   FACE = 0.6, // so far down from his top another cat is not to be covered
   TAIL = 14, // how near a corner its tail may stand
+  TAIL_FRAMED = 36, // in a drawn frame the corner is that much wider
   STICKER = { size: 1, aside: 0.78, down: 0.3 }; // of a standing cat: how big, how far from the middle of his head, how far under its top
+/** his words stand in his own frame (frames.css). Its line: page px for one px of the drawing, how far its outer and inner side lie
+ * from the edge of the drawing there, its colour; over: how far something of his stands out above it */
+const FRAMES = {
+  director: { k: 0.165, line: [1, 34], ink: '#72301a' },
+  xianxian: { k: 0.165, line: [6, 16], ink: '#a9825c' },
+  yanyan: { k: 0.105, line: [23, 50], ink: '#2f2826' },
+  naigai: { k: 0.115, line: [1, 29], ink: '#f0b07d', over: 17 },
+};
+const PAPER = '#fffbf6';
+
+/** the tail: paper over the line of the frame where it opens, then its two sides down to the tip. y 0 is the inner side of the line. */
+function tailOf(doc, { k, line: [outer, inner], ink }) {
+  const wide = (inner - outer) * k,
+    y = wide / 2,
+    el = doc.createElement('i');
+  el.className = 'tail';
+  el.style.setProperty('--in', `${inner * k - 20}px`);
+  el.innerHTML = `<svg viewBox="0 0 22 20" fill="${PAPER}"><path d="M2 -.8H20V${y}L11 ${y + 10}L2 ${y}Z"/><path d="M1.5 ${y}Q6 ${y + 0.6} 11 ${y + 10}Q16 ${y + 0.6} 20.5 ${y}" stroke="${ink}" stroke-width="${Math.max(1.1, wide * 0.92)}" stroke-linejoin="round" stroke-linecap="round"/><path d="M4 -.8H18L13.5 ${y + 3}H8.5Z"/></svg>`;
+  return el;
+}
 
 /** where(who): his rect in window px, the x of his head and of the place he stands on, or null when he is not to be seen; bodies: all there can be.
  * open(): opens the conversation; true when it did. */
@@ -31,9 +52,18 @@ export function createLines({ doc, root, bodies, where, open }) {
     l.full = full;
     const name = doc.createElement('b');
     name.textContent = l.name;
-    l.el.className = full ? 'line' : 'line mark';
+    const frame = full ? FRAMES[l.who] : undefined;
+    l.over = frame?.over ?? 0;
+    l.tail = frame ? TAIL_FRAMED : TAIL;
+    l.el.className = full ? `line${frame ? ' framed' : ''}` : 'line mark';
+    l.el.dataset.who = l.who;
     l.el.title = full ? 'Dismiss' : '';
     l.el.replaceChildren(name, full ? l.text : ' replied');
+    if (frame) {
+      const edge = doc.createElement('i');
+      edge.className = 'edge';
+      l.el.prepend(edge, tailOf(doc, frame));
+    }
     l.size = null; // measured where it is placed
   }
   function drop(l) {
@@ -61,7 +91,8 @@ export function createLines({ doc, root, bodies, where, open }) {
     l.el.hidden = !at;
     l.rect = null;
     if (!at) return;
-    l.size ??= { w: l.el.offsetWidth, h: l.el.offsetHeight };
+    // what stands out above his frame belongs to its height, for everything that has to stay off it
+    l.size ??= { w: l.el.offsetWidth, h: l.el.offsetHeight + l.over };
     // it walks with him, and turns softly as his head does
     const { w, h } = l.size,
       k = at.quick ? 1 : 1 - Math.exp(-dt / 160); // in your hand and out of it, it is right with him
@@ -80,15 +111,16 @@ export function createLines({ doc, root, bodies, where, open }) {
     const top = Math.round(within(l.y, EDGE, H - EDGE - h));
     l.box = { x, y: top, w, h };
     taken.push(l.box);
-    const tail = Math.round(within(head - x, TAIL, w - TAIL)),
-      seen = `${x},${top},${above},${tail}`;
+    const tail = Math.round(within(head - x, l.tail, w - l.tail)),
+      frame = top + l.over,
+      seen = `${x},${frame},${above},${tail}`;
     if (seen !== l.seen) {
       l.seen = seen;
-      l.el.style.transform = `translate(${x}px, ${top}px)`;
+      l.el.style.transform = `translate(${x}px, ${frame}px)`;
       l.el.style.setProperty('--tail', `${tail}px`);
       l.el.dataset.under = String(!above);
     }
-    l.rect = { x, y: top, width: Math.ceil(w), height: Math.ceil(h) };
+    l.rect = { x, y: frame, width: Math.ceil(w), height: Math.ceil(h - l.over) };
     l.top = at.y;
     l.head = head;
   }
