@@ -7,9 +7,11 @@ import UIKit
 /// so they are fetched through the pinned client and kept in memory and on disk. One still on its way when the
 /// cache is cleared (unpaired, or paired to another Mac) is dropped: it is the old Mac's.
 ///
-/// A cat can change its avatar on the desktop. The one kept on disk shows at once, and the gateway is asked again with
-/// its version: once per launch when it first shows, and for all of them each time the app comes back. An unchanged
-/// avatar costs a 304 with no picture. One that is missing or cannot be read is asked for again on those same turns.
+/// A cat can change its avatar on the desktop while its address (`/v1/avatars/<catId>`) stays the same. The one kept on
+/// disk shows at once, and the gateway is asked again with its version: once per launch when it first shows, and for all
+/// of them each time the app comes back. An unchanged avatar costs a 304 with no picture. A chosen portrait's address names
+/// its picture, so a kept one is never asked for again (it can be megabytes). One that is missing or cannot be read is
+/// asked for again on those same turns.
 @MainActor
 @Observable
 final class AvatarCache {
@@ -34,6 +36,7 @@ final class AvatarCache {
         if images[path] == nil, let data = disk.read(key: path), let image = UIImage(data: data) {
             images[path] = image
         }
+        if images[path] != nil, !Self.changesInPlace(path) { return }
         guard let client else { return }
         let generationAsked = generation
         inFlight.insert(path)
@@ -78,6 +81,9 @@ final class AvatarCache {
     }
 
     private static func versionKey(_ path: String) -> String { "version" + path }
+
+    /// Whether the picture at this address can change: a cat's avatar can, a chosen portrait (`…/image?ref=`) cannot.
+    private static func changesInPlace(_ path: String) -> Bool { path.hasPrefix("/v1/avatars/") }
 }
 
 struct AvatarView: View {
