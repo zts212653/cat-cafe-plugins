@@ -7,7 +7,7 @@
 export const MARK_MS = 600000; // a mark without words that nobody pressed goes
 const GAP = 10,
   EDGE = 8,
-  CLEAR = 4, // between two of them, and from a face
+  CLEAR = 10, // between two of them, and from a face: a tail (9) has its place there
   FACE = 0.6, // so far down from his top another cat is not to be covered
   TAIL = 14; // how near a corner its tail may stand
 
