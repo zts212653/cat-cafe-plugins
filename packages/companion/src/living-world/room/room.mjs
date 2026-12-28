@@ -20,11 +20,13 @@ export const KINDS = [
   ['box', '纸箱'],
   ['draft', '速写本'],
   ['tree', '猫爬架'],
+  ['tidy', '玩具都收好'],
   ['home', '先回家'],
 ];
 const HIS = new Set(['ball', 'plane', 'box', 'draft']),
   LIES = new Set(['wand', 'mat', 'fish']),
   CUPS = 3,
+  CELL = 46,
   DOT_REST = 25000, // the dot goes out when your hand has lain still so long
   CAN_FOR = 26000; // and so long they sit round the tin
 const PAD = 6,
@@ -40,7 +42,7 @@ export const SHELVES = 6,
 
 /** guests: who else is on the floor and has a mind of his own (小导演, guest.mjs). The others see him; the room does not move him.
  * give(kind, hand): one of his own toys, taken out of the basket; hand: where yours is, if you drag it. True: he has it from there. */
-export function createRoom({ art, guests = [], give = () => false, onSave = () => {} }) {
+export function createRoom({ art, guests = [], give = () => false, tidy = () => {}, onCall = null, onSave = () => {} }) {
   let cast = null;
   const kinds = KINDS.filter(([id]) => guests.length || !HIS.has(id)),
     columns = Math.ceil(kinds.length / 2);
@@ -534,12 +536,21 @@ export function createRoom({ art, guests = [], give = () => false, onSave = () =
     onSave();
   }
 
+  /** all the toys back into the basket at once; the shelves and the cats stay */
+  function clearUp() {
+    for (const o of things()) if (o.kind !== 'tree') away(o);
+    if (R.dot) light(false);
+    R.can = null;
+    tidy();
+  }
+
   // ---------------------------------------------------------------- the basket: a click opens it, you pull a thing out of it, and drag it back in
-  const cell = () => Math.max(64, 0.7 * R.S);
+  // as small as a Dock: pictures only, the name comes above the one your hand is on (the owner 12-27: 「玩具多的话还得优化一下」).
+  // One size at every size of the cats; a third row has room for six or seven more
   function card() {
-    const c = cell(),
-      w = c * columns + 16,
-      row = c + 14,
+    const c = CELL,
+      w = c * columns + 12,
+      row = c,
       h = row * 2 + 12,
       x = clamp(R.basket.x - w / 2, 8, R.W - w - 8),
       y = R.basket.y - 1.05 * R.S - h;
@@ -566,7 +577,7 @@ export function createRoom({ art, guests = [], give = () => false, onSave = () =
     if (R.basket.open) {
       const k = card();
       if (inside(k, x, y)) {
-        const i = clamp(Math.floor((x - k.x - 8) / k.c), 0, columns - 1) + columns * clamp(Math.floor((y - k.y - 6) / k.row), 0, 1);
+        const i = clamp(Math.floor((x - k.x - 6) / k.c), 0, columns - 1) + columns * clamp(Math.floor((y - k.y - 6) / k.row), 0, 1);
         return { pick: kinds[i]?.[0] ?? 'none' };
       }
     }
@@ -618,6 +629,7 @@ export function createRoom({ art, guests = [], give = () => false, onSave = () =
     if (!grab) {
       const o = under(x, y);
       R.over = o && !o.kind && !o.pick ? o : null;
+      if (R.over) rub(R.over, x);
       if (R.basket.open && !inside(card(), x, y, 90) && !inside(basketRect(), x, y, 60)) R.basket.open = Math.min(R.basket.open, R.t + 1200);
       else if (R.basket.open) R.basket.open = R.t + 6000;
       return o ? (o.kind || o.pick ? 'grab' : 'pointer') : '';
@@ -625,7 +637,7 @@ export function createRoom({ art, guests = [], give = () => false, onSave = () =
     if (Math.hypot(x - grab.x0, y - grab.y0) > 5) grab.moved = true;
     if (!grab.moved) return;
     let o = grab.o;
-    if (o?.pick === 'home' || o?.pick === 'none') return 'pointer';
+    if (o?.pick === 'home' || o?.pick === 'tidy' || o?.pick === 'none') return 'pointer';
     if (o?.pick === 'dot' || o?.pick === 'can') return 'pointer';
     if (HIS.has(o?.pick)) {
       R.basket.open = 0;
@@ -684,6 +696,11 @@ export function createRoom({ art, guests = [], give = () => false, onSave = () =
       give(o.pick);
       return 'pick';
     }
+    if (o.pick === 'tidy') {
+      R.basket.open = 0;
+      if (!Q.moved) clearUp();
+      return 'pick';
+    }
     if (o.pick === 'dot') {
       R.basket.open = 0;
       light();
@@ -718,7 +735,8 @@ export function createRoom({ art, guests = [], give = () => false, onSave = () =
       return 'pick';
     } // a click on it: out by itself, or away
     if (!o.kind) {
-      if (!Q.moved) stroke(o);
+      if (!Q.moved && onCall) onCall(o);
+      else if (!Q.moved) stroke(o);
       return 'cat';
     }
     if (o.kind === 'basket') {
@@ -768,6 +786,18 @@ export function createRoom({ art, guests = [], give = () => false, onSave = () =
     }
     grab = null;
   }
+  /** your hand goes to and fro on him: he is stroked, as 小导演 is */
+  let rubbed = null;
+  function rub(c, x) {
+    if (rubbed?.c !== c || R.t - rubbed.t > 700) rubbed = { c, x, t: R.t, d: 0, n: 0 };
+    const dx = x - rubbed.x;
+    if (Math.abs(dx) < 0.08 * R.S) return;
+    if (Math.sign(dx) !== rubbed.d) rubbed.n++;
+    Object.assign(rubbed, { x, t: R.t, d: Math.sign(dx) });
+    if (rubbed.n < 4) return;
+    rubbed = null;
+    stroke(c);
+  }
   function stroke(c) {
     R.hearts(c, 3);
     const of = h => ({ FS: 'fs-pet', SS: 'ss-pet', NAP: 'nap-pet' })[h],
@@ -791,7 +821,8 @@ export function createRoom({ art, guests = [], give = () => false, onSave = () =
     STAY = 380,
     THIN = 0.28;
   /** Your hand comes to him and stays: then he is there to be stroked, till it has left. A cat who walks in under a hand at
-   * rest lets it through until it moves: you were there first. 小导演 opens the card, so a plain click has to reach him. */
+   * rest lets it through until it moves: you were there first. Where a click opens something (小导演's card), it has to reach him
+   * at once. */
   function wanted(c, dt) {
     if (R.dot) {
       c.yours = false; // your pointer is the dot now, not a hand
@@ -802,7 +833,7 @@ export function createRoom({ art, guests = [], give = () => false, onSave = () =
     if (!on) c.since = null;
     else c.since ??= R.t;
     const came = on && R.rest.t >= c.since - 300;
-    if ((came && R.t - R.rest.t > (c.guest ? CLICK : STAY)) || grab?.o === c) {
+    if ((came && R.t - R.rest.t > (c.guest || onCall ? CLICK : STAY)) || grab?.o === c) {
       c.yours = true;
       c.gone = 0;
     } else if (c.yours && !on && (c.gone = (c.gone || 0) + dt) > 450) c.yours = false;
@@ -1080,6 +1111,8 @@ export function createRoom({ art, guests = [], give = () => false, onSave = () =
     arrive,
     stand,
     home,
+    clearUp,
+    stroke,
     light,
     open,
     layout,

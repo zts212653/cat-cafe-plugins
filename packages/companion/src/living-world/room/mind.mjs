@@ -53,12 +53,13 @@ export class Mind {
     this.tired = clamp(this.tired + 0.04, 0, 1);
     if (!c.asleep && !c.on && this.crowded()) return { name: 'space', go: () => this.space() };
     if (!r.behavior) return { name: 'rest', go: () => this.stay() };
+    if (c.yours && r.t - r.rest.t < 15000 && !r.can && !r.wand?.held) return { name: 'rest', go: () => c.rest() }; // your hand is on him: he does not walk off, till it has lain there a while
     if (r.dot && this.free('dot')) add(30, 'dot', () => chase(this));
     if (r.can?.at.has(c)) add(30, 'can', () => dine(this, r.can));
     const cup = r.cups.find(q => r.stands(q) && !r.at(q).length);
     if (cup && this.free('cup'))
       add(
-        2.2 * GAME[c.id].shove * (c.on === cup.on && c.on ? 6 : 1),
+        3.2 * GAME[c.id].shove * (c.on === cup.on && c.on ? 6 : 1),
         'cup',
         () => (r.take(cup, c), shove(this, cup)),
         () => {

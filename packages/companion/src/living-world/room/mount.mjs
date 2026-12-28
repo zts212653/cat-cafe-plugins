@@ -30,6 +30,7 @@ export function mountRoom({ engine, room: { cast, art }, loadImage, reduced = ()
       art: pictures,
       guests: [guest],
       give: (kind, hand) => engine.give(kind, hand),
+      tidy: () => engine.tidy(),
       onSave() {
         if (!laying) touched = true;
         if (!laying) onSave();

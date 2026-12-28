@@ -76,6 +76,29 @@ export function createPainter(R, art, { cupY, card, basketRect, shelfRect, insid
     g.rect(x - 0.13 * w, y + 0.24 * w, 0.26 * w, 0.18 * w);
     g.fill();
   };
+  /** the basket with an arrow into it: everything back */
+  const putBack = (x, y, w) => {
+    const i = art.basket,
+      h = (w * i.height) / i.width;
+    g.globalAlpha = 0.9;
+    g.drawImage(i, x - w / 2, y + 0.5 * w - h, w, h);
+    g.globalAlpha = 1;
+    for (const [colour, width] of [
+      ['#fffaf0', 6],
+      ['#b5552f', 2.6],
+    ]) {
+      g.strokeStyle = colour;
+      g.lineWidth = width;
+      g.lineCap = g.lineJoin = 'round';
+      g.beginPath();
+      g.moveTo(x, y - 0.48 * w);
+      g.lineTo(x, y - 0.08 * w);
+      g.moveTo(x - 0.15 * w, y - 0.22 * w);
+      g.lineTo(x, y - 0.06 * w);
+      g.lineTo(x + 0.15 * w, y - 0.22 * w);
+      g.stroke();
+    }
+  };
   const shadow = (x, y, w, a = 0.16) => {
     g.fillStyle = `rgba(30,22,16,${a})`;
     g.beginPath();
@@ -386,32 +409,42 @@ export function createPainter(R, art, { cupY, card, basketRect, shelfRect, insid
       g.roundRect(k.x, k.y, k.w, k.h, 14);
       g.fill();
       g.stroke();
+      let named = null;
       R.kinds.forEach(([id, name], i) => {
-        const left = k.x + 8 + k.c * (i % R.columns),
+        const left = k.x + 6 + k.c * (i % R.columns),
           top = k.y + 6 + k.row * Math.floor(i / R.columns),
           x = left + k.c / 2,
-          mid = top + 4 + (k.c - 18) / 2,
+          mid = top + k.c / 2,
           out = id === 'fish' ? R.fish.length >= 2 : id === 'cup' ? R.cups.length >= 3 : (id === 'wand' || id === 'mat' || id === 'dot') && !!R[id],
           hot = inside({ x: left, y: top, w: k.c, h: k.row }, R.ptr.x, R.ptr.y);
-        if (hot || out) {
-          g.fillStyle = out ? '#f1dfc3' : '#f8ecd8';
+        if (out) {
+          // it is out already: a dot under it, as the Dock marks what runs
+          g.fillStyle = '#b5552f';
           g.beginPath();
-          g.roundRect(left + 1, top, k.c - 2, k.row - 1, 10);
+          g.arc(x, top + k.row - 4, 2.5, 0, 7);
+          g.fill();
+        }
+        if (hot) {
+          g.fillStyle = '#f3e4ca';
+          g.beginPath();
+          g.roundRect(left + 1, top + 1, k.c - 2, k.row - 2, 9);
           g.fill();
         }
         const words = id === 'home' && R.out ? '叫来玩' : out && id !== 'fish' && id !== 'cup' ? '收' + name : name;
-        if (id === 'home') house(x, mid, k.c - 26);
-        else if (id === 'dot') spot(x, mid, k.c / 52);
-        else if (id === 'box') carton(x, mid, k.c - 24);
+        if (id === 'home') house(x, mid, k.c - 16);
+        else if (id === 'tidy') putBack(x, mid, k.c - 10);
+        else if (id === 'dot') spot(x, mid, k.c / 46);
+        else if (id === 'box') carton(x, mid, k.c - 16);
         else {
           const [a, sx, sy, sw, sh] = icon(id),
-            q = Math.min((k.c - 16) / sw, (k.c - 22) / sh, id === 'ball' ? 0.16 * (k.c / 64) : 9);
+            q = Math.min((k.c - 8) / sw, (k.c - 10) / sh, id === 'ball' ? 0.15 : 9);
           g.globalAlpha = out ? 0.6 : 1;
           if (a) g.drawImage(a, sx, sy, sw, sh, x - (sw * q) / 2, mid - (sh * q) / 2, sw * q, sh * q);
           g.globalAlpha = 1;
         }
-        label(words, x, top + k.row - 11);
+        if (hot) named = [words, x, top - 9];
       });
+      if (named) label(...named, true);
     } else if (R.over && !holding()) {
       const c = R.over;
       label(c.name, c.mid, c.y - c.air - c.box(c.moving ? 'ST' : c.hub).h - 18, true);

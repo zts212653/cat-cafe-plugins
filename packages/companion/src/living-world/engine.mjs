@@ -133,6 +133,8 @@ export function createDirectorEngine({ data, now = () => performance.now(), stan
     if (kind === 'plane') return brain.givePlane();
     return false;
   }
+  /** his toys back into the basket, but not out of his paws */
+  const tidy = () => brain.clearToys();
   /** What he is doing, for window.__xxCat and the browser checks: ready once every atlas is in and he has started. */
   function debug() {
     return { ...brain.info(), ready: brain.ready() && brain.atlases.every(Boolean), room: [view.W, view.H], behavior: e.behaviorEnabled,
@@ -142,7 +144,7 @@ export function createDirectorEngine({ data, now = () => performance.now(), stan
   return Object.assign(e, {
     layout, tick, draw, renderKey, hitRects, anchorRect, menuHit, boxGrip,
     pointerMove, pointerDown, pointerUp, pointerCancel,
-    snapshot, restoreScene, resetScene, setBehaviorEnabled, setHousehold, setSceneFields, give, debug,
+    snapshot, restoreScene, resetScene, setBehaviorEnabled, setHousehold, setSceneFields, give, tidy, debug,
   });
 }
 
