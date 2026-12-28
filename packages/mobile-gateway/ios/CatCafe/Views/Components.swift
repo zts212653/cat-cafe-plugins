@@ -22,6 +22,8 @@ final class AvatarCache {
     @ObservationIgnored private var asked: Set<String> = []
     /// Every avatar asked for since launch, held or not: what `cameBack` asks for again.
     @ObservationIgnored private var known: [String] = []
+    /// The asking-again `cameBack` started: ended when it starts again or the cache is cleared.
+    @ObservationIgnored private var refreshing: Task<Void, Never>?
     @ObservationIgnored private let disk = DiskStore(folder: "CatCafeAvatars")
     /// Bumped by `clear`: what was asked for before is dropped when it arrives.
     @ObservationIgnored private var generation = 0
@@ -64,14 +66,21 @@ final class AvatarCache {
     /// The app came back: every avatar asked for since launch is asked again, one at a time, so the reads the
     /// screens are waiting for go first.
     func cameBack() {
+        refreshing?.cancel()
         asked = []
         let paths = known
-        Task {
-            for path in paths { await load(path) }
+        let generationAsked = generation
+        refreshing = Task { [weak self] in
+            for path in paths {
+                guard let self, !Task.isCancelled, generationAsked == self.generation else { return }
+                await self.load(path)
+            }
         }
     }
 
     func clear() {
+        refreshing?.cancel()
+        refreshing = nil
         generation += 1
         images = [:]
         inFlight = []

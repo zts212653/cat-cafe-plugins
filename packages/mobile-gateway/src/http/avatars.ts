@@ -41,13 +41,13 @@ export async function sipsThumbnail(image: Buffer): Promise<Buffer> {
  * is 404 and the next request tries again.
  *
  * A cat can change its avatar on the desktop, so the phone asks again for one it holds, sending the thumbnail's
- * version (`ETag`) as `If-None-Match`: when it still matches, the answer is 304 with no picture.
+ * version (`ETag`) as `If-None-Match`: when it still matches, the answer is 304 with no picture. A changed avatar
+ * comes with a new address in the cat list, and a thumbnail made from the old one is not served after that.
  */
 export function createAvatarRoute(s: RouteServices) {
-  const thumbnails = new Map<string, { at: number; image: Promise<{ body: Buffer; version: string }> }>();
+  const thumbnails = new Map<string, { at: number; source: string | null | undefined; image: Promise<{ body: Buffer; version: string }> }>();
 
-  async function thumbnail(catId: string): Promise<{ body: Buffer; version: string }> {
-    const path = s.store.cats.get(catId)?.avatar;
+  async function thumbnail(catId: string, path: string | null | undefined): Promise<{ body: Buffer; version: string }> {
     if (!path || !path.startsWith('/') || path.startsWith('//')) throw new Error('no avatar');
     const fromApi = path.startsWith('/api/') || path.startsWith('/uploads/');
     const session = fromApi ? await s.upstream.session().catch(() => null) : null;
@@ -67,9 +67,10 @@ export function createAvatarRoute(s: RouteServices) {
   }
 
   return async function avatar(catId: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const source = s.store.cats.get(catId)?.avatar;
     let entry = thumbnails.get(catId);
-    if (!entry || s.now() - entry.at >= AVATAR_TTL_MS) {
-      const made = { at: s.now(), image: thumbnail(catId) };
+    if (!entry || entry.source !== source || s.now() - entry.at >= AVATAR_TTL_MS) {
+      const made = { at: s.now(), source, image: thumbnail(catId, source) };
       thumbnails.set(catId, made);
       made.image.catch(() => {
         if (thumbnails.get(catId) === made) thumbnails.delete(catId);
@@ -83,7 +84,7 @@ export function createAvatarRoute(s: RouteServices) {
       throw new HttpError(404, 'avatar_not_found', 'No avatar for this cat');
     }
     const kept = { etag: made.version, 'cache-control': 'private, max-age=3600' };
-    if (req.headers['if-none-match'] === made.version) {
+    if (holds(req.headers['if-none-match'], made.version)) {
       res.writeHead(304, kept);
       res.end();
       return;
@@ -91,4 +92,10 @@ export function createAvatarRoute(s: RouteServices) {
     res.writeHead(200, { 'content-type': 'image/png', 'content-length': made.body.length, ...kept });
     res.end(made.body);
   };
+}
+
+/** Whether the phone already holds this version. `If-None-Match` can list several, and a proxy on the way can mark
+ * them weak (`W/"…"`): the picture is the same either way. */
+function holds(header: string | undefined, version: string): boolean {
+  return !!header && header.split(',').some((tag) => tag.trim().replace(/^W\//, '') === version);
 }
