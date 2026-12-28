@@ -686,14 +686,24 @@ export class Mind {
     const c = this.cat,
       mail = this.room.mail;
     if (mail.of(c.id)?.read) return yield* this.read();
+    if (!c.asleep) yield* this.toward();
     if (c.hub === 'ST') yield* c.to('SS');
     yield* c.rest();
+  }
+  /** round to it, when it lies behind him */
+  *toward() {
+    const c = this.cat,
+      s = this.room.mail.side(c);
+    if (!s || s === c.facing) return;
+    yield* c.to('ST', 1.3);
+    yield* c.face(s);
   }
   /** 宪宪 hooks it, pulls it to him and studies it; the others bend down to it */
   *read() {
     const c = this.cat,
       mail = this.room.mail;
     mail.begun(c.id);
+    yield* this.toward();
     if (c.C['fs-draft']) {
       yield* c.to('FS', 1.6);
       yield* c.play('fs-draft', { to: 15 });

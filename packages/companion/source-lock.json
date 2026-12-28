@@ -122,6 +122,10 @@
         "sha256": "7c58f2fec0b0bbed93f24c0345a9bc6e305ae79e49767598e9c26bb5a88366a1"
       },
       {
+        "destination": "assets/skins/room/held.webp",
+        "sha256": "1b717b89d1532569504f9d351c530ec876077836d1ae6d4380c2f5187975a68d"
+      },
+      {
         "destination": "assets/skins/room/mat.webp",
         "sha256": "08672eb4332c705b839a25e43671f6c8a0c9d2712ccf725fa56613d034c53a7b"
       },

@@ -35,7 +35,7 @@ export function createMail(R, { who, onAgain = () => {} }) {
   const more = q => (q.working ? q.letters : Math.max(0, q.letters - 1));
 
   /** before him, on what he stands on, all of it on the screen */
-  function place(c, off = LIES) {
+  function place(c, off = LIES, lain = null) {
     const half = wide() / 2,
       k = c.guest ? R.S / 328 : c.k,
       ahead = off * k * c.facing;
@@ -47,8 +47,10 @@ export function createMail(R, { who, onAgain = () => {} }) {
     }
     const sheet = c.sheet, // 小导演's own sheet lies on that side: on the other
       taken = x => sheet && x + half > sheet[0] && x - half < sheet[1];
-    let x = c.x + ahead;
-    if (x < lo - half || x > hi + half || taken(x)) x = c.x - ahead;
+    const can = x => x >= lo - half && x <= hi + half && !taken(x),
+      // it stays on the side it lies on, whichever way he looks; 小导演 gets it behind him, before him he lays his own sheet
+      sides = lain == null ? (c.guest ? [-1, 1] : [1, -1]) : [Math.sign((lain - c.x) * c.facing) || 1, -Math.sign((lain - c.x) * c.facing) || -1],
+      x = c.x + ahead * (sides.find(s => can(c.x + s * ahead)) ?? sides[0]);
     return { x: clamp(x, lo, Math.max(lo, hi)), y: c.y, on: c.on || null };
   }
   /** it comes out of your hand, or from over him while your hand is not on the screen */
@@ -136,12 +138,13 @@ export function createMail(R, { who, onAgain = () => {} }) {
           const drag = !c.guest && c.clip === 'fs-draft' && m.kind === 'work' && c.busy === 'mail' ? pull(c, m) : null;
           if (drag != null) m.x = c.x + c.facing * drag * c.k;
           else if (settled(c) && c.busy !== 'mail-read') {
-            const b = place(c, m.off);
+            const b = place(c, m.off, m.x);
             if (Math.abs(b.x - m.x) > 0.3 * S || Math.abs(b.y - m.y) > 0.3 * S || b.on !== m.on) go(m, R.still ? 'lies' : 'hop', R.still ? b : { from: { x: m.x, y: m.y }, to: b });
           }
         }
       } else if (m.phase === 'crumple') {
         if (m.t >= 260) go(m, 'roll', { kind: 'ball', from: { x: m.x, y: m.y - radius() }, to: corner(q, c), on: null, stamped: null });
+        if (m.phase === 'roll') m.floor = m.to.y;
       } else if (m.phase === 'roll') {
         // down first, if it is up in the air, and then away over the floor
         const drop = Math.max(0, m.to.y - radius() - m.from.y),
@@ -197,6 +200,11 @@ export function createMail(R, { who, onAgain = () => {} }) {
     opened(id, off) {
       const m = own(id);
       if (m?.kind === 'work') Object.assign(m, { open: true, off: off ?? m.off });
+    },
+    /** which way he looks to have it before him: 1, -1, or 0 while nothing lies there */
+    side(c) {
+      const m = own(c.id);
+      return m && m.phase === 'lies' ? Math.sign(m.x - c.x) : 0;
     },
     begun(id) {
       const m = own(id);

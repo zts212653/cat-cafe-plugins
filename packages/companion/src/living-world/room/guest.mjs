@@ -82,6 +82,10 @@ export function createGuest(engine) {
     /** into your hand, and out of it: he falls from there */
     lift: () => brain.lift(),
     setDown: (x, y) => brain.setDown(x, y),
+    /** let go in the air, until he lands: where his feet are */
+    get falling() {
+      return brain.falling() ? { x: cat.fx, y: cat.fy } : null;
+    },
     /** he is on his way as long as his place on the floor changes */
     step(dt) {
       const d = Math.abs(cat.fx - at);

@@ -136,10 +136,11 @@ export function mountRoom({ engine, room: { cast, art }, loadImage, reduced = ()
       const id = BODY[body],
         c = id !== guest.id ? room.cats.find(q => q.id === id) : engine.brain.ready() && !guest.away ? guest : null;
       if (!c) return null;
-      const r = c.rect();
-      if (c.held) return { ...r, head: c.held.head, foot: r.x + r.w / 2, held: true };
+      const r = c.falling ? room.held.fallRect(c.falling) : c.rect(),
+        up = 0.08 * room.S; // his hair stands up in your hand
+      if (c.held) return { ...r, y: r.y - up, h: r.h + up, head: c.held.head, foot: r.x + r.w / 2, quick: true };
       const u = headIn(id, c.frame);
-      return { ...r, head: r.x + r.w * (c.facing > 0 ? u : 1 - u), foot: c.x };
+      return { ...r, head: r.x + r.w * (c.facing > 0 ? u : 1 - u), foot: c.x, quick: !!(c.falling || c.fly?.fall) };
     },
     /** whose drawing is under this place */
     who(x, y) {

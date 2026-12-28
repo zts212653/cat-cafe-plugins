@@ -7,10 +7,10 @@ from PIL import Image
 
 SIZE = 340
 CATS = {
-    'dd': ('director', {'scruff': ((87, 234), 1.38, .52), 'hug': ((195, 690), 1.52, .39)}),
+    'dd': ('director', {'scruff': ((87, 234), 1.38, .52), 'hug': ((275, 674), 1.41, .48)}),
     'xx': ('xianxian', {'scruff': ((121, 232), 1.44, .57), 'hug': ((205, 690), 1.48, .42)}),
     'yy': ('yanyan', {'scruff': ((100, 251), 1.42, .53), 'hug': ((200, 658), 1.58, .39)}),
-    'ss': ('naigai', {'scruff': ((80, 264), 1.33, .45), 'hug': ((167, 749), 1.41, .37)}),
+    'ss': ('naigai', {'scruff': ((80, 264), 1.34, .46), 'hug': ((260, 750), 1.21, .43)}),
 }
 sheet, x, table = Image.new('RGBA', (1600, SIZE)), 0, {}
 for cat, (name, poses) in CATS.items():

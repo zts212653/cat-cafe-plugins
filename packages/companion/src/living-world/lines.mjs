@@ -12,7 +12,7 @@ const GAP = 10,
   CLEAR = 10, // between two of them, and from a face: a tail (9) has its place there
   FACE = 0.6, // so far down from his top another cat is not to be covered
   TAIL = 14, // how near a corner its tail may stand
-  STICKER = { size: 0.7, aside: 0.69, down: 0.2 }; // of a standing cat: how big, how far from the middle of his head, how far under its top
+  STICKER = { size: 1, aside: 0.78, down: 0.3 }; // of a standing cat: how big, how far from the middle of his head, how far under its top
 
 /** where(who): his rect in window px, the x of his head and of the place he stands on, or null when he is not to be seen; bodies: all there can be.
  * open(): opens the conversation; true when it did. */
@@ -64,7 +64,7 @@ export function createLines({ doc, root, bodies, where, open }) {
     l.size ??= { w: l.el.offsetWidth, h: l.el.offsetHeight };
     // it walks with him, and turns softly as his head does
     const { w, h } = l.size,
-      k = at.held ? 1 : 1 - Math.exp(-dt / 160); // in your hand it is right with him
+      k = at.quick ? 1 : 1 - Math.exp(-dt / 160); // in your hand and out of it, it is right with him
     l.lean = l.lean === undefined ? at.head - at.foot : l.lean + (at.head - at.foot - l.lean) * k;
     const head = at.foot + l.lean,
       x = Math.round(within(head - w / 2, EDGE, W - EDGE - w)),
@@ -98,11 +98,11 @@ export function createLines({ doc, root, bodies, where, open }) {
     if (l.pic) l.pic.hidden = !on;
     l.spot = null;
     if (!on) return;
-    const size = Math.round(within(STICKER.size * S, 48, 120)),
+    const size = Math.round(within(STICKER.size * S, 72, 132)),
       others = bodies.filter(id => id !== l.who).map(where).filter(Boolean).map(r => ({ ...r, h: r.h * FACE })),
       own = l.rect,
       all = [...taken.filter(q => q !== l.box), ...others],
-      y = Math.round(within(l.top + STICKER.down * S - size / 2, l.above ? EDGE : own.y + own.height - 6, H - EDGE - size)),
+      y = Math.round(within(l.top + STICKER.down * S - size / 2, own.y + own.height - 8, H - EDGE - size)), // never on his words
       at = d => Math.round(l.head + d * Math.max(STICKER.aside * S, size * 0.8) - size / 2),
       fits = d => at(d) >= EDGE && at(d) + size <= W - EDGE;
     const d = [l.side, 1, -1].find(q => q && fits(q) && !hit(at(q), y, size, size, all)) ?? [1, -1].find(fits) ?? 1;

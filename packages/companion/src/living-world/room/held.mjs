@@ -7,17 +7,26 @@ import { HELD } from './held-table.mjs';
 
 export const LONG = 280; // a press that lasts so long lifts him; one that moves, at once
 const AWAY = 600000, // so long nobody goes back to where he was in your way
-  SWING = { scruff: 0.55, hug: 0.2 };
+  SWING = { scruff: 0.24, hug: 0.2 };
 
 /** art(): the sheet with the eight drawings */
 export function createHeld(R, art) {
-  let now = null;
+  let now = null,
+    last = null; // as 小导演 left your hand: so he falls, till his own drawing lands
   const away = [];
-  function pose() {
-    const { c, how } = now,
+  function pose({ c, how } = now) {
+    const
       t = HELD[c.id][how],
       h = t.tall * c.tall;
     return { t, s: h / t.tile[3], w: (h * t.tile[2]) / t.tile[3], h };
+  }
+  function paint(g, i, { t, s, w, h }, x, y, a, facing) {
+    g.save();
+    g.translate(x, y);
+    g.rotate(a);
+    g.scale(facing, 1);
+    g.drawImage(i, ...t.tile, -t.grip[0] * s, -t.grip[1] * s, w, h);
+    g.restore();
   }
   const held = {
     get cat() {
@@ -65,13 +74,18 @@ export function createHeld(R, art) {
       if (!now) return;
       const i = art();
       if (!i) return;
-      const { t, s, w, h } = pose();
-      g.save();
-      g.translate(now.x, now.y);
-      g.rotate(now.a);
-      g.scale(now.facing, 1);
-      g.drawImage(i, ...t.tile, -t.grip[0] * s, -t.grip[1] * s, w, h);
-      g.restore();
+      paint(g, i, pose(), now.x, now.y, now.a, now.facing);
+    },
+    /** 小导演 on his way down, his feet there */
+    fallRect({ x, y }) {
+      const { t, s, w, h } = pose(last),
+        u = last.facing > 0 ? t.grip[0] * s : w - t.grip[0] * s;
+      return { x: x - u, y: y - h, w, h };
+    },
+    fall(g, { x, y }) {
+      const i = art(),
+        p = i && last && pose(last);
+      if (p) paint(g, i, p, x, y - p.h + p.t.grip[1] * p.s, 0, last.facing);
     },
     /** out of your hand: where his feet are, and whom you had */
     drop() {
@@ -80,6 +94,7 @@ export function createHeld(R, art) {
         r = held.rect,
         at = { c, x: clamp(now.x, 0, R.W), y: Math.min(r.y + r.h, R.B), was };
       c.held = null;
+      last = now;
       now = null;
       return at;
     },

@@ -194,7 +194,7 @@ button:disabled { opacity: .45; cursor: default; }
 .gang-file[data-failed="true"] { border-color: var(--desktop-danger); }
 #menu .gang-file button { position: absolute; top: -5px; right: -5px; width: 18px; height: 18px; min-height: 0; padding: 0; justify-content: center; border: 1px solid var(--desktop-line-strong); border-radius: 50%; background: var(--desktop-paper); color: var(--desktop-ink); font-size: 13px; line-height: 1; }
 #menu #gang-more { margin-right: -8px; }
-#gang-message { min-width: 0; flex: 1; height: 28px; border: 0; background: none; color: inherit; font: inherit; }
+#gang-message { min-width: 0; flex: 1; height: 28px; border: 0; background: none; color: inherit; font: inherit; text-overflow: ellipsis; }
 #gang-message:focus-visible { outline: none; }
 #menu .gang-choose { min-height: 32px; justify-content: center; }
 #menu[data-gang] { width: 326px; padding: 10px; }

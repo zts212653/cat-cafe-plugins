@@ -252,7 +252,6 @@ export function createPainter(R, art, { cupY, card, basketRect, shelfRect, insid
     g.arc(x, y, 1.8 * u, 0, 7);
     g.fill();
   }
-  /** drawn as far as it is to be seen now (room.mjs wayOut) */
   /** what you wrote to them (mail.mjs): a letter with a paw print on it, his open sheet, a paper ball */
   const print = (x, y, w, u) => {
     // stamped: down on it from above
@@ -300,7 +299,7 @@ export function createPainter(R, art, { cupY, card, basketRect, shelfRect, insid
       r = R.mail.radius(),
       see = m.kind === 'ball' ? 1 : (cat?.see ?? 1),
       ball = (x, y, k = 1, a = 0) => {
-        shadow(x, y + r - 1, r * 0.9, 0.16);
+        shadow(x, (m.floor ?? y + r) - 1, r * 0.9, 0.16); // on the floor, however high it bounces
         sheet('ball', x, y, 2 * r, a, k, k);
       };
     g.save();
@@ -311,17 +310,18 @@ export function createPainter(R, art, { cupY, card, basketRect, shelfRect, insid
       ball(m.x + j, m.y - r - q * 0.3 * R.S, 1 - 0.6 * q, m.r);
     } else {
       const flat = m.phase === 'fly' || m.phase === 'hop' ? 0 : up,
-        p = m.phase === 'crumple' ? Math.min(1, m.t / 260) : 0;
+        p = m.phase === 'crumple' ? Math.min(1, m.t / 260) : 0,
+        out = cat && m.x < cat.x ? -1 : 1; // the side of it away from him: there the print and the number are not on his face
       if (p < 1) {
         g.globalAlpha = see * m.alpha * (1 - p);
         if (flat) shadow(m.x, m.y - 1, w * 0.46, 0.1);
         // the ones that wait behind it
-        if (more && !p) sheet('letter', m.x + w * 0.2, m.y - flat - w * 0.16, w * 0.86, 0.1);
+        if (more && !p) sheet('letter', m.x + out * w * 0.2, m.y - flat - w * 0.16, w * 0.86, out * 0.1);
         const kind = m.open ? 'draft' : 'letter',
           x = m.x,
           y = m.y - flat;
         sheet(kind, x, y, w, m.r + p * 0.5, m.s * (1 + m.squash) * (1 - 0.65 * p), m.s * (1 - m.squash) * (1 - 0.5 * p));
-        if (m.stamped != null && !p) print(x - w * 0.36, y - w * 0.24, w * 0.56, m.stamped / R.mail.STAMP);
+        if (m.stamped != null && !p) print(x + out * w * (m.open ? 0.46 : 0.34), y - w * (m.open ? 0.3 : 0.22), w * (m.open ? 0.4 : 0.52), m.stamped / R.mail.STAMP);
         const n = more + (m.kind === 'sealed' ? 1 : 0);
         if (more && n > 1 && !p) {
           g.font = '600 12px system-ui, sans-serif';
@@ -329,10 +329,10 @@ export function createPainter(R, art, { cupY, card, basketRect, shelfRect, insid
           g.textBaseline = 'middle';
           g.fillStyle = '#b05f45';
           g.beginPath();
-          g.arc(x + w * 0.56, y - w * 0.4, 9, 0, 7);
+          g.arc(x + out * w * 0.5, y + w * 0.2, 9, 0, 7);
           g.fill();
           g.fillStyle = '#fff';
-          g.fillText(String(Math.min(9, n)), x + w * 0.56, y - w * 0.4 + 0.5);
+          g.fillText(String(Math.min(9, n)), x + out * w * 0.5, y + w * 0.2 + 0.5);
         }
       }
       if (p) {
@@ -344,6 +344,7 @@ export function createPainter(R, art, { cupY, card, basketRect, shelfRect, insid
   }
   /** where it is drawn: before everything while it is on its way, else just behind his paws */
   const flying = m => m.phase === 'fly' || m.phase === 'hop' || m.kind === 'ball' || m.phase === 'crumple';
+  /** drawn as far as it is to be seen now (room.mjs wayOut) */
   const at = (o, f) => {
     if (o.see === 0) return;
     g.globalAlpha = o.see ?? 1;
@@ -471,6 +472,11 @@ export function createPainter(R, art, { cupY, card, basketRect, shelfRect, insid
     if (R.wand?.ptr) drawWand();
     for (const o of R.cups) if (o.hand) drawCup(o);
     R.mail.items.filter(({ m }) => flying(m)).forEach(drawMail);
+    const falling = R.guests[0]?.falling;
+    if (falling) {
+      shadow(falling.x, R.B, 0.26 * R.S, 0.1);
+      R.held.fall(g, falling);
+    }
     if (R.held.cat) {
       const r = R.held.rect;
       g.globalAlpha = 1;

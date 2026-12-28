@@ -823,7 +823,7 @@ function idleAct(hub, from) {
   // a stay always ends: one that began where a play left him, on his way somewhere, had no end yet (he never moved on again)
   else if (S.behavior && I.relocateAt === Infinity) I.relocateAt = S.simT + rr(RELOCATE_MS[0], RELOCATE_MS[1]);
   const free = S.behavior && !onVisit();
-  if (free && cat.seg === 'floorL' && onLetter(cat.fx) && elsewhere().length) I.relocateAt = S.simT;   // a play or a hop down had left him on it
+  if (free && cat.seg === 'floorL' && (onLetter(cat.fx) || shuns(cat.fx)) && elsewhere().length) I.relocateAt = S.simT;   // a play or a hop down had left him on it, or where you want nobody
   const fromLoop = from && C[from] && (C[from].kind === 'hub' || C[from].kind === 'idle');
   if (S.behavior && S.simT >= I.relocateAt && (hub === 'FS' || hub === 'SS')) { relocate(); return decide(hub, from); }
   const r = rnd(), long = fromLoop && S.sits === hub && satThrough(hub), draftDue = DRAFT && I.draft && !I.drafted;
@@ -3083,9 +3083,10 @@ function setDown(x, y) {
   goIdleAt(floorSpotNear(cat.fx));
   if (!D || reduced() || fl.y - y < 0.1 * S.size) { cat.act = 'idle'; return; }
   cat.fy = y; cat.seg = null; cat.goalVer = S.goalVer;
-  cat.wall = { side: 1, to: 'floorL', shimmy: 0, fetch: false, x0: cat.fx, y0: y, run: null, off: null, drop: { line: 'floorL' }, down: false };
+  cat.wall = { side: 1, to: 'floorL', shimmy: 0, fetch: false, x0: cat.fx, y0: y, run: null, off: null, drop: { line: 'floorL', hand: true }, down: false };
   play('hang-drop', D.release);
 }
+const falling = () => !!cat.wall?.drop?.hand && cat.i < C['hang-drop'].landing;   // out of your hand: the room draws him as you held him (held.mjs)
 
 // ---------------------------------------------------------------- your pointer (the body window forwards every move)
 // A press on him is your hand (pointerRules: held or stroked, petting or the beret); a short one is a click, which the
@@ -3218,7 +3219,7 @@ return {
   ready: () => ready() && started, catRect, frame: curFrame, catHit: (x, y) => catHit(x, y) || thingHit(x, y), thingRect, settled, restHub, boxGeom, boxHit, boxHeld: () => !!boxDrag,
   pointerMove, pointerDown, pointerUp, pointerCancel, releaseBox,
   takes: (x, y, him = true) => ready() && started && !!(ballHit(x, y) || (him && catHit(x, y)) || thingHit(x, y) || boxHit(x, y)),
-  lift, setDown, setHands(on, avoid) { lifts = on; shuns = avoid; },
+  lift, setDown, falling, setHands(on, avoid) { lifts = on; shuns = avoid; },
   callTo, clearToys, goHome, atHome, giveBall, handBall, giveDraft, giveBox, givePlane,
   sceneState, restoreScene, resetScene,
   // off: no moving on, and what this stint was going to hold (his sheet, the ball, settling in, a groom) is dropped unless

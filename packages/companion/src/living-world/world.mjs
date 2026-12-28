@@ -95,7 +95,7 @@ export function mount(canvas, host, { data, atlasUrls, room: others, lines: line
     const key = room ? `${engine.renderKey()}|${room.key()}` : engine.renderKey();
     if (key === shownKey) return;
     shownKey = key;
-    engine.draw(context, room ? { behind: room.back, see: room.guest.held ? 0 : room.guest.see } : undefined);
+    engine.draw(context, room ? { behind: room.back, see: room.guest.held || room.guest.falling ? 0 : room.guest.see } : undefined);
     room?.front(context);
   }
   function publish() {
