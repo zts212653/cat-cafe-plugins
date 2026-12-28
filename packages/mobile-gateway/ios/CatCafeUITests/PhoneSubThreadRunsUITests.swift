@@ -1,7 +1,7 @@
 import XCTest
 
 /// What runs in the sub-threads, told apart as on Home's "Happening now" (F124): a cat at work, a command on its own, one
-/// to look at — on the strip under the header, in the sheet's rows and on the slip of an approved card.
+/// to look at — on the strip under the header, on the map and list it opens and on the slip of an approved card.
 ///
 ///   python3 DevMock/mock_gateway.py
 ///   TEST_RUNNER_CATCAFE_PAIR_LINK='catcafe://pair?...' xcodebuild test -only-testing:CatCafeUITests/PhoneSubThreadRunsUITests ...
@@ -64,6 +64,14 @@ final class PhoneSubThreadRunsUITests: XCTestCase {
         try shot("sub-threads-strip-\(language)")
 
         app.buttons["childrenRow"].firstMatch.tap()
+        // What runs is on the map first, in the same order; the rest of it is on the full list.
+        let onMap = ["thread_demo_silent", "thread_demo_reconnect", "thread_demo_command", "thread_demo_avatars"].map { app.buttons["row-\($0)"] }
+        XCTAssertTrue(onMap[0].waitForExistence(timeout: 12))
+        sleep(1)
+        XCTAssertEqual(onMap.map(\.frame.midY), onMap.map(\.frame.midY).sorted())
+        XCTAssertGreaterThan(try violet(onMap[2]), 20, "its star has the colour of a command")
+        try shot("sub-threads-map-\(language)")
+        app.buttons["childrenAll"].tap()
         for words in strip.dropFirst() { waitForLabel(element("childrenRuns"), containing: words) }
         // The sheet has room for the count whole; cut to "1…", the strip shows about a third of its colour.
         XCTAssertGreaterThan(inStrip * 10, try violet(element("childrenRuns")) * 7, "the strip does not cut the count of commands short")
@@ -100,6 +108,8 @@ final class PhoneSubThreadRunsUITests: XCTestCase {
         _ = try XCTUnwrap(mock.call("POST", "dev/dispatch-slip", body: [:]) as? [String: Any])
         element("star-thread_demo_main").tap()
         let status = element("dispatchSlipStatus-thread_demo_slip_run")
+        // A phone that kept this conversation shows it as it was first; the slips come a moment later.
+        _ = status.waitForExistence(timeout: 12)
         for _ in 0..<8 where !(status.exists && status.isHittable && status.frame.minY > 220) { app.swipeDown(velocity: .slow) }
         waitForLabel(status, containing: "在做")
         XCTAssertEqual(try violet(status), 0, "a cat at work keeps its own colour")

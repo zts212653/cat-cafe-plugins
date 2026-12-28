@@ -68,11 +68,19 @@ export interface Conversation {
   readonly isGeneral?: boolean;
   /** Left out when nothing runs in it, or the host does not say. */
   readonly run?: ConversationRun;
+  /** The conversation it was opened from; said only on a list of sub-threads. */
+  readonly parentId?: string | null;
 }
 
 /** What runs in a conversation, as the host judged it (thread-run.ts): a cat at work, a command on its own, or one to look at. */
 export interface ConversationRun extends Omit<ThreadRun, 'catIds'> {
   readonly cats: readonly CatRef[];
+}
+
+/** The conversation another one was opened from: where the way back up leads. */
+export interface ConversationParent {
+  readonly id: string;
+  readonly title: string;
 }
 
 export interface ChildrenSummary {
@@ -81,6 +89,17 @@ export interface ChildrenSummary {
   readonly running: number;
   /** The same split by what runs in them; left out from a host that does not say. */
   readonly runs?: Readonly<Record<RunKind, number>>;
+}
+
+/** `GET /v1/conversations/:id/children`: what was opened from a conversation, and its place in the family. */
+export interface FamilyResponse extends ChildrenSummary {
+  readonly conversationId: string;
+  /** All the way down; `parentId` says which of them, or which conversation, opened each one. */
+  readonly conversations: readonly Conversation[];
+  /** The conversation this one was opened from; `null` at the top. */
+  readonly parent: Conversation | null;
+  /** The parent's other direct sub-threads, what runs first, a dozen at most. */
+  readonly siblings: readonly Conversation[];
 }
 
 export type ConversationSlot = { readonly kind: 'conversation' } & Conversation;

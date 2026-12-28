@@ -7,8 +7,10 @@ import type {
   CatRef,
   ChildrenSummary,
   Conversation,
+  ConversationParent,
   ConversationRun,
   ConversationStatus,
+  FamilyResponse,
   GroupSlot,
   Home,
   MentionCat,
@@ -22,6 +24,8 @@ import { composeStatus, conversationStatusWithCat } from './status.js';
 import { RUN_KINDS, type RunKind } from './thread-run.js';
 
 const UNTITLED = '未命名对话';
+/** As many of a parent's other sub-threads as the map of a family has room for as dots. */
+const FAMILY_SIBLINGS = 12;
 
 /** A cat is at work in it: something under it runs, or its own cat is thinking, working or replying. */
 const ACTIVE: ReadonlySet<string> = new Set(['thinking', 'working', 'replying']);
@@ -375,6 +379,13 @@ export class Presenter {
     return { group: { id: `group:${groupId}`, name: this.groupName(groupId), conversationCount: members.length }, conversations };
   }
 
+  /** The conversation this one was opened from, one level up; null at the top, and when that one is deleted or not listed. */
+  parent(threadId: string): ConversationParent | null {
+    const parentId = this.store.threads.get(threadId)?.parentId;
+    const parent = parentId && parentId !== threadId ? this.store.threads.get(parentId) : undefined;
+    return parent ? { id: parent.id, title: parent.title?.trim() || UNTITLED } : null;
+  }
+
   /** How many conversations opened from this one, all the way down, run what. `runs` only from a host that says. */
   childrenSummary(threadId: string, ids: readonly string[] = descendantsOf(this.index, threadId)): ChildrenSummary {
     const { threadRuns } = this.store;
@@ -394,18 +405,27 @@ export class Presenter {
     return kind ? RUN_KINDS.indexOf(kind) : RUN_KINDS.length;
   }
 
-  /** Everything opened from this conversation, all the way down: by what runs in it (`#runRank`), then newest. */
-  children(threadId: string): ChildrenSummary & { conversationId: string; conversations: Conversation[] } {
-    const ids = descendantsOf(this.index, threadId);
-    const conversations = ids
-      .map((id) => this.conversation(id))
-      .sort(
-        (a, b) =>
-          this.#runRank(a.id) - this.#runRank(b.id) ||
-          (this.index.byId.get(b.id)?.lastActiveAt ?? 0) - (this.index.byId.get(a.id)?.lastActiveAt ?? 0) ||
-          a.id.localeCompare(b.id),
-      );
-    return { conversationId: threadId, ...this.childrenSummary(threadId, ids), conversations };
+  /** By what runs in it (`#runRank`), then newest. */
+  #byRun = (a: string, b: string): number =>
+    this.#runRank(a) - this.#runRank(b) ||
+    (this.index.byId.get(b)?.lastActiveAt ?? 0) - (this.index.byId.get(a)?.lastActiveAt ?? 0) ||
+    a.localeCompare(b);
+
+  /**
+   * Everything opened from this conversation, all the way down, and for the map of its family the one it was opened from
+   * and that one's other direct sub-threads (as many as the map has dots for). A sub-thread says which one opened it.
+   */
+  children(threadId: string): FamilyResponse {
+    const ids = descendantsOf(this.index, threadId).sort(this.#byRun);
+    const parentId = this.parent(threadId)?.id;
+    const beside = parentId ? [...(this.index.children.get(parentId) ?? [])].filter((id) => id !== threadId) : [];
+    return {
+      conversationId: threadId,
+      ...this.childrenSummary(threadId, ids),
+      conversations: ids.map((id) => ({ ...this.conversation(id), parentId: this.store.threads.get(id)?.parentId ?? null })),
+      parent: parentId ? this.conversation(parentId) : null,
+      siblings: beside.sort(this.#byRun).slice(0, FAMILY_SIBLINGS).map((id) => this.conversation(id)),
+    };
   }
 
   /** Second layer "全部": every conversation, most recently active first, optionally filtered by `q` and paged by offset cursor. */

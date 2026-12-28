@@ -133,10 +133,22 @@ final class FixtureTests: XCTestCase {
         XCTAssertEqual(group.latest.status, thinking)
     }
 
+    func testASubThreadNamesTheConversationItWasOpenedFrom() throws {
+        var wire = try XCTUnwrap(JSONSerialization.jsonObject(with: Fixtures.data("conversation.json")) as? [String: Any])
+        wire["parent"] = ["id": "thread_demo_up", "title": "Launch week"]
+        let detail = try decoder.decode(ConversationDetail.self, from: JSONSerialization.data(withJSONObject: wire))
+        XCTAssertEqual(detail.parent, ConversationParent(id: "thread_demo_up", title: "Launch week"))
+        XCTAssertEqual(try decoder.decode(ConversationDetail.self, from: JSONEncoder().encode(detail)).parent, detail.parent, "kept on this phone")
+
+        wire["parent"] = nil
+        XCTAssertNil(try decoder.decode(ConversationDetail.self, from: JSONSerialization.data(withJSONObject: wire)).parent, "a gateway that does not say")
+    }
+
     func testLeadConversationDecodesWithEarlierPartsCardsAndQuote() throws {
         let detail = try decoder.decode(ConversationDetail.self, from: Fixtures.data("conversation.json"))
         XCTAssertEqual(detail.conversation.id, "thread_demo_main")
         XCTAssertEqual(detail.conversation.presentation, .lead)
+        XCTAssertNil(detail.parent, "the top of the tree")
         XCTAssertEqual(detail.children, ChildrenSummary(total: 71, running: 6, runs: ThreadRunCounts(needsLook: 1, working: 3, jobs: 2)))
         XCTAssertTrue(detail.hasMore)
         XCTAssertEqual(detail.messages.map(\.author.kind), [.cat, .user, .cat])

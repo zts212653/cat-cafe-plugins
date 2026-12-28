@@ -89,8 +89,10 @@ final class PhoneV6PolishUITests: XCTestCase {
         sleep(1)
         shot("polish-04-subthreads-header")
 
-        // Open sheet and confirm sheet title uses 「子对话」.
+        // Open the full list and confirm its title uses 「子对话」.
         childrenRow.tap()
+        must(app.buttons["childrenAll"], 6, tag: "family-map")
+        app.buttons["childrenAll"].tap()
         let childrenDone = app.buttons["childrenDone"]
         must(childrenDone, 6, tag: "children-sheet")
         XCTAssertTrue(

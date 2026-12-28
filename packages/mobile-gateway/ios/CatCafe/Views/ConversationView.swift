@@ -50,6 +50,8 @@ struct ConversationScreen: View {
     /// These layouts present the same group conversation. Neither applies a single-cat filter.
     @State private var showOriginal = false
     @State private var afterSheet: Route?
+    /// Up the family once its sheet has gone: that may lead back to a screen under this one.
+    @State private var upAfterSheet: ConversationParent?
     /// Scroll observations feed read receipts, paging and auto-follow. None of
     /// them draws a row. Publishing them back into the layout that produced them
     /// can keep the lazy stack resizing while scrolling to an older message.
@@ -207,10 +209,15 @@ struct ConversationScreen: View {
             return url.scheme == "http" || url.scheme == "https" ? .systemAction : .discarded
         })
         .sheet(isPresented: $showChildren, onDismiss: pushAfterSheet) {
-            ChildrenSheet(parentId: store.id, summary: store.children) { picked in
-                app.seed(picked)
-                afterSheet = .conversation(id: picked.id, focusMessageId: nil)
-                showChildren = false
+            if let conversation = store.conversation {
+                FamilySheet(conversation: conversation, parent: store.parent, summary: store.children) { picked in
+                    app.seed(picked)
+                    afterSheet = .conversation(id: picked.id, focusMessageId: nil)
+                    showChildren = false
+                } onParent: { parent in
+                    upAfterSheet = parent
+                    showChildren = false
+                }
             }
         }
         .sheet(item: $openSubagents) { SubagentsSheet(target: $0, store: store) }
@@ -294,6 +301,11 @@ struct ConversationScreen: View {
     }
 
     private func pushAfterSheet() {
+        if let parent = upAfterSheet {
+            upAfterSheet = nil
+            app.open(parent: parent)
+            return
+        }
         guard let next = afterSheet else { return }
         afterSheet = nil
         app.path.append(next)
@@ -375,11 +387,7 @@ struct ConversationScreen: View {
                         withAnimation(.easeOut(duration: 0.2)) { showOriginal.toggle() }
                     }
                 }
-                if let children = store.children, children.total > 0 {
-                    Button(app.todo.childrenLabel(children), systemImage: "arrow.turn.down.right") {
-                        showChildren = true
-                    }
-                }
+                familyMenuItem
                 Button(app.todo.t("headerCountsCopy.tasks"), systemImage: "checklist") {
                     composerFocused = false
                     showTasks = true
@@ -460,11 +468,7 @@ struct ConversationScreen: View {
                     Task { await app.setGeneral(conv) }
                 }
             }
-            if let children = store.children, children.total > 0 {
-                Button(app.todo.childrenLabel(children), systemImage: "arrow.turn.down.right") {
-                    showChildren = true
-                }
-            }
+            familyMenuItem
             if isLead {
                 Button(nextLayoutTitle, systemImage: "text.alignleft") {
                     withAnimation(.easeOut(duration: 0.2)) { showOriginal.toggle() }
@@ -546,6 +550,7 @@ struct ConversationScreen: View {
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 if isLead { originalToggle }
+                if !hasSubThreads, let parent = store.parent { wayUp(from: parent) }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, isLead ? 5 : 7)
@@ -578,12 +583,40 @@ struct ConversationScreen: View {
         .accessibilityIdentifier("originalToggle")
     }
 
+    private var hasSubThreads: Bool { (store.children?.total ?? 0) > 0 }
+
+    private func showFamily() {
+        composerFocused = false
+        showChildren = true
+    }
+
+    /// A conversation that opened none has no line of its own for them, only the planet, for the way back up.
+    private func wayUp(from parent: ConversationParent) -> some View {
+        Button(action: showFamily) {
+            FamilyGlyph()
+                .foregroundStyle(Palette.muted)
+                .padding(.vertical, -4)
+                .padding(.leading, 12)
+                .contentShape(Rectangle().inset(by: -12))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(app.todo.t("headerCountsCopy.openedFrom", args: [.string(parent.title)]))
+        .accessibilityIdentifier("familyButton")
+    }
+
+    @ViewBuilder private var familyMenuItem: some View {
+        let words = store.children.flatMap { $0.total > 0 ? app.todo.childrenLabel($0) : nil }
+            ?? store.parent.map { app.todo.t("headerCountsCopy.openedFrom", args: [.string($0.title)]) }
+        if let words {
+            Button(action: showFamily) { Label { Text(words) } icon: { FamilyGlyph.menuImage } }
+        }
+    }
+
     @ViewBuilder private var childrenRow: some View {
         if let children = store.children, children.total > 0 {
-            Button { showChildren = true } label: {
+            Button { showFamily() } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "arrow.turn.down.right")
-                        .font(.footnote.weight(.medium))
+                    FamilyGlyph()
                     ThreadRunSummary(children: children)
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right")

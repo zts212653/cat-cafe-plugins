@@ -8396,6 +8396,183 @@
         ]
       }
     },
+    "headerCountsCopy.allSubThreads": {
+      "parameters": [
+        "total"
+      ],
+      "zh": {
+        "op": "if",
+        "test": {
+          "op": "binary",
+          "kind": "===",
+          "left": {
+            "op": "arg",
+            "index": 0
+          },
+          "right": {
+            "op": "literal",
+            "value": 1
+          }
+        },
+        "yes": {
+          "op": "literal",
+          "value": "1 sub-thread"
+        },
+        "no": {
+          "op": "concat",
+          "args": [
+            {
+              "op": "literal",
+              "value": "All "
+            },
+            {
+              "op": "arg",
+              "index": 0
+            },
+            {
+              "op": "literal",
+              "value": " sub-threads"
+            }
+          ]
+        }
+      },
+      "en": {
+        "op": "if",
+        "test": {
+          "op": "binary",
+          "kind": "===",
+          "left": {
+            "op": "arg",
+            "index": 0
+          },
+          "right": {
+            "op": "literal",
+            "value": 1
+          }
+        },
+        "yes": {
+          "op": "literal",
+          "value": "1 sub-thread"
+        },
+        "no": {
+          "op": "concat",
+          "args": [
+            {
+              "op": "literal",
+              "value": "All "
+            },
+            {
+              "op": "arg",
+              "index": 0
+            },
+            {
+              "op": "literal",
+              "value": " sub-threads"
+            }
+          ]
+        }
+      }
+    },
+    "headerCountsCopy.backTo": {
+      "parameters": [
+        "name"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Back to "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Back to "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      }
+    },
+    "headerCountsCopy.backToMap": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "Back to the map"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Back to the map"
+      }
+    },
+    "headerCountsCopy.familyMap": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "This conversation and the ones around it"
+      },
+      "en": {
+        "op": "literal",
+        "value": "This conversation and the ones around it"
+      }
+    },
+    "headerCountsCopy.openedFrom": {
+      "parameters": [
+        "name"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Opened from "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Opened from "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      }
+    },
     "headerCountsCopy.subThreads": {
       "parameters": [],
       "zh": {
@@ -8405,17 +8582,6 @@
       "en": {
         "op": "literal",
         "value": "Sub-threads"
-      }
-    },
-    "headerCountsCopy.subThreadsClose": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "关闭子对话列表"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Close sub-threads"
       }
     },
     "headerCountsCopy.subThreadsLoadError": {

@@ -171,6 +171,10 @@ def keyed(status):
     return {**status, "key": status["kind"]} if PHRASES.get(status["kind"]) == status["text"] else status
 
 
+def run_rank(convo):
+    return RUN_KINDS.index(convo["run"]["kind"]) if "run" in convo else len(RUN_KINDS)
+
+
 def children_counts(kids):
     """The summary of a conversation's sub-threads, as the gateway sends it."""
     return {"total": len(kids), "running": sum(1 for c in kids if "run" in c),
@@ -652,7 +656,9 @@ class State(home_asks.HomeAsks):
             run = runs.get(kid["id"]) or ({"kind": "working", "cats": [kid["cat"]]} if kid["status"]["kind"] in ACTIVE else None)
             if run:
                 kid["run"] = run
-        self.children[main] = sorted(kids, key=lambda k: RUN_KINDS.index(k["run"]["kind"]) if "run" in k else len(RUN_KINDS))
+        self.children[main] = sorted(kids, key=run_rank)
+        # A sub-thread's own sub-thread, so one conversation has both a way up and a way down.
+        self.children["thread_demo_cards"] = [self._make("thread_demo_cards_night", "示例：卡片暗色", XIAOXINGXING, "replied", "刚回")]
 
         for cid, convo in self.conversations.items():
             if cid not in self.messages:
@@ -664,6 +670,22 @@ class State(home_asks.HomeAsks):
         self._plant(main, "msg_demo_0150", XIANXIAN,
                     "手机 App 第一版：**网关插件做好了**，App 在写。\n\n- 配对和证书固定：好了\n- 断线重连：在测", 1795958800000)
         self._seed_pr2_works_and_tasks()
+
+    def parent_of(self, cid):
+        """One level up, as the gateway finds it: a star for its moons, else the conversation whose list holds this one."""
+        above = self.conversations[cid].get("parentId") or next(
+            (p for p, listed in self.children.items() if any(k["id"] == cid for k in listed)), None)
+        return self.conversations.get(above)
+
+    def opened_from(self, cid):
+        """Everything opened from it, all the way down, each naming the one that opened it."""
+        kids = self.children.get(cid, [])
+        return sorted([{**k, "parentId": cid} for k in kids] + [deep for k in kids for deep in self.opened_from(k["id"])], key=run_rank)
+
+    def family(self, cid):
+        parent, kids = self.parent_of(cid), self.opened_from(cid)
+        beside = [k for k in self.children.get(parent["id"], []) if k["id"] != cid] if parent else []
+        return {"conversationId": cid, **children_counts(kids), "conversations": kids, "parent": parent, "siblings": beside[:12]}
 
     def _seed_pr2_works_and_tasks(self):
         t = now_ms()
@@ -3017,8 +3039,7 @@ class Handler(BaseHTTPRequestHandler):
                 time.sleep(0.4)  # long enough to see the spinner
                 return self.send_json(200, {"messageId": parts[4], "key": parts[6], "reports": reports})
             if parts[3:] == ["children"]:
-                kids = STATE.children.get(cid, [])
-                return self.send_json(200, {"conversationId": cid, **children_counts(kids), "conversations": kids})
+                return self.send_json(200, STATE.family(cid))
         if len(parts) == 3 and parts[:2] == ["v1", "groups"]:
             return self.group(parts[2])
         if len(parts) == 3 and parts[:2] == ["v1", "avatars"]:
@@ -3615,7 +3636,6 @@ class Handler(BaseHTTPRequestHandler):
         with STATE.lock:
             msgs = STATE.messages.get(cid, [])
             page = msgs if cid in STATE.full_page_cids else msgs[-12:]
-            kids = STATE.children.get(cid, [])
             in_thread = []
             for m in reversed(msgs):
                 a = m.get("author") or {}
@@ -3634,9 +3654,11 @@ class Handler(BaseHTTPRequestHandler):
                     for t in route_text(cid, "")["targets"]
                     if t["catId"] in by_id
                 ]
+            up = STATE.parent_of(cid)
             body = {
                 "conversation": convo_copy,
-                "children": children_counts(kids),
+                "parent": {"id": up["id"], "title": up["title"]} if up else None,
+                "children": children_counts(STATE.opened_from(cid)),
                 "hasMore": len(msgs) > len(page),
                 "messages": page,
                 "processView": STATE.process_views.get(cid, "brief"),
