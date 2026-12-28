@@ -41,6 +41,12 @@ public struct OutsideLine: Codable, Hashable, Sendable, Identifiable {
     public func under(_ shown: [String]) -> [Talk] {
         came.filter { !shown.contains($0.id) } + shown.compactMap { id in conversations.first { $0.id == id } }
     }
+
+    /// Everyone, once he asks for the rest: those he sees stay where they are, the others follow.
+    public func everyone(after shown: [String]) -> [String] {
+        let seen = under(shown).map(\.id)
+        return seen + conversations.map(\.id).filter { !seen.contains($0) }
+    }
 }
 
 /// What Home lists: a conversation, or a line for those outside.

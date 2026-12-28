@@ -34,7 +34,7 @@ struct OutsideLineRow: View {
                 }
                 let rest = line.conversations.count - under.count
                 if rest > 0 {
-                    Button { turn(to: shown + line.conversations.map(\.id).filter { !shown.contains($0) }) } label: {
+                    Button { turn(to: line.everyone(after: shown)) } label: {
                         Text(app.todo.t("homeConstellationCopy.showMoreInBucket", args: [.int(rest)]))
                             .font(.subheadline)
                             .foregroundStyle(Palette.muted)

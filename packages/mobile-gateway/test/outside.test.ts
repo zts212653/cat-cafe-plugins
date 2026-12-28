@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { sipsThumbnail } from '../src/http/avatars.ts';
 import { createMobileGatewayPlugin } from '../src/index.ts';
+import { outsideEntries, toldBy } from '../src/model/outside.ts';
 import { DeviceRegistry } from '../src/pairing/devices.ts';
 import { hostStar, startFakeUpstream, type FakeState } from './fake-upstream.ts';
 import { memoryStorage, silentLog } from './helpers.ts';
@@ -67,6 +68,8 @@ async function boot(fake: FakeState) {
     line: async () => (await call(port, 'GET', '/v1/home', { key })).body.outside?.[0],
     /** Something is said there: the host tells everyone who has that conversation in view. */
     say: (threadId: string) => upstream.io.emit('thread_updated', { threadId }),
+    /** A conversation nobody had before. */
+    begin: (thread: object) => upstream.io.emit('thread_created', thread),
     async close() {
       await activation.stop();
       await upstream.close();
@@ -126,6 +129,28 @@ test('someone who asks to be let in waits until he has answered', async (t) => {
   t.after(g.close);
   const line = await g.line();
   assert.deepEqual(line.conversations.map((c: any) => [c.conversationId, c.waits?.zh]), [[HILL, '年糕想加你'], [GROUP, undefined], [BRIDGE, undefined]]);
+});
+
+test('a stranger who knocks is on home at once, not at the next round', async (t) => {
+  const fake = state();
+  const g = await boot(fake);
+  t.after(g.close);
+  await until(() => g.upstream.connections() > 0);
+  const KNOCKS = 'thread_demo_knocks';
+  const told = friends({});
+  fake.outside = { icon: MARK, entries: [entry], answer: (path, language) => ({ threads: [...told(path, language).threads, { threadId: KNOCKS, by: '豆包', face, mark: '豆包想加你' }] }) };
+  g.begin({ id: KNOCKS, title: '屋顶', lastActiveAt: now, participants: [] });
+  await until(async () => (await g.line()).conversations[0].waits?.zh === '豆包想加你');
+  assert.equal((await g.line()).conversations[0].title, '屋顶');
+});
+
+test('a picture is asked for only where the host keeps pictures', () => {
+  const [plugin] = outsideEntries({ entries: [entry] });
+  const faceOf = (value: string) => toldBy(plugin!, { threads: [{ threadId: HILL, face: value }] }, {})![0]!.face;
+  for (const kept of ['/uploads/cat-1.png', '/uploads/faces/cat.v2.webp', `hmr:hmr_${'a'.repeat(32)}`, face]) assert.equal(faceOf(kept), kept);
+  for (const astray of ['/uploads/../api/threads', '/uploads/%2e%2e/api/threads', '/uploads/a/..\\..\\api', '/uploads/a.png?b=1', '/uploads/a.png#b', '/api/threads', '//elsewhere/uploads/a.png']) assert.equal(faceOf(astray), null, astray);
+  const iconOf = (src: string) => outsideEntries({ entries: [{ ...entry, icon: { type: 'svg', src } }] })[0]!.icon;
+  assert.deepEqual([iconOf(entry.icon.src), iconOf('/api/../uploads/a.svg'), iconOf('/uploads/a.svg')], [entry.icon.src, null, null]);
 });
 
 test('the Mac turns a mark drawn in SVG into a picture', { skip: process.platform !== 'darwin' }, async () => {

@@ -61,7 +61,9 @@ export interface OutsideView {
 type Json = Record<string, unknown>;
 const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
 const words = (v: unknown, max: number): string | null => (typeof v === 'string' && v ? v.slice(0, max) : null);
-const PICTURE = /^(data:image\/(webp|png|jpeg);base64,|hmr:hmr_[A-Za-z0-9_-]{32}$|\/uploads\/)/;
+const PICTURE = /^(data:image\/(webp|png|jpeg);base64,|hmr:hmr_[A-Za-z0-9_-]{32}$)/;
+/** An address of the host's under this folder, with nothing in it that leads elsewhere. */
+const under = (folder: string, path: string) => path.startsWith(folder) && new URL(path, 'http://host').pathname === path;
 
 export const SVG = 'image/svg+xml';
 
@@ -83,7 +85,7 @@ export function outsideEntries(body: unknown): OutsideEntry[] {
     if (!pluginId || !path || !threadsField || !label) return [];
     const labels = isObject(one.labels) ? one.labels : {};
     const icon = isObject(one.icon) && one.icon.type === 'svg' ? words(one.icon.src, 500) : null;
-    return [{ pluginId, path, threadsField, icon: icon?.startsWith('/api/') ? icon : null, label: { zh: words(labels.zh, 60) ?? label, en: words(labels.en, 60) ?? label } }];
+    return [{ pluginId, path, threadsField, icon: icon && under('/api/', icon) ? icon : null, label: { zh: words(labels.zh, 60) ?? label, en: words(labels.en, 60) ?? label } }];
   });
 }
 
@@ -104,7 +106,7 @@ export function toldBy({ threadsField }: OutsideEntry, zh: unknown, en: unknown)
     };
     const mark = value.quiet === true ? null : both((from) => from.mark);
     const came = isObject(value.came) && typeof value.came.at === 'number' ? { at: value.came.at, words: both((from) => (isObject(from.came) ? from.came.words : null)) } : null;
-    const face = typeof value.face === 'string' && PICTURE.test(value.face) ? value.face : null;
+    const face = typeof value.face === 'string' && (PICTURE.test(value.face) || under('/uploads/', value.face)) ? value.face : null;
     return [{ threadId, by: both((from) => from.by), face, ...(mark ? { mark } : {}), ...(came?.words ? { came: { at: came.at, words: came.words } } : {}) }];
   });
 }

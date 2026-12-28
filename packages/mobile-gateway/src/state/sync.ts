@@ -669,6 +669,7 @@ export class Sync {
       case 'thread_created':
         if (typeof p.id === 'string') {
           this.#o.store.upsertThread(p as unknown as UpstreamThread);
+          this.outside.soon(); // it may be a stranger's
         }
         return;
       case 'thread_updated':

@@ -48,5 +48,7 @@ final class OutsideLineTests: XCTestCase {
         let line = try XCTUnwrap(home(before: nil, waiting: ["thread_demo_group"]).outside.first)
         XCTAssertEqual(line.under(["thread_demo_hill", "thread_demo_garden"]).map(\.id), ["thread_demo_group", "thread_demo_hill", "thread_demo_garden"])
         XCTAssertEqual(line.under(["thread_demo_garden", "thread_demo_group", "thread_demo_left"]).map(\.id), ["thread_demo_garden", "thread_demo_group"])
+        // Asking for the rest leaves the newcomer on top.
+        XCTAssertEqual(line.everyone(after: ["thread_demo_hill"]), ["thread_demo_group", "thread_demo_hill", "thread_demo_garden"])
     }
 }
