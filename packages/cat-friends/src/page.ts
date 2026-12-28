@@ -23,7 +23,7 @@ const text = (value: unknown) => (typeof value === 'string' ? value : '');
 export type Shown =
   | { page: 'add'; problem: string | null; home: string; friendId: string | null }
   | { page: 'friend'; id: string; name: string; cat: string; online: boolean; friendId: string; note: string }
-  | { page: 'group'; id: string; name: string; cat: string; left: number | null; asks: { id: string; who: string; text: string }[]; homes: { name: string; cats: string[] }[] }
+  | { page: 'group'; id: string; name: string; cat: string; left: number | null; daily?: number; asks: { id: string; who: string; text: string }[]; homes: { name: string; cats: string[] }[] }
   | Plaza
   | { page: 'gone'; group?: true };
 
@@ -79,7 +79,7 @@ export class Page {
     if (!group) return { page: 'gone', group: true };
     const cat = this.#home.settings ? await this.#home.catName(this.#home.settings.receptionCat) : '';
     const homes = Object.values(group.homes).map(({ name, cats }) => ({ name, cats: cats.map((c) => c.name) }));
-    return { page: 'group', id, name: group.name, cat, left: treatOf(group), asks: group.asks.map((a) => ({ id: a.id, who: a.who, text: cut(a.text, 80) })), homes };
+    return { page: 'group', id, name: group.name, cat, left: treatOf(group), ...(group.treat?.daily ? { daily: group.treat.daily } : {}), asks: group.asks.map((a) => ({ id: a.id, who: a.who, text: cut(a.text, 80) })), homes };
   }
 
   async conversations({ headers }: PageRequest) {
@@ -109,7 +109,8 @@ export class Page {
       answer: () => groups.calls.answer(id),
       leave: () => groups.leave(id),
       treat: async () => {
-        await groups.calls.treat(id, value === 'all' ? null : Math.min(Number(value) || 0, 100));
+        const { times, daily } = /^(?<times>\d+)(?<daily> daily)?$/.exec(value)?.groups ?? {};
+        await groups.calls.treat(id, value === 'all' ? null : Math.min(Number(times ?? 0), 100), Boolean(daily));
         return await this.#groupNow(id);
       },
     };

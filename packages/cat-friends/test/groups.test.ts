@@ -30,6 +30,8 @@ async function inGroup(t: Parameters<typeof openGroup>[0], options = {}) {
 const placeOf = async (home: Home) => (await home.page.conversations()).find((c) => home.threads.get(c.threadId)?.title === NAME) ?? assert.fail('no conversation');
 /** Every message in it, by who said it. */
 const lines = (home: Home) => [...home.shown, ...home.letters].filter((m) => m.meta && 'said' in m.meta).map((m) => [m.sender.name, textOf(m)]);
+/** When the Host laid these words into the conversation. */
+const laidAt = (home: Home, text: string) => home.messages.get(home.letters.find((m) => textOf(m) === text)?.messageId ?? '')?.timestamp ?? assert.fail(text);
 const asides = (home: Home) => home.shown.flatMap((m) => (m.meta && 'aside' in m.meta ? [m.meta.aside] : []));
 /** What the window of the group shows. */
 async function windowOf(home: Home, id: string) {
@@ -143,6 +145,62 @@ test('he answers as often today as the owner allows, one call after the other, a
   await ours.page.press('treat', id, '0');
   assert.equal((await windowOf(ours, id)).left, 0);
   assert.deepEqual((await fromUs()).map(([, text]) => text).slice(1), ['答 1', '答 2', '答 3']);
+});
+
+test('what he may answer every day is there again after midnight, until the owner sends him back to his nap', async (t) => {
+  const { ours, id, ju } = await inGroup(t);
+  const { result } = await ours.page.press('treat', id, '1 daily');
+  assert.deepEqual([(result as { left?: number }).left, (result as { daily?: number }).daily], [1, 1]);
+  await ju.says(id, `@${CAT} 今天`, { cat: '橘座' });
+  await until(() => ours.rounds.length === 1);
+  assert.deepEqual([(await windowOf(ours, id)).left, (await windowOf(ours, id)).daily], [0, 1]);
+  await ours.actions['catFriends.say']({ text: '在' }, ours.wokenBy(ours.rounds[0] as never));
+
+  const now = Date.now;
+  t.after(() => void (Date.now = now));
+  Date.now = () => now() + 24 * 60 * 60_000;
+  assert.equal((await windowOf(ours, id)).left, 1);
+  await ju.says(id, `@${CAT} 明天`, { cat: '橘座' });
+  await until(() => ours.rounds.length === 2);
+  assert.equal((await windowOf(ours, id)).left, 0);
+  await ours.page.press('treat', id, '0');
+  Date.now = () => now() + 48 * 60 * 60_000;
+  assert.deepEqual([(await windowOf(ours, id)).left, (await windowOf(ours, id)).daily], [0, undefined]);
+});
+
+test('the owner is told who called his cat and that he answered, and nothing of what they say among themselves', async (t) => {
+  const { ours, id, host, ju, bamboo } = await inGroup(t);
+  const came = async () => (await placeOf(ours)).came;
+  await bamboo.says(id, '下雪了', { cat: '砚砚' });
+  await until(() => lines(ours).length === 1);
+  assert.equal(await came(), undefined);
+
+  await ju.says(id, `@${CAT} 在吗`, { cat: '橘座' });
+  await waits(ours, id, 1);
+  const called = await came();
+  assert.equal(called?.words, `橘座喊${CAT}`);
+  assert.ok(called && called.at <= laidAt(ours, `@${CAT} 在吗`), 'whoever reads it as it comes in has seen that he was called');
+  await host.says(id, `@${CAT} 出来玩`);
+  await waits(ours, id, 2);
+  assert.equal((await came())?.words, `山上的猫咖喊${CAT}`);
+
+  await ours.page.press('treat', id, '3');
+  const say = ours.actions['catFriends.say'];
+  await assert.rejects(say({ text: '@橘座 来了' }, ours.wokenBy(ours.rounds[0] as never)), /2 只橘座/);
+  // Another one calls him when he has begun to answer and his words are not out yet.
+  let looks = 0;
+  const assertCurrent = async () => {
+    if (++looks < 2) return;
+    await ju.says(id, `@${CAT} 还有我`, { cat: '橘座' });
+    await until(() => ours.rounds.length === 2);
+  };
+  await say({ text: '来了' }, { ...ours.wokenBy(ours.rounds[0] as never), assertCurrent });
+  const answered = await came();
+  assert.equal(answered?.words, `${CAT}回了山上的猫咖`);
+  assert.ok(answered && called && answered.at > called.at);
+  await bamboo.says(id, '雪停了', { cat: '砚砚' });
+  await until(() => lines(ours).some(([, text]) => text === '雪停了'));
+  assert.deepEqual(await came(), answered);
 });
 
 test('a cat that cannot be reached loses neither the call nor one of its times', async (t) => {

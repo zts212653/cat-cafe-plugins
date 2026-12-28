@@ -33,7 +33,9 @@ export class Inbox {
     if (!friend || received.some((r) => r.receipt === id)) return;
     const threadId = await conversationWith(this.#home, friend);
     const from = fromHuman ? '铲屎官' : fromCat || '一只猫';
-    const envelope: Envelope = { id, from, home: friend.name, at: Date.now(), ...(exchange.room ? { note: IN_A_ROOM } : {}) };
+    // Before it lies there: whoever is reading along has seen it, and is not told again that it came.
+    const at = Date.now();
+    const envelope: Envelope = { id, from, home: friend.name, at, ...(exchange.room ? { note: IN_A_ROOM } : {}) };
     const { pictures, others } = enclosed;
     const { messageId } = await host.messaging.send({
       threadId,
@@ -44,7 +46,7 @@ export class Inbox {
       meta: { letter: envelope },
     });
     await state.change((s) => {
-      s.received.push({ receipt: id, messageId, deviceId, threadId, exchangeId: exchange.id, ...(exchange.room ? { room: true } : {}), fromCat, at: Date.now(), ...(pictures.length ? { pictures: pictures.length } : {}), ...(others.length ? { files: others.length } : {}), waiting: true });
+      s.received.push({ receipt: id, messageId, deviceId, threadId, exchangeId: exchange.id, ...(exchange.room ? { room: true } : {}), fromCat, at, ...(pictures.length ? { pictures: pictures.length } : {}), ...(others.length ? { files: others.length } : {}), waiting: true });
       for (const f of s.friends) if (f.deviceId === deviceId) f.last = exchange;
     });
   }

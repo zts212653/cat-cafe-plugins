@@ -41,6 +41,27 @@ test('every friend has a conversation from the start, dressed with a face, his c
   assert.equal((await only(ours)).threadId, threadId);
 });
 
+test('the owner is told who wrote last and when, and nothing of what leaves from here', async (t) => {
+  const { ours, theirs } = await twoFriends(t);
+  assert.equal((await only(ours)).came, undefined);
+  const before = Date.now();
+  ours.faults.afterPlacing = () => new Promise((done) => setTimeout(done, 5));
+  await (await write(theirs, US, '在吗')).send();
+  await until(async () => (await only(ours)).came);
+  ours.faults.afterPlacing = undefined;
+  const { came } = await only(ours);
+  assert.equal(came?.words, 'yanyan大名来信了');
+  assert.ok(came && came.at >= before);
+  const laid = ours.messages.get(ours.letters[0]?.messageId ?? '')?.timestamp ?? 0;
+  assert.ok(came.at <= laid, 'whoever reads it as it comes in has seen it');
+  await (await write(ours, THEM, '在')).send();
+  assert.deepEqual((await only(ours)).came, came);
+  // His friend himself is known by his home.
+  await theirs.page.press('write', (await friendOf(theirs)).deviceId, '是我');
+  await until(() => ours.letters.length === 2);
+  assert.equal((await ours.page.conversations('en'))[0]?.came?.words, `${THEM} wrote`);
+});
+
 test('no two friends start out with the same face, and a new one changes nobody', async (t) => {
   const { ours } = await twoFriends(t);
   const before = await only(ours);
@@ -81,7 +102,7 @@ test('a request is the first letter: it lies where all the others will, with the
 
   await until(() => theirs.letters.length === 1);
   const knock = await only(theirs);
-  assert.deepEqual([theirs.threads.get(knock.threadId)?.title, knock.mark, knock.quiet, knock.online], [US, '想加你', undefined, undefined]);
+  assert.deepEqual([theirs.threads.get(knock.threadId)?.title, knock.mark, knock.quiet, knock.online], [US, 'opus56大名想加你', undefined, undefined]);
   const [letter] = theirs.letters;
   assert.deepEqual([textOf(letter), envelopeOf(letter)?.from], ['想和你做朋友。', 'opus56大名']);
   assert.deepEqual(await footOf(theirs, letter), [undefined, 'accept', 'reject']);
@@ -116,8 +137,8 @@ test('he can say no, and change his mind', async (t) => {
   // Now it is he who asks.
   await nextSecond();
   assert.equal((await theirs.page.press('again', deviceId)).ok, true);
-  await until(async () => (await only(ours)).mark === '想加你');
-  assert.deepEqual([(await only(theirs)).mark, (await only(ours)).mark], ['等对方同意', '想加你']);
+  await until(async () => (await only(ours)).mark === 'yanyan大名想加你');
+  assert.deepEqual([(await only(theirs)).mark, (await only(ours)).mark], ['等对方同意', 'yanyan大名想加你']);
   assert.equal((await only(ours)).threadId, ours.shown[0]?.threadId);
 });
 
@@ -133,7 +154,7 @@ test('strangers do not fill his sidebar: a few get a conversation, the others wa
   assert.equal((await theirs.page.conversations()).length, 5);
   await theirs.page.press('reject', '0'.repeat(16));
   await theirs.tick(Date.now());
-  assert.equal((await theirs.page.conversations()).filter((c) => c.mark === '想加你').length, 5);
+  assert.equal((await theirs.page.conversations()).filter((c) => /^第 \d 家想加你$/.test(c.mark ?? '')).length, 5);
 });
 
 test('under the last letter it says when the cat on duty comes, and he can call him now', async (t) => {

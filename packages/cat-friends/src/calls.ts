@@ -22,9 +22,22 @@ const MAX_ASKS = 5;
 const REMEMBERED = 50;
 
 const wokenWithin = (ms: number, { awake }: Group): boolean => Boolean(awake && awake.at > Date.now() - ms);
+const midnight = () => new Date(Date.now()).setHours(24, 0, 0, 0);
+/** What the owner allowed, as it stands now. What he allowed for every day is there again after midnight. */
+const allowed = ({ treat }: Group): Group['treat'] => {
+  if (!treat || treat.until > Date.now()) return treat;
+  return treat.daily ? { left: treat.daily, until: midnight(), daily: treat.daily } : undefined;
+};
 /** How often he may still answer by himself today: null for as often as he is called, 0 when he sleeps. */
-export const treatOf = ({ treat }: Group): number | null => (treat && treat.until > Date.now() ? treat.left : 0);
-const midnight = () => new Date().setHours(24, 0, 0, 0);
+export const treatOf = (group: Group): number | null => {
+  const now = allowed(group);
+  return now ? now.left : 0;
+};
+
+/** The latest stays: that he was called may reach us after his answer to an earlier call. */
+const note = (group: Group, came: NonNullable<Group['came']>) => {
+  if (!group.came || group.came.at <= came.at) group.came = came;
+};
 
 /**
  * What our cat does about being called in a group. Everyone there can call him, and every answer costs this home
@@ -45,6 +58,7 @@ export class Calls {
       if (g.called?.includes(ask.id)) return false;
       g.called = [...(g.called ?? []), ask.id].slice(-REMEMBERED);
       g.asks.push(ask);
+      if (ask.by) note(g, { at: ask.at, by: ask.by });
       if (treatOf(g) !== 0 || (g.dozedAt ?? 0) > Date.now() - DAY_MS) return false;
       g.dozedAt = Date.now();
       return true;
@@ -53,11 +67,11 @@ export class Calls {
     await this.next(groupId);
   }
 
-  /** So many times until midnight, as often as he is called with null, not at all with 0. What waits is answered first. */
-  async treat(groupId: string, times: number | null): Promise<void> {
+  /** So many times until midnight or `daily`, as often as he is called with null, not at all with 0. What waits is answered first. */
+  async treat(groupId: string, times: number | null, daily = false): Promise<void> {
     await this.#change(groupId, (g) => {
       if (times === 0) delete g.treat;
-      else g.treat = { left: times, until: midnight() };
+      else g.treat = { left: times, until: midnight(), ...(daily && times ? { daily: times } : {}) };
     });
     await this.next(groupId);
   }
@@ -86,7 +100,10 @@ export class Calls {
     const woken = await this.#change(groupId, (g) => {
       const asks = choose(g);
       if (!asks.length) return undefined;
-      g.awake = { catId, at: Date.now(), says: (wokenWithin(SPEAKS_WITHIN_MS, g) ? (g.awake?.says ?? 0) : 0) + 1 };
+      const { by } = asks.at(-1) ?? {};
+      g.awake = { catId, at: Date.now(), says: (wokenWithin(SPEAKS_WITHIN_MS, g) ? (g.awake?.says ?? 0) : 0) + 1, ...(by ? { by } : {}) };
+      const treat = allowed(g);
+      if (treat) g.treat = treat;
       // With a call that he answers, the older ones it leaves behind are over too.
       const over = counts ? g.asks : asks;
       g.asks = g.asks.filter((a) => !over.includes(a));
@@ -156,20 +173,25 @@ export class Calls {
       !told &&
       threads[group.id] === caller.threadId &&
       (await this.#change(group.id, (g) => {
-        const may = wokenWithin(SPEAKS_WITHIN_MS, g) && g.awake?.catId === caller.catId;
+        const { awake } = g;
+        if (!wokenWithin(SPEAKS_WITHIN_MS, g) || awake?.catId !== caller.catId) return undefined;
         // Done with this one: the next call need not wait.
-        if (may && g.awake) g.awake = { ...g.awake, at: g.awake.says > 1 ? g.awake.at : 0, says: g.awake.says - 1 };
-        return may;
+        g.awake = { ...awake, at: awake.says > 1 ? awake.at : 0, says: awake.says - 1 };
+        return { by: awake.by };
       }));
     if (!told && !woken) throw new Refusal('这会儿没人叫你往群里说，或者刚才那次已经说过了。等铲屎官开口，或者群里再有人 @ 你');
+    let at = 0;
     try {
       await caller.assertCurrent();
+      at = Date.now();
       await this.#speak(group, text, caller.catId);
     } catch (error) {
-      if (woken && !(error instanceof AirError)) await this.#change(group.id, (g) => void (g.awake = { catId: caller.catId, at: Date.now(), says: (g.awake?.says ?? 0) + 1 }));
+      if (woken && !(error instanceof AirError)) await this.#change(group.id, (g) => void (g.awake = { ...woken, ...g.awake, catId: caller.catId, at: Date.now(), says: (g.awake?.says ?? 0) + 1 }));
       if (error instanceof AirError) return { result: 'unknown', group: group.name, note: '没等到中继确认。要是发到了，过几分钟会出现在这个群的对话里，先别重说' };
       throw error;
     }
+    const by = woken && woken.by;
+    if (by) await this.#change(group.id, (g) => note(g, { at, by, answered: true }));
     await this.#listen();
     await this.next(group.id);
     return { result: 'posted', group: group.name, note: '已经在群里了，铲屎官在这个群的对话里看得到，不用再抄一遍' };
