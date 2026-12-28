@@ -7,7 +7,10 @@
 // Host stores arrive with body-area and tell the engine whether the box's place is saved (bridge 1.9).
 // `room` (12-27): 宪宪, 砚砚 and 奶盖 with their toys on the same canvas (room/mount.mjs). 小导演 walks along the front of the floor, they
 // behind him; what lies about is kept in the scene's `pose.room` (the page owns what a field means), so no new scene field is needed.
+// 猫猫团伙 (12-28): once the Host has said who is out (body-gang), a click on any of the four opens his card beside him, the basket sends
+// all of them home or calls them back, and `lines` shows what they say over their heads (lines.mjs).
 import { createDirectorEngine, createDirectorWatch, DEFAULT_STAND_PX } from './engine.mjs';
+import { createLines } from './lines.mjs';
 import { mountRoom } from './room/mount.mjs';
 
 /** Engine time: the page clock with the time the window spent hidden taken out. */
@@ -33,7 +36,7 @@ function loadImage(view, url) {
 }
 
 // Every atlas loads at once: any of them may be needed at the next moment (a gift, your hand, a trip up the wall).
-export function mount(canvas, host, { data, atlasUrls, room: others, window: view = globalThis.window, standPx = DEFAULT_STAND_PX } = {}) {
+export function mount(canvas, host, { data, atlasUrls, room: others, lines: linesRoot, window: view = globalThis.window, standPx = DEFAULT_STAND_PX } = {}) {
   const doc = view.document;
   const clock = createEngineClock(view.performance);
   const hitCanvas = doc.createElement?.('canvas');
@@ -46,8 +49,16 @@ export function mount(canvas, host, { data, atlasUrls, room: others, window: vie
   const context = canvas.getContext('2d');
   const room = others ? mountRoom({
     engine, room: others, loadImage: url => loadImage(view, url), reduced: () => motionQuery?.matches === true,
+    onCall: callCat, onRest: out => { void host.rest(out); },
     onSave: () => { void host.sceneChanged(); }, onReady: () => schedule(), onError: error => view.console?.error?.(error.message),
   }) : null;
+  const lines = room && linesRoot ? createLines({ doc, root: linesRoot, bodies: room.bodies, where: room.where, open: () => host.openConversation() }) : null;
+  let said;
+  /** 猫猫团伙: he was pressed: his card, beside him */
+  function callCat(who) {
+    const r = room.where(who), x = r && Math.max(0, r.x), y = r && Math.max(0, r.y);
+    if (r) void host.callCat(who, { x, y, width: Math.min(engine.view.W, r.x + r.w) - x, height: Math.min(engine.view.H, r.y + r.h) - y });
+  }
   const watch = createDirectorWatch(engine, () => { void host.sceneChanged(); });
   engine.sceneKept = () => host.mode === 'saved';   // a moved box is kept only while this body's scene is read and saving
   const hidden = () => doc.visibilityState === 'hidden';
@@ -79,15 +90,16 @@ export function mount(canvas, host, { data, atlasUrls, room: others, window: vie
   }
   function paint(now) {
     if (!context) return;
-    const key = room ? `${engine.renderKey(now)}|${room.key()}` : engine.renderKey(now);
+    const key = room ? `${engine.renderKey()}|${room.key()}` : engine.renderKey();
     if (key === shownKey) return;
     shownKey = key;
     engine.draw(context, room ? { behind: room.back, see: room.guest.see } : undefined);
     room?.front(context);
   }
   function publish() {
-    host.setHitRects(room ? room.hitRects(engine.hitRects({ cat: !room.passing })) : engine.hitRects());
-    const anchor = engine.anchorRect();
+    host.setHitRects(room ? room.hitRects(engine.hitRects({ cat: !room.passing }), lines?.rects()) : engine.hitRects());
+    // 小导演 at home: the basket is always there, and always a place to press, which is how the Host knows that the window is drawn
+    const anchor = engine.anchorRect() ?? (engine.away() ? room?.basket() : null);
     if (anchor) host.setAnchor(anchor);
   }
   function frame() {
@@ -97,7 +109,12 @@ export function mount(canvas, host, { data, atlasUrls, room: others, window: vie
     room?.tick(now);
     watch.check();
     // four cats: at most 60 pictures a second, on a 120 Hz screen too (12-27)
-    if (!room || now - paintedAt > 14) { paintedAt = now; paint(now); }
+    if (!room || now - paintedAt > 14) {
+      if (paintedAt > 0) lines?.step(now - paintedAt, { typing: said?.typing === true, W: engine.view.W, H: engine.view.H });
+      if (lines) room.speaking(lines.who());
+      paintedAt = now;
+      paint(now);
+    }
     publish();
     schedule();
   }
@@ -157,14 +174,20 @@ export function mount(canvas, host, { data, atlasUrls, room: others, window: vie
     activePointerId = null;
     const action = room?.holding() && room.pointerUp() ? null : engine.pointerUp();
     releaseCapture(event.pointerId);
-    if (action === 'click') void host.openMenu();
+    if (action === 'click') call(...at(event));
   });
+  /** his card: of the four each has his own, once the Host has said who is out */
+  function call(x, y) {
+    if (!room?.calls) return void host.openMenu();
+    const who = room.who(x, y);
+    if (who) callCat(who);
+  }
   const cancel = event => { if (event.pointerId === activePointerId) cancelPointer(); };
   canvas.addEventListener('pointercancel', cancel);
   canvas.addEventListener('lostpointercapture', cancel);
   canvas.addEventListener('contextmenu', event => {
     event.preventDefault();
-    if (engine.menuHit(...at(event)) || room?.under(...at(event))) void host.openMenu();
+    if (engine.menuHit(...at(event)) || room?.under(...at(event))) call(...at(event));
   });
 
   // Ask for the saved scene first; he is drawn and clickable while the answer is on its way.
@@ -193,7 +216,10 @@ export function mount(canvas, host, { data, atlasUrls, room: others, window: vie
     onSceneLost: cancelPointer,
     onArea: resize,
     onPreferences({ behaviorEnabled }) { engine.setBehaviorEnabled(behaviorEnabled); room?.setBehavior(behaviorEnabled); },
-    onSurroundings(now) { room?.surroundings(now); },
+    onSurroundings(now) { said = now; room?.surroundings(now); },
+    onGang(here, names) { room?.gather(here, names); lines?.keep(here); schedule(); },
+    onLine(line) { lines?.say(line); schedule(); },
+    onLinesRead() { lines?.clear(); },
     onHousehold(news) { engine.setHousehold(news); },
     onSceneFields(fields) { engine.setSceneFields(fields); },
     // 逗宪宪: a toy from the companion menu
@@ -205,5 +231,5 @@ export function mount(canvas, host, { data, atlasUrls, room: others, window: vie
   view.__xxCat = () => engine.debug();
   view.__xxRoom = () => room?.room;
   schedule();
-  return { engine, room, started, get area() { return { width: engine.view.W, height: engine.view.H }; } };
+  return { engine, room, lines, started, get area() { return { width: engine.view.W, height: engine.view.H }; } };
 }

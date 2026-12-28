@@ -2416,17 +2416,17 @@ function drawBox() {
   ctx.restore();
 }
 /** behind: drawn on the cleared canvas before him (the room of the other cats); see: how much of him shows (your hand passing over him) */
-function render(g, { behind, see = 1 } = {}) {
+function render(g, { behind, see = 1, his = true } = {}) {
   ctx = g;
   ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0); ctx.clearRect(0, 0, V.W, V.H);
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   behind?.(ctx);
-  if (!ready() || !started) return;
+  if (!ready() || !started || !his) return;
   drawBox();      // behind him: he sits on it, or walks along the floor in front of it
   drawPapers();   // behind him and under his shadow: he sits on or next to his sheet
   drawBalls();
   drawPlanes(false);
-  if (cat.seg) { ctx.globalAlpha = cat.alpha; ctx.fillStyle = 'rgba(120,80,50,0.13)'; ctx.beginPath(); ctx.ellipse(cat.fx, (seg(cat.seg) || { y: cat.fy }).y, (WALKCLIPS.has(cat.clip) || cat.clip === 'hub-ST' ? 120 : 95) * V.k, Math.max(1.5, 11 * V.k), 0, 0, Math.PI * 2); ctx.fill(); }
+  if (cat.seg) { ctx.globalAlpha = cat.alpha * see; ctx.fillStyle = 'rgba(120,80,50,0.13)'; ctx.beginPath(); ctx.ellipse(cat.fx, (seg(cat.seg) || { y: cat.fy }).y, (WALKCLIPS.has(cat.clip) || cat.clip === 'hub-ST' ? 120 : 95) * V.k, Math.max(1.5, 11 * V.k), 0, 0, Math.PI * 2); ctx.fill(); }
   drawThings(true);   // his back to you: what he holds is on the far side of him
   ctx.globalAlpha = cat.alpha * see; {
     const sy = squashY();
@@ -2623,6 +2623,7 @@ const CARRY = !!(WSET && WD.props && WD.props.letter && WD.props.sign && C.walk.
 const things = CARRY ? createThing({ props: WD.props, refx: REFX, ground: GROUND }) : null;
 let thing = null;   // what he brings: { kind, held, x, h, v, slip }
 let beforeYou = null;   // where he sat before you last
+let home = false;   // sent home (each cat of the room can be): out over the nearer edge, and there until he is called back
 // OUT: beyond the edge, all of him and what he holds; BESIDE_IT: how near the place he takes it up from he has to be (of his heights)
 const OUT = 0.85, BESIDE_IT = 0.15, NUDGE = 14;   // NUDGE: canvas px
 const BY_YOU = [1.4, 1.9, 2.4, 2.9, 3.4], VISIT_WALK = 2.2, DOWN_MS = 80, LAY_MS = 240, OVER_HIM = 0.5;
@@ -2638,6 +2639,7 @@ const onVisit = () => !!(visits.now || (thing && !lies()));
 const lies = () => !!(thing && !thing.held && thing.kind === 'paper' && visits.kept);
 /** Where that takes him now: 'out', 'it', 'visit', or null (nothing to do, or you first). */
 function errand() {
+  if (home) return 'out';
   if (withYou() || lies()) return null;
   const kind = toSee();
   if (thing && thing.kind !== kind) return thing.held ? 'out' : 'it';
@@ -2685,6 +2687,22 @@ function ownSpot() {
   const away = idleSpots().filter(sp => [cat.fx, beforeYou ?? cat.fx].every(x => Math.abs(spotXY(sp).x - x) >= VISIT_WALK * S.size)), free = away.filter(sp => sp.seg === 'box' || !onToy(spotXY(sp).x)), clear = free.filter(sp => !overSheet([{ type: 'walk', x: spotXY(sp).x }]));
   const to = [clear, free, away].find(q => q.length) || [];
   return to[Math.floor(rnd() * to.length)] || idleSpots().sort((p, q) => Math.abs(spotXY(q).x - cat.fx) - Math.abs(spotXY(p).x - cat.fx))[0] || { key: 'M', seg: 'floorL' };
+}
+/** Home, from whatever he is at, or back in from there. */
+function goHome(on) {
+  home = !!on; if (!home) return;
+  gift = null; if (cat.play) cat.play.end = true;
+  if (S.idle) S.idle.giftDraft = false;
+}
+/** He is there: nothing of him is on screen. */
+function atHome() {
+  if (!home || !started || reduced()) return home;
+  const r = catRect(); return r.x + r.w <= 0 || r.x >= V.W;
+}
+/** The window opens and he is not to be here: he starts out there. */
+function startHome() {
+  goIdleAt(outSpot()); const p = spotXY(S.idle.spot);
+  Object.assign(cat, { seg: 'floorL', fx: p.x, clip: 'hub-FS', path: null });
 }
 /** Sets out on what the errand asks for; true when that is somewhere else than he was bound for. */
 function setOut() {
@@ -2778,7 +2796,7 @@ function roomFor(side) {
  * with an idle for that), and sits down. */
 function visitStand(from) {
   const E = errand();
-  if (E === 'out' && S.idle.spot.key === 'out') thing = toSee() ? { kind: toSee(), held: true, x: cat.fx, h: 0, v: 0, slip: 0 } : null;   // out of sight: he leaves what is done with, and takes the next
+  if (E === 'out' && S.idle.spot.key === 'out') thing = toSee() && !home ? { kind: toSee(), held: true, x: cat.fx, h: 0, v: 0, slip: 0 } : null;   // out of sight: he leaves what is done with, and takes the next
   if (setOut()) return decide('ST', from);
   if (E === 'it') return play((Math.sign(thing.x - cat.fx) || cat.facing) === cat.facing ? 'ws-to-crouch' : 'ws-turn');
   if (holding() && E === 'visit') {
@@ -2975,7 +2993,7 @@ function advance(dt) {
   S.simT += dt;
   measure();
   if (!ready() || !V.W) return;
-  if (!started) startCat();
+  if (!started) { startCat(); if (home) startHome(); }
   tidyUp();
   if (reduced()) { if (!stillness) { stillness = true; becomeStill(); } settleStill(); visitStep(dt); S.restHub = restHub(); reducedPose(); return; }
   if (stillness) { stillness = false; wakeFromStill(); }
@@ -3162,10 +3180,10 @@ return {
   WD, C, S, V, T, cat, atlases, hearts,
   advance, render, renderKey, resize, measure,
   ballRect: () => { if (!ball || !BALL || !ready() || !started) return null; const L = seg('floorL'), r = ballR() + 6; return L ? { x: ball.x - r, y: L.y - (ball.h || 0) - ballR() - r, w: 2 * r, h: 2 * r } : null; },
-  ready: () => ready() && started, catRect, catHit: (x, y) => catHit(x, y) || thingHit(x, y), thingRect, settled, restHub, boxGeom, boxHit, boxHeld: () => !!boxDrag,
+  ready: () => ready() && started, catRect, frame: curFrame, catHit: (x, y) => catHit(x, y) || thingHit(x, y), thingRect, settled, restHub, boxGeom, boxHit, boxHeld: () => !!boxDrag,
   pointerMove, pointerDown, pointerUp, pointerCancel, releaseBox,
-  takes: (x, y) => ready() && started && !!(ballHit(x, y) || catHit(x, y) || thingHit(x, y) || boxHit(x, y)),
-  callTo, clearToys, giveBall, handBall, giveDraft, giveBox, givePlane,
+  takes: (x, y, him = true) => ready() && started && !!(ballHit(x, y) || (him && catHit(x, y)) || thingHit(x, y) || boxHit(x, y)),
+  callTo, clearToys, goHome, atHome, giveBall, handBall, giveDraft, giveBox, givePlane,
   sceneState, restoreScene, resetScene,
   // off: no moving on, and what this stint was going to hold (his sheet, the ball, settling in, a groom) is dropped unless
   // it is already under way; turned back on, the next resting place rolls its own

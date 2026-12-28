@@ -1,0 +1,348 @@
+// 猫猫团伙 (the owner 12-27: 「点开 某只咪 打字可能就是给他们发消息，他们在群里回的也会有气泡给我」): who is out on the desktop, a click on each of
+// them, what they say over their heads, and the card beside the one that was pressed.
+// OUT=dir node --test test/gang.browser.mjs leaves pictures.
+import assert from 'node:assert/strict';
+import { mkdirSync } from 'node:fs';
+import { after, before, test } from 'node:test';
+import { chromium } from 'playwright';
+import { createPreviewServer } from '../scripts/preview.mjs';
+import { openBody } from './body-browser-fixture.mjs';
+
+const SCREEN = { width: 1496, height: 938 }, STAND = 90, OUT = process.env.OUT, ALL = ['director', 'xianxian', 'yanyan', 'naigai'];
+if (OUT) mkdirSync(OUT, { recursive: true });
+const shot = async (page, name, clip) => { if (OUT) { await page.evaluate(() => { document.documentElement.style.background = '#dde3ea'; }); await page.screenshot({ path: `${OUT}/${name}.png`, ...(clip ? { clip } : {}) }); } };
+
+async function openGang(here) {
+  const body = await openBody({ kind: 'scene', status: 'not_found' }, SCREEN, { fast: true, deviceScaleFactor: OUT ? 2 : 1 });
+  const { page } = body, emit = event => page.evaluate(e => window.__emit(e), event), run = ms => page.evaluate(t => window.__run(t), ms);
+  await page.evaluate(() => { let a = 7; Math.random = () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; });
+  await emit({ kind: 'body-area', ...SCREEN, standHeight: STAND });
+  await emit({ kind: 'body-surroundings', dock: 0, typing: false });
+  await emit({ kind: 'body-gang', here });
+  await page.waitForFunction(n => (window.__run(16), window.__xxRoom().cats.length === n), here.filter(id => id !== 'director').length, { polling: 20 });
+  await run(9000);
+  const state = () => page.evaluate(() => {
+    const R = window.__xxRoom(), hits = window.__sent.findLast(c => c.kind === 'body.hit').rects, anchor = window.__sent.findLast(c => c.kind === 'body.anchor').rect;
+    return { cats: R.cats.map(c => c.id).sort(), director: !R.guests[0].away, bare: R.bare, hits, anchor, basket: R.basketAt(), see: R.shelves.map(o => Math.round((o.see ?? 1) * 100)) };
+  });
+  const press = async (x, y) => { await page.mouse.move(x, y); await run(400); await page.mouse.down(); await page.mouse.up(); await run(50); };
+  const sent = kind => page.evaluate(k => window.__sent.filter(c => c.kind === k), kind);
+  const line = () => page.evaluate(() => [...document.querySelectorAll('#lines > button')].filter(b => !b.hidden).map(b => { const r = b.getBoundingClientRect(); return { text: b.textContent, mark: b.classList.contains('mark'), x: r.x, y: r.y, w: r.width, h: r.height }; }));
+  /** a cat who sits still on the floor, by what the page itself draws of him */
+  const head = id => page.evaluate(who => { const R = window.__xxRoom(), c = who === 'dd' ? R.guests[0] : R.cats.find(q => q.id === who), r = c.rect(); return { x: r.x + r.w / 2, y: r.y, w: r.w, h: r.h, moving: !!c.moving || !!c.on }; }, id);
+  const still = async id => { for (let i = 0; i < 400; i++) { const h = await head(id); if (!h.moving) return h; await run(200); } throw new Error(`${id} never sits`); };
+  return { ...body, emit, run, state, press, sent, line, head, still };
+}
+
+test('each of them goes home and comes back by himself, 小导演 too', async () => {
+  const g = await openGang(ALL);
+  try {
+    let now = await g.state();
+    assert.deepEqual([now.cats, now.director], [['ss', 'xx', 'yy'], true]);
+    await g.emit({ kind: 'body-gang', here: ['xianxian', 'naigai'] });
+    // on their own feet: 小导演 is not gone at once, and his place changes by steps
+    const steps = await g.page.evaluate(() => {
+      const R = window.__xxRoom(), dd = R.guests[0], last = { x: dd.x }, far = [];
+      const gone = window.__run(90000, () => dd.away && R.cats.length === 2, () => { if (dd.here) { far.push(Math.abs(dd.x - last.x)); last.x = dd.x; } });
+      return { gone, most: Math.max(...far), frames: far.length };
+    });
+    assert.equal(steps.gone, true, 'both are at home within a minute and a half');
+    assert.ok(steps.frames > 30 && steps.most < 0.5 * STAND, `he walks out (${JSON.stringify(steps)})`);
+    await g.run(500);
+    now = await g.state();
+    assert.deepEqual([now.cats, now.director, now.bare], [['ss', 'xx'], false, false]);
+    assert.deepEqual(now.anchor, now.basket, 'without 小导演 the Host is shown the basket');
+    assert.ok(now.hits.some(r => JSON.stringify(r) === JSON.stringify(now.anchor)), 'which is a place to press, so the window counts as drawn');
+    await shot(g.page, '1-two-out');
+    await g.emit({ kind: 'body-gang', here: ALL });
+    assert.equal(await g.page.evaluate(() => { const R = window.__xxRoom(), dd = R.guests[0]; return window.__run(60000, () => dd.here && dd.x > 0 && dd.x < R.W && R.cats.length === 3); }), true, 'and they come back in');
+    assert.deepEqual(g.errors, []);
+  } finally { await g.page.close(); }
+});
+
+test('all at home: only the basket is left, and a press on it calls them', async () => {
+  const g = await openGang(ALL);
+  try {
+    await g.emit({ kind: 'body-gang', here: [] });
+    assert.equal(await g.page.evaluate(() => window.__run(120000, () => window.__xxRoom().bare)), true, 'everybody has left');
+    await g.run(3000);
+    const now = await g.state();
+    assert.deepEqual(now.hits, [now.basket], 'the only place to press');
+    assert.ok(now.see.every(v => v === 0), 'the cat tree is gone from the edges too');
+    const drawn = await g.page.evaluate(() => {
+      const c = document.getElementById('world'), p = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, b = window.__xxRoom().basketAt(), d = devicePixelRatio; let out = 0;
+      for (let y = 0; y < c.height; y += 2) for (let x = 0; x < c.width; x += 2) if (p[4 * (y * c.width + x) + 3] > 8 && !(x / d > b.x - 14 && x / d < b.x + b.width + 14 && y / d > b.y - 14)) out++;
+      return out;
+    });
+    assert.equal(drawn, 0, 'nothing else is painted');
+    const b = now.basket;
+    await g.page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await g.run(300);
+    await shot(g.page, '2-only-the-basket');
+    await g.press(b.x + b.width / 2, b.y + b.height / 2);
+    assert.deepEqual((await g.sent('body.gang.rest')).at(-1), { kind: 'body.gang.rest', resting: false });
+    assert.deepEqual(g.errors, []);
+  } finally { await g.page.close(); }
+});
+
+test('a press on one of them asks for his card, with where he is; the basket sends them all home', async () => {
+  const g = await openGang(ALL);
+  try {
+    // everybody rests in a place of his own: nobody walks into the press, nor sits before the basket, where it is always the basket's
+    await g.emit({ kind: 'body-preferences', behaviorEnabled: false });
+    await g.run(20000);
+    await g.page.evaluate(() => {
+      const R = window.__xxRoom(), dd = R.guests[0], free = [0.15, 0.35, 0.55, 0.75, 0.9].map(u => u * R.W).sort((a, b) => Math.abs(b - dd.x) - Math.abs(a - dd.x));
+      R.cats.forEach((c, i) => { Object.assign(c, { x: free[i], y: R.B - 1 - i, on: null, fly: null, air: 0, glide: null, moving: false, hub: 'SS' }); c.show('hub-SS', 0); c.want({ name: 'rest', go: () => c.mind.stay() }, true); });
+      R.basket.x = free[3];
+    });
+    await g.run(500);
+    // the owner 12-27: 「皮肤可能是小导演的 但是具体路由到的未必是小导演」: his name is the one of who lives in him
+    await g.emit({ kind: 'body-gang', here: ALL, names: { xianxian: '云朵', somebody: 'x', yanyan: 5 } });
+    await g.page.evaluate(() => { const p = CanvasRenderingContext2D.prototype, fill = p.fillText; p.fillText = function (s, ...at) { (window.__written ??= []).push(s); return fill.call(this, s, ...at); }; });
+    const written = async ms => { await g.page.evaluate(() => { window.__written = []; }); await g.run(ms); return [...new Set(await g.page.evaluate(() => window.__written))]; };
+    let count = 0;
+    for (const [id, who] of [['xx', 'xianxian'], ['dd', 'director'], ['ss', 'naigai']]) {
+      const at = await g.still(id), on = await g.page.evaluate(who => {
+        const R = window.__xxRoom(), c = who === 'dd' ? R.guests[0] : R.cats.find(q => q.id === who), r = c.rect();
+        for (const v of [0.7, 0.6, 0.8, 0.5]) for (const u of [0.5, 0.45, 0.55, 0.4, 0.6, 0.35, 0.65, 0.3, 0.7]) { const p = [r.x + u * r.w, r.y + v * r.h]; if (R.all.every(q => q.hit(...p) === (q === c)) && [[8, 0], [-8, 0], [0, 8], [0, -8]].every(([i, j]) => c.hit(p[0] + i, p[1] + j))) return p; }
+        return null;
+      }, id);
+      await g.press(...on);
+      const over = async () => { await g.page.mouse.move(on[0] + 3, on[1]); return written(400); };
+      if (id === 'xx') {
+        assert.deepEqual(await over(), ['云朵']);
+        await g.emit({ kind: 'body-line', who, name: '云朵', text: '来啦！' });
+        await g.run(100);
+        assert.deepEqual(await over(), [], 'what he says begins with his name: it is not written again under it');
+        await g.emit({ kind: 'body-lines-read' });
+      }
+      if (id === 'ss') assert.deepEqual(await over(), ['奶盖'], 'nobody was named for him: the name of the body');
+      const asked = (await g.sent('body.gang.menu'))[count++];
+      assert.equal(asked?.who, who);
+      const { rect } = asked;
+      assert.ok(at.x > rect.x && at.x < rect.x + rect.width && rect.width < 4 * STAND, 'beside him');
+    }
+    assert.deepEqual(await g.sent('body.menu'), [], 'the one menu of all is gone');
+    const { basket: b } = await g.state();
+    await g.press(b.x + b.width / 2, b.y + b.height / 2);
+    const home = await g.page.evaluate(() => { const R = window.__xxRoom(), k = R.card(), i = R.kinds.findIndex(([id]) => id === 'home'); return [k.x + 6 + k.c * (i % R.columns + 0.5), k.y + 6 + k.row * (Math.floor(i / R.columns) + 0.5)]; });
+    await g.press(...home);
+    assert.deepEqual((await g.sent('body.gang.rest')).at(-1), { kind: 'body.gang.rest', resting: true });
+    assert.deepEqual(g.errors, []);
+  } finally { await g.page.close(); }
+});
+
+test('what one of them says stands over his head, folds, and leads to the conversation', async () => {
+  const g = await openGang(ALL);
+  try {
+    let at = await g.still('xx');
+    const say = '来啦！那张图我看过了，猫爬架再往左挪一点就不挡你打字了，要我现在就改吗？';
+    await g.emit({ kind: 'body-line', who: 'xianxian', name: '宪宪', text: say });
+    await g.run(600);
+    let [open] = await g.line();
+    at = await g.head('xx');
+    assert.equal(open.text, `宪宪${say}`);
+    assert.equal(open.mark, false);
+    assert.ok(Math.abs(open.x + open.w / 2 - at.x) < 1.2 * STAND && open.y + open.h <= at.y + 4, `over his head (${JSON.stringify([open, at])})`);
+    assert.ok((await g.state()).hits.some(r => Math.abs(r.x - open.x) <= 1 && Math.abs(r.y - open.y) <= 1), 'a place to press');
+    await shot(g.page, '3-says');
+    // you are typing: a mark; pressed, it opens all the same
+    await g.emit({ kind: 'body-surroundings', dock: 0, typing: true });
+    await g.run(600);
+    [open] = await g.line();
+    assert.deepEqual([open.mark, open.text], [true, '宪宪 replied']);
+    await shot(g.page, '4-while-typing');
+    const click = async l => { await g.page.mouse.click(l.x + l.w / 2, l.y + l.h / 2); await g.run(100); };
+    await click(open);
+    [open] = await g.line();
+    assert.equal(open.mark, false);
+    assert.deepEqual(await g.sent('body.gang.open'), []);
+    // the newest is the open one; an answer without words is a mark, and leads there at once
+    await g.emit({ kind: 'body-surroundings', dock: 0, typing: false });
+    await g.emit({ kind: 'body-line', who: 'naigai', name: '奶盖', text: '收到，这就去瞄一眼。' });
+    await g.emit({ kind: 'body-line', who: 'director', name: '宪宪', text: null });
+    await g.run(600);
+    const three = await g.line();
+    assert.deepEqual(three.map(l => l.mark), [true, false, true]);
+    for (const a of three) for (const b of three) if (a !== b) assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, 'none lies on another');
+    await shot(g.page, '5-three');
+    // read long enough: folded too
+    await g.page.mouse.move(700, 300);
+    await g.run(30000);
+    assert.deepEqual((await g.line()).map(l => l.mark), [true, true, true]);
+    await g.emit({ kind: 'body-gang', here: ['director', 'xianxian', 'yanyan'] });
+    assert.equal((await g.line()).length, 2, 'who goes home says nothing any more');
+    await click((await g.line()).at(-1));
+    await g.run(100);
+    assert.equal((await g.sent('body.gang.open')).length, 1);
+    assert.deepEqual(await g.line(), [], 'all of it stands there');
+    await g.emit({ kind: 'body-line', who: 'yanyan', name: '砚砚', text: null });
+    await g.run(100);
+    await g.emit({ kind: 'body-lines-read' });
+    assert.deepEqual(await g.line(), [], 'read in Café: gone from here');
+    assert.deepEqual(g.errors, []);
+  } finally { await g.page.close(); }
+});
+
+// ---- the card
+let browser, server, origin;
+before(async () => {
+  server = createPreviewServer();
+  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
+  origin = `http://127.0.0.1:${server.address().port}`;
+  browser = await chromium.launch({ headless: true });
+});
+after(async () => { await browser?.close(); await new Promise(done => server.close(done)); });
+
+const GANG = { kind: 'gang', title: '猫猫团伙', resting: false, bodies: [
+  { id: 'director', onDesktop: true, resident: { name: '宪宪', model: 'Opus 5.5', mention: '@opus55', voice: false, face: null } },
+  { id: 'xianxian', onDesktop: true, resident: { name: '宪宪', model: 'Opus 5.6', mention: '@opus56', voice: true, face: null } },
+  { id: 'yanyan', onDesktop: true, resident: null },
+  { id: 'naigai', onDesktop: true, resident: { name: '奶盖', model: 'Gemini 4 Neon', mention: '@gemini-neon', voice: false, face: null } },
+] };
+async function openCard(gang) {
+  const page = await browser.newPage({ viewport: { width: 420, height: 640 }, deviceScaleFactor: OUT ? 2 : 1 });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.addInitScript(value => { if (value) window.__gang = value; }, gang);
+  await page.goto(`${origin}/index.html?cat=living&pending=1&autoTranscript=0&appAssist=0`);
+  await page.waitForLoadState('networkidle');
+  await page.evaluate(() => {
+    window.__requests = [];
+    const bridge = window.clowderCompanion, original = bridge.request.bind(bridge);
+    bridge.request = command => { window.__requests.push(structuredClone(command)); return original(command); };
+  });
+  const press = async who => { await page.evaluate(id => window.__previewEmit({ kind: 'view-open', panel: 'menu', who: id }), who); await page.waitForFunction(() => !document.getElementById('menu').hidden); await page.waitForTimeout(80); };
+  const seen = () => page.evaluate(() => { const up = id => document.getElementById(id).checkVisibility(); return { name: document.getElementById('gang-name').textContent, model: document.getElementById('gang-model').textContent, to: document.getElementById('gang-to').textContent, write: up('gang-message'), choose: up('gang-choose'), call: up('begin'), focus: document.activeElement?.id, rows: [...document.querySelectorAll('#menu button')].filter(b => b.checkVisibility()).map(b => b.innerText.replace(/\s+/g, ' ').trim()) }; });
+  const asked = kind => page.evaluate(k => window.__requests.filter(c => c.kind === k), kind);
+  const shut = () => page.waitForFunction(() => document.getElementById('menu').hidden);
+  return { page, errors, press, seen, asked, shut };
+}
+
+test('for minutes on end, in whatever they are doing: none lies on another, and each points at a head', async () => {
+  const g = await openGang(ALL);
+  try {
+    const seen = await g.page.evaluate(all => {
+      const R = window.__xxRoom(), lies = [], off = { director: [], yanyan: [] }, root = document.getElementById('lines');
+      let frames = 0;
+      for (let i = 0; i < 1500; i++) {
+        if (i % 100 === 0) all.forEach((who, n) => window.__emit({ kind: 'body-line', who, name: who, text: n === (i / 100) % 4 ? '来啦！那张图我看过了，猫爬架再往左挪一点就不挡你打字了。' : null }));
+        window.__run(80);
+        const L = [...root.children].filter(b => !b.hidden).map(b => ({ who: b.querySelector('b').textContent, tail: parseFloat(b.style.getPropertyValue('--tail')), r: b.getBoundingClientRect() }));
+        for (const a of L) for (const b of L) if (a.who < b.who && a.r.x < b.r.right && b.r.x < a.r.right && a.r.y < b.r.bottom && b.r.y < a.r.bottom) lies.push([i, a.who, b.who]);
+        frames += L.length > 1;
+        // the front end of him: as he walks his head is there, however high his tail stands
+        for (const [who, him] of [['director', R.guests[0]], ['yanyan', R.cats.find(c => c.id === 'yy')]]) {
+          const l = L.find(q => q.who === who), r = him?.rect();
+          if (l && him.moving && r.w > 1.2 * 90 && r.x > 80 && r.x + r.w < R.W - 80 && (him.clip ?? 'walk').startsWith('walk')) off[who].push((him.facing > 0 ? r.x + r.w - l.r.x - l.tail : l.r.x + l.tail - r.x) / r.w);
+        }
+      }
+      return { lies, off, frames };
+    }, ALL);
+    assert.ok(seen.frames > 1000, `several at once (${seen.frames})`);
+    assert.deepEqual(seen.lies, []);
+    for (const [who, off] of Object.entries(seen.off)) {
+      const past = off.sort((a, b) => a - b).at(Math.floor(off.length * 0.9));
+      assert.ok(off.length > 20 && past < 0.42, `${who} is pointed at from his front end: ${past} (${off.length})`);
+    }
+    assert.deepEqual(g.errors, []);
+  } finally { await g.page.close(); }
+});
+
+test('the card is the one of the cat that was pressed: write to him, or leave open who answers', async () => {
+  const { page, errors, press, seen, asked, shut } = await openCard(GANG);
+  try {
+    await press('naigai');
+    let now = await seen();
+    assert.deepEqual([now.name, now.model, now.to, now.write, now.call, now.focus], ['奶盖', 'Gemini 4 Neon', '@奶盖', true, false, 'gang-message']);
+    if (OUT) await page.screenshot({ path: `${OUT}/6-card.png` });
+    await page.keyboard.type('在干嘛呢？');
+    await press('xianxian');
+    now = await seen();
+    assert.deepEqual([now.name, now.model, now.call], ['宪宪', 'Opus 5.6', true], 'the same card, now his; he can take a call');
+    assert.equal(await page.inputValue('#gang-message'), '在干嘛呢？', 'what you were writing is still there');
+    if (OUT) await page.screenshot({ path: `${OUT}/7-card-voice.png` });
+    await page.keyboard.press('Enter');
+    await shut();
+    await press('naigai');
+    assert.equal(await page.inputValue('#gang-message'), '');
+    await page.click('#gang-to');
+    assert.equal((await seen()).to, 'Anyone');
+    await page.keyboard.type('今天谁有空');
+    await page.keyboard.press('Enter');
+    await shut();
+    await press('naigai');
+    assert.equal((await seen()).to, '@奶盖', 'the next one is his again');
+    await page.keyboard.type('@云朵 画一张');
+    await page.keyboard.press('Enter');
+    await shut();
+    assert.deepEqual((await asked('text')).map(c => c.text), ['@opus56 在干嘛呢？', '今天谁有空', '@云朵 画一张']);
+    assert.deepEqual(await asked('conversation.draft.save'), [], 'what is half written in Café is not touched');
+    // his answer is over his head: no letter opens by itself
+    await page.evaluate(() => window.__pushConversation({ id: 'his-answer', role: 'assistant', text: '刚醒', name: '宪宪', inputMessageIds: [window.__lastPreviewMessageId], responsePhase: 'final', body: { revision: 'r', complete: true, continuation: null } }));
+    await page.waitForTimeout(3500);
+    assert.equal(await page.evaluate(() => document.getElementById('chat').hidden), true);
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+});
+
+test('not sent: the card and the words stay', async () => {
+  const { page, press, asked } = await openCard(GANG);
+  try {
+    await press('naigai');
+    await page.evaluate(() => { window.__previewUnconfirmNextText = true; });
+    await page.keyboard.type('还在吗');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.getElementById('menu-status').checkVisibility());
+    assert.equal(await page.inputValue('#gang-message'), '还在吗');
+    if (OUT) await page.screenshot({ path: `${OUT}/8-card-not-sent.png` });
+    await page.click('#gang-send');
+    await page.waitForFunction(() => document.getElementById('menu').hidden);
+    const [first, second] = await asked('text');
+    assert.equal(first.clientMessageId, second.clientMessageId, 'the same message once more, not a second one');
+  } finally { await page.close(); }
+});
+
+test('home, the conversation, and a body nobody lives in', async () => {
+  const { page, errors, press, seen, asked, shut } = await openCard(GANG);
+  try {
+    await press('naigai');
+    await page.click('#gang-home');
+    await shut();
+    assert.deepEqual((await asked('gang.write')).map(c => c.body), [{ id: 'naigai', onDesktop: false }]);
+    await press('yanyan');
+    const now = await seen();
+    assert.deepEqual([now.name, now.write, now.choose, now.focus], ['砚砚', false, true, 'gang-choose']);
+    if (OUT) await page.screenshot({ path: `${OUT}/9-card-empty.png` });
+    await page.click('#gang-choose');
+    await shut();
+    await press('director');
+    await page.click('#menu [data-action="history"]');
+    await shut();
+    assert.equal((await asked('conversation.open')).length, 2);
+    await press('director');
+    await page.click('#gang-more');
+    await page.waitForFunction(() => !document.getElementById('settings').hidden);
+    assert.equal(await page.isVisible('#settings-gang-open'), true);
+    assert.equal(await page.isVisible('#settings-partner-open'), false);
+    await page.click('#settings-back');
+    await page.waitForFunction(() => !document.getElementById('menu').hidden);
+    assert.equal((await seen()).model, 'Opus 5.5', 'back on his card');
+    // he moves in: the open card hears it
+    await page.evaluate(() => { window.__gang.bodies[0].resident = { name: '云朵', model: 'Gemini', mention: '@gemini-cloud', voice: false, face: null }; window.__previewEmit({ kind: 'gang-changed' }); });
+    await page.waitForFunction(() => document.getElementById('gang-name').textContent === '云朵');
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+});
+
+test('a Host without it: the one card there was', async () => {
+  const { page, press, asked } = await openCard(null);
+  try {
+    await press();
+    assert.equal(await page.isVisible('#gang-card'), false);
+    assert.equal(await page.isVisible('#menu-name'), true);
+    assert.equal(await page.isVisible('#name-card-actions [data-action="write"]'), true);
+    assert.deepEqual(await asked('gang.write'), []);
+  } finally { await page.close(); }
+});

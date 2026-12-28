@@ -23,6 +23,7 @@ export class HomeLine {
     this.loading = false;
     const line = homeLine(reply);
     this.$('menu-home-count').textContent = line.text;
+    this.$('menu-home').dataset.known = String(reply?.kind === 'home');
     if (line.idle) this.$('menu-home-dot').dataset.idle = '';
     else delete this.$('menu-home-dot').dataset.idle;
   }

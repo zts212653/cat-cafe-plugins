@@ -7,11 +7,11 @@ import { ReplyLetterView } from './reply-letter-view.mjs';
 /** Owns the chat panel's history, durable draft and reply-letter interaction. */
 export class ConversationSurface {
   constructor({ document, client, controls, bubble, transcript,
-    retryLegacy, status, scheduleInterval = setInterval,
+    retryLegacy, status, letters = () => true, scheduleInterval = setInterval,
     cancelInterval = clearInterval }) {
     this.$ = id => document.getElementById(id);
     Object.assign(this, { client, controls, bubble, transcript,
-      retryLegacy, status });
+      retryLegacy, status, letters });
     this.scheduleInterval = (...args) => Reflect.apply(scheduleInterval, globalThis, args);
     this.cancelInterval = (...args) => Reflect.apply(cancelInterval, globalThis, args);
     this.activePageRead = null;
@@ -81,7 +81,7 @@ export class ConversationSurface {
       this.transcript.enterHistory(value.selectedMessageId);
     }
     this.historySelection = value.mode === 'history' ? value.selectedMessageId : null;
-    if (value.mode === 'reply' && previous !== 'reply' && this.controls.panel !== 'chat') {
+    if (value.mode === 'reply' && previous !== 'reply' && this.controls.panel !== 'chat' && this.letters()) {
       void this.controls.show('chat');
     }
     if (value.mode === 'idle' && previous === 'reply' && this.controls.panel === 'chat') {

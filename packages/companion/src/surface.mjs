@@ -15,6 +15,7 @@ import { currentCompanionIdentity } from './companion-identity.mjs';
 import { FoldedChatUnread } from './chat-unread.mjs';
 import { COMPACT_BALL_SIZE, compactSizeAction } from './compact-size.mjs';
 import { HomeLine, layoutHome } from './home-line.mjs';
+import { GangCard } from './gang-card.mjs';
 import { MeetingStatus, renderMeetingStatus } from './meeting-state.mjs';
 import { VisibleTextPresentation } from './visible-text-receipt.mjs';
 import { ConversationSurface } from './conversation-surface.mjs';
@@ -98,6 +99,7 @@ if (!window.clowderCompanion) {
       if (kind === 'write') {
         conversationSurface.openWrite(conversation.active);
       }
+      if (kind === 'history' && gangCard.active) { void openGroup(); return 'elsewhere'; }
       if (kind === 'history') conversationSurface.openHistory();
       if (kind === 'begin') { transcript.reset(); callTranscript.reset(); bubble.reset(); callBubble.clear(); void conversation.begin(); void controls.show('none'); }
       if (kind === 'listen') { transcript.reset(); callTranscript.reset(); bubble.reset(); callBubble.clear(); void conversation.begin('receive_only'); void controls.show('none'); }
@@ -128,6 +130,26 @@ if (!window.clowderCompanion) {
     const reply = await window.clowderCompanion.request({ kind: 'living.gift', gift }).catch(() => undefined);
     if (reply?.kind === 'ok') { void controls.show('none'); return; }
     showBriefly('没递到他面前，请再点一次');
+  }
+  // 猫猫团伙: a card for each cat, and what they answer is over their heads, not in a letter that opens by itself.
+  const gangCard = new GangCard({
+    document, request: hostRequest,
+    async send(text) {
+      const sent = await conversation.send(text);
+      if (sent && !conversation.active) conversation.show('');   // the card closes: that it went is plain
+      return sent;
+    },
+    openConversation: () => openGroup(),
+    settings: () => void controls.show('settings'),
+    done: () => void controls.show('none'),
+    status: text => showBriefly(text),
+  });
+  async function openGroup() {
+    try {
+      const opened = await client.openConversation();
+      if (opened.delivery !== 'unconfirmed') return void controls.show('none');
+      showBriefly('打开聊天尚未确认 · 请从 Clowder 查看');
+    } catch (error) { showBriefly(explainError(error)); }
   }
   // Choosing the living cat is how the Host is asked to open his window again.
   async function recallCat() {
@@ -258,8 +280,9 @@ if (!window.clowderCompanion) {
       $('compose').querySelector('button').disabled = !value.identity || value.phase === 'connecting';
       callControlsPresentation.setComposerState(value.identity, value.phase === 'connecting');
       status(value.message ?? '');
-      $('status').hidden = !value.message || /^(点击|正在听|麦克风已静音|只听模式|只听已结束|语音通话已结束|已发送)/.test(value.message);
-      $('menu-status').hidden = !value.message;
+      const hint = !value.message || /^(点击|正在听|麦克风已静音|只听模式|只听已结束|语音通话已结束|已发送)/.test(value.message);
+      $('status').hidden = hint;
+      $('menu-status').hidden = gangCard.active ? hint : !value.message;
       const callState = value.recovering ? '连接不稳定' : value.phase === 'connecting' ? '正在连接'
         : receiveOnly ? '只听中' : active ? '通话中' : '';
       const microphoneState = receiveOnly ? '麦克风未启用'
@@ -324,6 +347,7 @@ if (!window.clowderCompanion) {
     document, client, controls, bubble, transcript,
     retryLegacy: text => conversation.send(text),
     status,
+    letters: () => !gangCard.active,
     scheduleInterval: setInterval,
     cancelInterval: clearInterval,
   });
@@ -376,13 +400,18 @@ if (!window.clowderCompanion) {
     if (event.kind === 'view-dismiss') controls.dismiss();
     // A click on the cat in the Host's body window (body.menu) reaches this window as view-open; the Host places what
     // opens beside him. In a call the first click unfolds the call controls (subtitles are only there), the next the card.
-    if (event.kind === 'view-open' && event.panel === 'menu')
-      void controls.show(controls.panel === 'actions' && callControlsPresentation.unfold() ? 'actions' : 'menu');
+    if (event.kind === 'view-open' && event.panel === 'menu') {
+      gangCard.open(event.who);
+      const next = controls.panel === 'actions' && callControlsPresentation.unfold() ? 'actions' : 'menu';
+      void controls.show(next).then(() => { if (next === 'menu' && gangCard.active) gangCard.focus(); });
+    }
+    if (event.kind === 'gang-changed') void gangCard.load();
     // bridge 1.9: saved settings changed elsewhere; read and apply them as a reopen would, the panel staying as it is.
     if (event.kind === 'settings-invalidated') void settingsView.controller.invalidate();
   });
   const statusMonitor = setInterval(() => void conversation.refresh(), 1000), transcriptMonitor = setInterval(() => void readCallTranscript(), 1000);
   const decisionMonitor = setInterval(() => void decisionPanel.read(), 15000), homeMonitor = setInterval(() => { if (controls.panel === 'menu') void homeLine.load(); }, 5000);
+  void gangCard.load();
   void conversation.refresh(); conversationSurface.start(); void decisionPanel.read(); void settingsView.controller.load(); void controls.show('none');
   window.addEventListener('beforeunload', () => {
     clearInterval(statusMonitor); clearInterval(transcriptMonitor); clearInterval(decisionMonitor); clearInterval(homeMonitor); conversationSurface.close(); callControlsPresentation.close(); callDuration.close();

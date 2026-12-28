@@ -17,6 +17,10 @@
 //   that does not send it leaves him to his own life, as before.
 // - Surroundings: body-surroundings {dock, typing}: how high the Dock stands inside this window, and whether the owner is typing
 //   (the room of the other cats steps back). A Host without it sends nothing: no Dock, not typing.
+// - 猫猫团伙 (private to a Host that grants it, like body-gift): body-gang {here, names}, who is to be on the desktop and what each is called, by body;
+//   body-line {who, name, text}, what one of them says (text null: he answered without a word for the desktop); body-lines-read:
+//   the owner has the conversation before him. Back go the cat that was pressed, with where he is, the wish to open the
+//   conversation, and the basket's: all home, or all back.
 // - Stored fields (bridge 1.9): body-area may name the scene fields the Host stores (sceneFields). The six of bridge 1.8
 //   are written as before; box (where you moved the box, the owner 11-28 #003454) only while the latest body-area names it.
 //   A body-area without the list is an older Host: no box. The world hears the set whenever it changes.
@@ -26,6 +30,7 @@ export const KNOWN_SCENE_FIELDS = Object.freeze([...SCENE_FIELDS, 'box']);
 export const RENEW_MS = 500;
 /** 逗宪宪 (F336, 12-15): what the companion menu can give him; a Host that relays the menu's choice sends body-gift. */
 export const GIFT_KINDS = Object.freeze(['ball', 'draft', 'box', 'plane']);
+export const BODIES = Object.freeze(['director', 'xianxian', 'yanyan', 'naigai']);
 export const READ_RETRY_FIRST_MS = 1000;
 export const READ_RETRY_MAX_MS = 30000;
 /** The contract's bounds on body-area.standHeight (CSS px). */
@@ -86,6 +91,8 @@ export function createBodyHostClient({
       return { kind: 'error', code: 'unavailable' };
     }
   }
+
+  const asked = async command => mode !== 'stopped' && (await call(command))?.kind === 'ok';
 
   const baseline = snapshot => {
     sent = {};
@@ -176,6 +183,13 @@ export function createBodyHostClient({
       world?.onPreferences({ behaviorEnabled: event.behaviorEnabled });
     } else if (event.kind === 'body-surroundings' && count(event.dock) && typeof event.typing === 'boolean') {
       world?.onSurroundings?.({ dock: event.dock, typing: event.typing });
+    } else if (event.kind === 'body-gang' && Array.isArray(event.here)) {
+      const named = Object.entries(event.names ?? {}).filter(([body, name]) => BODIES.includes(body) && typeof name === 'string' && name);
+      world?.onGang?.(BODIES.filter(body => event.here.includes(body)), Object.fromEntries(named));
+    } else if (event.kind === 'body-line' && BODIES.includes(event.who) && typeof event.name === 'string' && (event.text === null || typeof event.text === 'string')) {
+      world?.onLine?.({ who: event.who, name: event.name, text: event.text });
+    } else if (event.kind === 'body-lines-read') {
+      world?.onLinesRead?.();
     } else if (event.kind === 'body-gift' && GIFT_KINDS.includes(event.gift)) {
       world?.onGift?.(event.gift);
     } else if (event.kind === 'body-household' && typeof event.here === 'boolean' && (event.working === null || count(event.working))
@@ -217,10 +231,11 @@ export function createBodyHostClient({
       void call({ kind: 'body.anchor', rect: anchor });
     },
     /** A context click on the cat: the Host opens the ordinary menu. */
-    async openMenu() {
-      if (mode === 'stopped') return false;
-      return (await call({ kind: 'body.menu' }))?.kind === 'ok';
-    },
+    openMenu: () => asked({ kind: 'body.menu' }),
+    /** 猫猫团伙: he was pressed, here (window px); the Host opens his card beside him. */
+    callCat: (who, rect) => asked({ kind: 'body.gang.menu', who, rect: copyRect(rect) }),
+    openConversation: () => asked({ kind: 'body.gang.open' }),
+    rest: resting => asked({ kind: 'body.gang.rest', resting }),
     stop() {
       mode = 'stopped';
       stopRenewing();

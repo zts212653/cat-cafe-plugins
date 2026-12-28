@@ -435,8 +435,12 @@ export class Cat {
       g.restore();
     } else this.paint(g);
   }
+  /** the drawing he is in now */
+  get frame() {
+    return this.C[this.clip].frames[this.i];
+  }
   paint(g) {
-    const f = this.W.frames[this.C[this.clip].frames[this.i]];
+    const f = this.W.frames[this.frame];
     if (!f) return;
     const [ax, ay, w, h, , , n] = f,
       r = this.rect();
