@@ -35,6 +35,8 @@ export interface Conversation {
   online?: boolean;
   mark?: string;
   quiet?: boolean;
+  /** The last thing there that is for the owner to see, in a word. The Host knows whether he has looked since. */
+  came?: { at: number; words: string };
   card?: string;
   /** For what he writes himself. `usual` where that is what he types there, unless he calls a cat at home. */
   write?: { to: string; hint: string; path: string; body: { act: string; id: string }; calls?: Call[]; usual?: true };
@@ -67,6 +69,7 @@ export async function conversations(home: Home, language: unknown): Promise<Conv
       if ('by' in who) return [{ ...base, ...asking(who, words), letters: { ...news, [requestId(who)]: aboutRequest(who, words) } }];
       for (const letter of letters) if (letter.deviceId === who.deviceId) news[letter.id] = aboutLetter(letter, state.friends, words);
       const written = state.received.filter((r) => r.deviceId === who.deviceId);
+      const newest = written.at(-1);
       const last = written.findLast((r) => r.waiting && !isAnswered(r, letters));
       if (last) news[last.receipt] = visit(who);
       return [
@@ -74,6 +77,7 @@ export async function conversations(home: Home, language: unknown): Promise<Conv
           ...base,
           face: who.faces?.[known] ?? base.face,
           online: home.online.has(who.deviceId),
+          ...(newest ? { came: { at: newest.at, words: words.wrote(newest.fromCat || who.name) } } : {}),
           card: `page/friend?id=${who.deviceId}`,
           write: { to: who.name, hint: words.ownWords(onDuty), path: 'page/act', body: { act: 'write', id: who.deviceId }, calls: callsIn({ [who.deviceId]: who }, (_, name) => name) },
           faces: othersOf(who, written.map((r) => r.fromCat), words.owner, base.face),
@@ -89,6 +93,7 @@ export async function conversations(home: Home, language: unknown): Promise<Conv
         threadId,
         by: words.homes(Object.keys(group.homes).length + 1),
         face: groupFace(),
+        ...(group.came ? { came: { at: group.came.at, words: group.came.answered ? words.answered(onDuty, group.came.by) : words.called(group.came.by, onDuty) } } : {}),
         card: `page/group?id=${group.id}`,
         write: { to: words.toGroup, hint: words.ownWords(onDuty), path: 'page/act', body: { act: 'say', id: group.id }, calls: callsIn(group.homes, faceKey, everyoneIn(group)), usual: true },
         faces: facesIn(group, friends, faces, words.owner),
@@ -110,10 +115,10 @@ function visitOf({ settings }: Home, state: State, words: Words, cat: string): (
   return ({ deviceId }) => ({ note: words.visit(cat, time), acts: [press(words.visitNow, 'visit', deviceId)] });
 }
 
-function asking({ by, outcome }: Request, words: Words): Pick<Conversation, 'mark' | 'quiet'> {
+function asking({ by, outcome, name, cats }: Request, words: Words): Pick<Conversation, 'mark' | 'quiet'> {
   if (outcome === 'declined') return { mark: words.declined, quiet: true };
   if (outcome === 'rejected') return { mark: words.rejected, quiet: true };
-  return by === 'them' ? { mark: words.wantsIn } : { mark: words.waiting, quiet: true };
+  return by === 'them' ? { mark: words.wantsIn(defaultCat(cats) || name) } : { mark: words.waiting, quiet: true };
 }
 
 function aboutRequest({ by, outcome, deviceId }: Request, words: Words): News {

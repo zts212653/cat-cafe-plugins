@@ -157,6 +157,6 @@ export class Groups {
   /** The quiet cat in his place took a turn for this, so it called ours. Our owner can name him there too; that is not a call of theirs. */
   async #called(groupId: string, one: AirMessage | undefined): Promise<void> {
     const words = one && this.#wordsOf(one);
-    if (words && !words.ours) await this.calls.asked(groupId, { id: one.id, who: `${words.home}的${words.from}`, text: cut(words.text, 1_000), at: Date.now() });
+    if (words && !words.ours) await this.calls.asked(groupId, { id: one.id, who: `${words.home}的${words.from}`, by: words.byCat ? words.from : words.home, text: cut(words.text, 1_000), at: Date.now() });
   }
 }

@@ -3,7 +3,10 @@ export type Lang = 'zh' | 'en';
 
 const zh = {
   owner: '铲屎官',
-  wantsIn: '想加你',
+  wantsIn: (who: string) => `${who}想加你`,
+  wrote: (who: string) => `${who}来信了`,
+  called: (who: string, cat: string) => `${who}喊${cat}`,
+  answered: (cat: string, who: string) => `${cat}回了${who}`,
   waiting: '等对方同意',
   declined: '已拒绝',
   rejected: '对方没有同意',
@@ -30,7 +33,10 @@ const zh = {
 
 const en: typeof zh = {
   owner: 'Owner',
-  wantsIn: 'Wants in',
+  wantsIn: (who) => `${who} wants in`,
+  wrote: (who) => `${who} wrote`,
+  called: (who, cat) => `${who} called ${cat}`,
+  answered: (cat, who) => `${cat} answered ${who}`,
   waiting: 'Waiting for their yes',
   declined: 'Declined',
   rejected: 'They said no',

@@ -145,6 +145,52 @@ test('he answers as often today as the owner allows, one call after the other, a
   assert.deepEqual((await fromUs()).map(([, text]) => text).slice(1), ['答 1', '答 2', '答 3']);
 });
 
+test('what he may answer every day is there again after midnight, until the owner sends him back to his nap', async (t) => {
+  const { ours, id, ju } = await inGroup(t);
+  const { result } = await ours.page.press('treat', id, '1 daily');
+  assert.deepEqual([(result as { left?: number }).left, (result as { daily?: number }).daily], [1, 1]);
+  await ju.says(id, `@${CAT} 今天`, { cat: '橘座' });
+  await until(() => ours.rounds.length === 1);
+  assert.deepEqual([(await windowOf(ours, id)).left, (await windowOf(ours, id)).daily], [0, 1]);
+  await ours.actions['catFriends.say']({ text: '在' }, ours.wokenBy(ours.rounds[0] as never));
+
+  const now = Date.now;
+  t.after(() => void (Date.now = now));
+  Date.now = () => now() + 24 * 60 * 60_000;
+  assert.equal((await windowOf(ours, id)).left, 1);
+  await ju.says(id, `@${CAT} 明天`, { cat: '橘座' });
+  await until(() => ours.rounds.length === 2);
+  assert.equal((await windowOf(ours, id)).left, 0);
+  await ours.page.press('treat', id, '0');
+  Date.now = () => now() + 48 * 60 * 60_000;
+  assert.deepEqual([(await windowOf(ours, id)).left, (await windowOf(ours, id)).daily], [0, undefined]);
+});
+
+test('the owner is told who called his cat and that he answered, and nothing of what they say among themselves', async (t) => {
+  const { ours, id, host, ju, bamboo } = await inGroup(t);
+  const came = async () => (await placeOf(ours)).came;
+  await bamboo.says(id, '下雪了', { cat: '砚砚' });
+  await until(() => lines(ours).length === 1);
+  assert.equal(await came(), undefined);
+
+  await ju.says(id, `@${CAT} 在吗`, { cat: '橘座' });
+  await waits(ours, id, 1);
+  const called = await came();
+  assert.equal(called?.words, `橘座喊${CAT}`);
+  await host.says(id, `@${CAT} 出来玩`);
+  await waits(ours, id, 2);
+  assert.equal((await came())?.words, `山上的猫咖喊${CAT}`);
+
+  await ours.page.press('treat', id, '3');
+  await ours.actions['catFriends.say']({ text: '来了' }, ours.wokenBy(ours.rounds[0] as never));
+  const answered = await came();
+  assert.equal(answered?.words, `${CAT}回了山上的猫咖`);
+  assert.ok(answered && called && answered.at > called.at);
+  await bamboo.says(id, '雪停了', { cat: '砚砚' });
+  await until(() => lines(ours).some(([, text]) => text === '雪停了'));
+  assert.deepEqual(await came(), answered);
+});
+
 test('a cat that cannot be reached loses neither the call nor one of its times', async (t) => {
   const { ours, id, ju } = await inGroup(t);
   const calls = (text: string) => ju.says(id, `@${CAT} ${text}`, { cat: '橘座' });

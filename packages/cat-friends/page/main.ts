@@ -65,13 +65,14 @@ function leaving(act: 'remove' | 'leave', id: string, label: string, sure: strin
 }
 
 function group(now: Extract<Shown, { page: 'group' }>): void {
-  const { id, name, cat, left, asks, homes } = now;
-  const [state, hint] = left === 0 ? [c.dozes(cat), c.dozesHint] : left === null ? [c.unlimited(cat), c.unlimitedHint] : [c.left(cat, left), c.leftHint];
-  const times = [['3', c.times(3)], ['10', c.times(10)], ['all', c.anyTimes]].map(([value, label]) => `<button type="button" class="btn" data-act="treat" data-value="${value}">${label}</button>`).join('');
+  const { id, name, cat, left, daily, asks, homes } = now;
+  const [state, usual] = left === 0 ? [c.dozes(cat), c.dozesHint] : left === null ? [c.unlimited(cat), c.unlimitedHint] : [c.left(cat, left), c.leftHint];
+  const hint = daily ? c.dailyHint(daily) : usual;
+  const times = [['3', c.times(3)], ['10', c.times(10)], ['all', c.anyTimes], ['3 daily', c.daily(3)]].map(([value, label]) => `<button type="button" class="btn" data-act="treat" data-value="${value}">${label}</button>`).join('');
   const waiting = asks.toReversed().map((a) => `<li><span><b>${escape(a.who)}</b>${escape(a.text)}</span><button type="button" class="btn" data-act="answer" data-value="${a.id}">${c.answerOnce}</button></li>`).join('');
   const inside = [...homes, { name: c.ourHome, cats: [cat] }].map((h) => `<li><b>${escape(h.name)}</b>${escape(h.cats.join(c.comma))}</li>`).join('');
   page.className = 'card';
-  page.innerHTML = `<header><div><b>${escape(name)}</b><span>${c.homes(homes.length + 1)}</span></div></header><section><p>${escape(state)}</p><span>${hint}</span><div class="times">${times}${left === 0 ? '' : button('nap', c.nap, 'plain')}</div><p id="wrong" class="wrong" role="alert"></p></section>${waiting && `<section><span>${c.waiting(escape(cat))}</span><ul>${waiting}</ul></section>`}<section><span>${c.inside}</span><ul class="homes">${inside}</ul></section><div id="leave">${button('ask', c.leave, 'plain')}</div>`;
+  page.innerHTML = `<header><div><b>${escape(name)}</b><span>${c.homes(homes.length + 1)}</span></div></header><section><p>${escape(state)}</p><span>${hint}</span><div class="times">${times}${left === 0 && !daily ? '' : button('nap', c.nap, 'plain')}</div><p id="wrong" class="wrong" role="alert"></p></section>${waiting && `<section><span>${c.waiting(escape(cat))}</span><ul>${waiting}</ul></section>`}<section><span>${c.inside}</span><ul class="homes">${inside}</ul></section><div id="leave">${button('ask', c.leave, 'plain')}</div>`;
   const change = async (act: string, about: string, value = '') => {
     const { ok, result } = await press(act, about, value);
     if (ok && result && 'page' in result) return result.page === 'group' ? group(result) : gone();

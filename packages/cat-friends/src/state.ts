@@ -47,6 +47,8 @@ export interface Ask {
   /** By which the message in our conversation is known. */
   id: string;
   who: string;
+  /** Who called, in short: his name, or his home's when he is no cat. */
+  by?: string;
   text: string;
   at: number;
 }
@@ -63,10 +65,12 @@ export interface Group {
   asks: Ask[];
   /** What has called our cat lately, by ID, whether he answered it or not. Each counts once. */
   called?: string[];
-  /** How often the cat may answer by himself until then. Null for as often as he is called. */
-  treat?: { left: number | null; until: number };
-  /** The cat has been woken for something said here, and may say this many things. */
-  awake?: { catId: string; at: number; says: number };
+  /** How often the cat may answer by himself until then. Null for as often as he is called. `daily` starts over every midnight. */
+  treat?: { left: number | null; until: number; daily?: number };
+  /** The cat has been woken for something said here, by whom, and may say this many things. */
+  awake?: { catId: string; at: number; says: number; by?: string };
+  /** The last thing here that is for the owner to see: somebody called our cat, or he answered him. */
+  came?: { at: number; by: string; answered?: true };
   /** When it last told the group by itself that he is asleep. */
   dozedAt?: number;
 }
