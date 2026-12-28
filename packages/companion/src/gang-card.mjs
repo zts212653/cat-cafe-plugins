@@ -76,23 +76,23 @@ export class GangCard {
     this.sending = true;
     this.failed(false);
     this.render();
-    const words = addressed(text, this.anyone ? null : resident.mention);
-    const sent = this.files.size ? await this.sendWith(words) : await this.send(words);
+    const words = addressed(text, this.anyone ? null : resident.mention), files = await this.files.ready();
+    const sent = files?.length ? await this.sendWith(words, files) : files !== null && text !== '' && await this.send(words);
     this.sending = false;
+    // what came on the card meanwhile is for the next one
     if (sent && input.value.trim() === text) input.value = '';
-    if (sent) this.files.clear();
+    if (sent) this.files.take(files);
     this.render();
-    if (!sent) return this.failed(true);
-    this.done();
+    if (sent) return this.done();
+    if (files === null) this.status('A file did not get there. Try again.');
+    this.failed(files === null || files.length > 0 || text !== '');
   }
 
   /** His words with what lies on the card. The same id as long as neither has changed: one message, however often it is pressed. */
-  async sendWith(text) {
-    const files = await this.files.ready();
-    if (!files) { this.status('A file did not get there. Try again.'); return false; }
-    const same = JSON.stringify([text, files]);
+  async sendWith(text, files) {
+    const ids = files.map(one => one.id), same = JSON.stringify([text, ids]);
     if (this.pending?.same !== same) this.pending = { same, id: crypto.randomUUID() };
-    const reply = await this.sendFiles({ text, clientMessageId: this.pending.id, files });
+    const reply = await this.sendFiles({ text, clientMessageId: this.pending.id, files: ids });
     if (reply?.delivery === 'accepted') { this.pending = null; return true; }
     if (reply?.kind === 'error' && reply.code === 'invalid_request') this.files.again();
     return false;

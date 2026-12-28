@@ -369,6 +369,65 @@ test('with files, not sent: all of it stays on the card, and is one message when
   } finally { await page.close(); }
 });
 
+test('taken off the card while it is on its way: it does not go; put on it meanwhile: it stays for the next one', async () => {
+  const { page, errors, press, asked, shut } = await openCard(GANG);
+  const file = (name, size = 1) => ({ name, mimeType: 'text/plain', buffer: Buffer.alloc(size, 'a') });
+  const files = () => page.evaluate(() => [...document.querySelectorAll('.gang-file')].map(f => f.title));
+  try {
+    await press('naigai');
+    // the second piece of the big one is held back
+    await page.evaluate(() => { window.__gangFile = c => (c.name === 'big.txt' && c.at === 1 ? new Promise(done => { window.__go = () => done({ kind: 'ok' }); }) : undefined); });
+    await page.setInputFiles('#gang-file-input', [file('small.txt'), file('big.txt', 2_500_000)]);
+    await page.fill('#gang-message', '看小的');
+    await page.waitForFunction(() => window.__go);
+    await page.click('#gang-send');
+    await page.click('[aria-label="Remove big.txt"]');
+    // and while the letter itself is on its way another one comes on the card
+    await page.evaluate(() => { window.__gangSend = c => new Promise(done => { window.__sent = () => done({ kind: 'delivery', delivery: 'accepted', clientMessageId: c.clientMessageId, messageId: 'm', callId: null }); }); });
+    await page.evaluate(() => window.__go());
+    await page.waitForFunction(() => window.__sent);
+    await page.setInputFiles('#gang-file-input', [file('next.txt')]);
+    await page.evaluate(() => window.__sent());
+    await shut();
+    const small = (await asked('gang.file')).find(f => f.name === 'small.txt'), [letter] = await asked('gang.send');
+    assert.deepEqual(letter.files, [small.id], 'only what was still on the card');
+    assert.equal((await asked('gang.file')).filter(f => f.name === 'big.txt').length, 2, 'the rest of it is not sent on');
+    await press('naigai');
+    assert.deepEqual(await files(), ['next.txt']);
+    // everything taken off, and not a word: nothing goes
+    await page.evaluate(() => { window.__go = null; window.__gangFile = c => (c.name === 'only.txt' ? new Promise(done => { window.__go = () => done({ kind: 'ok' }); }) : undefined); });
+    await page.click('[aria-label="Remove next.txt"]');
+    await page.setInputFiles('#gang-file-input', [file('only.txt')]);
+    await page.waitForFunction(() => window.__go);
+    await page.click('#gang-send');
+    await page.click('[aria-label="Remove only.txt"]');
+    await page.evaluate(() => window.__go());
+    await page.waitForTimeout(150);
+    assert.equal((await asked('gang.send')).length, 1);
+    assert.equal(await page.isVisible('#gang-card'), true);
+    await page.setInputFiles('#gang-file-input', [file('huge.txt', 10 * 1024 * 1024 + 1)]);
+    assert.match(await page.textContent('#menu-status'), /over 10 MB/);
+    assert.deepEqual(await files(), []);
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+});
+
+test('the Host hears that he looks for a file before the system window opens', async () => {
+  const { page, press } = await openCard(GANG);
+  try {
+    await press('naigai');
+    await page.evaluate(() => {
+      window.__order = [];
+      const bridge = window.clowderCompanion, asked = bridge.request.bind(bridge), input = document.getElementById('gang-file-input');
+      bridge.request = async command => { const reply = await asked(command); if (command.kind === 'gang.pick') window.__order.push('the Host has it'); return reply; };
+      input.click = () => window.__order.push('the window opens');
+    });
+    await page.click('#gang-attach');
+    await page.waitForFunction(() => window.__order.length === 2);
+    assert.deepEqual(await page.evaluate(() => window.__order), ['the Host has it', 'the window opens']);
+  } finally { await page.close(); }
+});
+
 test('home, the conversation, and a body nobody lives in', async () => {
   const { page, errors, press, seen, asked, shut } = await openCard(GANG);
   try {

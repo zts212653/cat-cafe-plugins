@@ -1,7 +1,7 @@
 /** What the owner puts to his words on a cat's card (12-28: 「你这里得支持贴图片，也得支持传附件」): pasted, or chosen in the system's own window.
  * It goes to the Host as soon as it is on the card, in pieces the pipe can carry (`gang.file`), so that sending is only sending. */
 export const MOST = 5;
-const FILE_MOST = 50 * 1024 * 1024;
+const FILE_MOST = 10 * 1024 * 1024; // what the conversation takes in one file
 const PIECE = 1_050_000; // bytes, 1.4 million as base64
 /** What the conversation knows by its kind; anything else goes as a plain file under its own name. */
 const KNOWN = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf', 'application/msword',
@@ -28,8 +28,9 @@ export class GangFiles {
     const $ = id => document.getElementById(id);
     this.row = $('gang-files');
     this.input = $('gang-file-input');
-    $('gang-attach').onclick = () => {
-      void request({ kind: 'gang.pick', open: true }).catch(() => undefined);
+    $('gang-attach').onclick = async () => {
+      // first the Host: the system's window takes the focus at once, and a card that has lost it without this is put away
+      await request({ kind: 'gang.pick', open: true }).catch(() => undefined);
       this.input.click();
     };
     const chosen = () => void request({ kind: 'gang.pick', open: false }).catch(() => undefined);
@@ -48,7 +49,7 @@ export class GangFiles {
   add(files) {
     for (const file of [...files]) {
       if (this.list.length >= MOST) { this.say(`Up to ${MOST} at a time.`); break; }
-      if (!file.size || file.size > FILE_MOST) { this.say(file.size ? `${nameOf(file)} is over 50 MB.` : `${nameOf(file)} is empty.`); continue; }
+      if (!file.size || file.size > FILE_MOST) { this.say(file.size ? `${nameOf(file)} is over 10 MB.` : `${nameOf(file)} is empty.`); continue; }
       const one = { file, name: nameOf(file), mediaType: kindOf(file) };
       this.list.push(one);
       one.el = this.draw(one);
@@ -68,18 +69,19 @@ export class GangFiles {
         const reply = await this.request({ kind: 'gang.file', id, at, of, name, mediaType, data }).catch(() => undefined);
         if (reply?.kind !== 'ok') return false;
       }
-      return true;
+      return this.list.includes(one);
     }).catch(() => false));
     one.el.dataset.coming = 'true';
     void one.there.then(ok => { delete one.el.dataset.coming; one.el.dataset.failed = String(!ok); });
   }
 
-  /** Their ids once the Host has them all; null: one did not get there, and is on its way again. */
+  /** What lies on the card now, once the Host has it, without what was taken off meanwhile; null: one did not get there, and is on
+   * its way again. */
   async ready() {
-    const list = [...this.list], there = await Promise.all(list.map(one => one.there));
-    if (there.every(Boolean)) return list.map(one => one.id);
-    list.filter((_, at) => !there[at]).forEach(one => this.bring(one));
-    return null;
+    const list = [...this.list], there = await Promise.all(list.map(one => one.there)), still = one => this.list.includes(one);
+    const lost = list.filter((one, at) => !there[at] && still(one));
+    lost.forEach(one => this.bring(one));
+    return lost.length ? null : list.filter(still);
   }
 
   /** The Host no longer has them. */
@@ -114,8 +116,6 @@ export class GangFiles {
     this.list = this.list.filter(one => !gone.includes(one));
     this.shown();
   }
-
-  clear() { this.take([...this.list]); }
 
   shown() { this.row.hidden = !this.list.length; this.changed(); }
 }
