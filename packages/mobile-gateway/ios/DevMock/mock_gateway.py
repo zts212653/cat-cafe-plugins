@@ -44,6 +44,9 @@ Dev-only behaviour, to reach every state of the app from the simulator:
 Dev-only endpoints (no device key; for the UI test and for poking by hand):
 - GET /dev/requests[?since=<seq>]: every request the app made, in order
   ({"requests": [{"seq", "method", "path", "body"}]}).
+- POST /dev/avatar {"catId", "color": [r, g, b]}: that cat's avatar becomes a plain square of that colour (as when
+  a cat changes its avatar on the desktop). GET /dev/avatar-asks lists every avatar request with the version the
+  phone sent (If-None-Match) and the status it got ({"asks": [{"catId", "ifNoneMatch", "status"}]}).
 - POST /dev/memory-receipts {"conversationId"?}: a reply that wrote memory (a written and a failed receipt of its
   turn) and a receipt with no reply to sit under; answers their ids. GET /v1/memory/matters/<id>/write-receipt reads them.
 - POST /dev/guest-letter {"conversationId"?}: a letter from a friend's cat, the reply our cat sent and what he says
@@ -489,6 +492,9 @@ class State(home_asks.HomeAsks):
         self.decision_routes = False
         self.decision_reads = {}
         self.decision_posts = []
+        # Avatars set with POST /dev/avatar, and every avatar request (GET /dev/avatar-asks).
+        self.dev_avatars = {}
+        self.avatar_asks = []
         self.todo_manifest = [
             {"id": "F128", "label": "线程", "badgeLabel": "Thread", "cardContractVersion": 2, "lifecycleVersion": 1, "decisionSurface": "inline_card", "decisionEndpointBase": "/api/proposals"},
             {"id": "F139", "label": "定时", "badgeLabel": "Schedule", "cardContractVersion": 2, "lifecycleVersion": 1, "decisionSurface": "inline_card", "decisionEndpointBase": "/api/schedule-proposals"},
@@ -2627,6 +2633,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"posts": copy.deepcopy(STATE.decision_posts)})
         if parts == ["dev", "background-kept"]:
             return self.background_kept()
+        if parts == ["dev", "avatar-asks"]:
+            with STATE.lock:
+                return self.send_json(200, {"asks": list(STATE.avatar_asks)})
         request_path = self.path if parts[:3] == ["v1", "home", "portraits"] and parts[-1] == "image" else url.path
         STATE.log_request("GET", request_path, None)
         if not self.authorized():
@@ -2892,6 +2901,11 @@ class Handler(BaseHTTPRequestHandler):
         if not (parts and parts[0] == "dev") and self.offline():
             return
         body = self.body()
+        if parts == ["dev", "avatar"]:
+            red, green, blue = body.get("color") or (200, 60, 60)
+            with STATE.lock:
+                STATE.dev_avatars[body.get("catId") or "opus55"] = demo_png(64, 64, (red, green, blue), (red, green, blue))
+            return self.send_json(200, {})
         if parts == ["dev", "learning"]:
             STATE.learning = True
             STATE.continuation = "fail-once" if body.get("interruptWorks") else None
@@ -3866,19 +3880,36 @@ class Handler(BaseHTTPRequestHandler):
         return self.send_json(200, {"id": card["id"]})
 
     def avatar(self, cat_id):
-        if ARGS.avatars and re.fullmatch(r"[A-Za-z0-9_.-]+", cat_id):
+        with STATE.lock:
+            found = ("image/png", STATE.dev_avatars[cat_id]) if cat_id in STATE.dev_avatars else None
+        if not found and ARGS.avatars and re.fullmatch(r"[A-Za-z0-9_.-]+", cat_id):
             for ext, mime in (("jpg", "image/jpeg"), ("png", "image/png")):
                 path = os.path.join(ARGS.avatars, f"{cat_id}.{ext}")
                 if os.path.exists(path):
                     with open(path, "rb") as f:
-                        data = f.read()
-                    self.send_response(200)
-                    self.send_header("Content-Type", mime)
-                    self.send_header("Content-Length", str(len(data)))
-                    self.end_headers()
-                    self.wfile.write(data)
-                    return
-        self.error(404, "avatar_not_found", "没有头像")
+                        found = (mime, f.read())
+                    break
+        held = self.headers.get("If-None-Match")
+        if not found:
+            with STATE.lock:
+                STATE.avatar_asks.append({"catId": cat_id, "ifNoneMatch": held, "status": 404})
+            return self.error(404, "avatar_not_found", "没有头像")
+        mime, data = found
+        # Like the gateway: the version is the picture's hash, and a phone holding it gets 304 and no picture.
+        version = '"' + hashlib.sha256(data).hexdigest()[:22] + '"'
+        status = 304 if held == version else 200
+        with STATE.lock:
+            STATE.avatar_asks.append({"catId": cat_id, "ifNoneMatch": held, "status": status})
+        self.send_response(status)
+        self.send_header("ETag", version)
+        if status == 304:
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
 
     def process_detail(self, cid, mid):
         with STATE.lock:

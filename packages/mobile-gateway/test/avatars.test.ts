@@ -52,7 +52,8 @@ async function boot(resizeAvatar: (image: Buffer) => Promise<Buffer>) {
   assert.ok(key);
   return {
     big,
-    get: (catId: string) => call(port, 'GET', `/v1/avatars/${catId}`, { key }),
+    get: (catId: string, ifNoneMatch?: string) =>
+      call(port, 'GET', `/v1/avatars/${catId}`, { key, ...(ifNoneMatch ? { headers: { 'if-none-match': ifNoneMatch } } : {}) }),
     advance: (ms: number) => void (clock += ms),
     async close() {
       await activation.stop();
@@ -85,6 +86,25 @@ test('an avatar is served as the thumbnail the resizer made, once per cat within
 
   g.advance(TTL + 1);
   assert.equal(String((await g.get('cat-big')).body), 'thumb-3'); // the cache time is over: made again
+});
+
+test('an avatar carries its version, and a phone holding that version is told it has not changed', async (t) => {
+  let made = 0;
+  const g = await boot(async () => Buffer.from(`thumb-${++made}`));
+  t.after(g.close);
+
+  const first = await g.get('cat-big');
+  const version = first.headers.etag as string;
+  assert.match(version, /^"[A-Za-z0-9_-]{16,}"$/);
+  const same = await g.get('cat-big', version);
+  assert.deepEqual([same.status, same.headers.etag, same.body.length], [304, version, 0]); // nothing sent again
+  assert.equal((await g.get('cat-big', '"some-older-picture"')).status, 200);
+
+  g.advance(TTL + 1); // the picture is read again and comes out different (the cat changed it on the desktop)
+  const changed = await g.get('cat-big', version);
+  assert.deepEqual([changed.status, String(changed.body)], [200, 'thumb-2']);
+  assert.notEqual(changed.headers.etag, version);
+  assert.equal((await g.get('cat-none', version)).status, 404);
 });
 
 /** A plain RGB PNG of the given size (real bytes, so sips can read it). */

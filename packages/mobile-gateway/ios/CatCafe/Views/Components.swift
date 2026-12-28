@@ -6,13 +6,20 @@ import UIKit
 /// Avatars come from the gateway (`avatarUrl` is gateway-relative and needs the device key),
 /// so they are fetched through the pinned client and kept in memory and on disk. One still on its way when the
 /// cache is cleared (unpaired, or paired to another Mac) is dropped: it is the old Mac's.
+///
+/// A cat can change its avatar on the desktop. The one kept on disk shows at once, and the gateway is asked again with
+/// its version: once per launch when it first shows, and for all of them each time the app comes back. An unchanged
+/// avatar costs a 304 with no picture. One that is missing or cannot be read is asked for again on those same turns.
 @MainActor
 @Observable
 final class AvatarCache {
     @ObservationIgnored var client: GatewayClient?
     private(set) var images: [String: UIImage] = [:]
     @ObservationIgnored private var inFlight: Set<String> = []
-    @ObservationIgnored private var failed: Set<String> = []
+    /// Asked since the app last came back: not asked again until it comes back once more.
+    @ObservationIgnored private var asked: Set<String> = []
+    /// Every avatar asked for since launch, held or not: what `cameBack` asks for again.
+    @ObservationIgnored private var known: [String] = []
     @ObservationIgnored private let disk = DiskStore(folder: "CatCafeAvatars")
     /// Bumped by `clear`: what was asked for before is dropped when it arrives.
     @ObservationIgnored private var generation = 0
@@ -22,24 +29,42 @@ final class AvatarCache {
     }
 
     func load(_ path: String) async {
-        guard images[path] == nil, !inFlight.contains(path), !failed.contains(path) else { return }
-        if let data = disk.read(key: path), let image = UIImage(data: data) {
+        guard !inFlight.contains(path), !asked.contains(path) else { return }
+        if !known.contains(path) { known.append(path) }
+        if images[path] == nil, let data = disk.read(key: path), let image = UIImage(data: data) {
             images[path] = image
-            return
         }
         guard let client else { return }
-        let asked = generation
+        let generationAsked = generation
         inFlight.insert(path)
-        defer { if asked == generation { inFlight.remove(path) } }
+        defer { if generationAsked == generation { inFlight.remove(path) } }
+        // A picture kept before versions were sent has none: asked for in full once, then kept with its version.
+        let held = images[path] == nil ? nil : disk.read(key: Self.versionKey(path)).map { String(decoding: $0, as: UTF8.self) }
         do {
-            let data = try await client.resource(path)
-            guard asked == generation else { return }
-            guard let image = UIImage(data: data) else { failed.insert(path); return }
+            let fresh = try await client.avatar(path, holding: held)
+            guard generationAsked == generation else { return }
+            asked.insert(path)
+            guard let fresh, let image = UIImage(data: fresh.image) else { return }
             images[path] = image
-            disk.write(data, key: path)
+            disk.write(fresh.image, key: path)
+            if let version = fresh.version {
+                disk.write(Data(version.utf8), key: Self.versionKey(path))
+            } else {
+                disk.remove(key: Self.versionKey(path))
+            }
         } catch {
-            // Cancelled because its row went off screen: not failed, read again when it shows.
-            if asked == generation, !Task.isCancelled { failed.insert(path) }
+            // Cancelled because its row went off screen: read again when it shows.
+            if generationAsked == generation, !Task.isCancelled { asked.insert(path) }
+        }
+    }
+
+    /// The app came back: every avatar asked for since launch is asked again, one at a time, so the reads the
+    /// screens are waiting for go first.
+    func cameBack() {
+        asked = []
+        let paths = known
+        Task {
+            for path in paths { await load(path) }
         }
     }
 
@@ -47,9 +72,12 @@ final class AvatarCache {
         generation += 1
         images = [:]
         inFlight = []
-        failed = []
+        asked = []
+        known = []
         disk.removeAll()
     }
+
+    private static func versionKey(_ path: String) -> String { "version" + path }
 }
 
 struct AvatarView: View {

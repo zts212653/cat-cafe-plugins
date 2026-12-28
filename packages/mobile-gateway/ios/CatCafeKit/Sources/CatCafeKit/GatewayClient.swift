@@ -462,6 +462,16 @@ public final class GatewayClient: @unchecked Sendable {
         return data
     }
 
+    /// An avatar (`avatarUrl`) and its version (`ETag`). Asked with the version the phone holds, nil when the gateway
+    /// says it has not changed (304): a cat can change its picture on the desktop.
+    public func avatar(_ relativePath: String, holding version: String?) async throws -> (image: Data, version: String?)? {
+        let (segments, query) = Self.split(relativePath)
+        let (data, response) = try await perform("GET", path: segments, query: query,
+                                                 headers: version.map { ["If-None-Match": $0] } ?? [:], passing: [304])
+        if response.statusCode == 304 { return nil }
+        return (data, response.value(forHTTPHeaderField: "ETag"))
+    }
+
     /// A message picture (an `images` item's `src`, `/v1/media?u=…`, used as given), and whether it may be kept:
     /// only when the gateway's `Cache-Control` gives it a `max-age` (a picture that never changes).
     public func media(_ src: String) async throws -> MediaCache.Media {

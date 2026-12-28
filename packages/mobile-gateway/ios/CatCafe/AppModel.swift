@@ -606,6 +606,7 @@ final class AppModel {
         watchLink.offer()
         updateFocus()
         Task { await refreshHome() }
+        avatars.cameBack()
         Task { await refreshCats() }
         Task { await todo.refresh(client: client, fresh: false) }
         Task { await refreshLines() }
