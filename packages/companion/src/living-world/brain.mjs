@@ -3180,7 +3180,7 @@ return {
   WD, C, S, V, T, cat, atlases, hearts,
   advance, render, renderKey, resize, measure,
   ballRect: () => { if (!ball || !BALL || !ready() || !started) return null; const L = seg('floorL'), r = ballR() + 6; return L ? { x: ball.x - r, y: L.y - (ball.h || 0) - ballR() - r, w: 2 * r, h: 2 * r } : null; },
-  ready: () => ready() && started, catRect, catHit: (x, y) => catHit(x, y) || thingHit(x, y), thingRect, settled, restHub, boxGeom, boxHit, boxHeld: () => !!boxDrag,
+  ready: () => ready() && started, catRect, frame: curFrame, catHit: (x, y) => catHit(x, y) || thingHit(x, y), thingRect, settled, restHub, boxGeom, boxHit, boxHeld: () => !!boxDrag,
   pointerMove, pointerDown, pointerUp, pointerCancel, releaseBox,
   takes: (x, y, him = true) => ready() && started && !!(ballHit(x, y) || (him && catHit(x, y)) || thingHit(x, y) || boxHit(x, y)),
   callTo, clearToys, goHome, atHome, giveBall, handBall, giveDraft, giveBox, givePlane,

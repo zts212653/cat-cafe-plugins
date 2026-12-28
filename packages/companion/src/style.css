@@ -179,7 +179,7 @@ button:disabled { opacity: .45; cursor: default; }
 #menu .gang-head button { width: auto; min-height: 26px; padding: 0 8px; color: var(--desktop-muted); font-size: 12px; white-space: nowrap; }
 .gang-compose { display: flex; align-items: center; gap: 6px; padding: 3px 4px; border: 1.5px solid var(--desktop-primary); border-radius: 10px; background: var(--desktop-paper); }
 #menu .gang-compose button { width: auto; height: 28px; min-height: 0; flex: none; justify-content: center; padding-block: 0; line-height: 1; }
-#menu #gang-to { max-width: 45%; overflow: hidden; padding: 0 8px; background: color-mix(in srgb, var(--desktop-primary), transparent 86%); color: #8f4730; font-size: 12px; font-weight: 500; white-space: nowrap; }
+#menu #gang-to { display: block; max-width: 45%; overflow: hidden; text-overflow: ellipsis; padding: 0 8px; background: color-mix(in srgb, var(--desktop-primary), transparent 86%); color: #8f4730; font-size: 12px; font-weight: 500; white-space: nowrap; }
 #menu #gang-send { width: 28px; padding: 0; font-size: 14px; }
 #menu #gang-message:placeholder-shown + #gang-send { opacity: .4; }
 #menu #gang-more { margin-right: -8px; }

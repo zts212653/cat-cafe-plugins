@@ -7,11 +7,11 @@ export const MARK_MS = 600000; // a mark nobody pressed goes
 export const readingMs = text => Math.min(20000, 6000 + 110 * text.length);
 const GAP = 10,
   EDGE = 8,
-  CLEAR = 4,
+  CLEAR = 4, // between two of them, and from a face
   FACE = 0.6, // so far down from his top another cat is not to be covered
   TAIL = 14; // how near a corner its tail may stand
 
-/** where(who): his rect in window px and his head's x, or null when he is not to be seen; bodies: all there can be.
+/** where(who): his rect in window px, the x of his head and of the place he stands on, or null when he is not to be seen; bodies: all there can be.
  * open(): opens the conversation; true when it did. */
 export function createLines({ doc, root, bodies, where, open }) {
   const lines = new Map();
@@ -44,13 +44,10 @@ export function createLines({ doc, root, bodies, where, open }) {
     if (await open()) clear();
   }
   const within = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
-  /** the lowest place over him where it lies on nothing of `taken` */
-  function free(x, w, h, y, taken) {
-    for (let n = 0; n < taken.length; n++) {
-      const o = taken.find(q => x < q.x + q.w + CLEAR && x + w > q.x - CLEAR && y < q.y + q.h && y + h > q.y - CLEAR);
-      if (!o) break;
-      y = o.y - CLEAR - h;
-    }
+  const hit = (x, y, w, h, taken) => taken.find(q => x < q.x + q.w + CLEAR && x + w > q.x - CLEAR && y < q.y + q.h + CLEAR && y + h > q.y - CLEAR);
+  /** the first place from y on, up (or down) from him, where it lies on nothing of `taken` */
+  function free(x, y, w, h, taken, up) {
+    for (let o = hit(x, y, w, h, taken), n = 0; o && n < taken.length; o = hit(x, y, w, h, taken), n++) y = up ? o.y - CLEAR - h : o.y + o.h + CLEAR;
     return y;
   }
   function place(l, dt, taken) {
@@ -59,24 +56,28 @@ export function createLines({ doc, root, bodies, where, open }) {
     l.rect = null;
     if (!at) return;
     l.size ??= { w: l.el.offsetWidth, h: l.el.offsetHeight };
+    // it walks with him, and turns softly as his head does
     const { w, h } = l.size,
+      k = 1 - Math.exp(-dt / 160);
+    l.lean = l.lean === undefined ? at.head - at.foot : l.lean + (at.head - at.foot - l.lean) * k;
+    const head = at.foot + l.lean,
+      x = Math.round(within(head - w / 2, EDGE, W - EDGE - w)),
       others = bodies.filter(id => id !== l.who).map(where).filter(Boolean).map(r => ({ ...r, h: r.h * FACE })),
-      up = free(within(at.head - w / 2, EDGE, W - EDGE - w), w, h, at.y - GAP - h, [...taken, ...others]),
-      above = up >= EDGE;
-    // his drawings are not all as high: it follows him softly and does not hop with each of them
-    const y = above ? up : at.y + at.h + GAP,
-      k = l.y === undefined || l.above !== above ? 1 : 1 - Math.exp(-dt / 160);
-    l.x = l.x === undefined ? at.head : l.x + (at.head - l.x) * k;
-    l.y = l.y === undefined ? y : l.y + (y - l.y) * k;
+      all = [...taken, ...others],
+      up = free(x, Math.round(at.y) - GAP - h, w, h, all, true),
+      above = up >= EDGE,
+      y = above ? up : free(x, Math.round(at.y + at.h) + GAP, w, h, taken, false);
+    // his drawings are not all as high: it follows them softly too, unless something is in the way there
+    const soft = l.y === undefined || l.above !== above ? y : l.y + (y - l.y) * k;
+    l.y = hit(x, Math.round(soft), w, h, above ? all : taken) ? y : soft;
     l.above = above;
-    const x = Math.round(within(l.x - w / 2, EDGE, W - EDGE - w)),
-      top = Math.round(within(l.y, EDGE, H - EDGE - h));
+    const top = Math.round(within(l.y, EDGE, H - EDGE - h));
     taken.push({ x, y: top, w, h });
     const seen = `${x},${top},${above}`;
     if (seen !== l.seen) {
       l.seen = seen;
       l.el.style.transform = `translate(${x}px, ${top}px)`;
-      l.el.style.setProperty('--tail', `${Math.round(within(l.x - x, TAIL, w - TAIL))}px`);
+      l.el.style.setProperty('--tail', `${Math.round(within(head - x, TAIL, w - TAIL))}px`);
       l.el.dataset.under = String(!above);
     }
     l.rect = { x, y: top, width: Math.ceil(w), height: Math.ceil(h) };

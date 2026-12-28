@@ -2,6 +2,7 @@
 // there first. `art` and the packs are module data + sheet urls, as his (the static surface allows no fetch).
 import { createRoom } from './room.mjs';
 import { createGuest } from './guest.mjs';
+import { headIn } from './heads.mjs';
 
 /** The Host takes at most 8 places to press and 15% of the work area (engine.mjs HIT_SHARE_BUDGET keeps 小导演 within 14%). */
 const HIT_MOST = 8;
@@ -9,8 +10,6 @@ const HIT_SHARE = 0.145;
 /** the Host's names for the bodies, and the room's */
 const BODY = { director: 'dd', xianxian: 'xx', yanyan: 'yy', naigai: 'ss' };
 const bodyOf = id => Object.keys(BODY).find(body => BODY[body] === id);
-/** how far towards the way he faces his head is, in halves of his width (measured on their drawings 12-28) */
-const HEAD = { FS: 0, SS: 0.28, LOAF: 0.4, NAP: 0.25, ST: 0.55 };
 
 /** his own toys as they lie on his sheets: [image, x, y, w, h], once the sheet is there */
 const hisToys = engine =>
@@ -126,13 +125,14 @@ export function mountRoom({ engine, room: { cast, art }, loadImage, reduced = ()
     },
     home: out => room.home(out),
     bodies: Object.keys(BODY),
-    /** where he is seen now, and where along it his head is; or null */
+    /** where he is seen now, and the x of his head and of the place he stands on; or null */
     where(body) {
       const id = BODY[body],
         c = id !== guest.id ? room.cats.find(q => q.id === id) : engine.brain.ready() && !guest.away ? guest : null;
       if (!c) return null;
       const r = c.rect();
-      return { ...r, head: r.x + (r.w / 2) * (1 + c.facing * (HEAD[c.moving ? 'ST' : c.hub] ?? 0)) };
+      const u = headIn(id, c.frame);
+      return { ...r, head: r.x + r.w * (c.facing > 0 ? u : 1 - u), foot: c.x };
     },
     /** whose drawing is under this place */
     who(x, y) {

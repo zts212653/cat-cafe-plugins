@@ -52,7 +52,7 @@ export class GangCard {
     face.hidden = !resident?.face;
     if (resident?.face) face.src = `data:image/png;base64,${resident.face}`;
     this.$('gang-name').textContent = name;
-    this.$('gang-model').textContent = resident ? resident.model : 'Nobody lives here yet';
+    this.$('gang-model').textContent = resident ? resident.model : 'Nobody lives in him yet';
     this.$('gang-compose').hidden = !resident;
     this.$('gang-choose').hidden = resident !== null;
     this.$('gang-to').textContent = this.anyone ? 'Anyone' : `@${name}`;

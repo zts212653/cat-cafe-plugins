@@ -38,6 +38,10 @@ export function createGuest(engine) {
     get hub() {
       return brain.restHub();
     },
+    /** the drawing he is in now */
+    get frame() {
+      return brain.frame();
+    },
     get tall() {
       return size();
     },
