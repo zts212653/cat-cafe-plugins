@@ -7,7 +7,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { crc32, deflateSync } from 'node:zlib';
 import { createMobileGatewayPlugin } from '../src/index.ts';
-import { sipsThumbnail } from '../src/http/avatars.ts';
+import { createAvatarRoute, sipsThumbnail } from '../src/http/avatars.ts';
+import type { RouteServices } from '../src/http/routes.ts';
 import { DeviceRegistry } from '../src/pairing/devices.ts';
 import { startFakeUpstream } from './fake-upstream.ts';
 import { memoryStorage, silentLog } from './helpers.ts';
@@ -52,7 +53,8 @@ async function boot(resizeAvatar: (image: Buffer) => Promise<Buffer>) {
   assert.ok(key);
   return {
     big,
-    get: (catId: string) => call(port, 'GET', `/v1/avatars/${catId}`, { key }),
+    get: (catId: string, ifNoneMatch?: string) =>
+      call(port, 'GET', `/v1/avatars/${catId}`, { key, ...(ifNoneMatch ? { headers: { 'if-none-match': ifNoneMatch } } : {}) }),
     advance: (ms: number) => void (clock += ms),
     async close() {
       await activation.stop();
@@ -85,6 +87,60 @@ test('an avatar is served as the thumbnail the resizer made, once per cat within
 
   g.advance(TTL + 1);
   assert.equal(String((await g.get('cat-big')).body), 'thumb-3'); // the cache time is over: made again
+});
+
+test('an avatar carries its version, and a phone holding that version is told it has not changed', async (t) => {
+  let made = 0;
+  const g = await boot(async () => Buffer.from(`thumb-${++made}`));
+  t.after(g.close);
+
+  const first = await g.get('cat-big');
+  const version = first.headers.etag as string;
+  assert.match(version, /^"[A-Za-z0-9_-]{16,}"$/);
+  const same = await g.get('cat-big', version);
+  assert.deepEqual([same.status, same.headers.etag, same.body.length], [304, version, 0]); // nothing sent again
+  assert.equal((await g.get('cat-big', '"some-older-picture"')).status, 200);
+  assert.equal((await g.get('cat-big', `W/${version}`)).status, 304); // a proxy on the way marked it weak
+  assert.equal((await g.get('cat-big', `"some-older-picture", ${version}`)).status, 304);
+
+  g.advance(TTL + 1); // the picture is read again and comes out different (the cat changed it on the desktop)
+  const changed = await g.get('cat-big', version);
+  assert.deepEqual([changed.status, String(changed.body)], [200, 'thumb-2']);
+  assert.notEqual(changed.headers.etag, version);
+  assert.equal((await g.get('cat-none', version)).status, 404);
+});
+
+test('a cat that changed its avatar on the desktop gets a new thumbnail as soon as the cat list says so', async () => {
+  const cats = new Map<string, { avatar?: string }>([['cat-a', { avatar: '/api/cats/cat-a/avatar?bindingRevision=1' }]]);
+  const read: string[] = [];
+  const services = {
+    store: { cats },
+    upstream: {
+      session: async () => null,
+      raw: async (_method: string, path: string) => {
+        read.push(path);
+        return { status: 200, headers: { 'content-type': 'image/png' }, body: Buffer.from(`original ${path}`) };
+      },
+    },
+    webBase: 'http://127.0.0.1:1',
+    resizeAvatar: async (image: Buffer) => Buffer.from(`thumb of ${image}`),
+    log: () => {},
+    now: () => 0, // the cache time never runs out here: only the new address makes a new thumbnail
+  } as unknown as RouteServices;
+  const avatar = createAvatarRoute(services);
+  const get = async () => {
+    const sent: { status?: number; body?: string } = {};
+    const res = { writeHead: (status: number) => void (sent.status = status), end: (body?: Buffer) => void (sent.body = body ? String(body) : '') };
+    await avatar('cat-a', { headers: {} } as any, res as any);
+    return sent;
+  };
+
+  assert.deepEqual(await get(), { status: 200, body: 'thumb of original /api/cats/cat-a/avatar?bindingRevision=1' });
+  assert.equal(read.length, 1);
+  await get();
+  assert.equal(read.length, 1); // same address, still within the cache time: kept
+  cats.set('cat-a', { avatar: '/api/cats/cat-a/avatar?bindingRevision=2' });
+  assert.deepEqual(await get(), { status: 200, body: 'thumb of original /api/cats/cat-a/avatar?bindingRevision=2' });
 });
 
 /** A plain RGB PNG of the given size (real bytes, so sips can read it). */

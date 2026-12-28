@@ -310,9 +310,12 @@ final class AppModel {
         eventTask?.cancel()
         eventTask = nil
         pairingStore.clear()
-        // The pictures are his; they do not stay on a phone that is no longer paired.
+        // The pictures are his; they do not stay on a phone that is no longer paired. Nor do that Mac's avatars, and
+        // what is still on its way for them is dropped when it arrives.
         pictures.client = nil
         pictures.clear()
+        avatars.client = nil
+        avatars.clear()
         dropStores()
         home = nil
         ledger = HomeLedger()
@@ -606,6 +609,7 @@ final class AppModel {
         watchLink.offer()
         updateFocus()
         Task { await refreshHome() }
+        avatars.cameBack()
         Task { await refreshCats() }
         Task { await todo.refresh(client: client, fresh: false) }
         Task { await refreshLines() }

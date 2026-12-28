@@ -776,7 +776,7 @@ export function createRoutes(s: RouteServices) {
       return sendJson(res, 200, {});
     }
     const avatarMatch = path.match(/^\/v1\/avatars\/([^/]+)$/);
-    if (method === 'GET' && avatarMatch) return avatar(decodeSegment(avatarMatch[1]!), res);
+    if (method === 'GET' && avatarMatch) return avatar(decodeSegment(avatarMatch[1]!), req, res);
     if (path === '/v1/accounts/usage') {
       if (method !== 'GET') throw new HttpError(405, 'method_not_allowed', 'Method not allowed');
       return accounts.usage(url, res);
