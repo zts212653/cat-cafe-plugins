@@ -1,5 +1,5 @@
 import { constants, copyFile, mkdir, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
-import { basename, isAbsolute, join } from 'node:path';
+import { basename, isAbsolute, join, sep } from 'node:path';
 import { digest } from './ids.ts';
 import { clean, cut } from './names.ts';
 import { Refusal } from './refusal.ts';
@@ -10,7 +10,7 @@ const MB = 2 ** 20;
 const EACH_MB = 20;
 const ALL_MB = 60;
 /** Settings, accounts, keys, and what cats said and thought while they worked: on a Mac and on Linux all of it lies in directories like these. */
-const HIDDEN = /\/\.|^\/Users\/[^/]+\/Library\//;
+const HIDDEN = /\/\.|^(?:\/System\/Volumes\/Data)?\/Users\/[^/]+\/Library\//;
 const PLACE = /^[0-9a-f]{32}\/[1-9]\d*$/;
 
 /** A file of a letter, in our own copy. */
@@ -35,14 +35,18 @@ export function fileName(raw: string): string {
  */
 export class Shelf {
   readonly directory: string;
+  readonly #ours: string;
 
   constructor(dataPath: string) {
+    this.#ours = dataPath;
     this.directory = join(dataPath, 'files');
   }
 
-  /** What a cat wants to enclose, or why it may not. */
+  /** What a cat wants to enclose, or why it may not. What a friend sent may go on to another, wherever this home lies. */
   async allowed(paths: string[] = []): Promise<string[]> {
     if (paths.length > MOST) throw new Refusal(`一封信最多带 ${MOST} 个文件`);
+    const [ours = '', shelf = ''] = await Promise.all([this.#ours, this.directory].map((d) => realpath(d).catch(() => d)));
+    const isPrivate = (path: string) => (path.startsWith(ours + sep) ? !path.startsWith(shelf + sep) : HIDDEN.test(path));
     let all = 0;
     const real = await Promise.all(
       paths.map(async (path) => {
@@ -51,7 +55,7 @@ export class Shelf {
         const itself = await realpath(path).catch(() => '');
         const about = itself && (await stat(itself).catch(() => null));
         if (!about || !about.isFile()) throw new Refusal(`没有这个文件：${path}`);
-        if (HIDDEN.test(itself)) throw new Refusal(`「${name}」在隐藏目录里，那里放的多半是配置、账号和会话记录，插件不寄`);
+        if (isPrivate(itself)) throw new Refusal(`「${name}」在隐藏目录里，那里放的多半是配置、账号和会话记录，插件不寄`);
         if (!about.size) throw new Refusal(`「${name}」是空的`);
         if (about.size > EACH_MB * MB) throw new Refusal(`「${name}」超过 ${EACH_MB} MB，寄不了`);
         all += about.size;

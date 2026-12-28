@@ -71,7 +71,7 @@ export class Page {
     const kept = await this.#home.shelf.find(text(query?.at));
     if (!kept) return { ...json({ ok: false, reason: 'no such file' }), status: 404 };
     const { headers, ...rest } = answer(/\.svg$/i.test(kept.name) ? 'image/svg+xml' : 'application/octet-stream', createReadStream(kept.path));
-    return { ...rest, headers: { ...headers, 'content-length': String(kept.size) } };
+    return { ...rest, headers: { ...headers, 'content-length': String(kept.size), 'x-content-type-options': 'nosniff' } };
   }
 
   async #groupNow(id: string): Promise<Shown> {

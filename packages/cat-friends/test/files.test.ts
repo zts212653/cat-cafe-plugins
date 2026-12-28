@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, symlink, truncate, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, truncate, writeFile } from 'node:fs/promises';
+import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { Air } from '../src/air/program.ts';
+import { Shelf } from '../src/shelf.ts';
 import { cardsIn, envelopeOf, footOf, readIn, textOf } from './fake-home.ts';
 import { asOther, type FriendAir, openAir, openGroup, png } from './friend-air.ts';
 import { sees, twoFriends, twoStrangers, until } from './two-friends.ts';
@@ -11,6 +12,7 @@ import { sees, twoFriends, twoStrangers, until } from './two-friends.ts';
 const THEM = '桥下的猫咖';
 const plainly = (text: string) => Buffer.from(text);
 const PAGE = Buffer.from('<!doctype html><h1>小游戏</h1>');
+const { put } = Shelf.prototype;
 type Test = Parameters<typeof twoStrangers>[0] & Parameters<typeof openAir>[0];
 
 /** Our home, and a friend who has clowder-ai itself. */
@@ -78,7 +80,7 @@ test('one that cannot be fetched is named, and the rest of the letter is there',
   const { ours, air, us } = await withAir(t);
   const { externalKey } = await air.air.post<{ externalKey: string }>(`/friends/${us}/topic`);
   t.mock.method(Air.prototype, 'file', () => Promise.reject(new Error('gone')));
-  await air.says(externalKey.replace('clowder:group:', ''), '看这个', { files: { [`${'很长'.repeat(60)}.html`]: PAGE } });
+  await air.says(externalKey.replace('clowder:group:', ''), '看这个', { files: { [`${'很长'.repeat(41)}.html`]: PAGE } });
   await until(() => ours.letters.length === 1);
   assert.match(readIn(ours.letters[0]), /^看这个\n\n（还寄来 1 个文件，没取下来：(很长)+很?\.html）$/);
   assert.equal(cardsIn(ours.letters[0]).length, 0);
@@ -126,6 +128,60 @@ test('a cat does not send files by himself: they wait for the owner, and go as t
   assert.equal(ours.shown.length, 1);
 });
 
+test('what he said or wrote about something else does not let a file leave', async (t) => {
+  const { ours, theirs } = await twoFriends(t);
+  const { paths } = await desk(t, { '报告.md': PAGE });
+  const input = { friend: '山上的猫咖', text: '周六见', files: paths };
+
+  // He asked to see it first, and the cat sends it in the same breath.
+  const now = ours.says('work', 0);
+  const { draftId = '' } = await ours.actions['catFriends.write']({ ...input, ask: true }, now);
+  await assert.rejects(ours.actions['catFriends.send']({ draftId }, now), /还没看过/);
+  assert.equal((await ours.actions['catFriends.send']({ draftId }, ours.says('work'))).result, 'delivered');
+
+  // He takes back what he said while the answer is on its way out.
+  await theirs.actions['catFriends.write']({ friend: '河边的猫咖', text: '报告呢' }, theirs.says('work'));
+  await until(() => ours.letters.length === 1);
+  const { threadId = '', messageId: replyTo = '' } = ours.letters[0] ?? {};
+  const [round] = await ours.hourPasses();
+  assert.ok(round);
+  const said = ours.says(threadId);
+  t.mock.method(Shelf.prototype, 'put', async function (this: Shelf, ...input: Parameters<Shelf['put']>) {
+    ours.messages.delete(said.originTriggerMessageId ?? '');
+    return await put.apply(this, input);
+  });
+  await assert.rejects(ours.actions['catFriends.reply']({ replyTo, text: '给', files: paths }, said), /亲自开口/);
+  assert.equal(theirs.letters.length, 1);
+});
+
+test('with letters by themselves switched off, his own words go and a file with them does not', async (t) => {
+  const { ours: theirs, theirs: ours } = await twoFriends(t, { autoReply: 'false' });
+  const { paths } = await desk(t, { '报告.md': PAGE });
+  const said = ours.says('work', 0, { content: '跟他说周六见' });
+  const { result, draftId } = await ours.actions['catFriends.write']({ friend: '河边的猫咖', text: '周六见', files: paths, ownersWords: true }, said);
+  assert.deepEqual([result, theirs.letters.length], ['waiting', 0]);
+  await ours.page.press('send', draftId);
+  await until(() => theirs.letters.length === 1);
+  assert.deepEqual(cardsIn(theirs.letters[0]).map((c) => c.fileName), ['报告.md']);
+});
+
+test('what a friend sent can go on to another, and nothing else that this plugin keeps', async (t) => {
+  const { ours, air, us } = await withAir(t);
+  await air.writes(us, '给你', { files: { '小游戏.html': PAGE } });
+  await until(() => ours.letters.length === 1);
+  const [friend] = (await ours.actions['catFriends.list']({})).friends;
+  const write = (path = '') => ours.actions['catFriends.write']({ friend: THEM, text: '还你', files: [path] }, ours.says('work'));
+  const own = join(ours.host.dataPath, 'account.json');
+  await writeFile(own, 'x');
+  await assert.rejects(write(own), /会话记录/);
+  assert.equal((await write(friend?.files?.[0]?.path)).result, 'delivered');
+  // As a rule all of this lies in a hidden directory itself.
+  const shelf = new Shelf(join(ours.host.dataPath, '.home'));
+  await shelf.put('d_1', 0, '表.csv', PAGE);
+  const [{ path = '' } = {}] = await shelf.of('d_1');
+  assert.deepEqual(await shelf.allowed([path]), [await realpath(path)]);
+});
+
 test('what must not leave, or cannot, is turned down before anything is written', async (t) => {
   const { ours } = await withAir(t);
   const { place, paths } = await desk(t, { '一.md': PAGE, '大.zip': PAGE, '空.txt': plainly(''), ...Object.fromEntries(Array.from({ length: 3 }, (_, i) => [`片子${i}.mov`, PAGE])) });
@@ -140,6 +196,8 @@ test('what must not leave, or cannot, is turned down before anything is written'
   await refused([join(place, '.claude/session.jsonl')], /隐藏/);
   await refused([one, join(place, '.env')], /隐藏/);
   await refused([join(place, '说明.txt')], /隐藏/);
+  // The other way into the same disk.
+  if (process.platform === 'darwin') await refused([join('/System/Volumes/Data', userInfo().homedir, 'Library/Preferences/com.apple.finder.plist')], /隐藏/);
   await refused(['一.md'], /完整路径/);
   await refused([join(place, '没有.md')], /没有这个文件/);
   await refused([place], /没有这个文件/);

@@ -66,7 +66,7 @@ export class Post {
     const cat = friend.cats.find((c) => c.name === wanted)?.name ?? defaultCat(friend.cats);
     if (wanted && wanted !== writtenBy && wanted !== cat) throw new Refusal(`${friend.name}家没有公开叫「${wanted}」的猫`);
     const letter = await this.#keep(friend, { toCat: wanted || writtenBy || cat, catId: input.ownersWords ? '' : caller.catId, text, exchange: input.ownersWords ? null : exchange, threadId: caller.threadId }, files);
-    const mayLeave = said ? autoReply || input.ownersWords : this.#onDuty(caller) && !files.length;
+    const mayLeave = said ? autoReply || (input.ownersWords && !files.length) : this.#onDuty(caller) && !files.length;
     if (input.ask || !mayLeave) {
       await show(this.#home, letter);
       return { result: 'waiting', draftId: letter.id, to: friend.name, note: `信摆在「${friend.name}」的对话里，还没寄。铲屎官点「寄出」就走；他要是说发，调 cat_friends_send。跟他说一声有封信等他看` };
@@ -121,8 +121,7 @@ export class Post {
         still,
         letter(letter) {
           if (caller.threadId !== letter.threadId && caller.threadId !== threads[letter.deviceId]) throw new Refusal('这封信是在另一个对话里写的，要在那里或者在这位好友的对话里发');
-          if (letter.files && !said) throw new Refusal('带着文件的信要铲屎官点头。它摆在这位好友的对话里，他点「寄出」或者说发，才寄');
-          if (!autoReply && (!said || said.timestamp <= letter.at)) throw new Refusal('铲屎官还没看过这封信。它摆在这位好友的对话里，等铲屎官回话');
+          if ((letter.files || !autoReply) && (!said || said.timestamp <= letter.at)) throw new Refusal('铲屎官还没看过这封信。它摆在这位好友的对话里，等铲屎官回话');
         },
       }),
     );
@@ -196,7 +195,7 @@ export class Post {
     if (!this.#home.running().settings.autoReply) throw new Refusal('铲屎官没开「让猫自己寄信」。用 cat_friends_write 写，信会摆出来等他看');
     if (files.length && !(await this.#ownerIn(caller))) throw new Refusal('铲屎官没开口，文件要他点头才寄。用 cat_friends_write 写，replyTo 填这封，信会摆出来等他点「寄出」');
     let given = false;
-    const still = () => (given ? caller.assertCurrent() : requireOwnerMessage(this.#home.host, caller));
+    const still = () => (given && !files.length ? caller.assertCurrent() : requireOwnerMessage(this.#home.host, caller));
     const id = newId('d_');
     return await this.#alone(id, async () => {
       await this.#withFiles(id, files, (more) => this.#state.addLetter(async (s, letters) => {
