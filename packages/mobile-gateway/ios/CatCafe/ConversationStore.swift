@@ -337,7 +337,7 @@ final class ConversationStore: TodoMentionReplySender {
 
     var rows: [ConversationRow] { rows(memoryLayout) }
 
-    func rows(_ layout: MemoryReceipts.Layout) -> [ConversationRow] {
+    func rows(_ layout: MemoryReceipts.Layout, onlyCatId: String? = nil) -> [ConversationRow] {
         var rows: [ConversationRow] = []
         var previousAt: EpochMs?
         for message in layout.rows {
@@ -351,16 +351,48 @@ final class ConversationStore: TodoMentionReplySender {
             if let live = liveSubagents[message.id], streams.contains(where: { $0.catId == live.catId }) { message.subagents = nil }
             rows.append(.message(message))
         }
+        let matchingPending: [PendingMessage] = onlyCatId.map { catId in
+            pending.filter { p in
+                if let whisperTo = p.whisperTo { return whisperTo.contains(catId) }
+                if let mentions = p.mentions { return mentions.contains(catId) }
+                if let expectTo = p.expectTo { return expectTo.contains(catId) }
+                return catId == leadCatId
+            }
+        } ?? pending
+        let matchingStreams: [LiveStream] = onlyCatId.map { catId in
+            streams.filter { $0.catId == catId }
+        } ?? streams
         let local: [(EpochMs, ConversationRow)] =
-            pending.map { ($0.createdAt, .pending($0)) } + streams.map { ($0.startedAt, .stream($0)) }
+            matchingPending.map { ($0.createdAt, .pending($0)) } + matchingStreams.map { ($0.startedAt, .stream($0)) }
         rows += local.sorted { $0.0 < $1.0 }.map(\.1)
         rows += liveSubagents.values
-            .filter { live in !messages.contains { $0.id == live.messageId } && !streams.contains { $0.catId == live.catId } }
+            .filter { live in
+                (onlyCatId == nil || live.catId == onlyCatId)
+                    && !messages.contains { $0.id == live.messageId }
+                    && !matchingStreams.contains { $0.catId == live.catId }
+            }
             .sorted { $0.messageId < $1.messageId }.map(ConversationRow.helpers)
-        if streams.isEmpty, let status = conversation?.status, status.kind.isActive {
-            rows.append(.thinking(status.displayText))
+        if matchingStreams.isEmpty, let status = conversation?.status, status.kind.isActive {
+            let activeCatId = status.cat?.id ?? conversation?.cat?.id
+            if onlyCatId == nil || activeCatId == onlyCatId {
+                rows.append(.thinking(status.displayText))
+            }
         }
         return rows
+    }
+
+    /// Epoch ms when `catId` started replying in this conversation, if actively streaming or marked active now.
+    func activeReplyStart(forCatId catId: String) -> EpochMs? {
+        if let stream = streams.first(where: { $0.catId == catId }) {
+            return stream.startedAt
+        }
+        if let status = conversation?.status, status.kind.isActive {
+            let activeId = status.cat?.id ?? conversation?.cat?.id
+            if activeId == catId {
+                return status.at
+            }
+        }
+        return nil
     }
 
     /// The helpers of the reply arriving in this stream.
@@ -1124,6 +1156,12 @@ final class ConversationStore: TodoMentionReplySender {
         composerDraft.edit(text)
         replacedDraft = nil
         persistPendingDraft()
+    }
+
+    /// Appends `@<handle> ` to the end of the composer draft (adding a leading space when needed).
+    func appendMention(_ handle: String) {
+        let next = CatProfileCardModel.appendingMention(handle, to: composerDraft.text)
+        editDraft(next)
     }
 
     /// A choice in the lead presentation writes 「<card title>：选「<label>」」 into the composer.

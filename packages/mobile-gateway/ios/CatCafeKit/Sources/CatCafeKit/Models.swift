@@ -1305,7 +1305,8 @@ public struct MentionCat: Codable, Hashable, Sendable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, nickname, displayName, handle, handles, model, breedId, breedName, role, avatarUrl, isLead
+        case id, name, nickname, displayName, handle, handles, mentionPatterns
+        case model, breedId, breedName, breedDisplayName, role, roleDescription, avatarUrl, isLead
     }
 
     public init(from decoder: Decoder) throws {
@@ -1315,13 +1316,39 @@ public struct MentionCat: Codable, Hashable, Sendable, Identifiable {
         nickname = try c.decodeIfPresent(String.self, forKey: .nickname)
         displayName = try c.decodeIfPresent(String.self, forKey: .displayName)
         handle = try c.decode(String.self, forKey: .handle)
-        handles = try c.decodeIfPresent([String].self, forKey: .handles) ?? [handle]
+        let patterns = try c.decodeIfPresent([String].self, forKey: .mentionPatterns)
+        let legacyHandles = try c.decodeIfPresent([String].self, forKey: .handles)
+        if let patterns, !patterns.isEmpty {
+            handles = patterns
+        } else if let legacyHandles, !legacyHandles.isEmpty {
+            handles = legacyHandles
+        } else {
+            handles = [handle]
+        }
         model = try c.decodeIfPresent(String.self, forKey: .model)
         breedId = try c.decodeIfPresent(String.self, forKey: .breedId)
-        breedName = try c.decodeIfPresent(String.self, forKey: .breedName)
-        role = try c.decodeIfPresent(String.self, forKey: .role)
+        breedName = try c.decodeIfPresent(String.self, forKey: .breedDisplayName)
+            ?? c.decodeIfPresent(String.self, forKey: .breedName)
+        role = try c.decodeIfPresent(String.self, forKey: .roleDescription)
+            ?? c.decodeIfPresent(String.self, forKey: .role)
         avatarUrl = try c.decodeIfPresent(String.self, forKey: .avatarUrl) ?? "/v1/avatars/\(id)"
         isLead = try c.decodeIfPresent(Bool.self, forKey: .isLead) ?? false
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(name, forKey: .name)
+        try c.encodeIfPresent(nickname, forKey: .nickname)
+        try c.encodeIfPresent(displayName, forKey: .displayName)
+        try c.encode(handle, forKey: .handle)
+        try c.encode(handles, forKey: .handles)
+        try c.encodeIfPresent(model, forKey: .model)
+        try c.encodeIfPresent(breedId, forKey: .breedId)
+        try c.encodeIfPresent(breedName, forKey: .breedName)
+        try c.encodeIfPresent(role, forKey: .role)
+        try c.encode(avatarUrl, forKey: .avatarUrl)
+        try c.encode(isLead, forKey: .isLead)
     }
 }
 

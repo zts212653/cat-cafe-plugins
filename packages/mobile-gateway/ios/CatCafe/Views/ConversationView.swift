@@ -30,8 +30,21 @@ struct ConversationScreen: View {
     @State private var showChildren = false
     @State private var showTasks = false
     @State private var openSubagents: SubagentsTarget?
+    /// A cat whose avatar or name was tapped in this conversation: opens the bottom Cat Profile Card.
+    @State private var presentedCat: PresentedCat?
+    /// Local-only single-cat message filter (cleared when leaving this conversation).
+    @State private var onlyCatId: String?
+    /// Execution detail opened from「看它在干什么 ›」inside the Cat Profile Card.
+    @State private var inspectedExecution: HomeLiveExecution?
+    @State private var pendingInspection: HomeLiveExecution?
+    @State private var focusComposerAfterCatCard = false
     /// A file link he tapped in a reply: the phone says it opens on the desktop.
     @State private var openedPath: WorkspacePath?
+
+    private struct PresentedCat: Identifiable {
+        let cat: CatRef
+        var id: String { cat.id }
+    }
     @State private var showRenameAlert = false
     @State private var renameText = ""
     /// These layouts present the same group conversation. Neither applies a single-cat filter.
@@ -97,6 +110,9 @@ struct ConversationScreen: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Palette.surface2)
+                    if let onlyCatId {
+                        catFilterBanner(catId: onlyCatId)
+                    }
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
                 messages
@@ -199,6 +215,26 @@ struct ConversationScreen: View {
         }
         .sheet(item: $openSubagents) { SubagentsSheet(target: $0, store: store) }
         .sheet(item: $openedPath) { WorkspacePathSheet(path: $0) }
+        .sheet(item: $presentedCat, onDismiss: handleCatCardDismiss) { presented in
+            CatProfileCardSheet(
+                cat: presented.cat,
+                store: store,
+                onMention: { handle in
+                    store.appendMention(handle)
+                    focusComposerAfterCatCard = true
+                    presentedCat = nil
+                },
+                onOnlyCat: { catId in
+                    onlyCatId = catId
+                    presentedCat = nil
+                },
+                onInspect: { execution in
+                    pendingInspection = execution
+                    presentedCat = nil
+                }
+            )
+        }
+        .sheet(item: $inspectedExecution) { HomeExecutionInspection(execution: $0) }
         .sheet(isPresented: $showTasks, onDismiss: pushAfterSheet) {
             ConversationTasksSheet(
                 conversationId: store.id,
@@ -223,9 +259,10 @@ struct ConversationScreen: View {
             if !embeddedAsGeneral && !embeddedInWorkSheet {
                 app.didOpen(store.id)
             }
-            if app.mentionCats.isEmpty || app.mentionPanelCats.isEmpty { Task { await app.refreshCats() } }
+            if app.mentionCats.isEmpty || app.mentionPanelCats.isEmpty || app.catsMetadata.isEmpty { Task { await app.refreshCats() } }
         }
         .onDisappear {
+            onlyCatId = nil
             viewport.settling?.cancel()
             viewport.follow.rest(version: store.version, nearBottom: viewport.nearBottom)
             store.leftEnd()
@@ -246,7 +283,9 @@ struct ConversationScreen: View {
     /// The delivered messages to mark read while the owner is viewing this conversation in the foreground;
     /// nil when another screen, sheet, dialog or the background is in the way.
     private var readWhileViewing: [String]? {
-        guard !showChildren, !showTasks, openSubagents == nil, scenePhase == .active, app.isForegroundVisible(store.id) else { return nil }
+        guard !showChildren, !showTasks, openSubagents == nil, presentedCat == nil, inspectedExecution == nil,
+              scenePhase == .active, app.isForegroundVisible(store.id)
+        else { return nil }
         var ids = store.messageIds(inRows: viewport.visibleRows)
         if let latest = store.messages.last?.id, !ids.contains(latest) {
             ids.append(latest)
@@ -258,6 +297,54 @@ struct ConversationScreen: View {
         guard let next = afterSheet else { return }
         afterSheet = nil
         app.path.append(next)
+    }
+
+    private func openCatCard(_ cat: CatRef) {
+        composerFocused = false
+        presentedCat = PresentedCat(cat: cat)
+    }
+
+    private func handleCatCardDismiss() {
+        if let execution = pendingInspection {
+            pendingInspection = nil
+            inspectedExecution = execution
+            return
+        }
+        if focusComposerAfterCatCard {
+            focusComposerAfterCatCard = false
+            Task { @MainActor in
+                composerFocused = true
+            }
+        }
+    }
+
+    private func catFilterBanner(catId: String) -> some View {
+        let name = knownCat(catId).name
+        return HStack(spacing: 8) {
+            Text(String(ui: "只看\(name)的回话"))
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(Palette.body)
+                .lineLimit(1)
+            Text("·")
+                .font(.footnote)
+                .foregroundStyle(Palette.faint)
+            Button {
+                withAnimation(.easeOut(duration: 0.18)) { onlyCatId = nil }
+            } label: {
+                Text("全部显示")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Palette.primaryActive)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("catFilterShowAll")
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(Palette.surface2)
+        .overlay(alignment: .bottom) { Rectangle().fill(Palette.hairline).frame(height: 1) }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("catFilterBanner")
     }
 
     private var composerPlaceholder: String {
@@ -519,30 +606,45 @@ struct ConversationScreen: View {
 
     // MARK: Messages
 
+    private var filteredLayoutAndRows: (layout: MemoryReceipts.Layout, rows: [ConversationRow], messages: [Message]) {
+        guard let onlyCatId else {
+            let layout = store.memoryLayout
+            return (layout, store.rows(layout), store.messages)
+        }
+        let handles = CatProfileCardModel.handlesByCatId(panelCats: app.mentionPanelCats, mentionCats: app.mentionCats)
+        let filtered = CatProfileCardModel.filterMessages(
+            store.messages,
+            forCatId: onlyCatId,
+            leadCatId: store.leadCatId,
+            handlesByCatId: handles
+        )
+        let layout = MemoryReceipts.fold(filtered)
+        return (layout, store.rows(layout, onlyCatId: onlyCatId), filtered)
+    }
+
     /// Until there is something to show, a spinner (or the error); the list is created only
     /// once it has content, so its bottom anchor lands on the newest message.
     @ViewBuilder private var messages: some View {
-        if store.rows.isEmpty {
+        let current = filteredLayoutAndRows
+        if current.rows.isEmpty {
             emptyState
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
                 .onTapGesture { composerFocused = false }
                 .task { await store.loadIfNeeded() }
         } else {
-            messageList
+            messageList(layout: current.layout, rows: current.rows, visibleMessages: current.messages)
         }
     }
 
-    private var messageList: some View {
+    private func messageList(layout: MemoryReceipts.Layout, rows: [ConversationRow], visibleMessages: [Message]) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
                 // LazyVStack keeps 200-300 message threads smooth with read-only UITextView cells;
                 // older paging is gated by ScrollEdges geometry (nearTop + pagingReady).
                 LazyVStack(alignment: .leading, spacing: 16) {
                     if store.hasMore { olderRow(proxy) }
-                    let layout = store.memoryLayout
-                    let rows = store.rows(layout)
-                    let named = presentation == .plain ? Timeline.repliesAmongSeveralCats(store.messages, live: store.liveCatIds) : []
+                    let named = presentation == .plain ? Timeline.repliesAmongSeveralCats(visibleMessages, live: store.liveCatIds) : []
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                         rowView(row, previous: index > 0 ? rows[index - 1] : nil, folds: layout.folds, named: named).id(row.id)
                     }
@@ -750,7 +852,8 @@ struct ConversationScreen: View {
                     .tint(Palette.primary)
             }
         case .loaded:
-            Text(app.todo.t("conversationViewCopy.emptyMessages")).font(.subheadline).foregroundStyle(Palette.muted)
+            let key = onlyCatId != nil ? "conversationViewCopy.noRecordedActivity" : "conversationViewCopy.emptyMessages"
+            Text(app.todo.t(key)).font(.subheadline).foregroundStyle(Palette.muted)
         }
     }
 
@@ -794,10 +897,10 @@ struct ConversationScreen: View {
             let helpers = store.liveSubagents(beside: stream)
             StreamingText(text: stream.text, foldKey: row.id, author: streamAuthor(stream.catId, previous: previous),
                           live: store.conversation?.status.kind.isActive ?? false, lead: presentation == .lead,
-                          helpers: helpers) { if let helpers { showSubagents(helpers) } }
+                          helpers: helpers, onCatTap: openCatCard) { if let helpers { showSubagents(helpers) } }
         case .helpers(let helpers):
             StreamingText(text: "", author: streamAuthor(helpers.catId, previous: previous), live: false,
-                          lead: presentation == .lead, helpers: helpers) { showSubagents(helpers) }
+                          lead: presentation == .lead, helpers: helpers, onCatTap: openCatCard) { showSubagents(helpers) }
         case .thinking(let text):
             ThinkingRow(text: text)
         }
@@ -860,20 +963,20 @@ struct ConversationScreen: View {
                 // Every cat's replies as bubbles, its name plate at the start of each run.
                 LeadReplyView(message: message, cat: cat, startsRun: !Self.sameCat(previous, as: cat.id), store: store,
                               highlighted: highlighted, onLink: app.open, onQuote: quoteHandler,
-                              onSubagents: subagentsHandler) { card, action in
+                              onCatTap: openCatCard, onSubagents: subagentsHandler) { card, action in
                     store.choose(action, on: card)
                     composerFocused = true
                 }
-            } else if let cat = Self.catRef(message.author), let lead = store.leadCatId, cat.id != lead {
+            } else if let cat = Self.catRef(message.author), let lead = store.leadCatId, cat.id != lead, onlyCatId != cat.id {
                 marked(message) {
                     OtherCatFold(message: message, cat: cat, highlighted: highlighted, onLink: app.open, onQuote: quoteHandler,
                                  onSubagents: subagentsHandler)
                 }
             } else {
-                let author = named ? Self.catRef(message.author) : nil
+                let author = (named || onlyCatId != nil) ? Self.catRef(message.author) : nil
                 marked(message) {
                     CatMessageView(message: message, author: Self.sameCat(previous, as: author?.id) ? nil : author, highlighted: highlighted,
-                                   onLink: app.open, onQuote: quoteHandler, onSubagents: subagentsHandler)
+                                   onLink: app.open, onQuote: quoteHandler, onSubagents: subagentsHandler, onCatTap: openCatCard)
                 }
             }
         case .guest:

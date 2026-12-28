@@ -711,6 +711,7 @@ public struct HostCatMetadata: Codable, Sendable, Hashable, Identifiable {
     public let name: String?
     public let avatar: String?
     public let roleDescription: String?
+    public let personality: String?
     public let provider: String?
     public let color: JSONValue?
     public let roster: JSONValue?
@@ -719,6 +720,14 @@ public struct HostCatMetadata: Codable, Sendable, Hashable, Identifiable {
         if let nickname, !nickname.isEmpty { return nickname }
         if let displayName, !displayName.isEmpty { return displayName }
         return id
+    }
+
+    /// The cat's secondary tint hex from host metadata (`color.secondary`), if present and non-empty.
+    public var secondaryColorHex: String? {
+        guard let raw = color?["secondary"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty
+        else { return nil }
+        return raw
     }
 
     /// Nil for a cat whose model takes no effort.

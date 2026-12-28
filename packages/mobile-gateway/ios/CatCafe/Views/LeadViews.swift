@@ -17,12 +17,15 @@ struct LeadReplyView: View {
     var highlighted = false
     var onLink: (InAppLink) -> Void
     var onQuote: ((QuoteSelection) -> Void)? = nil
+    var onCatTap: ((CatRef) -> Void)? = nil
     var onSubagents: () -> Void = {}
     var onChoose: (MessageBlock.Card, MessageBlock.Action) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if startsRun { NamePlate(cat: cat, at: message.at, messageId: message.id) }
+            if startsRun {
+                NamePlate(cat: cat, at: message.at, messageId: message.id, onTap: onCatTap.map { tap in { tap(cat) } })
+            }
             // Inside the reply, so a run's pull-up below keeps it clear and the highlight takes it in.
             if message.whisperTo != nil { WhisperMark(message: message) }
             if let quote = message.quote { QuoteBlock(text: quote.text) }
@@ -71,24 +74,24 @@ struct LeadReplyView: View {
 
 /// The cat's face and name at the start of its run, on a wash of its colour, and the time.
 struct NamePlate: View {
+    @Environment(AppModel.self) private var app
     let cat: CatRef
     var at: EpochMs?
     var messageId: String?
+    var onTap: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 8) {
-            HStack(spacing: 7) {
-                AvatarView(cat: cat, size: 26)
-                Text(cat.name)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Palette.catNameColor(cat.id))
-            }
-            .padding(.trailing, 10)
-            .background(alignment: .leading) {
-                LinearGradient(colors: [Palette.catColor(cat.id).opacity(0.16), Palette.catColor(cat.id).opacity(0)],
-                               startPoint: .top, endPoint: .bottom)
-                    .clipShape(UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8))
-                    .padding(.leading, 13) // from behind the middle of the avatar
+            if let onTap {
+                Button(action: onTap) { plate }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(app.todo.t("catProfileCardCopy.title", args: [.string(cat.name)]))
+                    .accessibilityIdentifier(messageId.map { "namePlate-\($0)" } ?? "namePlate")
+            } else {
+                plate
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier(messageId.map { "namePlate-\($0)" } ?? "namePlate")
             }
             if let at {
                 Text(TimeText.short(at))
@@ -97,8 +100,23 @@ struct NamePlate: View {
             }
         }
         .padding(.top, 2)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier(messageId.map { "namePlate-\($0)" } ?? "namePlate")
+    }
+
+    private var plate: some View {
+        HStack(spacing: 7) {
+            AvatarView(cat: cat, size: 26)
+            Text(cat.name)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Palette.catNameColor(cat.id))
+        }
+        .padding(.trailing, 10)
+        .background(alignment: .leading) {
+            LinearGradient(colors: [Palette.catColor(cat.id).opacity(0.16), Palette.catColor(cat.id).opacity(0)],
+                           startPoint: .top, endPoint: .bottom)
+                .clipShape(UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8))
+                .padding(.leading, 13) // from behind the middle of the avatar
+        }
+        .contentShape(Rectangle())
     }
 }
 

@@ -3648,6 +3648,26 @@
           }
         }
       }
+    },
+    "只看%@的回话": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only %@'s replies"
+          }
+        }
+      }
+    },
+    "全部显示": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show all"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

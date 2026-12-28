@@ -119,6 +119,8 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
   run the app can stop) or done with it ("replied", "idle").
 - POST /dev/forget-phone: the Mac no longer knows the phone: its key answers 401 device_unknown until it
   pairs again.
+- POST /dev/cat-card-conversation: seeds `thread_demo_main` with two cats speaking (`opus55` and `gemini-neon`),
+  enriched with `personality`, `color.secondary`, and colored avatars for Cat Profile Card UI tests.
 """
 
 import accounts_fixture
@@ -1126,6 +1128,32 @@ v.addEventListener('webkitbeginfullscreen', function () {
                 }
                 self.conversations[cid] = convo
                 self.messages.setdefault(cid, [])
+
+    def seed_cat_card_conversation(self, cid="thread_demo_main"):
+        """Seeds a clean two-cat conversation with rich metadata for Cat Profile Card UI verification."""
+        now = now_ms()
+        personalities = {
+            "opus55": ("总设计布偶猫，条理清晰、稳重托底。", "#EFE8FC"),
+            "gemini-neon": ("手快眼尖、敢接硬仗的暹罗小奶糕。", "#E3F3FD"),
+            "codex63-astra": ("专注疑难排障与独立代码审查。", "#FDF6E3"),
+        }
+        with self.lock:
+            for meta in self.todo_cats_meta:
+                if meta["id"] in personalities:
+                    personality, secondary = personalities[meta["id"]]
+                    meta["personality"] = personality
+                    if isinstance(meta.get("color"), dict):
+                        meta["color"]["secondary"] = secondary
+            self.dev_avatars["opus55"] = demo_png(64, 64, (135, 92, 205), (91, 33, 182))
+            self.dev_avatars["gemini-neon"] = demo_png(64, 64, (56, 189, 248), (14, 165, 233))
+            self.full_page_cids.add(cid)
+            self.messages[cid] = [
+                message(cid, "msg_card_owner_1", OWNER, "先各自汇报一下今天的进展吧", now - 240_000),
+                message(cid, "msg_card_opus", author(XIANXIAN), "宪宪汇报：设计稿和验收清单都已经齐了，等代码到位就能合。", now - 180_000),
+                message(cid, "msg_card_owner_2", OWNER, "@gemini-neon 手机这边进度怎么样？", now - 120_000),
+                message(cid, "msg_card_neon", author(NAIGAI), "奶盖汇报：猫卡和单猫筛选都接好了，头像点一下就能弹出来。", now - 60_000),
+            ]
+        return {"conversationId": cid, "count": 4}
 
     def seed_guest_letter(self, cid="thread_demo_main"):
         """Words from outside this home, as the gateway passes them on (all made up)."""
@@ -3114,6 +3142,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {"snapshotVersion": ver})
         if parts == ["dev", "todo-fixtures"]:
             return self.send_json(200, STATE.seed_todo_fixtures(int(body.get("roundCards", 2))))
+        if parts == ["dev", "cat-card-conversation"]:
+            return self.send_json(200, STATE.seed_cat_card_conversation(body.get("conversationId", "thread_demo_main")))
         if parts == ["dev", "todo-partial-mentions"]:
             with STATE.lock:
                 STATE.todo_mentions_omitted = bool(body.get("omitted"))
