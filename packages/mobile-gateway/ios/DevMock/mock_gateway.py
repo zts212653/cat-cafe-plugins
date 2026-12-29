@@ -47,6 +47,9 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
 - POST /dev/avatar {"catId", "color": [r, g, b]}: that cat's avatar becomes a plain square of that colour (as when
   a cat changes its avatar on the desktop). GET /dev/avatar-asks lists every avatar request with the version the
   phone sent (If-None-Match) and the status it got ({"asks": [{"catId", "ifNoneMatch", "status"}]}).
+- POST /dev/outside {"came": [conversation ids]}: home gets the line for those outside (`outside_fixture.py`), with
+  something new from these; reading it there takes that away; {} takes the line away. GET /v1/faces/<id> has their
+  pictures.
 - POST /dev/memory-receipts {"conversationId"?}: a reply that wrote memory (a written and a failed receipt of its
   turn) and a receipt with no reply to sit under; answers their ids. GET /v1/memory/matters/<id>/write-receipt reads them.
 - POST /dev/guest-letter {"conversationId"?}: a letter from a friend's cat, the reply our cat sent and what he says
@@ -96,6 +99,8 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
   one is on its way).
 - POST /dev/todo-fixtures {"roundCards"}: a made-up inbox with every kind of item; its batch of open-thread cards has
   that many (2 when left out).
+- POST /dev/taste-write-failure: a focused inbox with three open F221 taste cards (`not_saved`, clean, `source_changed`)
+  for verifying the write-failure line above the buttons and confirming clean cards draw no blank row.
 - POST /dev/approvals {"answers": [{"ms", "status"}, ...]}: how the next open-thread approvals are answered, one each,
   in order: `ms` late, and with a `status` refused, the card still open when it is read again (to look at the other
   cards of a batch meanwhile).
@@ -126,6 +131,7 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
 import accounts_fixture
 import home_activity_fixture as home_activity
 import home_asks_fixture as home_asks
+import outside_fixture as outside
 import subagents_fixture
 import argparse
 import base64
@@ -424,6 +430,8 @@ class State(home_asks.HomeAsks):
         self.accounts = accounts_fixture.Accounts()
         self.start_asks()
         self.home_removed = set()
+        # To whom of those outside something came; None: this home has no such line.
+        self.outside_came = None
         self.primary_cats = {}
         self.primary_portraits = {}
         self.home_face_delay_ms = 0
@@ -1000,6 +1008,8 @@ v.addEventListener('webkitbeginfullscreen', function () {
         with self.lock:
             body = copy.deepcopy(self.home)
             body["stars"] = home_asks.in_his_order([s for s in body["stars"] if s["id"] not in self.home_removed])
+            if self.outside_came is not None:
+                body["outside"] = outside.lines(self.outside_came, now_ms(), [s for s in body["stars"] if not s.get("folded")])
             body["run"] = self.run
             body["version"] = self.next_version()
         body["serverTime"] = now_ms()
@@ -1718,6 +1728,103 @@ v.addEventListener('webkitbeginfullscreen', function () {
             self.todo_manifest = [row for row in self.todo_manifest if row["id"] not in ("F225", "F231")] + manifest
             self.todo_originals = records
             self.handoff_outage = "reject" if fail_first_rejection else None
+            self.todo_items = items
+            self.todo_settled = []
+            self.todo_settled_by_item_id = {}
+            self.todo_snapshot_version += 1
+            ver = self.todo_snapshot_version
+        self.emit("attention", {"snapshotVersion": ver, "generatedAt": now})
+        return {"snapshotVersion": ver}
+
+    def seed_taste_write_failure_fixtures(self):
+        """Seed three open F221 taste cards: not_saved, clean (no writeFailure), and source_changed."""
+        now = now_ms()
+        cards = [
+            (
+                "taste_demo_not_saved",
+                "Keep concise labels on compact mobile cards",
+                "Short labels keep action rows legible on narrow screens.",
+                "Mobile card density",
+                "visual-quality",
+                ["mobile", "layout"],
+                "sha256:demo_taste_not_saved",
+                {"at": now - 60_000, "reason": "not_saved"},
+                180_000,
+            ),
+            (
+                "taste_demo_clean",
+                "Reuse desktop copy keys verbatim on shared surfaces",
+                "Keep desktop wording verbatim on shared mobile surfaces.",
+                "Mobile copy parity",
+                "authentic-expression",
+                ["parity", "copy"],
+                "sha256:demo_taste_clean",
+                None,
+                240_000,
+            ),
+            (
+                "taste_demo_source_changed",
+                "Revise card spacing rule after layout update",
+                "Update the existing spacing vignette after the card refresh.",
+                "Approval card revision",
+                "architecture-aesthetics",
+                ["spacing", "correction"],
+                "sha256:demo_taste_source_changed",
+                {"at": now - 120_000, "reason": "source_changed"},
+                300_000,
+            ),
+        ]
+        items = []
+        originals = {}
+        for pid, summary, takeaway, scene, dimension, tags, digest, failure, offset in cards:
+            detail = {
+                "takeaway": takeaway,
+                "scene": scene,
+                "dimension": dimension,
+                "privacy": "sensitive",
+                "tags": tags,
+                "quotes": ["Collapsed sample quote for card layout testing."],
+                "decisionDigest": digest,
+            }
+            if failure is not None:
+                detail["writeFailure"] = failure
+            originals[pid] = {
+                "proposalId": pid,
+                "status": "pending",
+                "decisionDigest": digest,
+            }
+            items.append({
+                "id": f"decision:approval:F221:{pid}",
+                "version": "v1",
+                "group": "decisions",
+                "threadId": "thread_demo_phone",
+                "threadTitle": "手机 App 第一版",
+                "catId": "gemini-neon",
+                "ask": summary,
+                "at": now - offset,
+                "kind": "decision",
+                "decision": {
+                    "approval": {
+                        "proposalId": pid,
+                        "sourceFeatureId": "F221",
+                        "requesterCatId": "gemini-neon",
+                        "createdAt": now - offset,
+                        "inlineApprovable": True,
+                        "decisionMode": "inline",
+                        "summary": summary,
+                        "detail": detail,
+                        "navigation": {
+                            "state": "anchored",
+                            "originRef": {"kind": "message", "threadId": "thread_demo_phone", "messageId": f"msg_{pid}"},
+                            "approvalCardRef": {"threadId": "thread_demo_phone", "messageId": f"msg_{pid}"},
+                        },
+                        "resolution": "open",
+                        "materialization": {"state": "not_started"},
+                    }
+                },
+            })
+        with self.lock:
+            self.todo_originals = originals
             self.todo_items = items
             self.todo_settled = []
             self.todo_settled_by_item_id = {}
@@ -2916,6 +3023,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.group(parts[2])
         if len(parts) == 3 and parts[:2] == ["v1", "avatars"]:
             return self.avatar(parts[2])
+        if len(parts) == 3 and parts[:2] == ["v1", "faces"]:
+            face = outside.found(parts[2])
+            if not face:
+                return self.error(404, "face_not_found", "No such picture")
+            self.send_response(200)
+            self.send_header("Content-Type", face[0])
+            self.send_header("Content-Length", str(len(face[1])))
+            self.end_headers()
+            self.wfile.write(face[1])
+            return None
         if parts == ["v1", "media"]:
             return self.media(query.get("u") or "")
         if parts == ["v1", "background"]:
@@ -3027,6 +3144,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {})
         if parts == ["dev", "ask-delay"]:
             STATE.ask_delay_ms = int(body.get("ms", 0))
+            return self.send_json(200, {})
+        if parts == ["dev", "outside"]:
+            with STATE.lock:
+                STATE.outside_came = set(body["came"]) if "came" in body else None
+                for cid, title, *_ in outside.TALKS:
+                    if cid not in STATE.conversations:
+                        STATE._make(cid, title, None, "idle", "")
+            STATE.emit("home", STATE.home_body())
             return self.send_json(200, {})
         if parts == ["dev", "reset-home"]:
             STATE.reset_home()
@@ -3145,6 +3270,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, STATE.seed_todo_fixtures(int(body.get("roundCards", 2))))
         if parts == ["dev", "cat-card-conversation"]:
             return self.send_json(200, STATE.seed_cat_card_conversation(body.get("conversationId", "thread_demo_main")))
+        if parts == ["dev", "taste-write-failure"]:
+            return self.send_json(200, STATE.seed_taste_write_failure_fixtures())
         if parts == ["dev", "todo-partial-mentions"]:
             with STATE.lock:
                 STATE.todo_mentions_omitted = bool(body.get("omitted"))
@@ -3375,6 +3502,12 @@ class Handler(BaseHTTPRequestHandler):
             seen = body.get("seen")
             if not isinstance(seen, list) or not 1 <= len(seen) <= 50 or not all(isinstance(i, str) and 0 < len(i) <= 100 for i in seen):
                 return self.error(400, "bad_request", "seen must be 1 to 50 message ids")
+            with STATE.lock:
+                looked = parts[2] in (STATE.outside_came or ())
+                if looked:
+                    STATE.outside_came.discard(parts[2])
+            if looked:
+                STATE.emit("home", STATE.home_body())
             return self.send_json(202, {})
         self.error(404, "bad_request", "没有这个口")
 

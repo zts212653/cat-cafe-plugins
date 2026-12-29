@@ -47,9 +47,9 @@ test('four cats share the floor: nobody jumps, sits in another or is cut off, an
   const { page, errors, shot } = await openRoom();
   try {
     await page.evaluate(watchRoom);
-    const seen = await page.evaluate(minutes => {
+    const seen = await page.evaluate(async minutes => {
       const R = window.__xxRoom(), guest = R.guests[0], J = window.__J;
-      window.__run(minutes * 60000, null, window.__watch);
+      await window.__runAsync(minutes * 60000, null, window.__watch);
       const n = {}; for (const s of R.says) n[`${s.kind} ${s.a ?? ''} ${s.b ?? ''}`] = (n[`${s.kind} ${s.a ?? ''} ${s.b ?? ''}`] || 0) + 1;
       return { ...J, jumps: J.jumps.slice(0, 8), jumpCount: J.jumps.length, insideShare: Object.values(J.inside).reduce((a, b) => a + b, 0) / J.sit, says: n, guest: [guest.here, Math.round(guest.x), guest.hub] };
     }, MINUTES);
@@ -70,7 +70,7 @@ test('four cats share the floor: nobody jumps, sits in another or is cut off, an
   } finally { await page.close(); }
 });
 
-const run = (page, ms) => page.evaluate(t => window.__run(t), ms);
+const run = (page, ms) => page.evaluate(t => window.__runAsync(t), ms);
 const lastHit = page => page.evaluate(() => window.__sent.filter(c => c.kind === 'body.hit').at(-1).rects);
 const covers = (rects, [x, y]) => rects.some(r => x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height);
 
@@ -153,10 +153,10 @@ test('the red dot is your pointer: they run after it and leap at it, each until 
   const { page, errors, shot } = await openRoom();
   try {
     await run(page, 4000); await page.evaluate(watchRoom); await takeOut(page, 'dot');
-    const seen = await page.evaluate(([hand, W]) => {
+    const seen = await page.evaluate(async ([hand, W]) => {
       const R = window.__xxRoom(), J = window.__J, el = document.getElementById('world'), go = (0, eval)(`(${hand})`)(W, R.T, R.S), leaps = {}, was = {}; let t = 0, hits = 0, last = 0;
       if (!R.dot) return { dot: false };
-      window.__run(60000, null, () => {
+      await window.__runAsync(60000, null, () => {
         t += 16; const [x, y] = go(16);
         if (t % 32 === 0) el.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, bubbles: true }));
         for (const c of R.cats) { const at = c.busy === 'dot' && (!!c.fly || c.clip === 'poke-high'); if (at && !was[c.id]) leaps[c.id] = (leaps[c.id] || 0) + 1; was[c.id] = at; }
@@ -195,10 +195,10 @@ test('the tin brings everybody into one row; the cup does not stay on its shelf'
     const on = await page.evaluate(() => { window.__run(900, null, window.__watch); const o = window.__xxRoom().cups[0]; return !!o?.on; });
     assert.ok(on, 'a click puts it on a shelf'); await shot('8-cup');
     assert.ok((await sent('scene.report')).at(-1).snapshot.pose.room.things.some(o => o.k === 'cup' && o.up), 'kept with its shelf');
-    const end = await page.evaluate(() => {
+    const end = await page.evaluate(async () => {
       const R = window.__xxRoom(), o = R.cups[0]; let t = 0;
-      while (!o.down && t < 240000) { window.__run(500, null, window.__watch); t += 500; }
-      const by = o.by?.id; let z = 0; for (let q = 0; q < 280; q++) { window.__run(16, null, window.__watch); z = Math.max(z, o.z); }
+      while (!o.down && t < 240000) { await window.__runAsync(500, null, window.__watch); t += 500; }
+      const by = o.by?.id; let z = 0; for (let q = 0; q < 280; q++) { await window.__runAsync(16, null, window.__watch); z = Math.max(z, o.z); }
       return { t, by, down: o.down, z, rest: o.z, floor: o.y >= R.T, jumps: window.__J.jumps.slice(0, 5), two: window.__J.two };
     });
     if (OUT) console.log(JSON.stringify(end)); await shot('9-down');
@@ -300,4 +300,47 @@ test('a cup let go at a board stands on it; what you take out before the first r
     assert.ok((await early.sent('scene.report')).at(-1).snapshot.pose.room.things.some(o => o.k === 'mat'), 'and the first scene saved says so');
     assert.deepEqual(early.errors, []);
   } finally { await early.page.close(); }
+});
+
+test('a cat on a shelf interrupted while the jump sheet reloads keeps his shelf and never walks in mid-air', async () => {
+  const { page, errors } = await openRoom();
+  try {
+    const res = await page.evaluate(async () => {
+      const R = window.__xxRoom();
+      const c = R.cats.find(q => q.id === 'xx');
+      c.want({ name: 'tree', go: () => c.mind.up() });
+      for (let i = 0; i < 4000 && !(c.on && !c.fly && !c.moving && c.hub === 'SS'); i++) await window.__runAsync(16);
+      if (!c.on) return { fail: 'never climbed onto shelf' };
+      const shelf = c.on;
+      const shelfY = shelf.y;
+      await window.__runAsync(2000);
+      // Force evict non-core hop-over just as idle LRU sweep does
+      c.W.sheets.sweep(true);
+      const evicted = !c.W.sheets.hasClip('hop-over');
+      // Ask him to jump down, step synchronously until he reaches hop() waiting on hop-over (no await -> sheet still in flight)
+      c.want({ name: 'down', go: () => c.mind.down() });
+      // his own jump sheet: the sweep emptied everybody's, so somebody else's may be on its way long before he is at the edge
+      const sheets = c.W.sheets, need = sheets.needClip; let asked = false;
+      sheets.needClip = name => { asked ||= name === 'hop-over'; return need(name); };
+      for (let n = 0; n < 2000 && !asked; n++) window.__run(16);
+      const waitingWithOn = asked && c.on === shelf && !c.fly && !sheets.hasClip('hop-over');
+      // Interrupt while hop-over is still loading
+      c.want({ name: 'rest', go: () => c.mind.stay() });
+      window.__run(64);
+      const keptAfterCut = c.on === shelf;
+      // Let him keep living for 10 simulated seconds: must stay on shelf or properly jump down to floor (never walk in mid-air!)
+      let walkedInAir = false;
+      for (let i = 0; i < 40; i++) {
+        await window.__runAsync(250);
+        if (!c.on && !c.fly && c.y < R.T - 10) walkedInAir = true;
+      }
+      return { evicted, waitingWithOn, keptAfterCut, walkedInAir, shelfY, endY: c.y, endOn: !!c.on };
+    });
+    assert.equal(res.fail, undefined, res.fail);
+    assert.equal(res.evicted, true, 'hop-over evicted before down()');
+    assert.equal(res.waitingWithOn, true, 'still marked on shelf while waiting for jump sheet');
+    assert.equal(res.keptAfterCut, true, 'still marked on shelf after CUT during sheet wait');
+    assert.equal(res.walkedInAir, false, `never walked in mid-air (${JSON.stringify(res)})`);
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
 });

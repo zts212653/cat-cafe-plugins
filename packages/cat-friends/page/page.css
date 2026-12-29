@@ -47,6 +47,12 @@ li span b{display:block}
 .homes b{flex:none;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .card input{font-size:13px}
 .card p{margin-bottom:8px;color:var(--fg-strong)}
+.toggle{display:grid;gap:4px}
+.card .check{display:flex;align-items:flex-start;gap:8px;color:var(--fg-strong);font-size:13px;line-height:1.45;cursor:pointer}
+.card .check input{flex:none;width:15px;height:15px;margin:2px 0 0;padding:0;accent-color:var(--accent);cursor:pointer}
+.card .check input:disabled{cursor:default;opacity:.6}
+.card .hint{margin:0 0 0 23px;color:var(--fg-muted);font-size:12px;line-height:1.45}
+.card .toggle .wrong{margin:2px 0 0 23px;color:var(--danger);font-size:12px}
 .plain,.plain:hover{min-height:0;padding:0;border:0;background:none;font-weight:400}
 .plain:hover{color:var(--danger)}
 .stamp{flex:none;filter:drop-shadow(0 1px 1.5px rgb(60 40 20/.22))}

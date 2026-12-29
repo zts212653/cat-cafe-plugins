@@ -35,9 +35,9 @@ function adding({ problem, home, friendId }: Extract<Shown, { page: 'add' }>): v
   code.focus();
 }
 
-function card({ id, name, cat, online, friendId, note }: Extract<Shown, { page: 'friend' }>): void {
+function card({ id, name, cat, online, friendId, note, unasked }: Extract<Shown, { page: 'friend' }>): void {
   page.className = 'card';
-  page.innerHTML = `<header><span class="stamp"><span><img id="face" alt="" hidden></span></span><div><b>${escape(name)}</b><span>${[escape(cat), online ? c.online : c.offline].filter(Boolean).join(' · ')}</span><code>${friendId}</code></div></header><label for="note"><span>${c.note}<span id="saved" role="status"></span></span><input id="note" maxlength="200" autocomplete="off" placeholder="${c.noteHint}" value="${escape(note)}"></label><div id="leave">${button('ask', c.remove, 'plain')}</div>`;
+  page.innerHTML = `<header><span class="stamp"><span><img id="face" alt="" hidden></span></span><div><b>${escape(name)}</b><span>${[escape(cat), online ? c.online : c.offline].filter(Boolean).join(' · ')}</span><code>${friendId}</code></div></header><label for="note"><span>${c.note}<span id="saved" role="status"></span></span><input id="note" maxlength="200" autocomplete="off" placeholder="${c.noteHint}" value="${escape(note)}"></label><div class="toggle"><label class="check"><input id="unasked" type="checkbox"${unasked ? ' checked' : ''} aria-describedby="unasked-hint unasked-wrong"><span>${c.unasked}</span></label><p id="unasked-hint" class="hint">${c.unaskedHint}</p><p id="unasked-wrong" class="wrong" role="alert"></p></div><div id="leave">${button('ask', c.remove, 'plain')}</div>`;
   onFace((src) => Object.assign($('face'), { src, hidden: false }));
   const field = $<HTMLInputElement>('note');
   field.addEventListener('change', async () => {
@@ -45,6 +45,18 @@ function card({ id, name, cat, online, friendId, note }: Extract<Shown, { page: 
     $('saved').textContent = ` · ${ok ? c.saved : c.failed}`;
   });
   enters.note = () => field.blur();
+  const box = $<HTMLInputElement>('unasked');
+  box.addEventListener('change', async () => {
+    const next = box.checked;
+    box.disabled = true;
+    $('unasked-wrong').textContent = '';
+    const { ok } = await press('unasked', id, next ? 'true' : '');
+    box.disabled = false;
+    if (!ok) {
+      box.checked = !next;
+      $('unasked-wrong').textContent = c.failed;
+    }
+  });
   leaving('remove', id, c.remove, c.removeAsk, c.removeYes);
 }
 

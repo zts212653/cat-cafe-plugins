@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { readFile, writeFile, mkdir, cp, rm } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, cp, rm, readdir } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateManifest } from '@clowder-ai/plugin-contract';
 
@@ -8,6 +9,40 @@ const renderer = new URL('renderer/', root);
 await rm(renderer, { recursive: true, force: true });
 await mkdir(renderer, { recursive: true });
 await cp(new URL('src/', root), renderer, { recursive: true });
+
+// Copy single-source @clowder-ai/living-cat pure browser modules into renderer/living-world/room/living-cat/
+// so both living-world/*.mjs (`./room/living-cat/index.mjs`) and living-world/room/*.mjs (`./living-cat/index.mjs`)
+// keep strictly relative `./` imports inside the closed static asset graph.
+const livingCatEntry = fileURLToPath(import.meta.resolve('@clowder-ai/living-cat'));
+const livingCatSrcDir = dirname(livingCatEntry);
+const livingCatDest = new URL('living-world/room/living-cat/', renderer);
+await mkdir(livingCatDest, { recursive: true });
+for (const name of await readdir(livingCatSrcDir)) {
+  if (!name.endsWith('.mjs')) continue;
+  const source = await readFile(join(livingCatSrcDir, name), 'utf8');
+  if (/\bfetch\s*\(|node:|https?:\/\/|\/Users\/|localStorage|sessionStorage/u.test(source)) {
+    throw new Error(`@clowder-ai/living-cat/${name} gained forbidden runtime dependency; audit before copying into renderer`);
+  }
+  await writeFile(new URL(name, livingCatDest), source);
+}
+
+// Rewrite '@clowder-ai/living-cat' workspace specifier inside renderer to local ./ paths.
+for (const [dir, replacement] of [
+  ['living-world/', './room/living-cat/index.mjs'],
+  ['living-world/room/', './living-cat/index.mjs'],
+]) {
+  const dirUrl = new URL(dir, renderer);
+  for (const name of await readdir(dirUrl)) {
+    if (!name.endsWith('.mjs')) continue;
+    const fileUrl = new URL(name, dirUrl);
+    const source = await readFile(fileUrl, 'utf8');
+    if (source.includes('@clowder-ai/living-cat')) {
+      const rewritten = source.replaceAll("'@clowder-ai/living-cat'", `'${replacement}'`).replaceAll('"@clowder-ai/living-cat"', `"${replacement}"`);
+      await writeFile(fileUrl, rewritten);
+    }
+  }
+}
+
 await cp(new URL('assets/skins/', root), new URL('skins/', renderer), { recursive: true });
 // livingBody: each cat's world data travels as a module beside its atlases (the static surface admits no fetch: connect-src 'none').
 for (const skin of ['xianxian-director', 'xianxian-base', 'yanyan', 'naigai']) {

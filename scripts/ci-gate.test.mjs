@@ -148,6 +148,7 @@ test('both validation workflows have no package command missing from the local g
     'Assert tested HEAD is the PR\'s live head',
     // Needs the PR's exact base object, like the live-HEAD check above. The
     // production command has its own Git-backed lifecycle regression journey.
+    'Fetch PR base commit',
     'Validate release destinations before merge',
     'Companion browser layout contract',
     'Xiangqi browser journey',
@@ -195,4 +196,22 @@ test('inventory finds every package built, in the full gate and in its own lane'
   const lane = laneSteps('inventory');
   assert.ok(lane[4].command.startsWith("pnpm --filter './packages/*' build && "));
   assert.equal(lane.at(-1).name, 'Package inventory');
+});
+
+test('contract lane enforces plugin version bumps with PR base commit available', () => {
+  const step = laneSteps('contract').find((entry) => entry.name === 'Plugin version bumps');
+  assert.equal(step?.command, 'node scripts/check-plugin-version-bump.mjs');
+
+  const checkoutStep = jobs.checks.steps.find((entry) => entry.uses === 'actions/checkout@v4');
+  assert.equal(
+    checkoutStep?.with?.['fetch-depth'],
+    "${{ (matrix.lane != 'contract' || github.event_name != 'pull_request') && 1 || 0 }}",
+  );
+
+  const fetchStep = jobs.checks.steps.find((entry) => entry.name === 'Fetch PR base commit');
+  assert.ok(fetchStep, 'checks job must fetch the PR base commit for merge-base diffing');
+  assert.equal(fetchStep.if, "github.event_name == 'pull_request' && matrix.lane == 'contract'");
+
+  const gateStep = jobs.checks.steps.at(-1);
+  assert.equal(gateStep?.env?.PLUGIN_VERSION_BUMP_BASE_SHA, '${{ github.event.pull_request.base.sha }}');
 });

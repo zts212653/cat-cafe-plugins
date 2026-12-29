@@ -531,6 +531,8 @@ public struct HomeResponse: Codable, Hashable, Sendable {
     public var stars: [HomeStar]
     /// When the host computed the stars; nil when the gateway has not got them (an older host).
     public var starsAsOf: EpochMs?
+    /// Those outside this home, a line for each plugin that keeps such conversations; `stars` still has these.
+    public var outside: [OutsideLine]
     /// What waits for him, in the host's order. The week-old and what the host's status cat read as asking nothing of him
     /// are the mailbox's.
     public var waiting: [WaitingItem]
@@ -545,7 +547,7 @@ public struct HomeResponse: Codable, Hashable, Sendable {
     public var working: [WorkingItem]
 
     enum CodingKeys: String, CodingKey {
-        case v, serverTime, run, version, stars, starsAsOf, waiting, allCount, composeTarget
+        case v, serverTime, run, version, stars, starsAsOf, outside, waiting, allCount, composeTarget
         case generalConversationId, generalConversation, talking, working
     }
 
@@ -557,6 +559,7 @@ public struct HomeResponse: Codable, Hashable, Sendable {
         version = try c.decodeIfPresent(Int64.self, forKey: .version) ?? 0
         stars = try c.decodeIfPresent([HomeStar].self, forKey: .stars) ?? []
         starsAsOf = try c.decodeIfPresent(EpochMs.self, forKey: .starsAsOf)
+        outside = try c.decodeIfPresent([OutsideLine].self, forKey: .outside) ?? []
         waiting = try c.decodeIfPresent([WaitingItem].self, forKey: .waiting) ?? []
         allCount = try c.decodeIfPresent(Int.self, forKey: .allCount) ?? 0
         composeTarget = try c.decodeIfPresent(ComposeTarget.self, forKey: .composeTarget)
@@ -566,10 +569,14 @@ public struct HomeResponse: Codable, Hashable, Sendable {
         working = try c.decodeIfPresent([WorkingItem].self, forKey: .working) ?? []
     }
 
-    /// Home rows: the stars that do not fold, in the host's order.
-    public var rows: [HomeStar] { stars.filter { !$0.folded } }
+    /// Home rows: the stars that neither fold nor stand in a line for those outside, in the host's order.
+    public var rows: [HomeStar] { ownStars.filter { !$0.folded } }
     /// Stars folded under "更多".
-    public var more: [HomeStar] { stars.filter(\.folded) }
+    public var more: [HomeStar] { ownStars.filter(\.folded) }
+    private var ownStars: [HomeStar] {
+        let inLines = Set(outside.flatMap(\.conversations).map(\.id))
+        return stars.filter { !inLines.contains($0.id) }
+    }
 
     /// Every pinned conversation, folded ones last, in the order Home shows them.
     public var pinned: [HomeStar] { (rows + more).filter(\.homePinned) }

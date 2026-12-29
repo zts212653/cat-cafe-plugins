@@ -173,6 +173,8 @@ export interface Home {
   readonly version: number;
   /** The host's ranking, best first. */
   readonly stars: readonly Star[];
+  /** Those outside this home he talks with, a line for each plugin that keeps such conversations; left out when there is none. */
+  readonly outside?: readonly import('./outside.js').OutsideLine[];
   /** When the host computed the stars; null while the gateway has none. */
   readonly starsAsOf: number | null;
   readonly waiting: readonly WaitingItem[];

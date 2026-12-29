@@ -30,6 +30,9 @@ final class FirstVersionFlowTests: XCTestCase {
     private let runStart = "msg_demo_erence_3"
     private let toolsOnlyReply = "msg_demo_erence_4"
 
+    /// The journeys end on a home without its lines; the tests after them on the same mock need those.
+    override func tearDown() { mock?.call("POST", "dev/reset-home") }
+
     func testFirstVersionFlow() throws {
         let env = ProcessInfo.processInfo.environment
         guard let link = env["CATCAFE_PAIR_LINK"], !link.isEmpty else {
@@ -671,7 +674,6 @@ final class FirstVersionFlowTests: XCTestCase {
         }
         continueAfterFailure = false
         mock = try XCTUnwrap(MockGateway(link: link), "the pair link names the mock")
-        mock.call("POST", "dev/reset-home") // the journey before this one ends on a home without its lines
         app = XCUIApplication()
         app.launch()
 

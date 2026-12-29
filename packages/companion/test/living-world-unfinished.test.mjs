@@ -26,7 +26,7 @@ test('an old scene with the beret askew and a groom left half-way: a flush keeps
   assert.deepEqual(kept(b.reports().at(-1)), { askew: true, activity: { kind: 'groom', frame: 12 }, lastSolo: 'groom' }, 'while he dazes, the groom waits');
   assert.deepEqual(untouched(b.reports().at(-1)), []);
   const seen = new Set();
-  for (let n = 0; n < 900 && !seen.has('ss-groom'); n++) { b.step(1); seen.add(b.brain.info().clip); }
+  for (let n = 0; n < 900 && !seen.has('ss-groom'); n++) { b.step(1); await Promise.resolve(); seen.add(b.brain.info().clip); }
   assert.ok(seen.has('ss-groom'), `he grooms (${[...seen].join(' ')})`);
   b.emit({ kind: 'scene-flush' });
   await flush();
@@ -77,7 +77,7 @@ const CARD_DRAFT = {
   // its mirror (alpha.43 sits him at 0.8801 facing right and goes on with fs-draft)
   'right wall, saved chasing a ball past it': { pose: { hub: 'FS', facing: 'right', x: 0.9116 }, ball: { x: 0.965, h: 0, ceil: false }, paper: { x: 0.91 }, activity: { kind: 'draft', frame: 0 }, lastSolo: null },
 };
-async function until(b, frames, ok) { for (let n = 0; n < frames; n++) { if (ok(b.brain.info())) return true; b.step(1); } return ok(b.brain.info()); }
+async function until(b, frames, ok) { for (let n = 0; n < frames; n++) { if (ok(b.brain.info())) return true; b.step(1); await Promise.resolve(); } return ok(b.brain.info()); }
 
 for (const [end, snap] of Object.entries(CARD_DRAFT)) {
   test(`a card scene with a draft, ${end}: he studies the sheet again, facing it, and the draft is saved till then`, async () => {

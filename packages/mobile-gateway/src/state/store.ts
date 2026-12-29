@@ -1,5 +1,6 @@
 import { DAY_MS } from '../constants.js';
 import { foldedOf, listedStars, type HomeData } from '../model/home-data.js';
+import { faceId, type OutsideView } from '../model/outside.js';
 import { classifyMessage, catIdOf, isDraft, mapMessage, type CatNames, type UpstreamMessage } from '../model/messages.js';
 import { isTerminalProposal, toCardResolution, type ProposalResolutionLookup, type UpstreamProposal } from '../model/proposals.js';
 import type { Message } from '../model/protocol.js';
@@ -76,6 +77,15 @@ export class GatewayStore {
     private readonly now: () => number = Date.now,
     readonly run: number = 1,
   ) {}
+
+  /** Who came from outside, as the plugins that keep such conversations told last. */
+  outside: readonly OutsideView[] = [];
+
+  /** The picture that goes by this name in the lines of Home. */
+  outsideFace(id: string): string | undefined {
+    const pictures = this.outside.flatMap((view) => [view.icon, ...view.conversations.map((one) => one.face)]);
+    return pictures.find((face) => face && faceId(face) === id) ?? undefined;
+  }
 
   /** The host's last good home data (stars and waiting items); null until it answered once. */
   get homeData(): HomeData | null {

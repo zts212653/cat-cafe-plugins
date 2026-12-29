@@ -81,6 +81,7 @@ test('the installable package declares one companion body and contains a closed 
   const names = [...await readdir(new URL('renderer/', root)),
     ...(await readdir(new URL('renderer/living-world/', root))).map(name => `living-world/${name}`),
     ...(await readdir(new URL('renderer/living-world/room/', root))).map(name => `living-world/room/${name}`),
+    ...(await readdir(new URL('renderer/living-world/room/living-cat/', root))).map(name => `living-world/room/living-cat/${name}`),
     ...(await Promise.all(['xianxian-director', 'xianxian-base', 'yanyan', 'naigai'].map(async skin => (await readdir(new URL(`renderer/skins/${skin}/`, root))).map(name => `skins/${skin}/${name}`)))).flat()];
   for (const name of names) {
     if (!/\.(html|css|mjs)$/.test(name)) continue;
@@ -126,9 +127,18 @@ test('public imagery provenance pins only distributable assets, without private 
   }
   assert.doesNotMatch(JSON.stringify(lock.livingWorld), /\/Users\/|\/api\/workspace\/file\/raw/u);
   assert.equal(lock.livingWorld.scale, 0.45);
-  assert.deepEqual(lock.livingWorld.files.map(file => file.destination.split('/').at(-1)),
-    ['world.json', 'director-atlas-0.webp', 'director-atlas-1.webp', 'director-atlas-2.webp', 'director-props.webp', 'director-gallop.webp', 'director-walk.webp', 'director-idle.webp', 'director-idle-2.webp', 'director-things.webp'],
-    'the living body\'s world data (小导演), its three frame atlases, the props atlas, the gallop\'s, the walk\'s, the breathing idles\' two and the one of what he carries and his sketchbook');
+  const directorWorld = JSON.parse(await readFile(new URL('assets/skins/xianxian-director/world.json', root), 'utf8'));
+  assert.deepEqual(
+    lock.livingWorld.files.map(file => file.destination.split('/').at(-1)).sort(),
+    ['world.json', ...directorWorld.atlases].sort(),
+    'every per-clip sheet and world.json of xianxian-director is pinned in source-lock.json',
+  );
+  for (const name of await readdir(new URL('assets/skins/xianxian-director/', root))) {
+    assert.ok(
+      lock.livingWorld.files.some(file => file.destination === `assets/skins/xianxian-director/${name}`),
+      `xianxian-director/${name} is named in the lock`,
+    );
+  }
   for (const file of lock.livingWorld.files) {
     const content = await readFile(new URL(file.destination, root));
     assert.equal(createHash('sha256').update(content).digest('hex'), file.sha256, file.destination);

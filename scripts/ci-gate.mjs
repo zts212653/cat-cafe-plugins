@@ -123,6 +123,11 @@ export function buildGateSteps() {
       command: 'node --test scripts/desktop-window-consumer.test.mjs',
     },
     {
+      name: 'Living-cat engine gates',
+      lane: 'plugins-2',
+      command: chain('@clowder-ai/living-cat', ['typecheck', 'lint', 'build', 'test']),
+    },
+    {
       name: 'Companion package consumer',
       lane: 'plugins-2',
       command: chain('@clowder-ai/companion', ['build', 'test', 'lint']),
@@ -189,6 +194,7 @@ export function buildGateSteps() {
     },
     { name: 'Conformance runner', lane: 'contract', command: 'pnpm --filter @clowder-ai/plugin-contract conformance' },
     { name: 'Git guards', lane: 'contract', command: 'pnpm test:guards' },
+    { name: 'Plugin version bumps', lane: 'contract', command: 'node scripts/check-plugin-version-bump.mjs' },
     { name: 'Fresh consumer install', lane: 'fresh-consumer', command: 'pnpm test:fresh-consumer' },
     {
       name: 'Collective connector gates',
