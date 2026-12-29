@@ -2,7 +2,7 @@
 // 小导演, a basket of toys, and the edges of the screen as their cat tree. The mount (mount.mjs) gives size, time, pointer and a
 // canvas, and asks where a press is ours. Window px; the floor is the window's bottom edge, before the Dock where there is one.
 // Every thing has x, y (the strip of floor it stands on), z (how high over it) and falls when let go.
-import { Cat, clamp, rr, rnd } from './cat.mjs';
+import { Cat, clamp, pickJumpClip, rr, rnd } from './cat.mjs';
 import { GAME, chase, dine, seats, shove } from './games.mjs';
 import { LONG, createHeld } from './held.mjs';
 import { createMail } from './mail.mjs';
@@ -350,6 +350,10 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
       if (R.cups.length >= CUPS) R.cups.shift();
       o = { kind, x, y: R.T + 0.5 * R.lane, z: p.z || 0, v: 0, vx: 0, a: 0, va: 0, on: null, down: false };
       R.cups.push(o);
+      for (const c of R.cats) {
+        c.W.sheets?.needClip?.('hop-over');
+        c.W.sheets?.needClip?.('poke-high');
+      }
     } else if (kind === 'fish') {
       if (R.fish.length >= 2) R.fish.shift();
       o = { kind, n: ++R.n, x, y, z: p.z || 0, v: 0, by: null, held: null };
@@ -362,6 +366,10 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
         o.high = p.high ?? 0.9 * R.S;
         o.now = p.now ?? o.high;
         stand_(o);
+        for (const c of R.cats) {
+          c.W.sheets?.needClip?.('poke-high');
+          c.W.sheets?.needClip?.('look-up');
+        }
       }
     }
     within(o);
@@ -379,6 +387,8 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
     R.dot = on ? { x: R.ptr.x, y: R.ptr.y, v: 0, mx: R.ptr.x, u: 0, t: R.t, hit: -9e9 } : null;
     if (on)
       for (const c of R.cats) {
+        c.W.sheets?.needClip?.('hop-over');
+        c.W.sheets?.needClip?.('poke-high');
         c.mind.bored.dot = 0;
         if (!c.asleep || rnd() < 0.5) spot(c);
       }
@@ -663,6 +673,8 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
     R.held.lift(c, x, y);
     R.over = null;
     if (c.guest) return;
+    const fallClip = pickJumpClip(c.C, false);
+    if (fallClip) c.W?.sheets?.needClip?.(fallClip);
     if (c.carry) c.mind.drop(c.carry);
     c.life.return();
     Object.assign(c, { on: null, land: null, aim: null, eye: null, goal: null, next: null, moving: false, glide: null, acc: 0, ms: 0, busy: 'held', hub: 'SS' });

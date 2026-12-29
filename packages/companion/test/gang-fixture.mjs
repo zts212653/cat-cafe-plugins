@@ -9,12 +9,12 @@ export const shot = async (page, name, clip) => { if (OUT) { await page.evaluate
 
 export async function openGang(here) {
   const body = await openBody({ kind: 'scene', status: 'not_found' }, SCREEN, { fast: true, deviceScaleFactor: OUT ? 2 : 1 });
-  const { page } = body, emit = event => page.evaluate(e => window.__emit(e), event), run = ms => page.evaluate(t => window.__run(t), ms);
+  const { page } = body, emit = event => page.evaluate(e => window.__emit(e), event), run = ms => page.evaluate(t => window.__runAsync(t), ms);
   await page.evaluate(() => { let a = 7; Math.random = () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; });
   await emit({ kind: 'body-area', ...SCREEN, standHeight: STAND });
   await emit({ kind: 'body-surroundings', dock: 0, typing: false });
   await emit({ kind: 'body-gang', here });
-  await page.waitForFunction(n => (window.__run(16), window.__xxRoom().cats.length === n), here.filter(id => id !== 'director').length, { polling: 20 });
+  await page.waitForFunction(n => window.__xxRoom().cats.length === n, here.filter(id => id !== 'director').length, { polling: 20 });
   await run(9000);
   const state = () => page.evaluate(() => {
     const R = window.__xxRoom(), hits = window.__sent.findLast(c => c.kind === 'body.hit').rects, anchor = window.__sent.findLast(c => c.kind === 'body.anchor').rect;

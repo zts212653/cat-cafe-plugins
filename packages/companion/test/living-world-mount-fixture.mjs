@@ -13,9 +13,10 @@ export async function body(reads, { waitForRead = true, sceneFields = ['box'], h
   const frames = new Map();
   let nextFrame = 0;
   const doc = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+  let holding = holdAtlases;
   const held = [];
-  class Image { /** @param {string} _url */ set src(_url) { if (holdAtlases) held.push(this); else queueMicrotask(() => this.onload()); } }   // every atlas loads (it is never drawn)
-  const loadAtlases = () => { for (const image of held.splice(0)) image.onload(); };
+  class Image { /** @param {string} _url */ set src(_url) { if (holding) held.push(this); else queueMicrotask(() => this.onload()); } }   // every atlas loads (it is never drawn)
+  const loadAtlases = () => { holding = false; for (const image of held.splice(0)) image.onload(); };
   const view = {
     document: doc, performance: { now: () => t }, Image, createImageBitmap: async image => ({ decoded: image }),
     devicePixelRatio: 1, innerWidth: AREA[0], innerHeight: AREA[1], console,

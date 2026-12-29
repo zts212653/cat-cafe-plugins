@@ -18,13 +18,13 @@ const FACING = Object.freeze({ left: -1, right: 1 });
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isShare = value => Number.isFinite(value) && value >= 0 && value <= 1;
 
-export function createDirectorEngine({ data, now = () => performance.now(), standPx = DEFAULT_STAND_PX, seed, hitContext = null, reducedMotion } = {}) {
-  const brain = createDirectorBrain({ data, now, hitContext, reducedMotion, seed: seed ?? ((Math.random() * 0x7fffffff) | 0) });
+export function createDirectorEngine({ data, now = () => performance.now(), standPx = DEFAULT_STAND_PX, seed, hitContext = null, reducedMotion, sheets = null } = {}) {
+  const brain = createDirectorBrain({ data, now, hitContext, reducedMotion, sheets, seed: seed ?? ((Math.random() * 0x7fffffff) | 0) });
   const WD = data;
   // canvas px² of his largest frame: his size is capped so it fits the budget in any pose
   const largestHit = Math.max(...WD.frames.map(([, , w, h]) => (w / WD.scale) * (h / WD.scale)));
   const view = { W: 0, H: 0, dpr: 1, k: 0 };
-  const e = { WD, brain, view, atlases: brain.atlases, behaviorEnabled: true, saveBox: false, sceneKept: () => false };
+  const e = { WD, brain, view, atlases: brain.atlases, sheets, behaviorEnabled: true, saveBox: false, sceneKept: () => false };
   brain.setCanMoveBox(() => e.saveBox && e.sceneKept());
 
   function layout(width, height, nextStandPx = standPx) {
@@ -141,9 +141,10 @@ export function createDirectorEngine({ data, now = () => performance.now(), stan
   const tidy = () => brain.clearToys();
   /** Home over the nearer edge, on his feet, or back in from there. */
   const goHome = on => brain.goHome(on);
-  /** What he is doing, for window.__xxCat and the browser checks: ready once every atlas is in and he has started. */
+  /** What he is doing, for window.__xxCat and the browser checks: ready once his resident core atlases are in and he has started. */
   function debug() {
-    return { ...brain.info(), ready: brain.ready() && brain.atlases.every(Boolean), room: [view.W, view.H], behavior: e.behaviorEnabled,
+    return { ...brain.info(), ready: brain.ready() && (sheets ? sheets.ready() : brain.atlases.every(Boolean)), room: [view.W, view.H], behavior: e.behaviorEnabled,
+      sheets: sheets?.stats?.() ?? null,
       box: brain.T.box ? { x: Math.round(brain.T.box.x), held: brain.boxHeld() } : null, saved: e.saveBox, stand: Math.round(brain.S.size) };
   }
 

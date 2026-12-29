@@ -1,0 +1,33 @@
+{
+  "name": "@clowder-ai/living-cat",
+  "version": "0.1.0",
+  "description": "Shared browser living-cat body engine and on-demand clip sheet loader",
+  "license": "MIT",
+  "type": "module",
+  "files": [
+    "src",
+    "scripts/slice-pack.py",
+    "LICENSE",
+    "README.md",
+    "README.en.md"
+  ],
+  "exports": {
+    ".": "./src/index.mjs",
+    "./cat": "./src/cat.mjs",
+    "./sheets": "./src/sheets.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "node scripts/check.mjs",
+    "typecheck": "node scripts/check.mjs",
+    "lint": "node scripts/check.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/zts212653/cat-cafe-plugins.git",
+    "directory": "packages/living-cat"
+  }
+}

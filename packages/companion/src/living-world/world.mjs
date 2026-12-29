@@ -9,6 +9,7 @@
 // behind him; what lies about is kept in the scene's `pose.room` (the page owns what a field means), so no new scene field is needed.
 // 猫猫团伙 (12-28): once the Host has said who is out (body-gang), a click on any of the four opens his card beside him, the basket sends
 // all of them home or calls them back, and `lines` shows what they say over their heads (lines.mjs).
+import { createAtlasPool, createSheetCache } from '@clowder-ai/living-cat';
 import { createDirectorEngine, createDirectorWatch, DEFAULT_STAND_PX } from './engine.mjs';
 import { createLines } from './lines.mjs';
 import { mountRoom } from './room/mount.mjs';
@@ -35,20 +36,31 @@ function loadImage(view, url) {
   });
 }
 
-// Every atlas loads at once: any of them may be needed at the next moment (a gift, your hand, a trip up the wall).
+// On-demand per-clip sheet loading across all four cats: only core hubs, basic walk, turns, transitions and props stay resident;
+// rare idles, jumps and walk variants load when needed and close() once idle past the shared memory budget.
 export function mount(canvas, host, { data, atlasUrls, room: others, lines: linesRoot, window: view = globalThis.window, standPx = DEFAULT_STAND_PX } = {}) {
   const doc = view.document;
   const clock = createEngineClock(view.performance);
   const hitCanvas = doc.createElement?.('canvas');
   if (hitCanvas) { hitCanvas.width = 9; hitCanvas.height = 9; }
   const motionQuery = view.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const pool = createAtlasPool({ maxBytes: 180 * 1024 * 1024, idleMs: 15_000, now: clock.now });
+  const directorSheets = createSheetCache({
+    data,
+    atlasUrls,
+    loadImage: url => loadImage(view, url),
+    pool,
+    onLoad: () => schedule(),
+    onError: error => view.console?.error?.(error.message),
+  });
   const engine = createDirectorEngine({
     data, now: clock.now, standPx, hitContext: hitCanvas?.getContext?.('2d', { willReadFrequently: true }) ?? null,
     reducedMotion: () => motionQuery?.matches === true,
+    sheets: directorSheets,
   });
   const context = canvas.getContext('2d');
   const room = others ? mountRoom({
-    engine, room: others, loadImage: url => loadImage(view, url), reduced: () => motionQuery?.matches === true,
+    engine, room: others, pool, loadImage: url => loadImage(view, url), reduced: () => motionQuery?.matches === true,
     onCall: pressed, onRest: out => { void host.rest(out); }, onAgain: who => host.again(who),
     onSave: () => { void host.sceneChanged(); }, onReady: () => schedule(), onError: error => view.console?.error?.(error.message),
   }) : null;
@@ -69,7 +81,7 @@ export function mount(canvas, host, { data, atlasUrls, room: others, lines: line
   let frameId = 0;
   let activePointerId = null;
   let hasScene = false;
-  const requested = new Set();
+  let sweptAt = 0;
 
   function releaseCapture(id) {
     if (id !== null && canvas.hasPointerCapture?.(id)) canvas.releasePointerCapture(id);
@@ -82,14 +94,6 @@ export function mount(canvas, host, { data, atlasUrls, room: others, lines: line
     releaseCapture(id);
   }
 
-  function loadAtlas(index) {
-    if (requested.has(index)) return;
-    requested.add(index);
-    loadImage(view, atlasUrls[index]).then(image => {
-      engine.atlases[index] = image;
-      schedule();
-    }, error => view.console?.error?.(error.message));
-  }
   function paint(now) {
     if (!context) return;
     const key = room ? `${engine.renderKey()}|${room.key()}` : engine.renderKey();
@@ -111,6 +115,10 @@ export function mount(canvas, host, { data, atlasUrls, room: others, lines: line
     if (!room?.guest.held) engine.tick(now);   // carried, he does nothing of his own
     room?.tick(now);
     watch.check();
+    if (now - sweptAt > 10_000) {
+      sweptAt = now;
+      pool.sweep(false);
+    }
     // four cats: at most 60 pictures a second, on a 120 Hz screen too (12-27)
     if (!room || now - paintedAt > 14) {
       if (paintedAt > 0) lines?.step(now - paintedAt, { typing: said?.typing === true, W: engine.view.W, H: engine.view.H, S: room.room.S });
@@ -231,9 +239,11 @@ export function mount(canvas, host, { data, atlasUrls, room: others, lines: line
   });
   resize(Math.max(1, view.innerWidth), Math.max(1, view.innerHeight));
   watch.reset();
-  atlasUrls.forEach((_, index) => loadAtlas(index));
+  void directorSheets.preloadCore();
   view.__xxCat = () => engine.debug();
   view.__xxRoom = () => room?.room;
+  view.__xxPool = () => pool.stats();
+  view.__xxPoolIdle = () => pool.whenIdle();
   schedule();
-  return { engine, room, lines, started, get area() { return { width: engine.view.W, height: engine.view.H }; } };
+  return { engine, room, lines, pool, sheets: directorSheets, started, get area() { return { width: engine.view.W, height: engine.view.H }; } };
 }

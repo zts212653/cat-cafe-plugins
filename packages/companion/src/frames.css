@@ -51,7 +51,7 @@
 .line.framed[data-who="yanyan"] { --k: .105; padding: 14px 20px; }
 .line.framed[data-who="naigai"] { --k: .115; padding: 19px 18px 13px 20px; }
 .line[data-who="naigai"] > .edge::after { content: ""; left: -10px; top: -17px; width: 52px; aspect-ratio: 244 / 189; background-image: url("./skins/frames/naigai-dollop.webp"); }
-.tail { position: absolute; left: var(--tail, 50%); bottom: var(--in); width: 22px; height: 20px; margin-left: -11px; }
+.tail { position: absolute; left: var(--tail, 50%); bottom: var(--in); width: 22px; height: 20px; margin-left: -11px; pointer-events: none; }
 .tail svg { display: block; overflow: visible; }
 .line[data-under="true"] > .tail { bottom: auto; top: var(--in); transform: scaleY(-1); }
 @media (prefers-reduced-motion: reduce) { .framed, .framed > .edge::after { animation: none !important; transition: none !important; } }

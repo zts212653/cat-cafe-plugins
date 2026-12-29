@@ -97,6 +97,18 @@ function installFastClock() {
     }
     return false;
   };
+  window.__runAsync = async (ms, stop, each) => {
+    for (let t = 0; t < ms; t += 16) {
+      if (window.__xxPool?.().inflightCount > 0) await window.__xxPoolIdle?.();
+      time += 16;
+      const now = waiting; waiting = new Map();
+      for (const callback of now.values()) callback(time);
+      each?.();
+      if (stop?.()) return true;
+    }
+    if (window.__xxPool?.().inflightCount > 0) await window.__xxPoolIdle?.();
+    return false;
+  };
 }
 
 export async function openBody(read, viewport = AREA, { deferRead = false, hasTouch = false, fast = false, deviceScaleFactor = 1 } = {}) {

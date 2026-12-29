@@ -1,5 +1,6 @@
 // The room on the body window's canvas, beside 小导演's engine (world.mjs calls it): their drawings are loaded after his, so he is
 // there first. `art` and the packs are module data + sheet urls, as his (the static surface allows no fetch).
+import { createSheetCache } from '@clowder-ai/living-cat';
 import { createRoom } from './room.mjs';
 import { createGuest } from './guest.mjs';
 import { headIn } from './heads.mjs';
@@ -28,7 +29,7 @@ const hisToys = engine =>
     ]),
   );
 
-export function mountRoom({ engine, room: { cast, art }, loadImage, reduced = () => false, onCall = () => {}, onRest = () => {}, onAgain = () => false, onSave, onReady = () => {}, onError = () => {} }) {
+export function mountRoom({ engine, room: { cast, art }, pool, loadImage, reduced = () => false, onCall = () => {}, onRest = () => {}, onAgain = () => false, onSave, onReady = () => {}, onError = () => {} }) {
   const pictures = hisToys(engine),
     guest = createGuest(engine),
     room = createRoom({
@@ -66,7 +67,18 @@ export function mountRoom({ engine, room: { cast, art }, loadImage, reduced = ()
     lay();
     onReady();
     const list = await Promise.all(
-      cast.map(async ({ id, name, data, atlasUrls }) => [id, name, { ...data, img: await Promise.all(atlasUrls.map(loadImage)) }]),
+      cast.map(async ({ id, name, data, atlasUrls }) => {
+        const sheets = createSheetCache({
+          data,
+          atlasUrls,
+          loadImage,
+          pool,
+          onLoad: () => onReady(),
+          onError,
+        });
+        await sheets.preloadCore();
+        return [id, name, { ...data, sheets, img: sheets.atlases }];
+      }),
     );
     room.arrive(list, reduced());
     onReady();
