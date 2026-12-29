@@ -1,7 +1,7 @@
 {
   "name": "@clowder-ai/living-cat",
-  "version": "0.1.0",
-  "description": "Shared browser living-cat body engine and on-demand clip sheet loader",
+  "version": "0.2.0",
+  "description": "Shared browser living-cat body engine, per-cat paper frames, handoff choreography, and on-demand clip sheet loader",
   "license": "MIT",
   "type": "module",
   "files": [
@@ -14,7 +14,10 @@
   "exports": {
     ".": "./src/index.mjs",
     "./cat": "./src/cat.mjs",
-    "./sheets": "./src/sheets.mjs"
+    "./sheets": "./src/sheets.mjs",
+    "./frames": "./src/frames.mjs",
+    "./frames.css": "./src/frames.css",
+    "./handoff": "./src/handoff.mjs"
   },
   "engines": {
     "node": ">=20.0.0"

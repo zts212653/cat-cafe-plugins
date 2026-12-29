@@ -305,3 +305,30 @@ test('body-area sceneFields (bridge 1.9): box is written only while the latest a
   assert.deepEqual(last.dirty, ['hat']);
   assert.equal(Object.hasOwn(last.snapshot, 'box'), false);
 });
+
+test('body-handoff passes enter/leave/cancel to the world and reportHandoff sends body.gang.handoff', async () => {
+  const f = fixture();
+  const heard = [];
+  const world = {
+    ...f.world,
+    onHandoff(event) { heard.push(event); },
+  };
+  await f.client.start(world);
+  f.emit({ kind: 'body-handoff', handoffId: 'h-1', action: 'enter', mode: 'direct', cats: [] });
+  f.emit({ kind: 'body-handoff', handoffId: 'h-2', action: 'leave', mode: 'ledge', ledgeY: 720, cats: [] });
+  f.emit({ kind: 'body-handoff', handoffId: 'h-2', action: 'cancel' });
+  // Malformed events are ignored cleanly.
+  f.emit({ kind: 'body-handoff', handoffId: '', action: 'enter' });
+  f.emit({ kind: 'body-handoff', handoffId: 'h-3', action: 'teleport' });
+  assert.equal(heard.length, 3);
+  assert.deepEqual(heard.map(e => [e.handoffId, e.action]), [
+    ['h-1', 'enter'],
+    ['h-2', 'leave'],
+    ['h-2', 'cancel'],
+  ]);
+  const ok = await f.client.reportHandoff({ handoffId: 'h-1', event: 'landed', who: 'naigai', at: 1234 });
+  assert.equal(ok, true);
+  assert.deepEqual(f.of('body.gang.handoff'), [
+    { kind: 'body.gang.handoff', handoffId: 'h-1', event: 'landed', who: 'naigai', at: 1234 },
+  ]);
+});

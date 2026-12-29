@@ -26,6 +26,20 @@ for (const name of await readdir(livingCatSrcDir)) {
   await writeFile(new URL(name, livingCatDest), source);
 }
 
+// Generate single-source renderer/frames.css from @clowder-ai/living-cat/src/frames.css
+// and verify every frame border artwork matches assets/skins/frames/ byte-for-byte.
+const sharedFramesCss = await readFile(join(livingCatSrcDir, 'frames.css'), 'utf8');
+await writeFile(new URL('frames.css', renderer), sharedFramesCss.replaceAll('url("./frames/', 'url("./skins/frames/'));
+const sharedFramesDir = join(livingCatSrcDir, 'frames');
+for (const name of await readdir(sharedFramesDir)) {
+  if (!name.endsWith('.webp')) continue;
+  const sharedBytes = await readFile(join(sharedFramesDir, name));
+  const companionBytes = await readFile(new URL(`assets/skins/frames/${name}`, root));
+  if (!sharedBytes.equals(companionBytes)) {
+    throw new Error(`Frame asset drift between @clowder-ai/living-cat/src/frames/${name} and packages/companion/assets/skins/frames/${name}`);
+  }
+}
+
 // Rewrite '@clowder-ai/living-cat' workspace specifier inside renderer to local ./ paths.
 for (const [dir, replacement] of [
   ['living-world/', './room/living-cat/index.mjs'],

@@ -198,6 +198,13 @@ export function createBodyHostClient({
       world?.onLine?.({ who: event.who, name: event.name, text: event.text });
     } else if (event.kind === 'body-lines-read') {
       world?.onLinesRead?.();
+    } else if (
+      event.kind === 'body-handoff' &&
+      typeof event.handoffId === 'string' &&
+      event.handoffId &&
+      (event.action === 'enter' || event.action === 'leave' || event.action === 'cancel')
+    ) {
+      world?.onHandoff?.(event);
     } else if (event.kind === 'body-gift' && GIFT_KINDS.includes(event.gift)) {
       world?.onGift?.(event.gift);
     } else if (event.kind === 'body-household' && typeof event.here === 'boolean' && (event.working === null || count(event.working))
@@ -246,6 +253,8 @@ export function createBodyHostClient({
     again: who => asked({ kind: 'body.gang.again', who }),
     openConversation: () => asked({ kind: 'body.gang.open' }),
     rest: resting => asked({ kind: 'body.gang.rest', resting }),
+    /** F336 Package 2: report desktop handoff schedule or exact landing instant back to the Host/web room. */
+    reportHandoff: payload => asked({ kind: 'body.gang.handoff', ...payload }),
     stop() {
       mode = 'stopped';
       stopRenewing();

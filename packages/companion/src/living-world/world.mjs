@@ -11,6 +11,7 @@
 // all of them home or calls them back, and `lines` shows what they say over their heads (lines.mjs).
 import { createAtlasPool, createSheetCache } from '@clowder-ai/living-cat';
 import { createDirectorEngine, createDirectorWatch, DEFAULT_STAND_PX } from './engine.mjs';
+import { createDesktopHandoff } from './handoff.mjs';
 import { createLines } from './lines.mjs';
 import { mountRoom } from './room/mount.mjs';
 
@@ -64,7 +65,23 @@ export function mount(canvas, host, { data, atlasUrls, room: others, lines: line
     onCall: pressed, onRest: out => { void host.rest(out); }, onAgain: who => host.again(who),
     onSave: () => { void host.sceneChanged(); }, onReady: () => schedule(), onError: error => view.console?.error?.(error.message),
   }) : null;
-  const lines = room && linesRoot ? createLines({ doc, root: linesRoot, bodies: room.bodies, where: room.where, open: () => host.openConversation() }) : null;
+  let handoff = null;
+  const lines = room && linesRoot ? createLines({
+    doc,
+    root: linesRoot,
+    bodies: room.bodies,
+    where: body => (handoff?.hides(body) ? null : room.where(body)),
+    open: () => host.openConversation(),
+  }) : null;
+  handoff = createDesktopHandoff({
+    engine,
+    room,
+    lines,
+    host,
+    reduced: () => motionQuery?.matches === true,
+    now: () => Date.now(),
+    onActivity: () => schedule(),
+  });
   let said;
   /** 猫猫团伙: he was pressed: his card, beside him */
   function callCat(who) {
@@ -96,17 +113,22 @@ export function mount(canvas, host, { data, atlasUrls, room: others, lines: line
 
   function paint(now) {
     if (!context) return;
-    const key = room ? `${engine.renderKey()}|${room.key()}` : engine.renderKey();
+    const hKey = handoff.renderKey();
+    const baseKey = room ? `${engine.renderKey()}|${room.key()}` : engine.renderKey();
+    const key = hKey ? `${baseKey}|${hKey}` : baseKey;
     if (key === shownKey) return;
     shownKey = key;
-    engine.draw(context, room ? { behind: room.back, see: room.guest.held || room.guest.falling ? 0 : room.guest.see } : undefined);
+    const directorHidden = room?.guest.held || room?.guest.falling || handoff.hides('director');
+    engine.draw(context, room ? { behind: room.back, see: directorHidden ? 0 : room.guest.see } : (directorHidden ? { see: 0 } : undefined));
     room?.front(context);
+    handoff.draw(context);
   }
   function publish() {
     const held = room?.guest.held;   // 小导演 in your hand (room/held.mjs): his own place is where he hangs
-    host.setHitRects(room ? room.hitRects([held ? room.held() : null, ...engine.hitRects({ cat: !room.passing && !held })], lines?.rects()) : engine.hitRects());
+    const hideDirector = held || handoff.hides('director');
+    host.setHitRects(room ? room.hitRects([held ? room.held() : null, ...engine.hitRects({ cat: !room.passing && !hideDirector })], lines?.rects()) : engine.hitRects({ cat: !handoff.hides('director') }));
     // 小导演 at home: the basket is always there, and always a place to press, which is how the Host knows that the window is drawn
-    const anchor = (held ? room.held() : engine.anchorRect()) ?? (engine.away() ? room?.basket() : null);
+    const anchor = (held ? room.held() : (!handoff.hides('director') ? engine.anchorRect() : null)) ?? (engine.away() || handoff.hides('director') ? room?.basket() : null);
     if (anchor) host.setAnchor(anchor);
   }
   function frame() {
@@ -114,6 +136,7 @@ export function mount(canvas, host, { data, atlasUrls, room: others, lines: line
     const now = clock.now();
     if (!room?.guest.held) engine.tick(now);   // carried, he does nothing of his own
     room?.tick(now);
+    handoff.step();
     watch.check();
     if (now - sweptAt > 10_000) {
       sweptAt = now;
@@ -175,7 +198,7 @@ export function mount(canvas, host, { data, atlasUrls, room: others, lines: line
     if (event.button !== 0) { if (activePointerId === null) engine.pointerMove(...at(event)); return; }
     const previous = activePointerId;
     activePointerId = event.pointerId; // any late capture loss belongs to the old hand, not this one
-    if (!room?.pointerDown(...at(event)) && engine.pointerDown(...at(event)) === 'cat') room?.press(...at(event));
+    if (!room?.pointerDown(...at(event)) && !handoff.hides('director') && engine.pointerDown(...at(event)) === 'cat') room?.press(...at(event));
     if (previous !== activePointerId) releaseCapture(previous);
     canvas.setPointerCapture?.(activePointerId);
   });
@@ -198,7 +221,7 @@ export function mount(canvas, host, { data, atlasUrls, room: others, lines: line
   canvas.addEventListener('lostpointercapture', cancel);
   canvas.addEventListener('contextmenu', event => {
     event.preventDefault();
-    if (engine.menuHit(...at(event)) || room?.under(...at(event))) call(...at(event));
+    if ((!handoff.hides('director') && engine.menuHit(...at(event))) || room?.under(...at(event))) call(...at(event));
   });
 
   // Ask for the saved scene first; he is drawn and clickable while the answer is on its way.
@@ -228,7 +251,8 @@ export function mount(canvas, host, { data, atlasUrls, room: others, lines: line
     onArea: resize,
     onPreferences({ behaviorEnabled }) { engine.setBehaviorEnabled(behaviorEnabled); room?.setBehavior(behaviorEnabled); },
     onSurroundings(now) { said = now; room?.surroundings(now); },
-    onGang(here, names, stickers) { room?.gather(here, names); lines?.keep(here); lines?.stick(stickers); schedule(); },
+    onGang(here, names, stickers) { handoff.onGang(here); room?.gather(here, names); lines?.keep(here); lines?.stick(stickers); schedule(); },
+    onHandoff(event) { handoff.onHandoff(event); schedule(); },
     onTurn(turn) { room?.turn(turn); schedule(); },
     onLine(line) { lines?.say(line); schedule(); },
     onLinesRead() { lines?.read(); },
@@ -242,8 +266,9 @@ export function mount(canvas, host, { data, atlasUrls, room: others, lines: line
   void directorSheets.preloadCore();
   view.__xxCat = () => engine.debug();
   view.__xxRoom = () => room?.room;
+  view.__xxHandoff = () => handoff.debug();
   view.__xxPool = () => pool.stats();
   view.__xxPoolIdle = () => pool.whenIdle();
   schedule();
-  return { engine, room, lines, pool, sheets: directorSheets, started, get area() { return { width: engine.view.W, height: engine.view.H }; } };
+  return { engine, room, lines, handoff, pool, sheets: directorSheets, started, get area() { return { width: engine.view.W, height: engine.view.H }; } };
 }

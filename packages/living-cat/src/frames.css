@@ -1,6 +1,6 @@
-/* Each cat has his own frame (the owner 12-28: 「你们每一只猫的那个框框得不一样」): his card (style.css, #menu.framed) and what he says over
- * his head (body.css, .line.framed). 小导演 a clapperboard, 宪宪 crumpled letter paper, 砚砚 a brush stroke, 奶盖 a cup with milk foam.
- * Drawn; packed by scripts/pack-frames.py. --k: page px for one px of the drawing. .edge::before is the frame, .edge::after what is his on it. */
+/* Single-source per-cat paper slip frames (小导演 clapperboard, 宪宪 crumpled letter paper, 砚砚 brush stroke, 奶盖 milk foam cup).
+ * Shared by desktop companion (`#menu.framed`, `.line.framed`) and Cat Café web living room (`.living-cat-slip`).
+ * --k: page px per source drawing px. .edge::before is the 9-slice border frame; .edge::after is the cat's ornament. */
 [data-who="director"] { --his: #6b3f2a; --his-line: #6b3f2a; --his-words: #6b3f2a; --his-soft: #6b3f2a1f; }
 [data-who="xianxian"] { --his: #c4621d; --his-line: #a9825c; --his-words: #9a4a12; --his-soft: #e0803324; }
 [data-who="yanyan"] { --his: #3b3c40; --his-line: #46474b; --his-words: #3b3c40; --his-soft: #3b3c401a; }
@@ -9,12 +9,12 @@
 .framed > .edge { display: block; position: absolute; inset: 0; z-index: -1; contain: layout; filter: drop-shadow(0 2px 3px #1817151f) drop-shadow(0 6px 9px #18171526); }
 .edge::before { content: ""; position: absolute; inset: 0; border: solid transparent; }
 .edge::after { position: absolute; background-size: 100% 100%; pointer-events: none; }
-[data-who="director"] > .edge::before { border-image: url("./skins/frames/director.webp") 37 34 34 49 fill; border-image-width: calc(70px * var(--k)) calc(64px * var(--k)) calc(64px * var(--k)) calc(92px * var(--k)); }
-[data-who="xianxian"] > .edge::before { border-image: url("./skins/frames/xianxian.webp") 59 80 80 59 fill; border-image-width: calc(110px * var(--k)) calc(150px * var(--k)) calc(150px * var(--k)) calc(110px * var(--k)); }
-[data-who="yanyan"] > .edge::before { border-image: url("./skins/frames/yanyan.webp") 109 99 96 109 fill; border-image-width: calc(215px * var(--k)) calc(195px * var(--k)) calc(190px * var(--k)) calc(215px * var(--k)); }
-[data-who="naigai"] > .edge::before { border-image: url("./skins/frames/naigai.webp") 106 fill; border-image-width: calc(210px * var(--k)); }
+[data-who="director"] > .edge::before { border-image: url("./frames/director.webp") 37 34 34 49 fill; border-image-width: calc(70px * var(--k)) calc(64px * var(--k)) calc(64px * var(--k)) calc(92px * var(--k)); }
+[data-who="xianxian"] > .edge::before { border-image: url("./frames/xianxian.webp") 59 80 80 59 fill; border-image-width: calc(110px * var(--k)) calc(150px * var(--k)) calc(150px * var(--k)) calc(110px * var(--k)); }
+[data-who="yanyan"] > .edge::before { border-image: url("./frames/yanyan.webp") 109 99 96 109 fill; border-image-width: calc(215px * var(--k)) calc(195px * var(--k)) calc(190px * var(--k)) calc(215px * var(--k)); }
+[data-who="naigai"] > .edge::before { border-image: url("./frames/naigai.webp") 106 fill; border-image-width: calc(210px * var(--k)); }
 
-/* The card. --over and --beside: the room the thing on it needs to move, inside the window the Host makes for the card. */
+/* Desktop companion card (#menu.framed). --over and --beside reserve space for moving ornaments inside the card window. */
 #menu.framed { --k: .228; width: calc(292px + var(--left) + var(--right) + 2 * var(--beside)); padding: calc(var(--over) + var(--top)) calc(var(--beside) + var(--right)) var(--bottom) calc(var(--beside) + var(--left)); overflow: visible; border: 0; border-radius: 0; background: none; box-shadow: none; }
 #menu.framed > .edge { inset: var(--over) var(--beside) 0; }
 #menu.framed > .edge::after { content: ""; }
@@ -23,35 +23,42 @@
 #menu.framed[data-who="yanyan"] { --top: 25px; --right: 29px; --bottom: 20px; --left: 30px; --over: 46px; --beside: 4px; }
 #menu.framed[data-who="naigai"] { --top: 33px; --right: 19px; --bottom: 14px; --left: 19px; --over: 34px; --beside: 8px; }
 
-#menu[data-who="director"] > .edge::after { left: 0; bottom: calc(100% - 20px); width: 100%; aspect-ratio: 700 / 52; background-image: url("./skins/frames/director-clap.webp"); transform-origin: 3.7% 45%; transform: rotate(-7deg); transition: transform .18s; }
+#menu[data-who="director"] > .edge::after { left: 0; bottom: calc(100% - 20px); width: 100%; aspect-ratio: 700 / 52; background-image: url("./frames/director-clap.webp"); transform-origin: 3.7% 45%; transform: rotate(-7deg); transition: transform .18s; }
 #menu[data-who="director"].typing > .edge::after { transform: rotate(-10deg); }
 #menu[data-who="director"].sent > .edge::after { animation: clap .52s; }
 @keyframes clap { 0% { transform: rotate(-10deg); } 22% { transform: rotate(-15deg); } 40%, 62% { transform: rotate(0); } 48% { transform: rotate(-1.6deg); } 100% { transform: rotate(-7deg); } }
 
-#menu[data-who="xianxian"] > .edge::after { right: 46px; bottom: calc(100% - 7px); width: 44px; aspect-ratio: 160 / 157; background-image: url("./skins/frames/xianxian-ball.webp"); transition: transform .25s; }
+#menu[data-who="xianxian"] > .edge::after { right: 46px; bottom: calc(100% - 7px); width: 44px; aspect-ratio: 160 / 157; background-image: url("./frames/xianxian-ball.webp"); transition: transform .25s; }
 #menu[data-who="xianxian"].typing > .edge::after { transform: translateX(-7px) rotate(-32deg); }
 #menu[data-who="xianxian"].sent > .edge::after { animation: roll .72s forwards; }
 @keyframes roll { 0% { animation-timing-function: ease-out; } 30% { transform: translate(30px, -28px) rotate(150deg); animation-timing-function: ease-in; } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(58px, 150px) rotate(480deg); } }
 
-#menu[data-who="yanyan"] > .edge::after { right: 86px; bottom: calc(100% - 20px); width: 54px; aspect-ratio: 200 / 220; background-image: url("./skins/frames/yanyan-tuft.webp"); transform-origin: 42% 100%; transition: transform .16s cubic-bezier(.3, 2.4, .5, 1); }
+#menu[data-who="yanyan"] > .edge::after { right: 86px; bottom: calc(100% - 20px); width: 54px; aspect-ratio: 200 / 220; background-image: url("./frames/yanyan-tuft.webp"); transform-origin: 42% 100%; transition: transform .16s cubic-bezier(.3, 2.4, .5, 1); }
 #menu[data-who="yanyan"].typing > .edge::after { transform: rotate(18deg); }
 #menu[data-who="yanyan"].sent > .edge::after { animation: spring .8s; }
 @keyframes spring { 14% { transform: rotate(34deg) scaleY(.86); } 36% { transform: rotate(-30deg) scaleY(1.14); } 56% { transform: rotate(18deg); } 76% { transform: rotate(-9deg); } 100% { transform: none; } }
 
-#menu[data-who="naigai"] > .edge::after { left: -2.2%; top: -28px; width: 104.4%; aspect-ratio: 700 / 132; background-image: url("./skins/frames/naigai-foam.webp"); transform-origin: 50% 100%; transition: transform .35s; }
+#menu[data-who="naigai"] > .edge::after { left: -2.2%; top: -28px; width: 104.4%; aspect-ratio: 700 / 132; background-image: url("./frames/naigai-foam.webp"); transform-origin: 50% 100%; transition: transform .35s; }
 #menu[data-who="naigai"].typing > .edge::after { transform: scale(1, 1.05); }
 #menu[data-who="naigai"].sent > .edge::after { animation: wobble .7s; }
 @keyframes wobble { 20% { transform: scale(1.02, .86); } 45% { transform: scale(.99, 1.2); } 68% { transform: scale(1.01, .95); } 100% { transform: none; } }
 
-/* What he says. The tail is drawn by lines.mjs: it has to open into the inner side of his line. */
-.line.framed { isolation: isolate; border: 0; border-radius: 0; background: none; box-shadow: none; will-change: transform; animation: said .2s; }
+/* Overhead speech slip (shared by desktop `.line.framed` and web living room `.living-cat-slip.framed`). */
+.line.framed,
+.living-cat-slip.framed { isolation: isolate; border: 0; border-radius: 0; background: none; box-shadow: none; will-change: transform; animation: said .2s; }
 @keyframes said { from { opacity: 0; } }
-.line.framed[data-who="director"] { --k: .165; padding: 14px 18px; }
-.line.framed[data-who="xianxian"] { --k: .165; padding: 14px 26px 15px 17px; }
-.line.framed[data-who="yanyan"] { --k: .105; padding: 14px 20px; }
-.line.framed[data-who="naigai"] { --k: .115; padding: 19px 18px 13px 20px; }
-.line[data-who="naigai"] > .edge::after { content: ""; left: -10px; top: -17px; width: 52px; aspect-ratio: 244 / 189; background-image: url("./skins/frames/naigai-dollop.webp"); }
+.line.framed[data-who="director"],
+.living-cat-slip.framed[data-who="director"] { --k: .165; padding: 14px 18px; }
+.line.framed[data-who="xianxian"],
+.living-cat-slip.framed[data-who="xianxian"] { --k: .165; padding: 14px 26px 15px 17px; }
+.line.framed[data-who="yanyan"],
+.living-cat-slip.framed[data-who="yanyan"] { --k: .105; padding: 14px 20px; }
+.line.framed[data-who="naigai"],
+.living-cat-slip.framed[data-who="naigai"] { --k: .115; padding: 19px 18px 13px 20px; }
+.line[data-who="naigai"] > .edge::after,
+.living-cat-slip[data-who="naigai"] > .edge::after { content: ""; left: -10px; top: -17px; width: 52px; aspect-ratio: 244 / 189; background-image: url("./frames/naigai-dollop.webp"); }
 .tail { position: absolute; left: var(--tail, 50%); bottom: var(--in); width: 22px; height: 20px; margin-left: -11px; pointer-events: none; }
 .tail svg { display: block; overflow: visible; }
-.line[data-under="true"] > .tail { bottom: auto; top: var(--in); transform: scaleY(-1); }
+.line[data-under="true"] > .tail,
+.living-cat-slip[data-under="true"] > .tail { bottom: auto; top: var(--in); transform: scaleY(-1); }
 @media (prefers-reduced-motion: reduce) { .framed, .framed > .edge::after { animation: none !important; transition: none !important; } }
