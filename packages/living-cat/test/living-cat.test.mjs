@@ -402,17 +402,40 @@ test('handoff carpet landings keep all four cats at least 185 room px apart and 
   assert.equal(direct.points[0].bodyY, 682);
   assert.equal(direct.points[0].bodyH, 125);
 
-  // Uncalibrated navigation (no click) falls back cleanly to Scheme B (ledge).
+  // Uncalibrated navigation (no click) falls back cleanly to Scheme B (ledge) with chrome height accounted for.
   const ledge = projectBrowserToBody({
     click: null,
     browserDpr: 2,
     displayScaleFactor: 2,
     displayBounds: { x: 0, y: 0, width: 1512, height: 982 },
     bodyBounds: { x: 0, y: 38, width: 1512, height: 944 },
-    viewportRect: { left: 0, top: 0, width: 1000, height: 640, screenLeft: 180, screenTop: 120 },
+    viewportRect: {
+      left: 0,
+      top: 0,
+      width: 1000,
+      height: 640,
+      screenLeft: 180,
+      screenTop: 32,
+      outerHeight: 728,
+      innerHeight: 640,
+    },
     points: [{ id: 'xianxian', clientX: 400, clientY: 480, clientH: 100 }],
   });
   assert.equal(ledge.mode, 'ledge');
+  assert.equal(ledge.ledgeY, 722); // 32 + 88 chrome + 640 - 38
+
+  // Extreme zoom skips animation cleanly (instant).
+  const extreme = projectBrowserToBody({
+    click: { screenX: 400, screenY: 300, clientX: 100, clientY: 100 },
+    browserDpr: 6,
+    displayScaleFactor: 2,
+    displayBounds: { x: 0, y: 0, width: 1512, height: 982 },
+    bodyBounds: { x: 0, y: 38, width: 1512, height: 944 },
+    viewportRect: { left: 0, top: 0, width: 1000, height: 640 },
+    points: [{ id: 'xianxian', clientX: 400, clientY: 480, clientH: 100 }],
+  });
+  assert.equal(extreme.mode, 'instant');
+  assert.equal(extreme.reason, 'extreme_zoom');
 
   // Browser window on a secondary display skips cross-display leaping (instant).
   const otherDisplay = projectBrowserToBody({

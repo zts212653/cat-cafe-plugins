@@ -1283,7 +1283,6 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
       glide: null,
       fly: null,
       air: 0,
-      lean: 0,
       leaving: false,
       home: false,
       acc: 0,

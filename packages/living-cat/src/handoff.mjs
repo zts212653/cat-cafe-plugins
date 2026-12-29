@@ -165,6 +165,7 @@ export function projectBrowserToBody({
   viewportRect,
   points,
   forceMode = null,
+  chromeOffset = null,
 }) {
   if (!displayBounds || !bodyBounds || !viewportRect || !Array.isArray(points)) {
     return { mode: 'instant', reason: 'missing_geometry', z: 1, points: [], ledgeY: null };
@@ -176,12 +177,13 @@ export function projectBrowserToBody({
   }
   const z = dpr / scaleFactor;
   if (z < 0.5 || z > 2.5) {
-    return { mode: 'ledge', reason: 'extreme_zoom', z: clamp(z, 0.5, 2.5), points: [], ledgeY: null };
+    return { mode: 'instant', reason: 'extreme_zoom', z: clamp(z, 0.5, 2.5), points: [], ledgeY: null };
   }
 
   let contentLeftDIP = null;
   let contentTopDIP = null;
   let calibrated = false;
+  let measuredChromeOffset = null;
   if (
     click &&
     Number.isFinite(click.screenX) &&
@@ -192,10 +194,31 @@ export function projectBrowserToBody({
     contentLeftDIP = click.screenX - click.clientX * z;
     contentTopDIP = click.screenY - click.clientY * z;
     calibrated = true;
+    if (Number.isFinite(viewportRect.screenLeft) && Number.isFinite(viewportRect.screenTop)) {
+      const cx = contentLeftDIP - viewportRect.screenLeft;
+      const cy = contentTopDIP - viewportRect.screenTop;
+      if (cx >= -64 && cx <= 64 && cy >= 0 && cy <= 300) {
+        measuredChromeOffset = { x: cx, y: cy };
+      }
+    }
   } else if (Number.isFinite(viewportRect.screenLeft) && Number.isFinite(viewportRect.screenTop)) {
-    // Uncalibrated fallback (e.g. keyboard nav): use outer window screen origin as approximate anchor for ledge mode.
-    contentLeftDIP = viewportRect.screenLeft;
-    contentTopDIP = viewportRect.screenTop;
+    // Uncalibrated fallback (reload / stale click): add remembered browser chrome offset, or estimate from outerHeight - innerHeight * z.
+    let chromeX = 0;
+    let chromeY = 0;
+    if (chromeOffset && Number.isFinite(chromeOffset.y) && chromeOffset.y >= 0 && chromeOffset.y <= 300) {
+      chromeX = Number.isFinite(chromeOffset.x) ? clamp(chromeOffset.x, -64, 64) : 0;
+      chromeY = chromeOffset.y;
+    } else if (Number.isFinite(viewportRect.chromeOffsetY) && viewportRect.chromeOffsetY > 0 && viewportRect.chromeOffsetY <= 300) {
+      chromeX = Number.isFinite(viewportRect.chromeOffsetX) ? clamp(viewportRect.chromeOffsetX, -64, 64) : 0;
+      chromeY = viewportRect.chromeOffsetY;
+    } else if (Number.isFinite(viewportRect.outerHeight) && Number.isFinite(viewportRect.innerHeight) && viewportRect.innerHeight > 0) {
+      chromeY = clamp(viewportRect.outerHeight - viewportRect.innerHeight * z, 0, 260);
+      if (Number.isFinite(viewportRect.outerWidth) && Number.isFinite(viewportRect.innerWidth) && viewportRect.innerWidth > 0) {
+        chromeX = clamp(Math.round((viewportRect.outerWidth - viewportRect.innerWidth * z) / 2), 0, 64);
+      }
+    }
+    contentLeftDIP = viewportRect.screenLeft + chromeX;
+    contentTopDIP = viewportRect.screenTop + chromeY;
   } else {
     return { mode: 'instant', reason: 'no_screen_origin', z, points: [], ledgeY: null };
   }
@@ -266,6 +289,7 @@ export function projectBrowserToBody({
     z,
     contentLeftDIP,
     contentTopDIP,
+    ...(measuredChromeOffset ? { measuredChromeOffset } : {}),
     ledgeY,
     points: clampedMapped,
   };

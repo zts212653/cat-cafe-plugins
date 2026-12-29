@@ -16,6 +16,11 @@ const BODIES = Object.freeze(['director', 'xianxian', 'yanyan', 'naigai']);
 const BODY_TO_ROOM = Object.freeze({ director: 'dd', xianxian: 'xx', yanyan: 'yy', naigai: 'ss' });
 const LEAVE_REST_HUB = Object.freeze({ director: 'SS', xianxian: 'LOAF', yanyan: 'NAP', naigai: 'SS' });
 
+function normalizeHubClip(hub, fallback = 'hub-ST') {
+  if (typeof hub !== 'string' || !hub) return fallback;
+  return hub.startsWith('hub-') ? hub : `hub-${hub}`;
+}
+
 export function createDesktopHandoff({
   engine,
   room,
@@ -29,6 +34,8 @@ export function createDesktopHandoff({
   const state = Object.fromEntries(BODIES.map(who => [who, 'desktop']));
   /** Active parabolic flights keyed by body id. */
   const flights = new Map();
+  /** Chained next handoff leg for a cat currently mid-air, so an airborne jump finishes cleanly before reversing. */
+  const queuedNext = new Map();
   /** Current latest handoff id so rapid clicks always resolve to the newest intent. */
   let activeHandoffId = null;
   /** Desktop `here` roster announced by `body-gang` (defaults to all four until announced). */
@@ -59,7 +66,14 @@ export function createDesktopHandoff({
     const active = flights.get(who);
     if (active) {
       const sample = sampleFlight(active, now());
-      return { x: sample.x, y: sample.y - sample.air, h: sample.standHeight, facing: sample.facing, air: sample.air };
+      return {
+        x: sample.x,
+        y: sample.y - sample.air,
+        h: sample.standHeight,
+        facing: sample.facing,
+        air: sample.air,
+        fromHub: active.fromHub ?? 'hub-ST',
+      };
     }
     const W = engine.view.W || 1200;
     const H = engine.view.H || 800;
@@ -72,6 +86,7 @@ export function createDesktopHandoff({
         y: clamp(Number.isFinite(cat.fy) && cat.fy > 20 ? cat.fy : floorY, 48, H - 4),
         h: engine.brain.S.size || defaultH,
         facing: cat.facing < 0 ? -1 : 1,
+        fromHub: 'hub-ST',
       };
     }
     const id = BODY_TO_ROOM[who];
@@ -82,6 +97,7 @@ export function createDesktopHandoff({
         y: clamp(cat.y - (cat.air || 0), 48, H - 4),
         h: cat.standSize || defaultH,
         facing: cat.facing < 0 ? -1 : 1,
+        fromHub: normalizeHubClip(cat.hub, 'hub-ST'),
       };
     }
     const slotIdx = BODIES.indexOf(who);
@@ -90,6 +106,7 @@ export function createDesktopHandoff({
       y: floorY,
       h: defaultH,
       facing: slotIdx < 2 ? 1 : -1,
+      fromHub: 'hub-ST',
     };
   }
 
@@ -120,7 +137,11 @@ export function createDesktopHandoff({
     const taken = [];
     const out = new Map();
     for (const item of orderedItems) {
-      const preferX = clamp(item.originX, margin, W - margin);
+      const preferX = clamp(
+        Number.isFinite(item.originX) ? item.originX : W * ([0.25, 0.42, 0.58, 0.75][BODIES.indexOf(item.who)] ?? 0.5),
+        margin,
+        W - margin,
+      );
       let bestX = preferX;
       let bestScore = -Infinity;
       for (let x = margin; x <= W - margin; x += 24) {
@@ -141,20 +162,45 @@ export function createDesktopHandoff({
     return out;
   }
 
+  function warmJump(who, goingUp) {
+    const pack = getPack(who);
+    if (pack?.sheets) {
+      const jumpClip = pickJumpClip(pack.world.clips, goingUp);
+      if (jumpClip) void pack.sheets.needClip(jumpClip).catch(() => {});
+    }
+  }
+
   function handleEnter(event) {
     const tNow = now();
     const handoffId = event.handoffId;
     activeHandoffId = handoffId;
-    const mode = event.mode === 'ledge' ? 'ledge' : 'direct';
-    const ledgeY = Number.isFinite(event.ledgeY) ? event.ledgeY : null;
     const incoming = Array.isArray(event.cats) ? event.cats.filter(c => BODIES.includes(c.who)) : [];
 
-    // Clear desktop overhead bubbles right away since cats are jumping into the room.
+    // Clear desktop overhead bubbles right away since cats are entering the room.
     lines?.keep([]);
+
+    // Non-animated enter (other display, extreme zoom, missing screen origin): hide desktop cats immediately
+    // so no cat ever exists in both the room and the desktop at the same time.
+    if (event.mode === 'instant') {
+      const targets = incoming.length > 0 ? incoming.map(c => c.who) : BODIES;
+      for (const who of targets) {
+        queuedNext.delete(who);
+        flights.delete(who);
+        if (!allowedOnDesktop.has(who)) continue;
+        state[who] = 'in-room';
+      }
+      syncRoomHidden();
+      onActivity();
+      return;
+    }
+
+    const mode = event.mode === 'ledge' ? 'ledge' : 'direct';
+    const ledgeY = Number.isFinite(event.ledgeY) ? event.ledgeY : null;
 
     if (reduced()) {
       const planned = [];
       for (const item of incoming) {
+        queuedNext.delete(item.who);
         flights.delete(item.who);
         if (!allowedOnDesktop.has(item.who)) continue;
         state[item.who] = 'in-room';
@@ -178,12 +224,31 @@ export function createDesktopHandoff({
       return;
     }
 
+    const viewH = engine.view.H || 800;
     const rawSchedule = [];
+    const prePlanned = [];
+
     for (let i = 0; i < incoming.length; i++) {
       const item = incoming[i];
       const who = item.who;
+      const to =
+        mode === 'ledge' && ledgeY !== null
+          ? {
+              x: Number.isFinite(item.ledgeX) ? item.ledgeX : item.targetX,
+              y: ledgeY < viewH - 40 ? ledgeY - 10 : viewH + 28,
+              h: Math.round(((room?.room?.S || engine.brain.S.size || 96) + item.targetH) * 0.5),
+              facing: item.facing < 0 ? -1 : 1,
+            }
+          : {
+              x: item.targetX,
+              y: item.targetY,
+              h: item.targetH,
+              facing: item.facing < 0 ? -1 : 1,
+            };
+
       if (!allowedOnDesktop.has(who)) {
-        // Not currently on desktop (user put this cat away individually): tell room it's already absent so room shows it directly.
+        queuedNext.delete(who);
+        flights.delete(who);
         rawSchedule.push({
           who,
           alreadyInRoom: true,
@@ -197,6 +262,87 @@ export function createDesktopHandoff({
         });
         continue;
       }
+
+      const existing = flights.get(who);
+      if (existing && tNow >= existing.startAt && tNow < existing.landAt) {
+        // Already mid-air: NEVER freeze or stand upright mid-air — finish the current arc cleanly first.
+        if (existing.action === 'enter') {
+          queuedNext.delete(who);
+          existing.handoffId = handoffId;
+          prePlanned.push({
+            who,
+            handoffAt: existing.landAt,
+            startAt: existing.startAt,
+            mode: existing.mode,
+            x: existing.to.x,
+            y: existing.to.y,
+            h: existing.to.h,
+            facing: existing.to.facing,
+            ...(existing.mode === 'ledge'
+              ? { ledgeBodyX: existing.to.x, ledgeBodyY: existing.ledgeY, ledgeBodyH: existing.to.h }
+              : {}),
+          });
+        } else {
+          // Mid-air leaving back to desktop: finish landing on desktop floor, then immediately leap back in (delay 0).
+          warmJump(who, true);
+          const chainFrom = existing.to;
+          const chainTo =
+            mode === 'ledge' && ledgeY !== null
+              ? { ...to, h: Math.round((chainFrom.h + item.targetH) * 0.5) }
+              : to;
+          const { durMs, arcH } = computeHandoffFlightMs(chainFrom, chainTo, Math.max(chainFrom.h, chainTo.h));
+          const chainStartAt = existing.landAt;
+          const chainLandAt = chainStartAt + durMs;
+          queuedNext.set(who, {
+            action: 'enter',
+            handoffId,
+            mode,
+            ledgeY,
+            to: chainTo,
+            durMs,
+            arcH,
+          });
+          prePlanned.push({
+            who,
+            handoffAt: chainLandAt,
+            startAt: chainStartAt,
+            mode,
+            x: chainTo.x,
+            y: chainTo.y,
+            h: chainTo.h,
+            facing: chainTo.facing,
+            ...(mode === 'ledge' ? { ledgeBodyX: chainTo.x, ledgeBodyY: ledgeY, ledgeBodyH: chainTo.h } : {}),
+          });
+        }
+        continue;
+      }
+
+      if (existing && tNow < existing.startAt) {
+        // Queued flight has not taken off yet: cancel immediately.
+        queuedNext.delete(who);
+        flights.delete(who);
+        if (existing.action === 'leave') {
+          // Never left the room -> remain cleanly in-room.
+          state[who] = 'in-room';
+          rawSchedule.push({
+            who,
+            alreadyInRoom: true,
+            startAt: tNow,
+            landAt: tNow,
+            mode,
+            x: item.targetX,
+            y: item.targetY,
+            h: item.targetH,
+            facing: item.facing < 0 ? -1 : 1,
+          });
+          continue;
+        }
+        // Was waiting on desktop floor to enter: fall through to schedule fresh enter from floor.
+        state[who] = 'desktop';
+      } else {
+        queuedNext.delete(who);
+      }
+
       if (state[who] === 'in-room' && !flights.has(who)) {
         rawSchedule.push({
           who,
@@ -212,35 +358,20 @@ export function createDesktopHandoff({
         continue;
       }
 
-      const pack = getPack(who);
-      if (pack?.sheets) {
-        const jumpClip = pickJumpClip(pack.world.clips, true);
-        if (jumpClip) void pack.sheets.needClip(jumpClip).catch(() => {});
-      }
+      warmJump(who, true);
 
       const from = currentPose(who);
-      const viewH = engine.view.H || 800;
-      const to =
+      const enterTo =
         mode === 'ledge' && ledgeY !== null
-          ? {
-              x: Number.isFinite(item.ledgeX) ? item.ledgeX : item.targetX,
-              y: ledgeY < viewH - 40 ? ledgeY - 10 : viewH + 28,
-              h: Math.round((from.h + item.targetH) * 0.5),
-              facing: item.facing < 0 ? -1 : 1,
-            }
-          : {
-              x: item.targetX,
-              y: item.targetY,
-              h: item.targetH,
-              facing: item.facing < 0 ? -1 : 1,
-            };
+          ? { ...to, h: Math.round((from.h + item.targetH) * 0.5) }
+          : to;
       const delayMs = Number.isFinite(item.delayMs) ? Math.max(0, item.delayMs) : (HANDOFF_ENTER_DELAYS[i] ?? i * 200);
-      const { durMs, arcH } = computeHandoffFlightMs(from, to, Math.max(from.h, to.h));
+      const { durMs, arcH } = computeHandoffFlightMs(from, enterTo, Math.max(from.h, enterTo.h));
       rawSchedule.push({
         who,
         alreadyInRoom: false,
         from,
-        to,
+        to: enterTo,
         startAt: tNow + delayMs,
         landAt: tNow + delayMs + durMs,
         durMs,
@@ -252,7 +383,7 @@ export function createDesktopHandoff({
 
     const activeRaw = rawSchedule.filter(s => !s.alreadyInRoom);
     const normalized = normalizeEnterSchedule(activeRaw);
-    const plannedCats = [];
+    const plannedCats = [...prePlanned];
 
     for (const entry of rawSchedule) {
       if (entry.alreadyInRoom) {
@@ -279,6 +410,7 @@ export function createDesktopHandoff({
         ledgeY: entry.ledgeY,
         from: entry.from,
         to: entry.to,
+        fromHub: entry.from.fromHub ?? 'hub-ST',
         startAt: entry.startAt,
         landAt: entry.landAt,
         durMs: entry.durMs,
@@ -321,53 +453,99 @@ export function createDesktopHandoff({
     const tNow = now();
     const handoffId = event.handoffId;
     activeHandoffId = handoffId;
-    const mode = event.mode === 'ledge' ? 'ledge' : 'direct';
-    const ledgeY = Number.isFinite(event.ledgeY) ? event.ledgeY : null;
-    const leaving = Array.isArray(event.cats) ? event.cats.filter(c => BODIES.includes(c.who)) : [];
+    const leavingRaw = Array.isArray(event.cats) ? event.cats.filter(c => BODIES.includes(c.who)) : [];
+    const leaving = leavingRaw.length > 0 ? leavingRaw : BODIES.map((who, idx) => ({ who, delayMs: HANDOFF_LEAVE_DELAYS[idx] ?? idx * 90 }));
     const targets = pickDesktopReturnSpots(leaving);
 
-    if (reduced()) {
+    if (event.mode === 'instant' || reduced()) {
       for (const item of leaving) {
-        flights.delete(item.who);
-        if (!allowedOnDesktop.has(item.who)) continue;
-        const dst = targets.get(item.who);
-        if (dst) landOnDesktop(item.who, dst.x, dst.y, item.facing < 0 ? -1 : 1);
+        const who = item.who;
+        queuedNext.delete(who);
+        flights.delete(who);
+        if (!allowedOnDesktop.has(who)) {
+          state[who] = 'desktop';
+          continue;
+        }
+        if (state[who] !== 'desktop') {
+          const dst = targets.get(who);
+          if (dst) landOnDesktop(who, dst.x, dst.y, item.facing < 0 ? -1 : 1);
+          else state[who] = 'desktop';
+        }
       }
       syncRoomHidden();
       onActivity();
       return;
     }
 
+    const mode = event.mode === 'ledge' ? 'ledge' : 'direct';
+    const ledgeY = Number.isFinite(event.ledgeY) ? event.ledgeY : null;
+    const viewH = engine.view.H || 800;
+
     leaving.forEach((item, idx) => {
       const who = item.who;
       if (!allowedOnDesktop.has(who)) {
+        queuedNext.delete(who);
         flights.delete(who);
         state[who] = 'desktop';
         return;
       }
       const dst = targets.get(who);
       if (!dst) return;
-      const existingFlight = flights.get(who);
-      const viewH = engine.view.H || 800;
-      const from = existingFlight
-        ? (() => {
-            const s = sampleFlight(existingFlight, tNow);
-            return { x: s.x, y: s.y - s.air, h: s.standHeight, facing: s.facing };
-          })()
-        : mode === 'ledge' && ledgeY !== null
+
+      const existing = flights.get(who);
+      if (existing && tNow >= existing.startAt && tNow < existing.landAt) {
+        // Already mid-air: NEVER freeze or stand upright mid-air — finish current flight cleanly first.
+        if (existing.action === 'leave') {
+          // Already flying back to desktop: cancel any queued re-enter and let him land cleanly.
+          queuedNext.delete(who);
+        } else {
+          // Mid-air entering into room: finish enter arc, then immediately jump back down to desktop (delay 0).
+          warmJump(who, false);
+          queuedNext.set(who, {
+            action: 'leave',
+            handoffId,
+            mode,
+            ledgeY,
+            to: { ...dst, facing: dst.x >= existing.to.x ? 1 : -1 },
+          });
+        }
+        return;
+      }
+
+      if (existing && tNow < existing.startAt) {
+        queuedNext.delete(who);
+        if (existing.action === 'enter') {
+          // Never left desktop floor: cancel queued enter immediately and stay calmly on desktop.
+          flights.delete(who);
+          state[who] = 'desktop';
+          return;
+        }
+        // Still waiting in room to leave: keep waiting cleanly without flicker.
+        return;
+      }
+
+      queuedNext.delete(who);
+      if (state[who] === 'desktop') {
+        // Already on desktop: do not spawn a ghost jump from the room.
+        return;
+      }
+
+      const from =
+        mode === 'ledge' && ledgeY !== null
           ? {
-              x: Number.isFinite(item.ledgeX) ? item.ledgeX : item.originX,
+              x: Number.isFinite(item.ledgeX) ? item.ledgeX : (Number.isFinite(item.originX) ? item.originX : dst.x),
               y: ledgeY < viewH - 40 ? ledgeY - 10 : viewH + 24,
-              h: item.originH,
+              h: Number.isFinite(item.originH) ? item.originH : dst.h,
               facing: item.facing < 0 ? -1 : 1,
             }
-          : { x: item.originX, y: item.originY, h: item.originH, facing: item.facing < 0 ? -1 : 1 };
+          : {
+              x: Number.isFinite(item.originX) ? item.originX : dst.x,
+              y: Number.isFinite(item.originY) ? item.originY : Math.max(80, viewH - 160),
+              h: Number.isFinite(item.originH) ? item.originH : dst.h,
+              facing: item.facing < 0 ? -1 : 1,
+            };
 
-      const pack = getPack(who);
-      if (pack?.sheets) {
-        const jumpClip = pickJumpClip(pack.world.clips, false);
-        if (jumpClip) void pack.sheets.needClip(jumpClip).catch(() => {});
-      }
+      warmJump(who, false);
 
       const delayMs = Number.isFinite(item.delayMs) ? Math.max(0, item.delayMs) : (HANDOFF_LEAVE_DELAYS[idx] ?? idx * 90);
       const { durMs, arcH } = computeHandoffFlightMs(from, dst, Math.max(from.h, dst.h));
@@ -380,6 +558,7 @@ export function createDesktopHandoff({
         ledgeY,
         from,
         to: { ...dst, facing: dst.x >= from.x ? 1 : -1 },
+        fromHub: normalizeHubClip(item.hub, 'hub-SS'),
         startAt: tNow + delayMs,
         landAt: tNow + delayMs + durMs,
         durMs,
@@ -394,6 +573,7 @@ export function createDesktopHandoff({
   function landOnDesktop(who, x, y, facing) {
     state[who] = 'desktop';
     flights.delete(who);
+    queuedNext.delete(who);
     if (who === 'director') {
       engine.placeOnFloor?.(x, facing);
     } else {
@@ -409,6 +589,7 @@ export function createDesktopHandoff({
       if (tNow < flight.startAt) {
         // Has not jumped yet -> cancel cleanly back to resting side.
         flights.delete(who);
+        queuedNext.delete(who);
         state[who] = flight.action === 'enter' ? 'desktop' : 'in-room';
       }
       // If already mid-air, let the jump finish so no cat freezes mid-air.
@@ -422,12 +603,14 @@ export function createDesktopHandoff({
     if (allowedOnDesktop.size === 0) {
       // Owner explicitly sent the whole gang home (resting=true): release any handoff hold.
       flights.clear();
+      queuedNext.clear();
       for (const who of BODIES) state[who] = 'desktop';
       syncRoomHidden();
     } else {
       for (const who of BODIES) {
         if (!allowedOnDesktop.has(who) && state[who] !== 'desktop') {
           flights.delete(who);
+          queuedNext.delete(who);
           state[who] = 'desktop';
         }
       }
@@ -450,6 +633,55 @@ export function createDesktopHandoff({
       if (tNow >= flight.landAt) {
         flights.delete(who);
         changed = true;
+        const chained = queuedNext.get(who);
+        if (chained) {
+          queuedNext.delete(who);
+          const from = flight.to;
+          const to = chained.to;
+          const computed =
+            Number.isFinite(chained.durMs) && Number.isFinite(chained.arcH)
+              ? { durMs: chained.durMs, arcH: chained.arcH }
+              : computeHandoffFlightMs(from, to, Math.max(from.h, to.h));
+          const chainStartAt = flight.landAt;
+          const chainLandAt = chainStartAt + computed.durMs;
+          if (tNow >= chainLandAt) {
+            if (chained.action === 'enter') {
+              state[who] = 'in-room';
+              syncRoomHidden();
+              void host.reportHandoff?.({
+                handoffId: chained.handoffId,
+                event: 'landed',
+                who,
+                at: tNow,
+                mode: chained.mode,
+                x: to.x,
+                y: to.y,
+                h: to.h,
+                facing: to.facing,
+              });
+            } else {
+              landOnDesktop(who, to.x, to.y, to.facing);
+            }
+          } else {
+            state[who] = chained.action === 'enter' ? 'entering' : 'leaving';
+            flights.set(who, {
+              handoffId: chained.handoffId,
+              action: chained.action,
+              who,
+              mode: chained.mode,
+              ledgeY: chained.ledgeY,
+              from,
+              to,
+              fromHub: 'hub-ST',
+              startAt: chainStartAt,
+              landAt: chainLandAt,
+              durMs: computed.durMs,
+              arcH: computed.arcH,
+            });
+            syncRoomHidden();
+          }
+          continue;
+        }
         if (flight.action === 'enter') {
           state[who] = 'in-room';
           syncRoomHidden();
@@ -480,11 +712,13 @@ export function createDesktopHandoff({
       if (!pack?.world) continue;
       const sample = sampleFlight(flight, tNow);
       if (!sample.started) {
-        // Before takeoff on enter: keep standing calmly on desktop at `from` so cat never vanishes during stagger delay.
-        if (flight.action === 'leave') continue;
+        // In Scheme B (ledge) leave, the cat is behind the browser bottom sill before emerging.
+        // In direct leave and enter, keep drawing the cat calmly in place at `from` until takeoff so he never vanishes.
+        if (flight.action === 'leave' && flight.mode === 'ledge') continue;
       }
       const goingUp = flight.to.y < flight.from.y - 8;
-      const clipName = sample.started ? pickJumpClip(pack.world.clips, goingUp) : 'hub-ST';
+      const waitClip = flight.fromHub && pack.world.clips[flight.fromHub] ? flight.fromHub : 'hub-ST';
+      const clipName = sample.started ? pickJumpClip(pack.world.clips, goingUp) : waitClip;
       const clip = pack.world.clips[clipName] ?? pack.world.clips['hub-ST'] ?? pack.world.clips['hub-SS'];
       if (!clip?.frames?.length) continue;
 
@@ -569,6 +803,7 @@ export function createDesktopHandoff({
         startAt: f.startAt,
         landAt: f.landAt,
       })),
+      queued: [...queuedNext.entries()].map(([who, q]) => ({ who, action: q.action, handoffId: q.handoffId })),
     }),
   };
 }
