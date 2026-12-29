@@ -219,11 +219,12 @@ export function createDesktopHandoff({
       }
 
       const from = currentPose(who);
+      const viewH = engine.view.H || 800;
       const to =
         mode === 'ledge' && ledgeY !== null
           ? {
               x: Number.isFinite(item.ledgeX) ? item.ledgeX : item.targetX,
-              y: ledgeY + 26,
+              y: ledgeY < viewH - 40 ? ledgeY - 10 : viewH + 28,
               h: Math.round((from.h + item.targetH) * 0.5),
               facing: item.facing < 0 ? -1 : 1,
             }
@@ -347,13 +348,19 @@ export function createDesktopHandoff({
       const dst = targets.get(who);
       if (!dst) return;
       const existingFlight = flights.get(who);
+      const viewH = engine.view.H || 800;
       const from = existingFlight
         ? (() => {
             const s = sampleFlight(existingFlight, tNow);
             return { x: s.x, y: s.y - s.air, h: s.standHeight, facing: s.facing };
           })()
         : mode === 'ledge' && ledgeY !== null
-          ? { x: Number.isFinite(item.ledgeX) ? item.ledgeX : item.originX, y: ledgeY + 18, h: item.originH, facing: item.facing < 0 ? -1 : 1 }
+          ? {
+              x: Number.isFinite(item.ledgeX) ? item.ledgeX : item.originX,
+              y: ledgeY < viewH - 40 ? ledgeY - 10 : viewH + 24,
+              h: item.originH,
+              facing: item.facing < 0 ? -1 : 1,
+            }
           : { x: item.originX, y: item.originY, h: item.originH, facing: item.facing < 0 ? -1 : 1 };
 
       const pack = getPack(who);
@@ -497,10 +504,12 @@ export function createDesktopHandoff({
       const k = (sample.standHeight * (W.heightRatio || 1)) / W.standH;
 
       ctx.save();
-      if (flight.mode === 'ledge' && flight.ledgeY !== null) {
-        // In Scheme B (ledge), clip below the browser window's bottom edge so the cat vanishes behind the sill.
+      const viewH = engine.view.H || 2000;
+      if (flight.mode === 'ledge' && flight.ledgeY !== null && flight.ledgeY < viewH - 40) {
+        // In Scheme B (ledge), keep only the strip BELOW the browser bottom edge visible so the cat
+        // cleanly disappears behind (on enter) or emerges from behind (on leave) the window sill.
         ctx.beginPath();
-        ctx.rect(0, 0, engine.view.W || 4000, flight.ledgeY);
+        ctx.rect(0, flight.ledgeY, engine.view.W || 4000, viewH - flight.ledgeY);
         ctx.clip();
       }
       if (sample.started && sample.lean) {

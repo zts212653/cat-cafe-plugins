@@ -163,7 +163,7 @@ test('enter (direct): emits planned with cat 0 landing strictly first, hides cat
   assert.equal(h.handoff.hides('director'), true, 'remains hidden on desktop while inside room');
 });
 
-test('enter (ledge): clips desktop drawing above ledgeY and leaves return cleanly to non-overlapping floor spots', () => {
+test('enter (ledge): keeps only strip below browser bottom ledgeY visible and leaves return cleanly to non-overlapping floor spots', () => {
   const h = makeHarness();
   h.handoff.onHandoff({
     handoffId: 'enter-ledge',
@@ -178,7 +178,10 @@ test('enter (ledge): clips desktop drawing above ledgeY and leaves return cleanl
   h.advance(150);
   const ctx = makeFakeCtx();
   h.handoff.draw(ctx);
-  assert.ok(ctx.clips.some(c => c.h === 680), 'ledge mode clips at browser bottom ledgeY');
+  assert.ok(
+    ctx.clips.some(c => c.y === 680 && c.h === h.engine.view.H - 680),
+    'ledge mode clips above browser bottom edge so cat dives behind the window sill',
+  );
   h.advance(2000);
 
   // Now leave room back to desktop.
