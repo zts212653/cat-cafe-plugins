@@ -251,6 +251,9 @@ def main():
             raise ValueError(f"--skip-frames references unknown clip {cname!r}")
         out_data["clips"][cname]["skipFrames"] = [int(v) for v in raw_list.split(",") if v.strip()]
 
+    # Strip any local workspace source path before writing public pack metadata
+    out_data.pop("source", None)
+
     # Strict invariants check before writing world.json
     assert len(out_data["frames"]) == len(src_data["frames"]), "frame count changed!"
     for cname, orig_c in src_data["clips"].items():

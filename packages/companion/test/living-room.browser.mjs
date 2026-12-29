@@ -301,3 +301,43 @@ test('a cup let go at a board stands on it; what you take out before the first r
     assert.deepEqual(early.errors, []);
   } finally { await early.page.close(); }
 });
+
+test('a cat on a shelf interrupted while the jump sheet reloads keeps his shelf and never walks in mid-air', async () => {
+  const { page, errors } = await openRoom();
+  try {
+    const res = await page.evaluate(async () => {
+      const R = window.__xxRoom();
+      const c = R.cats.find(q => q.id === 'xx');
+      c.want({ name: 'tree', go: () => c.mind.up() });
+      for (let i = 0; i < 4000 && !(c.on && !c.fly && !c.moving && c.hub === 'SS'); i++) await window.__runAsync(16);
+      if (!c.on) return { fail: 'never climbed onto shelf' };
+      const shelf = c.on;
+      const shelfY = shelf.y;
+      await window.__runAsync(2000);
+      // Force evict non-core hop-over just as idle LRU sweep does
+      c.W.sheets.sweep(true);
+      const evicted = !c.W.sheets.hasClip('hop-over');
+      // Ask him to jump down, step synchronously until he reaches hop() waiting on hop-over (no await -> sheet still in flight)
+      c.want({ name: 'down', go: () => c.mind.down() });
+      for (let n = 0; n < 2000 && window.__xxPool().inflightCount === 0; n++) window.__run(16);
+      const waitingWithOn = c.on === shelf && !c.fly && !c.W.sheets.hasClip('hop-over');
+      // Interrupt while hop-over is still loading
+      c.want({ name: 'rest', go: () => c.mind.stay() });
+      window.__run(64);
+      const keptAfterCut = c.on === shelf;
+      // Let him keep living for 10 simulated seconds: must stay on shelf or properly jump down to floor (never walk in mid-air!)
+      let walkedInAir = false;
+      for (let i = 0; i < 40; i++) {
+        await window.__runAsync(250);
+        if (!c.on && !c.fly && c.y < R.T - 10) walkedInAir = true;
+      }
+      return { evicted, waitingWithOn, keptAfterCut, walkedInAir, shelfY, endY: c.y, endOn: !!c.on };
+    });
+    assert.equal(res.fail, undefined, res.fail);
+    assert.equal(res.evicted, true, 'hop-over evicted before down()');
+    assert.equal(res.waitingWithOn, true, 'still marked on shelf while waiting for jump sheet');
+    assert.equal(res.keptAfterCut, true, 'still marked on shelf after CUT during sheet wait');
+    assert.equal(res.walkedInAir, false, `never walked in mid-air (${JSON.stringify(res)})`);
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+});

@@ -18,7 +18,7 @@
     "files": [
       {
         "destination": "assets/skins/xianxian-director/world.json",
-        "sha256": "7a5c1251557249d04d274f5de262caa92112e929f50a583fe35d8480d452a5d5"
+        "sha256": "f4cb91bde1e614ee2fdf8eab4af44b42bd5c67cc6eeaed3e61e52cbd73d13060"
       },
       {
         "destination": "assets/skins/xianxian-director/c-ball-bat.webp",
@@ -311,7 +311,7 @@
     "files": [
       {
         "destination": "assets/skins/xianxian-base/world.json",
-        "sha256": "e498cad57fe8e3d3d9c08df147d749055e86f3d3ff2365d02712c6c9aaf264c1"
+        "sha256": "ca09a6f99c1ff4bb20c47c069edd6e2e9daeafa9a588c1dc653dde8635944114"
       },
       {
         "destination": "assets/skins/xianxian-base/c-carry-put.webp",
@@ -495,7 +495,7 @@
       },
       {
         "destination": "assets/skins/yanyan/world.json",
-        "sha256": "56e5ad09d1fd96b89dc32c1569f5093544a9556ff1e09f5622a7f0f5db0a42a6"
+        "sha256": "4325930d4f883d063876b901f3b29188fd4e1afe890199557761283e6b769c39"
       },
       {
         "destination": "assets/skins/yanyan/c-carry-put.webp",
@@ -647,7 +647,7 @@
       },
       {
         "destination": "assets/skins/naigai/world.json",
-        "sha256": "e499e02a5a0b9e8553fec23961e14f5947c5f7e672227f92b84241c2e1c5bd06"
+        "sha256": "a2e7a6b2872f18646c3de567fb04bebda541ad7cf5637e32d98039752518a4e2"
       },
       {
         "destination": "assets/skins/naigai/c-carry-put.webp",

@@ -181,7 +181,7 @@ importers:
   packages/companion:
     devDependencies:
       '@clowder-ai/living-cat':
-        specifier: workspace:*
+        specifier: 0.1.0
         version: link:../living-cat
       '@clowder-ai/plugin-contract':
         specifier: 0.4.0-candidate.1

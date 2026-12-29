@@ -557,7 +557,7 @@ export class Mind {
 
   // ---- the edges of the screen are the cat tree (the owner, 12-27): shelves on a sisal post; up by the hop he does over a sleeping one, shelf by shelf
   /** a jump to x, y: over the higher end by `over`, the rest is gravity */
-  *leap(x, y, after) {
+  *leap(x, y, after, takeoff) {
     const c = this.cat,
       d = Math.sign(x - c.x) || c.facing,
       h = Math.abs(c.y - y),
@@ -565,7 +565,7 @@ export class Mind {
       m = 8 * h + 16 * a;
     yield* c.to('ST');
     yield* c.face(d);
-    yield* c.hop(x, y, (m + Math.sqrt(Math.max(0, m * m - 64 * h * h))) / 32, after);
+    yield* c.hop(x, y, (m + Math.sqrt(Math.max(0, m * m - 64 * h * h))) / 32, after, takeoff);
   }
   /** the shelves he can get to from where he is, each with the way there */
   ways() {
@@ -741,8 +741,9 @@ export class Mind {
         X = [0, 0.8, 1.6, 2.4].map(n => near - s.side * n * c.tall).find(free) ?? near;
       yield* c.to('ST');
       yield* c.face(-s.side);
-      c.on = null;
-      yield* this.leap(X, y);
+      yield* this.leap(X, y, null, () => {
+        c.on = null;
+      });
       r.say('down', c);
     }
     if (x == null && !this.crowded()) {

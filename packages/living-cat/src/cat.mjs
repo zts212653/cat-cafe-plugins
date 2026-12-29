@@ -503,9 +503,10 @@ export class Cat {
     this.check();
   }
   /** over somebody lying in the way or up/down to a perch: waits for the jump clip before takeoff, then jumps by gravity */
-  *hop(x1, y1, H, landed) {
+  *hop(x1, y1, H, landed, takeoff) {
     const clipName = pickJumpClip(this.C, y1 < this.y - 8);
     if (!clipName) {
+      takeoff && takeoff();
       this.x = x1;
       this.y = y1;
       landed && landed();
@@ -514,7 +515,16 @@ export class Cat {
       return;
     }
     // Wait in current pose until the entire jump clip has loaded so airtime timing stays exact.
-    yield* this._waitClip(clipName);
+    const hasArt = yield* this._waitClip(clipName);
+    if (!hasArt) {
+      takeoff && takeoff();
+      this.x = x1;
+      this.y = y1;
+      landed && landed();
+      this.show('hub-ST', 0);
+      this.check();
+      return;
+    }
     const unpin = this.W.sheets?.pinClip?.(clipName);
     const c = this.C[clipName];
     const skip = skipSetOf(c);
@@ -525,6 +535,7 @@ export class Cat {
     this.moving = true;
     try {
       yield* this.play(clipName, { from: 1, to: c.takeoff - 1, rate: this.pace });
+      takeoff && takeoff();
       this.fly = { x0: this.x, x1, y0: this.y, y1, H, dur, t: -this.acc };
       for (const i of airFrames) {
         this.show(clipName, i);

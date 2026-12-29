@@ -3049,33 +3049,36 @@ function advance(dt) {
   visitStep(dt);
   if (cat.fade) stepFade();
   else if (clip().kind === 'hub' && (cat.goalVer !== S.goalVer || cat.wantReact || kicked())) { cat.acc = 0; decide(clip().hub, cat.clip); }   // on the hub frame: leave at once
-  cat.acc += dt; let guard = 0;
-  while (!cat.fade && cat.acc >= frameMs() && guard++ < 8) {
-    if (sheets && !sheets.hasClip(cat.clip)) {
-      void sheets.needClip(cat.clip);
-      waitClipMs += dt;
-      if (cat.goalVer !== S.goalVer || cat.wantReact || kicked() || waitClipMs >= 3000) {
-        waitClipMs = 0;
-        if (cat.draft && cat.clip === 'fs-draft') {
-          if (!studied(cat.draft)) cutShort('draft');
-          cat.draft = null; cat.exitRun = null; decide('FS', 'exit');
-        } else if (cat.xa && cat.clip === cat.xa.name) {
-          const h = cat.xa.hub;
-          if (cat.xa.name === 'ss-groom') cutShort('groom');
-          cat.xa = null; cat.exitRun = null; decide(h, 'exit');
-        } else if (clip().kind === 'idle') {
-          cat.exitRun = null; decide(clip().hub, 'exit');
-        } else if (waitClipMs === 0 && !(cat.goalVer !== S.goalVer || cat.wantReact || kicked())) {
-          hold(restHub(), 400);
-        }
+  if (!cat.fade && sheets && !sheets.hasClip(cat.clip)) {
+    void sheets.needClip(cat.clip);
+    waitClipMs += dt;
+    const interrupted = cat.goalVer !== S.goalVer || cat.wantReact || kicked();
+    if (interrupted || waitClipMs >= 3000) {
+      waitClipMs = 0;
+      if (cat.draft && cat.clip === 'fs-draft') {
+        if (!studied(cat.draft)) cutShort('draft');
+        cat.draft = null; cat.exitRun = null; decide('FS', 'exit');
+      } else if (cat.xa && cat.clip === cat.xa.name) {
+        const h = cat.xa.hub;
+        if (cat.xa.name === 'ss-groom') cutShort('groom');
+        cat.xa = null; cat.exitRun = null; decide(h, 'exit');
+      } else if (clip().kind === 'idle') {
+        cat.exitRun = null; decide(clip().hub, 'exit');
+      } else if (!interrupted) {
+        hold(restHub(), 400);
       }
-      cat.acc = 0; break;
     }
+    cat.acc = 0;
+  } else {
     waitClipMs = 0;
-    cat.acc -= frameMs(); const was = cat.clip; onDrawing(); stepCat();
-    if (cat.clip !== was) {
-      if (sheets && !sheets.hasClip(cat.clip)) void sheets.needClip(cat.clip);
-      cat.acc = Math.min(cat.acc, 0);
+    cat.acc += dt; let guard = 0;
+    while (!cat.fade && cat.acc >= frameMs() && guard++ < 8) {
+      if (sheets && !sheets.hasClip(cat.clip)) { void sheets.needClip(cat.clip); cat.acc = 0; break; }
+      cat.acc -= frameMs(); const was = cat.clip; onDrawing(); stepCat();
+      if (cat.clip !== was) {
+        if (sheets && !sheets.hasClip(cat.clip)) void sheets.needClip(cat.clip);
+        cat.acc = Math.min(cat.acc, 0);
+      }
     }
   }
   updateGlide();

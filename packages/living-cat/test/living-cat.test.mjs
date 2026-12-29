@@ -252,3 +252,64 @@ test('waiting for a non-core clip can still be interrupted cleanly via CUT', asy
   cat.update(32);
   assert.equal(caught, CUT);
 });
+
+test('hop takeoff callback does not fire if interrupted via CUT while waiting for jump sheet', async () => {
+  const data = makePack();
+  const resolvers = new Map();
+  const sheets = createSheetCache({
+    data,
+    atlasUrls: data.atlases.map(n => `./${n}`),
+    loadImage: url => {
+      if (url.includes('jump')) {
+        return new Promise(resolve => {
+          resolvers.set(url, () => resolve(fakeBitmap(128, 128)));
+        });
+      }
+      return Promise.resolve(fakeBitmap(128, 128));
+    },
+  });
+  await sheets.preloadCore();
+
+  const cat = new Cat('xx', '宪宪', { ...data, sheets, img: sheets.atlases }, { S: 100, kept: () => false });
+  cat.x = 100;
+  cat.y = 300;
+  cat.hub = 'ST';
+  cat.show('hub-ST', 0);
+
+  let tookOff = 0;
+  let landed = 0;
+  let caught = null;
+  cat.life = (function* () {
+    try {
+      yield* cat.hop(200, 500, 80, () => { landed++; }, () => { tookOff++; });
+    } catch (e) {
+      caught = e;
+    }
+    while (true) yield 100;
+  })();
+
+  cat.update(32);
+  assert.equal(tookOff, 0, 'has not taken off while jump sheet is loading');
+  cat.want({ kind: 'stay' });
+  cat.update(32);
+  assert.equal(caught, CUT, 'interrupted cleanly while waiting');
+  assert.equal(tookOff, 0, 'takeoff callback never ran on interrupted wait');
+  assert.equal(landed, 0, 'landed callback never ran on interrupted wait');
+  assert.equal(cat.y, 300, 'stayed at perch height');
+
+  // Now resolve jump.webp and verify takeoff fires right when airborne starts
+  resolvers.get('./jump.webp')();
+  await Promise.resolve();
+  await Promise.resolve();
+  cat.next = null;
+  let takeoffSawFly = null;
+  cat.life = (function* () {
+    yield* cat.hop(200, 500, 80, () => { landed++; }, () => { tookOff++; takeoffSawFly = Boolean(cat.fly); });
+    while (true) yield 100;
+  })();
+  for (let i = 0; i < 80; i++) cat.update(30);
+  assert.equal(tookOff, 1, 'takeoff fired once upon leaving perch');
+  assert.equal(takeoffSawFly, false, 'takeoff fired immediately before entering airborne fly');
+  assert.equal(landed, 1, 'landed fired once');
+  assert.equal(cat.y, 500, 'landed on floor');
+});
