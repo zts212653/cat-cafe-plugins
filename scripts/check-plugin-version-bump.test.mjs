@@ -341,6 +341,67 @@ test('checkPluginVersionBumps enforces merge-base diff with committed unpublishe
   });
   assert.equal(historicalResult.violations.length, 1);
   assert.equal(historicalResult.violations[0].pluginId, 'official.mobile-gateway');
+
+  // Case 6: Adding a file to release-catalog-unpublished.json and editing it in the SAME PR -> still FAIL (requires base ∩ head).
+  git(['checkout', '-b', 'self-exempt-branch', baseSha], repoDir);
+  await writeFile(
+    join(repoDir, 'scripts/release-catalog-unpublished.json'),
+    JSON.stringify(
+      {
+        'mobile-gateway': ['ios/', 'protocol/', 'scripts/sync-shell-copy.mjs', 'scripts/build.mjs'],
+      },
+      null,
+      2,
+    ) + '\n',
+  );
+  await writeFile(join(repoDir, 'packages/mobile-gateway/scripts/build.mjs'), 'export const bypassed = true;\n');
+  git(['add', '-A'], repoDir);
+  git(['commit', '-m', 'attempt same-PR self-exemption'], repoDir);
+
+  const selfExemptResult = await checkPluginVersionBumps({
+    repoRoot: repoDir,
+    base: advancedMainSha,
+    head: 'HEAD',
+    validateManifestFn: passThroughValidateManifest,
+  });
+  assert.equal(selfExemptResult.violations.length, 1);
+  assert.deepEqual(selfExemptResult.violations[0].packagedFiles, ['packages/mobile-gateway/scripts/build.mjs']);
+});
+
+test('checkPluginVersionBumps treats all non-test files as packaged when base commit has no unpublished-paths manifest', async (t) => {
+  const repoDir = await initTempRepo(t);
+  await writePlugin(repoDir, 'mobile-gateway', {
+    pluginId: 'official.mobile-gateway',
+    version: '0.1.0-alpha.0',
+    extraFiles: {
+      'ios/App.swift': 'let v = 1\n',
+      'test/basic.test.ts': 'export const ok = true;\n',
+    },
+  });
+  git(['add', '.'], repoDir);
+  git(['commit', '-m', 'base without unpublished manifest'], repoDir);
+  const baseSha = git(['rev-parse', 'HEAD'], repoDir);
+
+  // Even if HEAD adds scripts/release-catalog-unpublished.json excluding ios/, base had no manifest -> fail closed.
+  git(['checkout', '-b', 'pr-branch'], repoDir);
+  await mkdir(join(repoDir, 'scripts'), { recursive: true });
+  await writeFile(
+    join(repoDir, 'scripts/release-catalog-unpublished.json'),
+    JSON.stringify({ 'mobile-gateway': ['ios/'] }, null, 2) + '\n',
+  );
+  await writeFile(join(repoDir, 'packages/mobile-gateway/ios/App.swift'), 'let v = 2\n');
+  await writeFile(join(repoDir, 'packages/mobile-gateway/test/basic.test.ts'), 'export const ok = 2;\n');
+  git(['add', '-A'], repoDir);
+  git(['commit', '-m', 'add manifest and edit ios in same PR'], repoDir);
+
+  const result = await checkPluginVersionBumps({
+    repoRoot: repoDir,
+    base: baseSha,
+    head: 'HEAD',
+    validateManifestFn: passThroughValidateManifest,
+  });
+  assert.equal(result.violations.length, 1);
+  assert.deepEqual(result.violations[0].packagedFiles, ['packages/mobile-gateway/ios/App.swift']);
 });
 
 test('scripts/release-catalog-unpublished.json entries exist and never overlap real npm pack members', async () => {

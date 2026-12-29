@@ -802,7 +802,19 @@ test('release-catalog detects packaged drift on unchanged plugins, still publish
   assert.equal(testOnlyRun.exitCode, 0);
   assert.deepEqual(testOnlyRun.drifted, []);
 
-  // Case B: Commit 2 modifies alpha-drift src WITHOUT bumping version, AND bumps beta-bumped to 0.1.0-alpha.1.
+  // Case B: Commit 2 modifies alpha-drift src WITHOUT bumping version (and tries to add src/ to unpublished manifest in HEAD),
+  // AND bumps beta-bumped to 0.1.0-alpha.1. Because tag ∩ head excludes only entries present in BOTH, alpha-drift still drifts.
+  await writeFile(
+    join(workDir, 'scripts/release-catalog-unpublished.json'),
+    JSON.stringify(
+      {
+        'alpha-drift': ['src/'],
+        'gamma-testonly': ['ios/', 'scripts/sync-dev.mjs'],
+      },
+      null,
+      2,
+    ) + '\n',
+  );
   await writeFile(join(workDir, 'packages/alpha-drift/src/index.js'), 'export const v = 2;\n');
   await writeFixturePlugin('beta-bumped', {
     pluginId: 'official.beta-bumped',

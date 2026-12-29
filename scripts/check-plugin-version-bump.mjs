@@ -71,7 +71,8 @@ export function findUnbumpedChangedPlugins({
   eligiblePlugins,
   changedFiles,
   readBaseVersion,
-  unpublishedPathsByPlugin = DEFAULT_UNPUBLISHED_PLUGIN_PATHS,
+  baseUnpublishedPaths = DEFAULT_UNPUBLISHED_PLUGIN_PATHS,
+  headUnpublishedPaths = baseUnpublishedPaths,
 }) {
   const eligibleByDir = new Map(eligiblePlugins.map((plugin) => [plugin.dir, plugin]));
   const packagedByDir = new Map();
@@ -85,7 +86,10 @@ export function findUnbumpedChangedPlugins({
     const dir = rest.slice(0, slashIndex);
     const relPath = rest.slice(slashIndex + 1);
     if (!eligibleByDir.has(dir)) continue;
-    if (!isPackagedPluginFile(dir, relPath, unpublishedPathsByPlugin)) continue;
+    const isPackaged =
+      isPackagedPluginFile(dir, relPath, baseUnpublishedPaths) ||
+      isPackagedPluginFile(dir, relPath, headUnpublishedPaths);
+    if (!isPackaged) continue;
 
     let list = packagedByDir.get(dir);
     if (!list) {
@@ -242,13 +246,15 @@ export async function checkPluginVersionBumps({
     return typeof basePkg.version === 'string' ? basePkg.version : null;
   };
 
-  const unpublishedPathsByPlugin = loadUnpublishedPluginPathsAtCommit(repoRoot, headSha);
+  const baseUnpublishedPaths = loadUnpublishedPluginPathsAtCommit(repoRoot, mergeBase);
+  const headUnpublishedPaths = loadUnpublishedPluginPathsAtCommit(repoRoot, headSha);
 
   const violations = findUnbumpedChangedPlugins({
     eligiblePlugins,
     changedFiles,
     readBaseVersion,
-    unpublishedPathsByPlugin,
+    baseUnpublishedPaths,
+    headUnpublishedPaths,
   });
 
   return { baseSha, headSha, mergeBase, changedFiles, violations };

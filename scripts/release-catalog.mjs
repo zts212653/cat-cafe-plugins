@@ -97,14 +97,10 @@ export function loadUnpublishedPluginPathsAtCommit(repoRoot, commitSha) {
     encoding: 'utf8',
     maxBuffer: 4 * 1024 * 1024,
   });
-  if (show.status === 0) {
-    return validateUnpublishedPluginPaths(JSON.parse(show.stdout));
+  if (show.status !== 0) {
+    return {};
   }
-  const localPath = join(repoRoot, UNPUBLISHED_PATHS_FILENAME);
-  if (existsSync(localPath)) {
-    return validateUnpublishedPluginPaths(JSON.parse(readFileSync(localPath, 'utf8')));
-  }
-  return {};
+  return validateUnpublishedPluginPaths(JSON.parse(show.stdout));
 }
 
 function matchesUnpublishedEntry(normalizedPath, entry) {
@@ -595,7 +591,7 @@ export function detectUnchangedPluginDrift({
   head = 'HEAD',
 }) {
   const headSha = run('git', ['rev-parse', '--verify', `${head}^{commit}`], repoRoot).trim();
-  const unpublishedPathsByPlugin = loadUnpublishedPluginPathsAtCommit(repoRoot, headSha);
+  const headUnpublishedPaths = loadUnpublishedPluginPathsAtCommit(repoRoot, headSha);
   const existingById = new Map((baselineCatalog?.plugins ?? []).map((entry) => [entry.pluginId, entry]));
   const drifted = [];
 
@@ -628,13 +624,17 @@ export function detectUnchangedPluginDrift({
     const changedPaths = diffOutput.split('\0').filter(Boolean);
     if (changedPaths.length === 0) continue;
 
+    const tagUnpublishedPaths = loadUnpublishedPluginPathsAtCommit(repoRoot, tagSha);
     const prefix = `packages/${plugin.dir}/`;
     const packagedFiles = [];
     for (const rawPath of changedPaths) {
       const normalized = rawPath.replaceAll('\\', '/');
       if (!normalized.startsWith(prefix)) continue;
       const relPath = normalized.slice(prefix.length);
-      if (isPackagedPluginFile(plugin.dir, relPath, unpublishedPathsByPlugin)) {
+      if (
+        isPackagedPluginFile(plugin.dir, relPath, tagUnpublishedPaths) ||
+        isPackagedPluginFile(plugin.dir, relPath, headUnpublishedPaths)
+      ) {
         packagedFiles.push(normalized);
       }
     }
