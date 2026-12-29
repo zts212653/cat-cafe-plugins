@@ -1,0 +1,254 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  Cat,
+  CUT,
+  createAtlasPool,
+  createSheetCache,
+  pickJumpClip,
+} from '../src/index.mjs';
+
+function makePack({ withHopOver = true, skipFrames } = {}) {
+  // 0: core-base (hubs + props), 1: walk, 2: hop/jump, 3: idle-rare, 4: walk-alt
+  const frames = [
+    [0, 0, 100, 100, 190, 304, 0], // 0: hub-SS
+    [100, 0, 100, 100, 190, 304, 0], // 1: hub-ST
+    [200, 0, 100, 100, 190, 304, 0], // 2: hub-LOAF
+    [300, 0, 100, 100, 190, 304, 0], // 3: hub-NAP
+    [0, 0, 100, 100, 190, 304, 1], // 4: walk-start 0
+    [100, 0, 100, 100, 190, 304, 1], // 5: walk-start 1
+    [200, 0, 100, 100, 190, 304, 1], // 6: walk 0
+    [300, 0, 100, 100, 190, 304, 1], // 7: walk 1
+    [400, 0, 100, 100, 190, 304, 1], // 8: walk-stop 0
+    [500, 0, 100, 100, 190, 304, 1], // 9: ss-to-ws 0
+    [600, 0, 100, 100, 190, 304, 1], // 10: ss-to-ws 1
+    [700, 0, 100, 100, 190, 304, 1], // 11: ws-turn 0
+    [800, 0, 100, 100, 190, 304, 1], // 12: ws-turn 1
+    // Jump clip frames (indices 13..19 on atlas 2)
+    [0, 0, 100, 100, 190, 304, 2], // 13 (clip idx 0)
+    [100, 0, 100, 100, 190, 304, 2], // 14 (clip idx 1: crouch)
+    [200, 0, 100, 100, 190, 304, 2], // 15 (clip idx 2: takeoff)
+    [300, 0, 100, 100, 190, 304, 2], // 16 (clip idx 3: air)
+    [400, 0, 100, 100, 190, 304, 2], // 17 (clip idx 4: landing 0)
+    [500, 0, 100, 100, 190, 304, 2], // 18 (clip idx 5: landing 1 - skippable)
+    [600, 0, 100, 100, 190, 304, 2], // 19 (clip idx 6: recover)
+    // Rare idle (indices 20..22 on atlas 3)
+    [0, 0, 100, 100, 190, 304, 3], // 20
+    [100, 0, 100, 100, 190, 304, 3], // 21
+    [200, 0, 100, 100, 190, 304, 3], // 22
+    // Non-core walk alt (index 23..24 on atlas 4)
+    [0, 0, 100, 100, 190, 304, 4], // 23
+    [100, 0, 100, 100, 190, 304, 4], // 24
+  ];
+  const jumpClip = {
+    frames: [13, 14, 15, 16, 17, 18, 19],
+    fps: 16,
+    speed: 1,
+    takeoff: 2,
+    landing: 4,
+    ...(skipFrames ? { skipFrames } : {}),
+  };
+  const clips = {
+    'hub-SS': { frames: [0] },
+    'hub-ST': { frames: [1] },
+    'hub-LOAF': { frames: [2] },
+    'hub-NAP': { frames: [3] },
+    'walk-start': { frames: [4, 5], dx: [0, 30], mouth: [[220, 340, 0]] },
+    walk: { frames: [6, 7], dx: [40, 40], stops: { 1: 'walk-stop' }, enterFromStart: 0, walkSpeed: 0.3 },
+    'walk-stop': { frames: [8], dx: [20] },
+    'ss-to-ws': { frames: [9, 10], fps: 16 },
+    'ws-to-ss': { frames: [10, 9], fps: 16 },
+    'ws-turn': { frames: [11, 12], fps: 16 },
+    SS_IDLE_V1: { frames: [20, 21, 22], kind: 'idle', hub: 'SS', exits: [0], fps: 16, weight: 1 },
+    'walk-alt': { frames: [23, 24], alt: 0, dx: [0, 40], fps: 16 },
+    ...(withHopOver ? { 'hop-over': jumpClip } : { 'jump-up': jumpClip, 'jump-down': { ...jumpClip } }),
+  };
+  return {
+    scale: 0.5,
+    standH: 328,
+    refx: 240,
+    ground: 404,
+    atlases: ['core-base.webp', 'walk.webp', 'jump.webp', 'idle.webp', 'alt.webp'],
+    frames,
+    clips,
+    props: { ball: { tile: [0, 0, 20, 20, 0] } },
+  };
+}
+
+function fakeBitmap(w, h) {
+  return { width: w, height: h, closed: false, close() { this.closed = true; } };
+}
+
+test('core sheets load for ready(); non-core clips stay unloaded until requested and evict cleanly via close()', async () => {
+  let clock = 0;
+  const loadedUrls = [];
+  const bitmaps = new Map();
+  const data = makePack();
+  const pool = createAtlasPool({ maxBytes: 256 * 256 * 4 * 2, idleMs: 1000, now: () => clock });
+  const sheets = createSheetCache({
+    data,
+    atlasUrls: data.atlases.map(n => `./${n}`),
+    pool,
+    loadImage: async (url) => {
+      loadedUrls.push(url);
+      const bm = fakeBitmap(256, 256); // 256 KB each
+      bitmaps.set(url, bm);
+      return bm;
+    },
+  });
+
+  assert.equal(sheets.ready(), false);
+  await sheets.preloadCore();
+  assert.equal(sheets.ready(), true);
+  assert.deepEqual(loadedUrls.sort(), ['./core-base.webp', './walk.webp']);
+  assert.equal(sheets.hasClip('SS_IDLE_V1'), false);
+  assert.equal(sheets.hasClip('hop-over'), false);
+
+  // Load two non-core clips so pool exceeds maxBytes (4 * 256KB > 2 * 256KB)
+  clock = 100;
+  await sheets.needClip('SS_IDLE_V1');
+  assert.equal(sheets.hasClip('SS_IDLE_V1'), true);
+  clock = 200;
+  await sheets.needClip('hop-over');
+  assert.equal(sheets.hasClip('hop-over'), true);
+
+  // Still fresh (< idleMs), nothing evicted yet
+  assert.equal(pool.sweep(), 0);
+  // Advance past idleMs: oldest idle non-core (idle.webp & jump.webp) evict and call close(); core stays
+  clock = 2000;
+  const evicted = pool.sweep();
+  assert.equal(evicted, 2);
+  assert.equal(bitmaps.get('./idle.webp').closed, true);
+  assert.equal(bitmaps.get('./jump.webp').closed, true);
+  assert.equal(bitmaps.get('./core-base.webp').closed, false);
+  assert.equal(bitmaps.get('./walk.webp').closed, false);
+  assert.equal(sheets.ready(), true);
+
+  // dispose() closes remaining core sheets too (for leaving the web living room)
+  sheets.dispose();
+  assert.equal(bitmaps.get('./core-base.webp').closed, true);
+  assert.equal(bitmaps.get('./walk.webp').closed, true);
+});
+
+test('Cat waits in current frame until jump clip finishes loading, never drawing blank, and respects data-driven skipFrames', async () => {
+  const data = makePack({ skipFrames: [5] });
+  const resolvers = new Map();
+  const sheets = createSheetCache({
+    data,
+    atlasUrls: data.atlases.map(n => `./${n}`),
+    loadImage: (url) => new Promise((resolve) => {
+      resolvers.set(url, () => resolve(fakeBitmap(128, 128)));
+    }),
+  });
+  const preloadP = sheets.preloadCore();
+  resolvers.get('./core-base.webp')();
+  resolvers.get('./walk.webp')();
+  await preloadP;
+
+  const W = { ...data, sheets, img: sheets.atlases };
+  const room = { S: 100, kept: () => false };
+  const cat = new Cat('xx', '宪宪', W, room);
+  cat.x = 100;
+  cat.y = 400;
+  cat.hub = 'ST';
+  cat.show('hub-ST', 0);
+
+  // Draw initial frame so _lastDrawnFrame latches
+  const draws = [];
+  const fakeCtx = {
+    save() {}, restore() {}, translate() {}, scale() {}, rotate() {},
+    drawImage(img, ax, ay, w, h, dx, dy, dw, dh) { draws.push({ img, ax, dx, dy }); },
+  };
+  cat.draw(fakeCtx);
+  assert.equal(draws.length, 1);
+
+  const seenFrames = [];
+  cat.life = (function* () {
+    yield* cat.hop(240, 400, 60, () => {});
+    while (true) yield 100;
+  })();
+
+  // Advance several ticks while jump.webp has NOT resolved yet: cat must stay on hub-ST and NOT fly yet
+  for (let t = 0; t < 5; t++) {
+    cat.update(32);
+    cat.draw(fakeCtx);
+  }
+  assert.equal(cat.clip, 'hub-ST');
+  assert.equal(cat.fly, undefined);
+  assert.equal(draws.length, 6, 'never drew blank while waiting for jump clip');
+
+  // Now resolve jump.webp and step through the entire hop
+  resolvers.get('./jump.webp')();
+  await Promise.resolve();
+  await Promise.resolve();
+  for (let t = 0; t < 80; t++) {
+    cat.update(30);
+    if (cat.clip === 'hop-over') seenFrames.push(cat.i);
+  }
+  assert.equal(cat.x, 240);
+  assert.ok(seenFrames.includes(4), 'landing frame 4 played');
+  assert.ok(!seenFrames.includes(5), 'skipFrames [5] was skipped from data');
+  assert.ok(seenFrames.includes(6), 'recovery frame 6 played');
+});
+
+test('pickJumpClip adapts to director jump-up/jump-down without hardcoding cat IDs', async () => {
+  const drPack = makePack({ withHopOver: false });
+  assert.equal(pickJumpClip(drPack.clips, true), 'jump-up');
+  assert.equal(pickJumpClip(drPack.clips, false), 'jump-down');
+
+  const xxPack = makePack({ withHopOver: true });
+  assert.equal(pickJumpClip(xxPack.clips, true), 'hop-over');
+  assert.equal(pickJumpClip(xxPack.clips, false), 'hop-over');
+
+  // Run a Cat hop() using the director pack (no hop-over)
+  const sheets = createSheetCache({
+    data: drPack,
+    atlasUrls: drPack.atlases.map(n => `./${n}`),
+    loadImage: async () => fakeBitmap(128, 128),
+  });
+  await sheets.preloadCore();
+  await sheets.needClip('jump-up');
+
+  const cat = new Cat('any-id', '小导演', { ...drPack, sheets, img: sheets.atlases }, { S: 100, kept: () => false });
+  cat.x = 100;
+  cat.y = 400;
+  cat.hub = 'ST';
+  cat.show('hub-ST', 0);
+  const usedClips = new Set();
+  cat.life = (function* () {
+    yield* cat.hop(200, 300, 80); // jumping UP -> jump-up
+    while (true) yield 100;
+  })();
+  for (let t = 0; t < 80; t++) {
+    cat.update(30);
+    usedClips.add(cat.clip);
+  }
+  assert.ok(usedClips.has('jump-up'));
+  assert.equal(cat.x, 200);
+  assert.equal(cat.y, 300);
+});
+
+test('waiting for a non-core clip can still be interrupted cleanly via CUT', async () => {
+  const data = makePack();
+  const sheets = createSheetCache({
+    data,
+    atlasUrls: data.atlases.map(n => `./${n}`),
+    loadImage: (url) => (url.includes('idle') ? new Promise(() => {}) : Promise.resolve(fakeBitmap(64, 64))),
+  });
+  await sheets.preloadCore();
+  const cat = new Cat('xx', '宪宪', { ...data, sheets, img: sheets.atlases }, { S: 100, kept: () => false });
+  let caught = null;
+  cat.life = (function* () {
+    try {
+      yield* cat.idle('SS_IDLE_V1');
+    } catch (e) {
+      caught = e;
+    }
+    while (true) yield 100;
+  })();
+  cat.update(32);
+  assert.equal(caught, null);
+  cat.want({ kind: 'urgent' }, true);
+  cat.update(32);
+  assert.equal(caught, CUT);
+});

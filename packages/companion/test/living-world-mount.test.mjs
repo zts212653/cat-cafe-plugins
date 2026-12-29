@@ -4,7 +4,9 @@
 // cancellation paths, F317 review 2674 (a reused body belongs to the scene just read) and the first empty read.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { saved, WORLD } from './living-world-fixture.mjs';
+import { createAtlasPool, createSheetCache } from '@clowder-ai/living-cat';
+import { createDirectorBrain } from '../src/living-world/brain.mjs';
+import { AREA, saved, WORLD } from './living-world-fixture.mjs';
 import { body, flush, grip } from './living-world-mount-fixture.mjs';
 
 /** He sits at 0.8, his box at 0.2. */
@@ -128,11 +130,15 @@ test('resized while the box is in the hand, with no room left for a grip: let go
   assert.ok(Math.abs(drops[0].snapshot.box.x - stands / 1024) < 0.01, 'where it stands');
 });
 
-// 12-24: as plain images they were decoded again at every change of clip once they came to more than 256 MB together
-test('every atlas is decoded once, as it loads, and he is drawn from that', async () => {
+// 12-24 / alpha.64: resident core atlases decode once as they load; non-core clips stay unloaded until needed
+test('resident core atlases decode once as they load, and non-core clips stay unloaded until needed', async () => {
   const b = await body([{ kind: 'scene', status: 'not_found' }]);
   assert.equal(b.brain.atlases.length, WORLD.atlases.length);
-  assert.ok(b.brain.atlases.every(atlas => atlas.decoded), 'the decoded picture, not the image element');
+  const core = b.engine.sheets.coreIndices;
+  assert.ok(core.size > 0 && core.size < WORLD.atlases.length, `core (${core.size}) is a strict subset of all (${WORLD.atlases.length})`);
+  for (const aid of core) assert.ok(b.brain.atlases[aid]?.decoded, `core atlas ${aid} decoded`);
+  const unloaded = b.brain.atlases.filter((atlas, idx) => !core.has(idx) && atlas === null).length;
+  assert.ok(unloaded > 0, 'non-core clip sheets remain unloaded at startup');
 });
 
 // the scene is read but his atlases are still loading (Terra #339): he has not started yet, and a flush then (the body
@@ -331,4 +337,79 @@ test('a found scene is not written back by itself: he takes up his kept pose and
     assert.equal(b.brain.info().hub, pose.hub);
     assert.deepEqual(b.reports(), [], `${pose.hub}: nothing written back`);
   }
+});
+
+test('on-demand sheets: cold-start non-core clip never draws blank, jumps wait until decoded, and pending clips stay interruptible', async () => {
+  let simNow = 1000;
+  const pool = createAtlasPool({ maxBytes: 100 * 1024 * 1024, idleMs: 60_000, now: () => simNow });
+  const pending = new Map();
+  let holdNonCore = false;
+  const sheets = createSheetCache({
+    data: WORLD,
+    atlasUrls: WORLD.atlases,
+    pool,
+    loadImage: (url, aid) => {
+      if (holdNonCore && !sheets.coreIndices.has(aid)) {
+        return new Promise(resolve => { pending.set(aid, () => resolve({ width: 512, height: 512, aid, url, close() {} })); });
+      }
+      return Promise.resolve({ width: 512, height: 512, aid, url, close() {} });
+    },
+  });
+  await sheets.preloadCore();
+  holdNonCore = true;
+
+  const brain = createDirectorBrain({ data: WORLD, now: () => simNow, seed: 7, sheets });
+  brain.resize(AREA[0], AREA[1], 150, 1);
+
+  // 1) Cold-start into kept askew hat before fs-hat sheet resolves: must fall back to core hub frame, never blank.
+  brain.restoreScene({ x: 0.5, facing: 1, hub: 'FS', hat: true, activity: { kind: 'groom', frame: 0 }, lastSolo: 'groom' });
+  brain.advance(16);
+  assert.equal(brain.info().clip, 'fs-hat');
+  const drawn = [];
+  const fakeCtx = {
+    setTransform() {}, clearRect() {}, save() {}, restore() {}, translate() {}, scale() {}, rotate() {},
+    beginPath() {}, ellipse() {}, fill() {}, stroke() {}, moveTo() {}, lineTo() {}, closePath() {},
+    bezierCurveTo() {}, fillRect() {}, strokeRect() {}, createLinearGradient: () => ({ addColorStop() {} }),
+    drawImage(img) { drawn.push(img.aid); },
+  };
+  brain.render(fakeCtx);
+  assert.ok(drawn.length >= 1, 'cold-start non-core clip still draws a fallback hub frame (no blank flash)');
+  assert.equal(drawn[0], 0, 'fallback draws from resident core atlas 0');
+
+  // Resolve fs-hat and advance until he reaches ss-groom (whose sheet is still held).
+  for (const [aid, resolve] of [...pending.entries()]) {
+    if (WORLD.atlases[aid]?.includes('fs-hat')) { pending.delete(aid); resolve(); }
+  }
+  await flush();
+  let reachedGroom = false;
+  for (let n = 0; n < 1200; n++) {
+    simNow += 16;
+    brain.advance(16);
+    if (brain.info().clip === 'ss-groom') { reachedGroom = true; break; }
+  }
+  assert.ok(reachedGroom, 'transitioned to ss-groom after fs-hat decoded');
+  assert.equal(sheets.hasClip('ss-groom'), false, 'ss-groom sheet is still held');
+
+  // 2) Give him a ball while ss-groom sheet is still pending: must interrupt cleanly and keep groom put off.
+  brain.giveBall();
+  for (let n = 0; n < 20; n++) { simNow += 16; brain.advance(16); }
+  assert.notEqual(brain.info().clip, 'ss-groom', 'interrupted pending ss-groom without wedging');
+  assert.equal(brain.sceneState().activity?.kind, 'groom', 'unfinished groom preserved as put off');
+
+  // 3) Jump onto box before jump-up sheet resolves: must hold on ST (no takeoff / no jump recorded) until decoded.
+  brain.resetScene();
+  brain.advance(16);
+  brain.giveBox();
+  for (let n = 0; n < 500; n++) { simNow += 16; brain.advance(16); }
+  assert.equal(sheets.hasClip('jump-up'), false, 'jump-up is still held');
+  assert.equal(brain.motion().jumps.length, 0, 'never took off before jump-up decoded');
+  for (const [aid, resolve] of [...pending.entries()]) { pending.delete(aid); resolve(); }
+  await flush();
+  let jumped = false;
+  for (let n = 0; n < 300; n++) {
+    simNow += 16;
+    brain.advance(16);
+    if (brain.motion().jumps.length > 0) { jumped = true; break; }
+  }
+  assert.ok(jumped, 'took off cleanly once jump-up decoded');
 });

@@ -13,7 +13,7 @@ import { GAIT, halfSteps, planRun, runTime, skidLen, skidSteps, unlike } from '.
 import { createThing } from './bring.mjs';
 import { createVisits } from './visit.mjs';
 
-export function createDirectorBrain({ data: WD, now = () => performance.now(), seed = 7, hitContext = null, reducedMotion = () => false }) {
+export function createDirectorBrain({ data: WD, now = () => performance.now(), seed = 7, hitContext = null, reducedMotion = () => false, sheets = null }) {
 const sum = (a, i0 = 0, i1) => (a || []).slice(i0, i1).reduce((p, v) => p + v, 0);
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 const REFX = WD.refx, GROUND = WD.ground, STAND_H = WD.standH;
@@ -87,9 +87,25 @@ const rr = (a, b) => a + (b - a) * rnd();
 // the draft's own stream: whether a stint drafts and for how long he studies, so everything else plays as before
 let drnd = mulberry32(seed + 0x9e37);
 
-// ---------------------------------------------------------------- atlases (the mount fills them in as they load)
-const atlases = WD.atlases.map(() => null);
-const ready = () => atlases.every(Boolean);
+// ---------------------------------------------------------------- atlases (on-demand via sheets, or filled in directly by tests)
+const atlases = sheets ? sheets.atlases : WD.atlases.map(() => null);
+const ready = () => (sheets ? sheets.ready() : atlases.every(Boolean));
+let lastDrawnFrame = null;
+let waitClipMs = 0;
+if (sheets?.addPinResolver) {
+  sheets.addPinResolver(() => {
+    const out = new Set();
+    if (typeof curFrame === 'function') {
+      const f = WD.frames[curFrame()];
+      if (f) out.add(f[6] || 0);
+    }
+    if (lastDrawnFrame !== null) {
+      const f = WD.frames[lastDrawnFrame];
+      if (f) out.add(f[6] || 0);
+    }
+    return out;
+  });
+}
 
 // ---------------------------------------------------------------- stage state
 const S = {
@@ -324,6 +340,7 @@ function joinStep() {
   return !!Q.left;
 }
 function play(name, at = 0) {
+  if (sheets && !sheets.hasClip(name)) void sheets.needClip(name);
   if (ask) {
     if (!ask.into[name]) return;
     joinShift(name); at = ask.into[name][0]; cat.ease = ask.into[name][2] ? { off: ask.into[name][2] - 1, t0: S.simT } : null; ask.left = name; ask = null;
@@ -465,12 +482,14 @@ function rebound() {
   const h = cat.hop, nx = h.phase === 'landed' && nextJump(); if (!nx) return false;
   // the bridge (jump-rebound, crouched all the way) where the pack found clean cuts at both ends: landing crouch ->
   // bridge -> the next jump's take-off crouch (12-05 hydrogen: between chained jumps he stood up for 0.17 s)
-  const A = C[h.name], B = C[jumpName(nx)];
+  const A = C[h.name], nextName = jumpName(nx), B = C[nextName];
+  if (sheets && !sheets.hasClip(nextName)) { void sheets.needClip(nextName); return false; }
   if (C[BRIDGE] && A.bridgeAt != null && B.bridgeInto != null && jumpFacing(nx) === cat.facing) {
+    if (sheets && !sheets.hasClip(BRIDGE)) { void sheets.needClip(BRIDGE); return false; }
     if (cat.i <= A.bridgeAt) return false;
     cat.hop = null; cat.bridge = { nx }; play(BRIDGE); return true;
   }
-  const r = (C[h.name].rebound || {})[jumpName(nx)]; if (!r || cat.i <= r[0] || jumpFacing(nx) !== cat.facing) return false;   // frame a has been drawn: cut on the next one
+  const r = (C[h.name].rebound || {})[nextName]; if (!r || cat.i <= r[0] || jumpFacing(nx) !== cat.facing) return false;   // frame a has been drawn: cut on the next one
   cat.hop = null; startJump(nx, r[1]); return true;
 }
 function startJump(st, at = 0) {
@@ -774,10 +793,21 @@ function move(hub) {
                return play(walkTurn ? 'ss-to-fs' : 'ss-to-st');                    // old set, the wrong way round: via the front sit
     case 'LOAF': return play('loaf-to-ss');                                        // up from a loaf (奶盖 12-02 drew loaf-to-ss)
     case 'NAP': return play('nap-to-ss');
-    case 'ST': if (st.type === 'climb') return cat.facing !== st.side ? play('ws-turn') : startClimb(st);   // the wall on the side he faces
+    case 'ST': if (st.type === 'climb') {
+                 if (cat.facing !== st.side) return play('ws-turn');
+                 const mountClip = st.down ? 'ws-to-climb-down' : 'ws-to-climb';
+                 if (sheets) {
+                   void sheets.needClip(st.down ? 'climb-down' : 'climb');
+                   if (st.to === 'bar') { void sheets.needClip('climb-to-hang'); void sheets.needClip('shimmy'); void sheets.needClip('hang-drop'); }
+                   if (!sheets.hasClip(mountClip)) { void sheets.needClip(mountClip); return hold('ST', 32); }
+                 }
+                 return startClimb(st);
+               }
                if (st.type === 'hop') {
                  if (!JUMP) return startFade(st);
                  if (jumpFacing(st) !== cat.facing) return play('ws-turn');   // face the way he leaps (or where the path ends)
+                 const jn = jumpName(st);
+                 if (sheets && !sheets.hasClip(jn)) { void sheets.needClip(jn); return hold('ST', 32); }
                  return startJump(st);
                } if (walkTurn) return play(WSET ? 'ws-turn' : DOWN); return startWalk(st);
     case 'WALK': return play('walk', WALK_ENTER);
@@ -2377,8 +2407,21 @@ function squashY() {
   const t = S.simT - cat.sq.t0; if (t > 4 * SQ_MS) { cat.sq = null; return came; }
   return came - cat.sq.a * Math.exp(-t / SQ_MS) * Math.cos(2 * Math.PI * t / SQ_TURN);
 }
+function fallbackFrame() {
+  if (lastDrawnFrame !== null && (!sheets || sheets.hasFrame(lastDrawnFrame))) return lastDrawnFrame;
+  const hubClip = C['hub-' + restHub()] || C['hub-FS'];
+  const f = hubClip?.frames?.[0];
+  return f != null && (!sheets || sheets.hasFrame(f)) ? f : null;
+}
 function drawFrameOn(g, f, x, y, facing, k) {
-  const [ax, ay, w, h, ox, oy, aid] = WD.frames[f], s = WD.scale, atlas = atlases[aid || 0]; if (!atlas) return;
+  const [ax, ay, w, h, ox, oy, aid] = WD.frames[f], s = WD.scale;
+  const atlas = sheets ? sheets.touch(aid || 0) : atlases[aid || 0];
+  if (!atlas) {
+    const fb = fallbackFrame();
+    if (fb !== null && fb !== f) drawFrameOn(g, fb, x, y, facing, k);
+    return;
+  }
+  lastDrawnFrame = f;
   const cw = w / s * k, ch = h / s * k, sy = y + (oy - GROUND) * k;
   if (facing > 0) g.drawImage(atlas, ax, ay, w, h, x + (ox - REFX) * k, sy, cw, ch);
   else { const sx = x - (ox + w / s - REFX) * k; g.save(); g.translate(sx + cw, sy); g.scale(-1, 1); g.drawImage(atlas, ax, ay, w, h, 0, 0, cw, ch); g.restore(); }
@@ -2445,7 +2488,9 @@ const q1 = v => Math.round(v * 2) / 2;
 function renderKey() {
   if (!ready() || !started) return 'waiting:' + atlases.filter(Boolean).length;
   const fade = (born, ms) => (born == null ? 1 : clamp((S.simT - born) / ms, 0, 1));
-  const parts = [curFrame(), q1(cat.fx), q1(cat.fy), cat.facing, +squashY().toFixed(2), swaying() ? +sway().turn.toFixed(3) : 0, +cat.alpha.toFixed(2), V.W, V.H, V.dpr, S.size];
+  const cf = curFrame();
+  const shownFrame = sheets && !sheets.hasFrame(cf) ? (fallbackFrame() ?? cf) : cf;
+  const parts = [shownFrame, q1(cat.fx), q1(cat.fy), cat.facing, +squashY().toFixed(2), swaying() ? +sway().turn.toFixed(3) : 0, +cat.alpha.toFixed(2), V.W, V.H, V.dpr, S.size];
   for (const P of [oldPaper, paper]) if (P) parts.push('p', q1(paperNear(P) || 0), P.side, +(P.gone != null ? 1 - fade(P.gone, PAPER_FADE_MS) : fade(P.born, PAPER_FADE_MS)).toFixed(2));
   for (const B of [oldBall, ball]) if (B) parts.push('b', q1(B.x), q1(B.h || 0), +B.rot.toFixed(2), +(B.gone != null ? 1 - fade(B.gone, BALL_FADE_MS) : fade(B.born, BALL_FADE_MS)).toFixed(2));
   if (T.box) parts.push('x', q1(T.box.x), +fade(T.box.born, BOX_FADE_MS).toFixed(2));
@@ -3005,7 +3050,34 @@ function advance(dt) {
   if (cat.fade) stepFade();
   else if (clip().kind === 'hub' && (cat.goalVer !== S.goalVer || cat.wantReact || kicked())) { cat.acc = 0; decide(clip().hub, cat.clip); }   // on the hub frame: leave at once
   cat.acc += dt; let guard = 0;
-  while (!cat.fade && cat.acc >= frameMs() && guard++ < 8) { cat.acc -= frameMs(); const was = cat.clip; onDrawing(); stepCat(); if (cat.clip !== was) cat.acc = Math.min(cat.acc, 0); }
+  while (!cat.fade && cat.acc >= frameMs() && guard++ < 8) {
+    if (sheets && !sheets.hasClip(cat.clip)) {
+      void sheets.needClip(cat.clip);
+      waitClipMs += dt;
+      if (cat.goalVer !== S.goalVer || cat.wantReact || kicked() || waitClipMs >= 3000) {
+        waitClipMs = 0;
+        if (cat.draft && cat.clip === 'fs-draft') {
+          if (!studied(cat.draft)) cutShort('draft');
+          cat.draft = null; cat.exitRun = null; decide('FS', 'exit');
+        } else if (cat.xa && cat.clip === cat.xa.name) {
+          const h = cat.xa.hub;
+          if (cat.xa.name === 'ss-groom') cutShort('groom');
+          cat.xa = null; cat.exitRun = null; decide(h, 'exit');
+        } else if (clip().kind === 'idle') {
+          cat.exitRun = null; decide(clip().hub, 'exit');
+        } else if (waitClipMs === 0 && !(cat.goalVer !== S.goalVer || cat.wantReact || kicked())) {
+          hold(restHub(), 400);
+        }
+      }
+      cat.acc = 0; break;
+    }
+    waitClipMs = 0;
+    cat.acc -= frameMs(); const was = cat.clip; onDrawing(); stepCat();
+    if (cat.clip !== was) {
+      if (sheets && !sheets.hasClip(cat.clip)) void sheets.needClip(cat.clip);
+      cat.acc = Math.min(cat.acc, 0);
+    }
+  }
   updateGlide();
   if (cat.hop && cat.hop.phase === 'air') updateAir();
   if (cat.pounce && (cat.pounce.phase === 'air' || cat.pounce.phase === 'touched')) updatePounce();
@@ -3064,6 +3136,7 @@ function lift() {
   if (plane && plane.phase === 'held') Object.assign(plane, { phase: 'caught', h: 0, pitch: 0, held: null, landedAt: -1e9 });
   if (thing && thing.held) { const at = thingAt(); Object.assign(thing, { held: false, x: roomAt(at?.x ?? cat.fx), h: at?.h ?? things.down(V.k), v: 0 }); }
   onDrawing(); offFeet();
+  if (sheets && C['hang-drop']) void sheets.needClip('hang-drop');
   S.ptr.down = null;
   return true;
 }
@@ -3081,6 +3154,7 @@ function setDown(x, y) {
   const fl = seg('floorL'), D = C['hang-drop'];
   cat.fx = clamp(x, fl.x0, fl.x1);
   goIdleAt(floorSpotNear(cat.fx));
+  if (D && sheets && !sheets.hasClip('hang-drop')) { void sheets.needClip('hang-drop'); cat.act = 'idle'; return; }
   if (!D || reduced() || fl.y - y < 0.1 * S.size) { cat.act = 'idle'; return; }
   cat.fy = y; cat.seg = null; cat.goalVer = S.goalVer;
   cat.wall = { side: 1, to: 'floorL', shimmy: 0, fetch: false, x0: cat.fx, y0: y, run: null, off: null, drop: { line: 'floorL', hand: true }, down: false };
@@ -3200,6 +3274,11 @@ function restoreScene(sc) {
   S.restore = { x: sc && isShare(sc.x) ? sc.x * V.W : V.W * START_X, facing: sc && sc.facing < 0 ? -1 : 1, hub,
     hat: !!(sc && sc.hat === true), activity: kind ? { kind, frame: Number.isInteger(K.frame) && K.frame >= 0 ? K.frame : 0 } : null };
   S.lastSolo = sc && SOLOS.has(sc.lastSolo) ? sc.lastSolo : null; S.resume = null; S.hatKept = false;
+  if (sheets) {
+    if (S.restore.hat && C['fs-hat']) void sheets.needClip('fs-hat');
+    if (kind === 'groom' && C['ss-groom']) void sheets.needClip('ss-groom');
+    if (kind === 'draft' && C['fs-draft']) void sheets.needClip('fs-draft');
+  }
   resetCat();
 }
 const SOLOS = new Set(['draft', 'groom', 'hide']);   // the card's too: 'hide' (in its box) is kept as it was

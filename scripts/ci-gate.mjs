@@ -123,6 +123,11 @@ export function buildGateSteps() {
       command: 'node --test scripts/desktop-window-consumer.test.mjs',
     },
     {
+      name: 'Living-cat engine gates',
+      lane: 'plugins-2',
+      command: chain('@clowder-ai/living-cat', ['typecheck', 'lint', 'build', 'test']),
+    },
+    {
       name: 'Companion package consumer',
       lane: 'plugins-2',
       command: chain('@clowder-ai/companion', ['build', 'test', 'lint']),

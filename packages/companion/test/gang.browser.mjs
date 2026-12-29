@@ -261,14 +261,14 @@ async function openCard(gang) {
 test('for minutes on end, in whatever they are doing: none lies on another, and each points at a head', async () => {
   const g = await openGang(ALL);
   try {
-    const seen = await g.page.evaluate(all => {
+    const seen = await g.page.evaluate(async all => {
       const R = window.__xxRoom(), lies = [], off = { director: [], yanyan: [] }, root = document.getElementById('lines');
       let frames = 0;
       // two minutes, and on till both have walked with words over them often enough: who walks when is not the same in every run
       const walked = () => Object.values(off).every(o => o.length > 20);
       for (let i = 0; i < 1500 || (!walked() && i < 15000); i++) {
         if (i % 100 === 0) all.forEach((who, n) => window.__emit({ kind: 'body-line', who, name: who, text: n === (i / 100) % 4 ? '来啦！那张图我看过了，猫爬架再往左挪一点就不挡你打字了。' : null }));
-        window.__run(80);
+        await window.__runAsync(80);
         const L = [...root.children].filter(b => !b.hidden).map(b => ({ who: b.querySelector('b').textContent, tail: parseFloat(b.style.getPropertyValue('--tail')), r: b.getBoundingClientRect() }));
         for (const a of L) for (const b of L) if (a.who < b.who && a.r.x < b.r.right && b.r.x < a.r.right && a.r.y < b.r.bottom && b.r.y < a.r.bottom) lies.push([i, a.who, b.who]);
         frames += L.length > 1;

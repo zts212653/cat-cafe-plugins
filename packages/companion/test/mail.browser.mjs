@@ -20,7 +20,7 @@ async function open() {
   }, ID[who]);
   const until = (who, test, ms = 20000) => g.page.evaluate(([id, body, most]) => {
     const is = new Function('q', 'c', `return ${body}`);
-    return window.__run(most, () => { const R = window.__xxRoom(); return is(R.mail.items.find(i => i.id === id)?.m ?? null, R.cats.find(i => i.id === id) ?? R.guests[0]); });
+    return window.__runAsync(most, () => { const R = window.__xxRoom(); return is(R.mail.items.find(i => i.id === id)?.m ?? null, R.cats.find(i => i.id === id) ?? R.guests[0]); });
   }, [ID[who], test, ms]);
   /** everybody sits still in a place of his own */
   const settle = async () => {
@@ -230,9 +230,9 @@ for (const [who, part] of [['naigai', 0.25], ['xianxian', 0.75], ['yanyan', 0.25
       // for minutes nobody sits down there again
       await g.page.mouse.move(700, 100);
       await g.emit({ kind: 'body-preferences', behaviorEnabled: true });
-      const back = await g.page.evaluate(([x0, x1]) => {
+      const back = await g.page.evaluate(async ([x0, x1]) => {
         const R = window.__xxRoom(), sat = {};
-        for (let i = 0; i < 3000; i++) { window.__run(96); for (const c of R.all) if (!c.moving && !c.fly && !c.on) { const r = c.rect(), mid = r.x + r.w / 2; if (mid > x0 && mid < x1) sat[c.id] = (sat[c.id] ?? 0) + 96; } }
+        for (let i = 0; i < 3000; i++) { await window.__runAsync(96); for (const c of R.all) if (!c.moving && !c.fly && !c.on) { const r = c.rect(), mid = r.x + r.w / 2; if (mid > x0 && mid < x1) sat[c.id] = (sat[c.id] ?? 0) + 96; } }
         return sat;
       }, [from.x - from.w / 2, from.x + from.w / 2]);
       for (const [id, ms] of Object.entries(back)) assert.ok(ms < 15000, `${id} sat there for ${ms} ms of five minutes`);

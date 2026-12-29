@@ -422,7 +422,7 @@ test('a toy while he has it in his mouth: he lets go of it there, plays, and com
 
 /** what one picture of him is made of, in order: 'thing' (what he brings you) and 'him' */
 function layers(w) {
-  const at = WORLD.atlases.indexOf('director-things.webp'), out = [];
+  const at = WORLD.props.letter.tile[4], out = [];
   const g = new Proxy({}, { get: (_, name) => (name === 'drawImage' ? image => out.push(image.index === at ? 'thing' : 'him') : () => ({ addColorStop() {} })), set: () => true });
   w.engine.draw(g); return out;
 }
