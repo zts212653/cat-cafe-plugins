@@ -7,20 +7,22 @@ import { parseArgs } from 'node:util';
 import { parse as parseYaml } from 'yaml';
 
 import {
+  DEFAULT_UNPUBLISHED_PLUGIN_PATHS,
   compareSemVer,
-  createPluginPackagedFileMatcher,
   discoverEligiblePlugins,
   isExcludedPluginDirectory,
   isPackagedPluginFile,
   isSupportedHostContractVersion,
   isValidSemVer,
-  loadPluginPackagedFileMatcherAtCommit,
+  loadUnpublishedPluginPathsAtCommit,
+  validateUnpublishedPluginPaths,
 } from './release-catalog.mjs';
 
 export {
-  createPluginPackagedFileMatcher,
+  DEFAULT_UNPUBLISHED_PLUGIN_PATHS,
   isPackagedPluginFile,
-  loadPluginPackagedFileMatcherAtCommit,
+  loadUnpublishedPluginPathsAtCommit,
+  validateUnpublishedPluginPaths,
 };
 
 const defaultRepoRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -69,7 +71,7 @@ export function findUnbumpedChangedPlugins({
   eligiblePlugins,
   changedFiles,
   readBaseVersion,
-  isPackagedFile = (dir, relPath) => isPackagedPluginFile(dir, relPath),
+  unpublishedPathsByPlugin = DEFAULT_UNPUBLISHED_PLUGIN_PATHS,
 }) {
   const eligibleByDir = new Map(eligiblePlugins.map((plugin) => [plugin.dir, plugin]));
   const packagedByDir = new Map();
@@ -83,7 +85,7 @@ export function findUnbumpedChangedPlugins({
     const dir = rest.slice(0, slashIndex);
     const relPath = rest.slice(slashIndex + 1);
     if (!eligibleByDir.has(dir)) continue;
-    if (!isPackagedFile(dir, relPath)) continue;
+    if (!isPackagedPluginFile(dir, relPath, unpublishedPathsByPlugin)) continue;
 
     let list = packagedByDir.get(dir);
     if (!list) {
@@ -240,26 +242,13 @@ export async function checkPluginVersionBumps({
     return typeof basePkg.version === 'string' ? basePkg.version : null;
   };
 
-  const matcherCache = new Map();
-  const isPackagedFile = (dir, relPath) => {
-    let matcher = matcherCache.get(dir);
-    if (!matcher) {
-      const baseMatcher = loadPluginPackagedFileMatcherAtCommit(repoRoot, dir, mergeBase);
-      const headMatcher = loadPluginPackagedFileMatcherAtCommit(repoRoot, dir, headSha);
-      matcher = (pathInPkg) => {
-        if (!baseMatcher && !headMatcher) return isPackagedPluginFile(dir, pathInPkg);
-        return Boolean(baseMatcher?.(pathInPkg) || headMatcher?.(pathInPkg));
-      };
-      matcherCache.set(dir, matcher);
-    }
-    return isPackagedPluginFile(dir, relPath, matcher);
-  };
+  const unpublishedPathsByPlugin = loadUnpublishedPluginPathsAtCommit(repoRoot, headSha);
 
   const violations = findUnbumpedChangedPlugins({
     eligiblePlugins,
     changedFiles,
     readBaseVersion,
-    isPackagedFile,
+    unpublishedPathsByPlugin,
   });
 
   return { baseSha, headSha, mergeBase, changedFiles, violations };

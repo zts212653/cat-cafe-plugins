@@ -13,7 +13,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { parse as parseYaml } from 'yaml';
@@ -46,559 +46,106 @@ const SOURCE_DIRECTORY_PATTERN = /^packages\/[a-z0-9-]+$/u;
 const SHA1_HEX_PATTERN = /^[0-9a-f]{40}$/u;
 const EXCLUDED_PACKAGED_DIR_NAMES = new Set(['test', 'tests', '__tests__']);
 const EXCLUDED_PACKAGED_FILE_PATTERN = /^.+\.(?:test|spec)\..+$/u;
-const SCRIPT_SOURCE_EXTENSIONS = ['.mjs', '.js', '.cjs', '.ts', '.mts', '.tsx', '.json'];
-const KNOWN_FILE_EXT_PATTERN = /\.(?:[cm]?[jt]sx?|json|html|css|txt|ya?ml|svg|png|webp)$/iu;
-const KNOWN_BUILD_COMMANDS = new Set(['pnpm', 'npm', 'tsc', 'node', 'tsx', 'rm', 'mkdir', 'cp']);
+const UNPUBLISHED_PATHS_FILENAME = 'scripts/release-catalog-unpublished.json';
+const NEVER_EXCLUDABLE_FILES = new Set([
+  'package.json',
+  'plugin.yaml',
+  'npm-shrinkwrap.json',
+  '.npmignore',
+]);
 
 function normalizePackageRelPath(relativePath) {
   if (typeof relativePath !== 'string') return '';
-  return relativePath.replaceAll('\\', '/').replace(/^\.\//u, '').replace(/^\/+/u, '');
+  return relativePath.replaceAll('\\', '/').replace(/^\.\//u, '');
 }
 
-function isExcludedTestPath(normalizedPath) {
-  if (!normalizedPath) return true;
-  const segments = normalizedPath.split('/').filter(Boolean);
-  if (segments.length === 0) return true;
-  const directories = segments.slice(0, -1);
-  const fileName = segments.at(-1) ?? '';
-  if (directories.some((segment) => EXCLUDED_PACKAGED_DIR_NAMES.has(segment))) return true;
-  if (EXCLUDED_PACKAGED_FILE_PATTERN.test(fileName)) return true;
-  return false;
+export function validateUnpublishedPluginPaths(raw) {
+  assert.ok(raw && typeof raw === 'object' && !Array.isArray(raw), 'unpublished paths must be an object');
+  const normalized = {};
+  for (const [pluginDir, entries] of Object.entries(raw)) {
+    assert.match(pluginDir, /^[a-z0-9-]+$/u, `Invalid plugin directory in unpublished paths: ${pluginDir}`);
+    assert.ok(Array.isArray(entries), `unpublished paths for ${pluginDir} must be an array`);
+    const cleaned = [];
+    for (const entry of entries) {
+      assert.equal(typeof entry, 'string', `unpublished path entry for ${pluginDir} must be a string`);
+      assert.ok(
+        entry.length > 0 && !entry.startsWith('/') && !entry.includes('\\'),
+        `Invalid unpublished path: ${entry}`,
+      );
+      assert.ok(!/[*?[\]]/u.test(entry), `Wildcards are not allowed in unpublished paths: ${entry}`);
+      const bare = entry.replace(/\/+$/u, '');
+      const segments = bare.split('/');
+      assert.ok(
+        segments.length > 0 && segments.every((seg) => seg.length > 0 && seg !== '.' && seg !== '..'),
+        `Invalid unpublished path segments: ${entry}`,
+      );
+      assert.ok(!NEVER_EXCLUDABLE_FILES.has(bare), `Cannot exclude required package file: ${entry}`);
+      cleaned.push(entry.endsWith('/') ? `${bare}/` : bare);
+    }
+    normalized[pluginDir] = cleaned;
+  }
+  return normalized;
 }
 
-function globToRegExp(pattern) {
-  let re = '^';
-  for (let i = 0; i < pattern.length; i += 1) {
-    const ch = pattern[i];
-    if (ch === '*' && pattern[i + 1] === '*') {
-      if (pattern[i + 2] === '/') {
-        re += '(?:.*/)?';
-        i += 2;
-      } else {
-        re += '.*';
-        i += 1;
-      }
-    } else if (ch === '*') {
-      re += '[^/]*';
-    } else if (ch === '?') {
-      re += '[^/]';
-    } else if ('\\^$.|+()[]{}'.includes(ch)) {
-      re += `\\${ch}`;
-    } else {
-      re += ch;
-    }
-  }
-  return new RegExp(`${re}$`, 'u');
-}
+export const DEFAULT_UNPUBLISHED_PLUGIN_PATHS = validateUnpublishedPluginPaths(
+  JSON.parse(readFileSync(join(defaultRepoRoot, UNPUBLISHED_PATHS_FILENAME), 'utf8')),
+);
 
-function matchesPackagePattern(normalizedPath, rawPattern) {
-  const pattern = normalizePackageRelPath(rawPattern).replace(/\/+$/u, '');
-  if (!pattern) return false;
-  if (!/[*?[\]]/u.test(pattern)) {
-    return normalizedPath === pattern || normalizedPath.startsWith(`${pattern}/`);
-  }
-  return globToRegExp(pattern).test(normalizedPath) || globToRegExp(`${pattern}/**`).test(normalizedPath);
-}
-
-function isDirectPublishMember(pkg, normalizedPath) {
-  if (
-    normalizedPath === 'package.json' ||
-    normalizedPath === 'npm-shrinkwrap.json' ||
-    normalizedPath === '.npmignore'
-  ) {
-    return true;
-  }
-  if (
-    !normalizedPath.includes('/') &&
-    (/^readme(?:\..+)?$/iu.test(normalizedPath) || /^licen[cs]e(?:\..+)?$/iu.test(normalizedPath))
-  ) {
-    return true;
-  }
-  if (typeof pkg?.main === 'string') {
-    const mainPath = normalizePackageRelPath(pkg.main);
-    if (mainPath && normalizedPath === mainPath) return true;
-  }
-  if (typeof pkg?.bin === 'string') {
-    const binPath = normalizePackageRelPath(pkg.bin);
-    if (binPath && normalizedPath === binPath) return true;
-  } else if (pkg?.bin && typeof pkg.bin === 'object') {
-    for (const target of Object.values(pkg.bin)) {
-      if (typeof target === 'string') {
-        const binPath = normalizePackageRelPath(target);
-        if (binPath && normalizedPath === binPath) return true;
-      }
-    }
-  }
-  if (!Array.isArray(pkg?.files)) {
-    // Without an explicit `files` field, npm packs the whole package directory.
-    return true;
-  }
-  let matched = false;
-  for (const entry of pkg.files) {
-    if (typeof entry !== 'string') continue;
-    const trimmed = entry.trim();
-    if (!trimmed) continue;
-    if (trimmed.startsWith('!')) {
-      if (matchesPackagePattern(normalizedPath, trimmed.slice(1))) matched = false;
-    } else if (matchesPackagePattern(normalizedPath, trimmed)) {
-      matched = true;
-    }
-  }
-  return matched;
-}
-
-function stripComments(source, quoteChars) {
-  let out = '';
-  let quote = null;
-  let escaped = false;
-  for (let i = 0; i < source.length; i += 1) {
-    const ch = source[i];
-    const next = source[i + 1];
-    if (quote) {
-      out += ch;
-      if (escaped) escaped = false;
-      else if (ch === '\\') escaped = true;
-      else if (ch === quote) quote = null;
-    } else if (quoteChars.includes(ch)) {
-      quote = ch;
-      out += ch;
-    } else if (ch === '/' && next === '/') {
-      while (i < source.length && source[i] !== '\n') i += 1;
-      out += '\n';
-    } else if (ch === '/' && next === '*') {
-      i += 2;
-      while (i < source.length && !(source[i] === '*' && source[i + 1] === '/')) i += 1;
-      i += 1;
-    } else {
-      out += ch;
-    }
-  }
-  return out;
-}
-
-function stripJsonComments(source) {
-  return stripComments(source, '"').replace(/,\s*([}\]])/gu, '$1');
-}
-
-function stripJsComments(source) {
-  return stripComments(source, '"\'`');
-}
-
-function extractBuildScriptReferences(code) {
-  const cleaned = stripJsComments(code);
-  const refs = new Set();
-
-  // 1. Relative ES module / CommonJS specifiers
-  for (const match of cleaned.matchAll(/(?:from|import|require)\s*\(?\s*['"]([^'"\r\n]+)['"]/gu)) {
-    const spec = match[1].trim();
-    if (spec.startsWith('./') || spec.startsWith('../')) refs.add(spec);
-  }
-
-  // 2. Path helper calls: join(...), resolve(...), new URL(...) (single- or multi-line)
-  for (const match of cleaned.matchAll(/(?:join|resolve|URL)\s*\(([^()]{1,240})\)/gu)) {
-    const argsText = match[1];
-    const segs = [];
-    for (const argMatch of argsText.matchAll(/['"]([^'"\r\n]{1,160})['"]/gu)) {
-      const seg = argMatch[1].trim();
-      if (!seg) continue;
-      refs.add(seg);
-      segs.push(seg.replace(/^\/+|\/+$/gu, ''));
-    }
-    if (segs.length >= 2) {
-      for (let start = 0; start < segs.length; start += 1) {
-        let combined = segs[start];
-        for (let end = start + 1; end < segs.length; end += 1) {
-          combined = `${combined}/${segs[end]}`;
-          refs.add(combined);
-        }
-      }
-    }
-  }
-
-  // 3. Explicit path-like literals (containing '/' or a known file extension),
-  //    plus static directory prefixes before `${...}` inside template literals.
-  for (const match of cleaned.matchAll(/['"`]([^'"`\r\n${}]{1,160})['"`]/gu)) {
-    const lit = match[1].trim();
-    if (!lit || lit.includes('://')) continue;
-    if (lit.includes('/') || KNOWN_FILE_EXT_PATTERN.test(lit)) {
-      refs.add(lit);
-    }
-  }
-  for (const match of cleaned.matchAll(/`([^`\r\n${}]{1,160})\$\{/gu)) {
-    const prefix = match[1].trim().replace(/\/+$/u, '');
-    if (prefix && !prefix.includes('://')) {
-      refs.add(prefix);
-    }
-  }
-
-  return [...refs];
-}
-
-function resolveCandidateFile(candidate, fileSet) {
-  if (fileSet.has(candidate)) return candidate;
-  for (const ext of SCRIPT_SOURCE_EXTENSIONS) {
-    if (fileSet.has(`${candidate}${ext}`)) return `${candidate}${ext}`;
-  }
-  return null;
-}
-
-function collectBuildInputs(pkg, { files = [], readFile = () => null }) {
-  const scripts = pkg?.scripts && typeof pkg.scripts === 'object' ? pkg.scripts : {};
-  const entryScript = selectBuildScript(scripts);
-  const tsFiles = new Set();
-  const tsPrefixes = new Set();
-  const tsGlobs = [];
-  const tsExcludedGlobs = [];
-  const scriptFiles = new Set();
-  const scriptPrefixes = new Set();
-  let opaqueBuild = false;
-
-  if (!entryScript) {
-    return { tsFiles, tsPrefixes, tsGlobs, tsExcludedGlobs, scriptFiles, scriptPrefixes, opaqueBuild };
-  }
-
-  const normalizedFiles = files.map(normalizePackageRelPath).filter(Boolean);
-  const fileSet = new Set(normalizedFiles);
-  const dirSet = new Set();
-  for (const filePath of normalizedFiles) {
-    const parts = filePath.split('/');
-    for (let i = 1; i < parts.length; i += 1) {
-      dirSet.add(parts.slice(0, i).join('/'));
-    }
-  }
-
-  const visitedScriptNames = new Set();
-  const scriptNameQueue = [entryScript];
-  if (typeof scripts.prepack === 'string') scriptNameQueue.push('prepack');
-
-  const localBuildScripts = new Set();
-  const tsconfigs = new Set();
-
-  while (scriptNameQueue.length > 0) {
-    const name = scriptNameQueue.shift();
-    if (visitedScriptNames.has(name)) continue;
-    visitedScriptNames.add(name);
-    const command = scripts[name];
-    if (typeof command !== 'string') continue;
-
-    for (const part of command.split(/&&|\|\||;/u)) {
-      const tokens = part.trim().split(/\s+/u).filter(Boolean);
-      if (tokens.length === 0) continue;
-
-      const bin = tokens[0];
-      if (!KNOWN_BUILD_COMMANDS.has(bin)) {
-        opaqueBuild = true;
-        continue;
-      }
-
-      if ((bin === 'pnpm' || bin === 'npm') && !tokens.includes('--filter')) {
-        const sub = tokens[1] === 'run' ? tokens[2] : bin === 'pnpm' ? tokens[1] : null;
-        if (sub && sub !== 'clean' && typeof scripts[sub] === 'string') {
-          scriptNameQueue.push(sub);
-        }
-        continue;
-      }
-
-      if (bin === 'tsc') {
-        const projectIndex = tokens.findIndex((token) => token === '-p' || token === '--project');
-        const cfg =
-          projectIndex >= 0 && tokens[projectIndex + 1]
-            ? normalizePackageRelPath(tokens[projectIndex + 1])
-            : 'tsconfig.json';
-        if (cfg) tsconfigs.add(cfg);
-        continue;
-      }
-
-      if (bin === 'node' || bin === 'tsx') {
-        let skipNext = false;
-        let checkOnly = false;
-        for (let i = 1; i < tokens.length; i += 1) {
-          const token = tokens[i];
-          if (skipNext) {
-            skipNext = false;
-            continue;
-          }
-          if (token === '--check' || token === '-c') {
-            checkOnly = true;
-            continue;
-          }
-          if (token === '--import' || token === '-r' || token === '--require' || token === '--loader') {
-            skipNext = true;
-            continue;
-          }
-          if (token.startsWith('-')) continue;
-          const normalized = normalizePackageRelPath(token);
-          if (!checkOnly && normalized && !normalized.startsWith('../')) {
-            localBuildScripts.add(normalized);
-          }
-          break;
-        }
-      }
-    }
-  }
-
-  // Trace each tsc config and its local extends chain.
-  for (const rootConfig of tsconfigs) {
-    const chain = [];
-    const seen = new Set();
-    let current = rootConfig;
-    while (current && !seen.has(current)) {
-      seen.add(current);
-      tsFiles.add(current);
-      const raw = readFile(current);
-      if (typeof raw !== 'string') {
-        opaqueBuild = true;
-        break;
-      }
-      let parsed;
-      try {
-        parsed = JSON.parse(stripJsonComments(raw));
-      } catch {
-        opaqueBuild = true;
-        break;
-      }
-      chain.push({ cfgPath: current, parsed });
-      if (typeof parsed.extends === 'string' && !parsed.extends.startsWith('..')) {
-        const extBase = posix.normalize(posix.join(posix.dirname(current), parsed.extends));
-        if (!extBase.startsWith('..')) {
-          current = extBase.endsWith('.json') ? extBase : `${extBase}.json`;
-        } else {
-          current = null;
-        }
-      } else {
-        current = null;
-      }
-    }
-
-    const effectiveInclude = chain.find((item) => Array.isArray(item.parsed.include))?.parsed.include;
-    const effectiveFiles = chain.find((item) => Array.isArray(item.parsed.files))?.parsed.files;
-    const effectiveExclude = chain.find((item) => Array.isArray(item.parsed.exclude))?.parsed.exclude;
-    const effectiveRootDir = chain.find(
-      (item) => typeof item.parsed.compilerOptions?.rootDir === 'string',
-    )?.parsed.compilerOptions.rootDir;
-
-    if (Array.isArray(effectiveExclude)) {
-      for (const pattern of effectiveExclude) {
-        if (typeof pattern === 'string' && pattern.trim()) tsExcludedGlobs.push(pattern.trim());
-      }
-    }
-    if (Array.isArray(effectiveInclude)) {
-      for (const pattern of effectiveInclude) {
-        if (typeof pattern !== 'string' || !pattern.trim()) continue;
-        tsGlobs.push(pattern.trim());
-        const firstSeg = normalizePackageRelPath(pattern).split('/')[0];
-        if (firstSeg && !/[*?[\]]/u.test(firstSeg) && !EXCLUDED_PACKAGED_DIR_NAMES.has(firstSeg)) {
-          tsPrefixes.add(firstSeg);
-        }
-      }
-    }
-    if (Array.isArray(effectiveFiles)) {
-      for (const entry of effectiveFiles) {
-        const norm = normalizePackageRelPath(entry);
-        if (norm) tsFiles.add(norm);
-      }
-    }
-    if (typeof effectiveRootDir === 'string') {
-      const normRoot = normalizePackageRelPath(effectiveRootDir).replace(/\/+$/u, '');
-      if (normRoot && normRoot !== '.') tsPrefixes.add(normRoot);
-    }
-    if (!effectiveInclude && !effectiveFiles && (!effectiveRootDir || effectiveRootDir === '.')) {
-      tsGlobs.push('**/*.ts', '**/*.tsx', '**/*.mts', '**/*.cts');
-    }
-  }
-
-  const addSourceDirOf = (filePath) => {
-    const parent = posix.dirname(filePath);
-    if (
-      parent &&
-      parent !== '.' &&
-      parent !== 'scripts' &&
-      !parent.startsWith('scripts/') &&
-      !EXCLUDED_PACKAGED_DIR_NAMES.has(parent.split('/')[0])
-    ) {
-      scriptPrefixes.add(parent);
-    }
-  };
-
-  // Transitively trace local build scripts and their referenced source/asset directories.
-  const seenScripts = new Set();
-  const scriptQueue = [...localBuildScripts];
-  while (scriptQueue.length > 0) {
-    const scriptPath = scriptQueue.shift();
-    if (seenScripts.has(scriptPath)) continue;
-    seenScripts.add(scriptPath);
-    scriptFiles.add(scriptPath);
-
-    const scriptDir = posix.dirname(scriptPath);
-    if (scriptDir.endsWith('/scripts')) {
-      const subRoot = scriptDir.slice(0, -'/scripts'.length);
-      if (subRoot) scriptPrefixes.add(subRoot);
-    }
-
-    const code = readFile(scriptPath);
-    if (typeof code !== 'string') {
-      opaqueBuild = true;
-      continue;
-    }
-
-    for (const rawRef of extractBuildScriptReferences(code)) {
-      const trimmed = rawRef.replace(/\/+$/u, '');
-      if (!trimmed) continue;
-
-      const candidates = [];
-      if (trimmed.startsWith('./') || trimmed.startsWith('../')) {
-        const resolved = posix.normalize(posix.join(scriptDir, trimmed));
-        if (!resolved.startsWith('..') && resolved !== '.') candidates.push(resolved);
-      } else {
-        const norm = normalizePackageRelPath(trimmed);
-        if (norm) {
-          const relToScript = posix.normalize(posix.join(scriptDir, norm));
-          if (!relToScript.startsWith('..') && relToScript !== '.') candidates.push(relToScript);
-          candidates.push(norm);
-        }
-      }
-
-      for (const candidate of candidates) {
-        const matchedFile = resolveCandidateFile(candidate, fileSet);
-        if (matchedFile) {
-          if (/\.[cm]?[jt]s$/iu.test(matchedFile) && (matchedFile.startsWith('scripts/') || trimmed.startsWith('./') || trimmed.startsWith('../'))) {
-            scriptQueue.push(matchedFile);
-          } else {
-            scriptFiles.add(matchedFile);
-          }
-          addSourceDirOf(matchedFile);
-          break;
-        }
-        if (
-          dirSet.has(candidate) &&
-          candidate !== 'scripts' &&
-          !EXCLUDED_PACKAGED_DIR_NAMES.has(candidate.split('/')[0])
-        ) {
-          scriptPrefixes.add(candidate);
-          break;
-        }
-        const parentDir = posix.dirname(candidate);
-        if (
-          parentDir &&
-          parentDir !== '.' &&
-          parentDir !== 'scripts' &&
-          !parentDir.startsWith('scripts/') &&
-          !EXCLUDED_PACKAGED_DIR_NAMES.has(parentDir.split('/')[0]) &&
-          dirSet.has(parentDir)
-        ) {
-          scriptPrefixes.add(parentDir);
-          break;
-        }
-      }
-    }
-  }
-
-  return { tsFiles, tsPrefixes, tsGlobs, tsExcludedGlobs, scriptFiles, scriptPrefixes, opaqueBuild };
-}
-
-/**
- * Builds a matcher for files under `packages/<dir>/` that affect the published
- * tarball, grounded in `package.json#files` (+ npm always-included rules) and
- * the package's build script / tsconfig inputs.
- */
-export function createPluginPackagedFileMatcher({ pkg, files = [], readFile = () => null } = {}) {
-  const build = collectBuildInputs(pkg, { files, readFile });
-  const scriptPrefixes = [...build.scriptPrefixes];
-  const tsPrefixes = [...build.tsPrefixes];
-
-  return function matchesPackagedPluginFile(relativePath) {
-    const normalized = normalizePackageRelPath(relativePath);
-    if (isExcludedTestPath(normalized)) return false;
-    if (isDirectPublishMember(pkg, normalized)) return true;
-    if (build.opaqueBuild) return true;
-    if (build.scriptFiles.has(normalized)) return true;
-    if (scriptPrefixes.some((prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`))) {
-      return true;
-    }
-    if (build.tsFiles.has(normalized)) return true;
-    if (build.tsExcludedGlobs.some((pattern) => matchesPackagePattern(normalized, pattern))) {
-      return false;
-    }
-    if (tsPrefixes.some((prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`))) {
-      return true;
-    }
-    if (build.tsGlobs.some((pattern) => matchesPackagePattern(normalized, pattern))) {
-      return true;
-    }
-    return false;
-  };
-}
-
-/**
- * Loads a commit-accurate packaged-file matcher for `packages/<dir>` from git.
- * Returns null if `packages/<dir>/package.json` does not exist at `commitSha`.
- */
-export function loadPluginPackagedFileMatcherAtCommit(repoRoot, dir, commitSha) {
-  const pkgResult = spawnSync('git', ['show', `${commitSha}:packages/${dir}/package.json`], {
+export function loadUnpublishedPluginPathsAtCommit(repoRoot, commitSha) {
+  const show = spawnSync('git', ['show', `${commitSha}:${UNPUBLISHED_PATHS_FILENAME}`], {
     cwd: repoRoot,
     encoding: 'utf8',
-    maxBuffer: 16 * 1024 * 1024,
+    maxBuffer: 4 * 1024 * 1024,
   });
-  if (pkgResult.status !== 0) return null;
+  if (show.status === 0) {
+    return validateUnpublishedPluginPaths(JSON.parse(show.stdout));
+  }
+  const localPath = join(repoRoot, UNPUBLISHED_PATHS_FILENAME);
+  if (existsSync(localPath)) {
+    return validateUnpublishedPluginPaths(JSON.parse(readFileSync(localPath, 'utf8')));
+  }
+  return {};
+}
 
-  const pkg = JSON.parse(pkgResult.stdout);
-  const treeResult = spawnSync(
-    'git',
-    ['ls-tree', '-r', '--name-only', '-z', commitSha, '--', `packages/${dir}`],
-    {
-      cwd: repoRoot,
-      encoding: 'utf8',
-      maxBuffer: 64 * 1024 * 1024,
-    },
-  );
-  const prefix = `packages/${dir}/`;
-  const files =
-    treeResult.status === 0
-      ? treeResult.stdout
-          .split('\0')
-          .filter(Boolean)
-          .map((entry) => entry.replaceAll('\\', '/'))
-          .filter((entry) => entry.startsWith(prefix))
-          .map((entry) => entry.slice(prefix.length))
-      : [];
-
-  const fileCache = new Map();
-  const readFileAtCommit = (relPath) => {
-    const normalized = normalizePackageRelPath(relPath);
-    if (fileCache.has(normalized)) return fileCache.get(normalized);
-    const showResult = spawnSync('git', ['show', `${commitSha}:packages/${dir}/${normalized}`], {
-      cwd: repoRoot,
-      encoding: 'utf8',
-      maxBuffer: 16 * 1024 * 1024,
-    });
-    const value = showResult.status === 0 ? showResult.stdout : null;
-    fileCache.set(normalized, value);
-    return value;
-  };
-
-  return createPluginPackagedFileMatcher({ pkg, files, readFile: readFileAtCommit });
+function matchesUnpublishedEntry(normalizedPath, entry) {
+  if (entry.endsWith('/')) {
+    const dirPrefix = entry.slice(0, -1);
+    return normalizedPath === dirPrefix || normalizedPath.startsWith(entry);
+  }
+  return normalizedPath === entry;
 }
 
 /**
  * Returns true if a file under `packages/<pluginDir>/<relativePath>` should be
  * treated as affecting the published package archive.
  *
- * Single source of truth shared by PR version-bump checks and Release Catalog
- * drift detection. When given a matcher (from `createPluginPackagedFileMatcher`
- * / `loadPluginPackagedFileMatcherAtCommit`) or package context, classifies
- * directly from `package.json#files` (+ npm pack rules) and build-script inputs.
- * Without package metadata, fails safe (excludes only test dirs/files).
+ * Fail-closed single source of truth shared by PR version-bump checks and
+ * Release Catalog drift detection: everything counts as packaged EXCEPT
+ * universal test paths (`test/`, `tests/`, `__tests__/`, `*.test.*`, `*.spec.*`),
+ * `.gitignore`, and explicit entries declared in `scripts/release-catalog-unpublished.json`.
  */
-export function isPackagedPluginFile(pluginDir, relativePath, matcherOrContext) {
-  void pluginDir;
+export function isPackagedPluginFile(
+  pluginDir,
+  relativePath,
+  unpublishedPathsByPlugin = DEFAULT_UNPUBLISHED_PLUGIN_PATHS,
+) {
   const normalized = normalizePackageRelPath(relativePath);
-  if (isExcludedTestPath(normalized)) return false;
-  if (typeof matcherOrContext === 'function') {
-    return Boolean(matcherOrContext(normalized));
+  if (!normalized) return false;
+  const segments = normalized.split('/').filter(Boolean);
+  if (segments.length === 0) return false;
+
+  const directories = segments.slice(0, -1);
+  const fileName = segments.at(-1) ?? '';
+
+  if (directories.some((segment) => EXCLUDED_PACKAGED_DIR_NAMES.has(segment))) return false;
+  if (EXCLUDED_PACKAGED_FILE_PATTERN.test(fileName)) return false;
+  if (fileName === '.gitignore') return false;
+
+  const entries = unpublishedPathsByPlugin?.[pluginDir];
+  if (Array.isArray(entries) && entries.some((entry) => matchesUnpublishedEntry(normalized, entry))) {
+    return false;
   }
-  if (matcherOrContext && typeof matcherOrContext === 'object') {
-    return createPluginPackagedFileMatcher(matcherOrContext)(normalized);
-  }
+
   return true;
 }
 
@@ -1048,6 +595,7 @@ export function detectUnchangedPluginDrift({
   head = 'HEAD',
 }) {
   const headSha = run('git', ['rev-parse', '--verify', `${head}^{commit}`], repoRoot).trim();
+  const unpublishedPathsByPlugin = loadUnpublishedPluginPathsAtCommit(repoRoot, headSha);
   const existingById = new Map((baselineCatalog?.plugins ?? []).map((entry) => [entry.pluginId, entry]));
   const drifted = [];
 
@@ -1080,20 +628,13 @@ export function detectUnchangedPluginDrift({
     const changedPaths = diffOutput.split('\0').filter(Boolean);
     if (changedPaths.length === 0) continue;
 
-    const baseMatcher = loadPluginPackagedFileMatcherAtCommit(repoRoot, plugin.dir, tagSha);
-    const headMatcher = loadPluginPackagedFileMatcherAtCommit(repoRoot, plugin.dir, headSha);
-    const matchesEither = (relPath) => {
-      if (!baseMatcher && !headMatcher) return isPackagedPluginFile(plugin.dir, relPath);
-      return Boolean(baseMatcher?.(relPath) || headMatcher?.(relPath));
-    };
-
     const prefix = `packages/${plugin.dir}/`;
     const packagedFiles = [];
     for (const rawPath of changedPaths) {
       const normalized = rawPath.replaceAll('\\', '/');
       if (!normalized.startsWith(prefix)) continue;
       const relPath = normalized.slice(prefix.length);
-      if (isPackagedPluginFile(plugin.dir, relPath, matchesEither)) {
+      if (isPackagedPluginFile(plugin.dir, relPath, unpublishedPathsByPlugin)) {
         packagedFiles.push(normalized);
       }
     }

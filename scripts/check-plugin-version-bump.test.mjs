@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,12 +8,12 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import {
+  DEFAULT_UNPUBLISHED_PLUGIN_PATHS,
   checkPluginVersionBumps,
-  createPluginPackagedFileMatcher,
   findUnbumpedChangedPlugins,
   formatUnbumpedPluginsError,
   isPackagedPluginFile,
-  loadPluginPackagedFileMatcherAtCommit,
+  validateUnpublishedPluginPaths,
 } from './check-plugin-version-bump.mjs';
 import { ownPublishMembers } from './own-publish-members.mjs';
 
@@ -25,18 +26,7 @@ function git(args, cwd) {
   return result.stdout.trim();
 }
 
-async function writePlugin(
-  repoDir,
-  dir,
-  {
-    pluginId,
-    version,
-    contractVersion = '0.1.0',
-    files,
-    scripts,
-    extraFiles = {},
-  },
-) {
+async function writePlugin(repoDir, dir, { pluginId, version, contractVersion = '0.1.0', extraFiles = {} }) {
   const pkgDir = join(repoDir, 'packages', dir);
   await mkdir(join(pkgDir, 'src'), { recursive: true });
   await writeFile(
@@ -47,8 +37,7 @@ async function writePlugin(
         version,
         type: 'module',
         main: './dist/index.js',
-        ...(files !== undefined ? { files } : {}),
-        ...(scripts !== undefined ? { scripts } : {}),
+        files: ['dist', 'plugin.yaml', 'README.md', 'assets'],
       },
       null,
       2,
@@ -86,133 +75,73 @@ async function initTempRepo(t) {
 
 const passThroughValidateManifest = (raw) => ({ valid: true, manifest: raw, errors: [] });
 
-test('createPluginPackagedFileMatcher classifies files from package.json files + build inputs', () => {
-  const virtualFiles = {
-    'tsconfig.json': JSON.stringify({ include: ['src/**/*.ts', 'test/**/*.ts'] }),
-    'scripts/build.mjs': [
-      "import { helper } from './build-helper.mjs';",
-      "const entry = new URL('src/index.ts', root);",
-      'void helper; void entry;',
-    ].join('\n'),
-    'scripts/build-helper.mjs': 'export const helper = true;\n',
-    'scripts/sync-shell-copy.mjs': '// iOS-only copy generator\n',
-    'scripts/sync-shell-copy.d.mts': 'export {};\n',
-    'ios/CatCafe/AppModel.swift': 'struct AppModel {}\n',
-    'protocol/PROTOCOL.md': '# Protocol\n',
-    'assets/icon.svg': '<svg/>\n',
-    'src/model/messages.ts': 'export const m = 1;\n',
-    'src/test-utils.ts': 'export const u = 1;\n',
-    'src/testing/helper.ts': 'export const h = 1;\n',
-    'src/contest.ts': 'export const c = 1;\n',
-    'test/basic.test.ts': 'export const t = 1;\n',
-    'tsconfig.test.json': '{}\n',
-    '.gitignore': 'dist/\n',
-  };
-  const pkg = {
-    name: '@clowder-ai/mobile-gateway',
-    version: '0.1.0-alpha.2',
-    main: './dist/index.js',
-    files: ['dist', 'plugin.yaml', 'README.md', 'README.en.md', 'npm-shrinkwrap.json', 'assets', '!assets/raw/**'],
-    scripts: {
-      build: 'tsc -p tsconfig.json --noEmit && node scripts/build.mjs',
-      prepack: 'pnpm build',
-    },
-  };
-  const matcher = createPluginPackagedFileMatcher({
-    pkg,
-    files: Object.keys(virtualFiles),
-    readFile: (relPath) => virtualFiles[relPath] ?? null,
-  });
+test('isPackagedPluginFile fails closed: excludes only tests, .gitignore, and declared unpublished paths', () => {
+  // Always excluded test directories, test/spec files, and .gitignore
+  assert.equal(isPackagedPluginFile('companion', 'test/gang.browser.mjs'), false);
+  assert.equal(isPackagedPluginFile('companion', 'tests/integration/walk.ts'), false);
+  assert.equal(isPackagedPluginFile('companion', 'src/__tests__/foo.ts'), false);
+  assert.equal(isPackagedPluginFile('companion', 'src/test/fixture.json'), false);
+  assert.equal(isPackagedPluginFile('github-operations', 'src/notification-filter.test.ts'), false);
+  assert.equal(isPackagedPluginFile('github-operations', 'src/notification-filter.spec.mjs'), false);
+  assert.equal(isPackagedPluginFile('cat-friends', 'page/main.test.browser.ts'), false);
+  assert.equal(isPackagedPluginFile('mobile-gateway', 'tsconfig.test.json'), false);
+  assert.equal(isPackagedPluginFile('mobile-gateway', '.gitignore'), false);
 
-  // Always excluded test directories and test/spec files
-  assert.equal(isPackagedPluginFile('mobile-gateway', 'test/basic.test.ts', matcher), false);
-  assert.equal(isPackagedPluginFile('mobile-gateway', 'tests/integration/walk.ts', matcher), false);
-  assert.equal(isPackagedPluginFile('mobile-gateway', 'src/__tests__/foo.ts', matcher), false);
-  assert.equal(isPackagedPluginFile('mobile-gateway', 'src/notification-filter.test.ts', matcher), false);
-  assert.equal(isPackagedPluginFile('mobile-gateway', 'src/notification-filter.spec.mjs', matcher), false);
-  assert.equal(isPackagedPluginFile('mobile-gateway', 'tsconfig.test.json', matcher), false);
+  // Explicit entries declared in scripts/release-catalog-unpublished.json
+  assert.equal(isPackagedPluginFile('mobile-gateway', 'ios/CatCafe/AppModel.swift'), false);
+  assert.equal(isPackagedPluginFile('mobile-gateway', 'ios/DevMock/mock_gateway.py'), false);
+  assert.equal(isPackagedPluginFile('mobile-gateway', 'protocol/PROTOCOL.md'), false);
+  assert.equal(isPackagedPluginFile('mobile-gateway', 'scripts/sync-shell-copy.mjs'), false);
+  assert.equal(isPackagedPluginFile('mobile-gateway', 'scripts/sync-shell-copy.d.mts'), false);
+  assert.equal(isPackagedPluginFile('companion', 'archive/old/README.md'), false);
+  assert.equal(isPackagedPluginFile('companion', 'preview/index.html'), false);
+  assert.equal(isPackagedPluginFile('companion', 'scripts/preview.mjs'), false);
+  assert.equal(isPackagedPluginFile('storage-governance', 'scripts/preview.mjs'), false);
+  assert.equal(isPackagedPluginFile('xiangqi', 'scripts/host-interaction-preview.mjs'), false);
 
-  // Non-packaged paths NOT in package.json#files and NOT referenced by build
-  assert.equal(isPackagedPluginFile('mobile-gateway', 'ios/CatCafe/AppModel.swift', matcher), false);
-  assert.equal(isPackagedPluginFile('mobile-gateway', 'ios/DevMock/mock_gateway.py', matcher), false);
-  assert.equal(isPackagedPluginFile('mobile-gateway', 'protocol/PROTOCOL.md', matcher), false);
-  assert.equal(isPackagedPluginFile('mobile-gateway', 'scripts/sync-shell-copy.mjs', matcher), false);
-  assert.equal(isPackagedPluginFile('mobile-gateway', 'scripts/sync-shell-copy.d.mts', matcher), false);
-  assert.equal(isPackagedPluginFile('mobile-gateway', '.gitignore', matcher), false);
-  assert.equal(isPackagedPluginFile('mobile-gateway', 'assets/raw/sketch.png', matcher), false);
+  // Prefix boundaries and plugin scoping must not over-match
+  assert.equal(isPackagedPluginFile('mobile-gateway', 'ios-extra/helper.ts'), true);
+  assert.equal(isPackagedPluginFile('mobile-gateway', 'src/ios/helper.ts'), true);
+  assert.equal(isPackagedPluginFile('cat-friends', 'ios/helper.ts'), true);
+  assert.equal(isPackagedPluginFile('genoffice-docx', 'preview/main.ts'), true);
 
-  // Direct packaged files (files + npm always-included)
-  assert.equal(isPackagedPluginFile('mobile-gateway', 'package.json', matcher), true);
-  assert.equal(isPackagedPluginFile('mobile-gateway', 'plugin.yaml', matcher), true);
-  assert.equal(isPackagedPluginFile('mobile-gateway', 'README.md', matcher), true);
-  assert.equal(isPackagedPluginFile('mobile-gateway', 'README.en.md', matcher), true);
-  assert.equal(isPackagedPluginFile('mobile-gateway', 'LICENSE', matcher), true);
-  assert.equal(isPackagedPluginFile('mobile-gateway', 'npm-shrinkwrap.json', matcher), true);
-  assert.equal(isPackagedPluginFile('mobile-gateway', 'assets/icon.svg', matcher), true);
-  assert.equal(isPackagedPluginFile('mobile-gateway', 'dist/index.js', matcher), true);
-
-  // Build inputs (tsconfig, src, build script and its local imports)
-  assert.equal(isPackagedPluginFile('mobile-gateway', 'tsconfig.json', matcher), true);
-  assert.equal(isPackagedPluginFile('mobile-gateway', 'src/model/messages.ts', matcher), true);
-  assert.equal(isPackagedPluginFile('mobile-gateway', 'src/test-utils.ts', matcher), true);
-  assert.equal(isPackagedPluginFile('mobile-gateway', 'src/testing/helper.ts', matcher), true);
-  assert.equal(isPackagedPluginFile('mobile-gateway', 'src/contest.ts', matcher), true);
-  assert.equal(isPackagedPluginFile('mobile-gateway', 'scripts/build.mjs', matcher), true);
-  assert.equal(isPackagedPluginFile('mobile-gateway', 'scripts/build-helper.mjs', matcher), true);
-
-  // No-build package only packages files + npm always-included
-  const noBuildMatcher = createPluginPackagedFileMatcher({
-    pkg: { name: '@clowder-ai/no-build', files: ['src', 'plugin.yaml', 'README*.md'] },
-    files: ['src/index.js', 'plugin.yaml', 'README.en.md', 'scripts/dev.mjs', 'notes/design.md'],
-    readFile: () => null,
-  });
-  assert.equal(noBuildMatcher('src/index.js'), true);
-  assert.equal(noBuildMatcher('README.en.md'), true);
-  assert.equal(noBuildMatcher('scripts/dev.mjs'), false);
-  assert.equal(noBuildMatcher('notes/design.md'), false);
-
-  // Unrecognized build runner fails safe (counts non-test files as packaged)
-  const opaqueBuildMatcher = createPluginPackagedFileMatcher({
-    pkg: { name: '@clowder-ai/opaque', files: ['dist', 'plugin.yaml'], scripts: { build: 'vite build' } },
-    files: ['web/app.ts', 'test/app.test.ts'],
-    readFile: () => null,
-  });
-  assert.equal(opaqueBuildMatcher('web/app.ts'), true);
-  assert.equal(opaqueBuildMatcher('test/app.test.ts'), false);
-
-  // Missing files field uses npm default (everything non-test is packaged)
-  const defaultFilesMatcher = createPluginPackagedFileMatcher({
-    pkg: { name: '@clowder-ai/default-files' },
-    files: ['scripts/helper.mjs', 'test/a.test.ts'],
-    readFile: () => null,
-  });
-  assert.equal(defaultFilesMatcher('scripts/helper.mjs'), true);
-  assert.equal(defaultFilesMatcher('test/a.test.ts'), false);
-
-  // tsconfig exclude only filters tsc inputs, never overriding a custom build script's own input dir
-  const mixedTsAndScriptMatcher = createPluginPackagedFileMatcher({
-    pkg: {
-      name: '@clowder-ai/mixed-build',
-      files: ['dist', 'renderer', 'plugin.yaml'],
-      scripts: { build: 'tsc -p tsconfig.build.json && node scripts/build-ui.mjs' },
-    },
-    files: ['tsconfig.build.json', 'src/index.ts', 'src/test-fixtures/a.ts', 'ui/app.js', 'scripts/build-ui.mjs'],
-    readFile: (relPath) => {
-      if (relPath === 'tsconfig.build.json') {
-        return JSON.stringify({ include: ['src'], exclude: ['ui', 'src/test-fixtures'] });
-      }
-      if (relPath === 'scripts/build-ui.mjs') {
-        return "join(\n  root,\n  'ui',\n  'app.js'\n);\n";
-      }
-      return null;
-    },
-  });
-  assert.equal(mixedTsAndScriptMatcher('ui/app.js'), true);
-  assert.equal(mixedTsAndScriptMatcher('src/index.ts'), true);
-  assert.equal(mixedTsAndScriptMatcher('src/test-fixtures/a.ts'), false);
+  // Anything unlisted ALWAYS counts as packaged (fail-closed regardless of how build scripts are written)
+  assert.equal(isPackagedPluginFile('mobile-gateway', 'src/model/messages.ts'), true);
+  assert.equal(isPackagedPluginFile('mobile-gateway', 'scripts/build.mjs'), true);
+  assert.equal(isPackagedPluginFile('mobile-gateway', 'templates/dynamic.hbs'), true);
+  assert.equal(isPackagedPluginFile('mobile-gateway', 'locales/zh.json'), true);
+  assert.equal(isPackagedPluginFile('mobile-gateway', 'README.md'), true);
+  assert.equal(isPackagedPluginFile('mobile-gateway', 'plugin.yaml'), true);
+  assert.equal(isPackagedPluginFile('mobile-gateway', 'package.json'), true);
+  assert.equal(isPackagedPluginFile('mobile-gateway', 'npm-shrinkwrap.json'), true);
+  assert.equal(isPackagedPluginFile('mobile-gateway', 'assets/icon.svg'), true);
+  assert.equal(isPackagedPluginFile('mobile-gateway', 'src/test-utils.ts'), true);
+  assert.equal(isPackagedPluginFile('mobile-gateway', 'src/testing/helper.ts'), true);
+  assert.equal(isPackagedPluginFile('mobile-gateway', 'src/contest.ts'), true);
+  assert.equal(isPackagedPluginFile('companion', 'assets/skins/naigai/world.json'), true);
+  assert.equal(isPackagedPluginFile('companion', 'scripts/build.mjs'), true);
 });
 
-test('findUnbumpedChangedPlugins flags unchanged/downgraded versions and allows bumped, test-only, new, or ineligible changes', () => {
+test('validateUnpublishedPluginPaths rejects unsafe entries and required package files', () => {
+  assert.deepEqual(
+    validateUnpublishedPluginPaths({ 'mobile-gateway': ['ios/', 'scripts/sync-shell-copy.mjs'] }),
+    { 'mobile-gateway': ['ios/', 'scripts/sync-shell-copy.mjs'] },
+  );
+  for (const invalid of [
+    { '../escape': ['foo'] },
+    { 'mobile-gateway': ['/abs/path'] },
+    { 'mobile-gateway': ['../outside'] },
+    { 'mobile-gateway': ['scripts/*.mjs'] },
+    { 'mobile-gateway': ['package.json'] },
+    { 'mobile-gateway': ['plugin.yaml'] },
+    { 'mobile-gateway': ['npm-shrinkwrap.json'] },
+    { 'mobile-gateway': ['.npmignore'] },
+  ]) {
+    assert.throws(() => validateUnpublishedPluginPaths(invalid));
+  }
+});
+
+test('findUnbumpedChangedPlugins flags unchanged/downgraded versions and allows bumped, test-only, unpublished, new, or ineligible changes', () => {
   const eligiblePlugins = [
     { dir: 'mobile-gateway', pluginId: 'official.mobile-gateway', version: '0.1.0-alpha.0', hasShrinkwrap: true },
     { dir: 'cat-friends', pluginId: 'official.cat-friends', version: '0.1.0-alpha.33', hasShrinkwrap: true },
@@ -227,15 +156,6 @@ test('findUnbumpedChangedPlugins flags unchanged/downgraded versions and allows 
     ['brand-new', null],
     ['downgraded', '0.1.0-alpha.2'],
   ]);
-  const mobileMatcher = createPluginPackagedFileMatcher({
-    pkg: {
-      name: '@clowder-ai/mobile-gateway',
-      files: ['dist', 'plugin.yaml', 'README.md', 'assets'],
-      scripts: { build: 'node scripts/build.mjs' },
-    },
-    files: ['src/model/messages.ts', 'scripts/build.mjs', 'scripts/sync-shell-copy.mjs', 'ios/CatCafe/AppModel.swift'],
-    readFile: (relPath) => (relPath === 'scripts/build.mjs' ? "new URL('src/index.ts', root)" : null),
-  });
 
   const violations = findUnbumpedChangedPlugins({
     eligiblePlugins,
@@ -248,6 +168,7 @@ test('findUnbumpedChangedPlugins flags unchanged/downgraded versions and allows 
       'packages/cat-friends/package.json',
       'packages/cat-friends/plugin.yaml',
       'packages/companion/test/gang.browser.mjs',
+      'packages/companion/preview/index.html',
       'packages/brand-new/src/index.ts',
       'packages/downgraded/src/index.ts',
       'packages/agent-codex/src/adapter.mjs',
@@ -256,8 +177,6 @@ test('findUnbumpedChangedPlugins flags unchanged/downgraded versions and allows 
       'scripts/release-catalog.mjs',
     ],
     readBaseVersion: (dir) => baseVersions.get(dir) ?? null,
-    isPackagedFile: (dir, relPath) =>
-      dir === 'mobile-gateway' ? mobileMatcher(relPath) : isPackagedPluginFile(dir, relPath),
   });
 
   assert.deepEqual(
@@ -293,34 +212,36 @@ test('findUnbumpedChangedPlugins flags unchanged/downgraded versions and allows 
   assert.match(errorText, /npm-shrinkwrap\.json/);
 });
 
-test('checkPluginVersionBumps enforces merge-base diff using package.json files and build inputs in a real git repository', async (t) => {
+test('checkPluginVersionBumps enforces merge-base diff with committed unpublished-paths manifest in a real git repo', async (t) => {
   const repoDir = await initTempRepo(t);
-  const mobileFiles = ['dist', 'plugin.yaml', 'README.md', 'assets'];
-  const mobileScripts = { build: 'tsc -p tsconfig.json --noEmit && node scripts/build.mjs' };
-  const mobileExtra = {
-    'tsconfig.json': JSON.stringify({ include: ['src/**/*.ts', 'test/**/*.ts'] }, null, 2) + '\n',
-    'tsconfig.test.json': JSON.stringify({ include: ['test/**/*.ts'] }, null, 2) + '\n',
-    'scripts/build.mjs': "const entry = new URL('src/index.ts', import.meta.url);\nvoid entry;\n",
-    'scripts/sync-shell-copy.mjs': '// non-packaged iOS copy helper\nexport const v = 1;\n',
-    'protocol/PROTOCOL.md': '# Protocol v1\n',
-    'ios/App.swift': 'let v = 1\n',
-    'assets/icon.svg': '<svg/>\n',
-    'test/basic.test.ts': 'export const ok = true;\n',
-  };
+  await mkdir(join(repoDir, 'scripts'), { recursive: true });
+  await writeFile(
+    join(repoDir, 'scripts/release-catalog-unpublished.json'),
+    JSON.stringify(
+      {
+        'mobile-gateway': ['ios/', 'protocol/', 'scripts/sync-shell-copy.mjs'],
+      },
+      null,
+      2,
+    ) + '\n',
+  );
   await writePlugin(repoDir, 'mobile-gateway', {
     pluginId: 'official.mobile-gateway',
     version: '0.1.0-alpha.0',
-    files: mobileFiles,
-    scripts: mobileScripts,
-    extraFiles: mobileExtra,
+    extraFiles: {
+      'scripts/build.mjs': "const SRC_DIR = 'src'; void SRC_DIR;\n",
+      'scripts/sync-shell-copy.mjs': 'export const v = 1;\n',
+      'protocol/PROTOCOL.md': '# Protocol v1\n',
+      'ios/App.swift': 'let v = 1\n',
+      'assets/icon.svg': '<svg/>\n',
+      'test/basic.test.ts': 'export const ok = true;\n',
+      '.gitignore': 'dist/\n',
+    },
   });
   await writePlugin(repoDir, 'companion', {
     pluginId: 'official.companion',
     version: '0.1.0-alpha.63',
-    files: ['renderer', 'plugin.yaml'],
-    scripts: { build: 'node scripts/build.mjs' },
     extraFiles: {
-      'scripts/build.mjs': "const src = new URL('src/', import.meta.url);\nvoid src;\n",
       'test/gang.browser.mjs': 'export const steps = 1500;\n',
     },
   });
@@ -338,28 +259,23 @@ test('checkPluginVersionBumps enforces merge-base diff using package.json files 
   await writePlugin(repoDir, 'companion', {
     pluginId: 'official.companion',
     version: '0.1.0-alpha.63',
-    files: ['renderer', 'plugin.yaml'],
-    scripts: { build: 'node scripts/build.mjs' },
-    extraFiles: {
-      'scripts/build.mjs': "const src = new URL('src/', import.meta.url);\nvoid src;\n",
-      'src/unrelated-on-main.ts': 'export const m = 1;\n',
-    },
+    extraFiles: { 'src/unrelated-on-main.ts': 'export const m = 1;\n' },
   });
   git(['add', '.'], repoDir);
   git(['commit', '-m', 'main advances after branch point'], repoDir);
   const advancedMainSha = git(['rev-parse', 'HEAD'], repoDir);
 
-  // Case 1: Only non-packaged files (ios/, scripts/sync-shell-copy.mjs, protocol/, test/, tsconfig.test.json) change -> PASS.
+  // Case 1: Only declared unpublished paths + tests + .gitignore change -> PASS.
   git(['checkout', 'pr-branch'], repoDir);
   await writeFile(join(repoDir, 'packages/mobile-gateway/ios/App.swift'), 'let v = 2\n');
   await writeFile(join(repoDir, 'packages/mobile-gateway/scripts/sync-shell-copy.mjs'), 'export const v = 2;\n');
   await writeFile(join(repoDir, 'packages/mobile-gateway/protocol/PROTOCOL.md'), '# Protocol v2\n');
-  await writeFile(join(repoDir, 'packages/mobile-gateway/tsconfig.test.json'), '{"include":["test/*.ts"]}\n');
   await writeFile(join(repoDir, 'packages/mobile-gateway/test/basic.test.ts'), 'export const ok = 2;\n');
+  await writeFile(join(repoDir, 'packages/mobile-gateway/.gitignore'), 'dist/\ncoverage/\n');
   await writeFile(join(repoDir, 'packages/agent-codex/src/index.ts'), 'export const x = 2;\n');
   git(['add', '.'], repoDir);
-  git(['commit', '-m', 'non-packaged ios + sync script + protocol + tests only'], repoDir);
-  const nonPackagedSha = git(['rev-parse', 'HEAD'], repoDir);
+  git(['commit', '-m', 'unpublished ios + sync script + protocol + tests only'], repoDir);
+  const unpublishedOnlySha = git(['rev-parse', 'HEAD'], repoDir);
 
   const nonPackagedResult = await checkPluginVersionBumps({
     repoRoot: repoDir,
@@ -370,7 +286,7 @@ test('checkPluginVersionBumps enforces merge-base diff using package.json files 
   assert.equal(nonPackagedResult.mergeBase, baseSha);
   assert.deepEqual(nonPackagedResult.violations, []);
 
-  // Case 2: Deleting a directly packaged asset without bumping -> FAIL.
+  // Case 2: Deleting a packaged asset without bumping -> FAIL.
   await rm(join(repoDir, 'packages/mobile-gateway/assets/icon.svg'));
   git(['add', '-A'], repoDir);
   git(['commit', '-m', 'delete packaged asset without bump'], repoDir);
@@ -383,26 +299,10 @@ test('checkPluginVersionBumps enforces merge-base diff using package.json files 
   assert.equal(deletedAssetResult.violations.length, 1);
   assert.deepEqual(deletedAssetResult.violations[0].packagedFiles, ['packages/mobile-gateway/assets/icon.svg']);
 
-  // Restore asset, then Case 3: Editing build script without bumping -> FAIL.
-  git(['checkout', nonPackagedSha, '--', 'packages/mobile-gateway/assets/icon.svg'], repoDir);
-  await writeFile(
-    join(repoDir, 'packages/mobile-gateway/scripts/build.mjs'),
-    "const entry = new URL('src/index.ts', import.meta.url);\nconsole.log(entry);\n",
-  );
-  git(['add', '-A'], repoDir);
-  git(['commit', '-m', 'change build script without bump'], repoDir);
-  const buildScriptResult = await checkPluginVersionBumps({
-    repoRoot: repoDir,
-    base: advancedMainSha,
-    head: 'HEAD',
-    validateManifestFn: passThroughValidateManifest,
-  });
-  assert.equal(buildScriptResult.violations.length, 1);
-  assert.deepEqual(buildScriptResult.violations[0].packagedFiles, ['packages/mobile-gateway/scripts/build.mjs']);
-
-  // Case 4: Packaged src file changed without bumping version -> FAIL.
+  // Restore asset, then Case 3: Changing src/ (even with dynamic SRC_DIR build script) without bumping -> FAIL.
+  git(['checkout', unpublishedOnlySha, '--', 'packages/mobile-gateway/assets/icon.svg'], repoDir);
   await writeFile(join(repoDir, 'packages/mobile-gateway/src/index.ts'), 'export const version = "changed";\n');
-  git(['add', '.'], repoDir);
+  git(['add', '-A'], repoDir);
   git(['commit', '-m', 'change src without bump'], repoDir);
   const unbumpedSha = git(['rev-parse', 'HEAD'], repoDir);
 
@@ -414,18 +314,12 @@ test('checkPluginVersionBumps enforces merge-base diff using package.json files 
   });
   assert.equal(unbumpedResult.violations.length, 1);
   assert.equal(unbumpedResult.violations[0].pluginId, 'official.mobile-gateway');
-  assert.deepEqual(unbumpedResult.violations[0].packagedFiles, [
-    'packages/mobile-gateway/scripts/build.mjs',
-    'packages/mobile-gateway/src/index.ts',
-  ]);
+  assert.deepEqual(unbumpedResult.violations[0].packagedFiles, ['packages/mobile-gateway/src/index.ts']);
 
-  // Case 5: Bump both package.json and plugin.yaml -> PASS.
+  // Case 4: Bump both package.json and plugin.yaml -> PASS.
   await writePlugin(repoDir, 'mobile-gateway', {
     pluginId: 'official.mobile-gateway',
     version: '0.1.0-alpha.1',
-    files: mobileFiles,
-    scripts: mobileScripts,
-    extraFiles: mobileExtra,
   });
   git(['add', '.'], repoDir);
   git(['commit', '-m', 'bump mobile-gateway to 0.1.0-alpha.1'], repoDir);
@@ -438,7 +332,7 @@ test('checkPluginVersionBumps enforces merge-base diff using package.json files 
   });
   assert.deepEqual(bumpedResult.violations, []);
 
-  // Case 6: Historical commit inspection (--head pointing at older commit unbumpedSha) -> still FAIL.
+  // Case 5: Historical commit inspection (--head pointing at older commit unbumpedSha) -> still FAIL.
   const historicalResult = await checkPluginVersionBumps({
     repoRoot: repoDir,
     base: baseSha,
@@ -449,74 +343,30 @@ test('checkPluginVersionBumps enforces merge-base diff using package.json files 
   assert.equal(historicalResult.violations[0].pluginId, 'official.mobile-gateway');
 });
 
-test('real repo packaged-file matchers agree with npm pack (ownPublishMembers) and real build layouts', async () => {
+test('scripts/release-catalog-unpublished.json entries exist and never overlap real npm pack members', async () => {
   const runNpm = (args, cwd) => {
     const res = spawnSync('npm', args, { cwd, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
     assert.equal(res.status, 0, `npm ${args.join(' ')} failed:\n${res.stdout}\n${res.stderr}`);
     return res.stdout;
   };
 
-  for (const dir of ['mobile-gateway', 'tripo-studio', 'feishu-meeting-intake', 'heinote', 'storage-governance', 'xiangqi']) {
-    const matcher = loadPluginPackagedFileMatcherAtCommit(repoRoot, dir, 'HEAD');
-    const packedMembers = await ownPublishMembers(join(repoRoot, 'packages', dir), { runNpm });
+  for (const [dir, entries] of Object.entries(DEFAULT_UNPUBLISHED_PLUGIN_PATHS)) {
+    const pkgDir = join(repoRoot, 'packages', dir);
+    assert.equal(existsSync(join(pkgDir, 'package.json')), true, `missing package packages/${dir}`);
+    for (const entry of entries) {
+      const target = join(pkgDir, entry.replace(/\/+$/u, ''));
+      assert.equal(existsSync(target), true, `stale unpublished entry packages/${dir}/${entry}`);
+    }
+    const packedMembers = await ownPublishMembers(pkgDir, { runNpm });
     assert.ok(packedMembers.length > 0, `${dir} must have npm pack members`);
     for (const member of packedMembers) {
       assert.equal(
-        matcher(member),
+        isPackagedPluginFile(dir, member),
         true,
-        `real npm pack member packages/${dir}/${member} must be classified as packaged`,
+        `published npm pack member packages/${dir}/${member} must not be excluded by release-catalog-unpublished.json`,
       );
     }
   }
-
-  // Spot-check real build inputs vs non-packaged tools across distinct plugin layouts.
-  const mobile = loadPluginPackagedFileMatcherAtCommit(repoRoot, 'mobile-gateway', 'HEAD');
-  assert.equal(mobile('ios/CatCafe/AppModel.swift'), false);
-  assert.equal(mobile('protocol/PROTOCOL.md'), false);
-  assert.equal(mobile('scripts/sync-shell-copy.mjs'), false);
-  assert.equal(mobile('scripts/sync-shell-copy.d.mts'), false);
-  assert.equal(mobile('src/index.ts'), true);
-  assert.equal(mobile('scripts/build.mjs'), true);
-  assert.equal(mobile('tsconfig.json'), true);
-  assert.equal(mobile('plugin.yaml'), true);
-
-  const companion = loadPluginPackagedFileMatcherAtCommit(repoRoot, 'companion', 'HEAD');
-  assert.equal(companion('archive/looks-before-the-living-cat/README.md'), false);
-  assert.equal(companion('preview/index.html'), false);
-  assert.equal(companion('scripts/preview.mjs'), false);
-  assert.equal(companion('scripts/check.mjs'), false);
-  assert.equal(companion('src/index.html'), true);
-  assert.equal(companion('assets/skins/naigai/world.json'), true);
-  assert.equal(companion('scripts/build.mjs'), true);
-
-  const storageGov = loadPluginPackagedFileMatcherAtCommit(repoRoot, 'storage-governance', 'HEAD');
-  assert.equal(storageGov('scripts/preview.mjs'), false);
-  assert.equal(storageGov('scripts/preview-fixture.mjs'), false);
-  assert.equal(storageGov('scripts/interaction-check.mjs'), false);
-  assert.equal(storageGov('scripts/build-ui.mjs'), true);
-  assert.equal(storageGov('ui/app.js'), true);
-
-  const xiangqi = loadPluginPackagedFileMatcherAtCommit(repoRoot, 'xiangqi', 'HEAD');
-  assert.equal(xiangqi('scripts/host-interaction-preview.mjs'), false);
-  assert.equal(xiangqi('scripts/build.mjs'), true);
-  assert.equal(xiangqi('src/index.js'), true);
-
-  const catFriends = loadPluginPackagedFileMatcherAtCommit(repoRoot, 'cat-friends', 'HEAD');
-  assert.equal(catFriends('page/page.css'), true);
-  assert.equal(catFriends('page/main.ts'), true);
-  assert.equal(catFriends('scripts/build.mjs'), true);
-
-  const collective = loadPluginPackagedFileMatcherAtCommit(repoRoot, 'collective-connector', 'HEAD');
-  assert.equal(collective('client/ui/AppTooltip.tsx'), true);
-  assert.equal(collective('client/contracts.ts'), true);
-  assert.equal(collective('client/scripts/build.mjs'), true);
-
-  const genoffice = loadPluginPackagedFileMatcherAtCommit(repoRoot, 'genoffice-docx', 'HEAD');
-  assert.equal(genoffice('preview/main.ts'), true);
-  assert.equal(genoffice('worker-source/worker.ts'), true);
-  assert.equal(genoffice('licenses/core-js-3.49.0.txt'), true);
-  assert.equal(genoffice('scripts/build-preview-renderer.mjs'), true);
-  assert.equal(genoffice('scripts/semantic-artifact.test.mjs'), false);
 });
 
 test('CLI fails closed on pull_request without base sha and skips cleanly on push events', () => {

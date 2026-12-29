@@ -1,0 +1,26 @@
+{
+  "companion": [
+    "archive/",
+    "preview/",
+    "scripts/check.mjs",
+    "scripts/measure-heads.py",
+    "scripts/pack-frames.py",
+    "scripts/pack-held.py",
+    "scripts/preview.mjs",
+    "scripts/weave-joins.mjs"
+  ],
+  "mobile-gateway": [
+    "ios/",
+    "protocol/",
+    "scripts/sync-shell-copy.d.mts",
+    "scripts/sync-shell-copy.mjs"
+  ],
+  "storage-governance": [
+    "scripts/interaction-check.mjs",
+    "scripts/preview-fixture.mjs",
+    "scripts/preview.mjs"
+  ],
+  "xiangqi": [
+    "scripts/host-interaction-preview.mjs"
+  ]
+}

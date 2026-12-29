@@ -5,7 +5,6 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
 
 import {
   buildSelfContainedPluginArchive,
@@ -19,7 +18,6 @@ import {
   isExcludedPluginDirectory,
   isPackagedPluginFile,
   isSupportedHostContractVersion,
-  loadPluginPackagedFileMatcherAtCommit,
   mergeReleasedArtifactsIntoCatalog,
   normalizeCatalogKeywords,
   readBaselineCatalog,
@@ -711,6 +709,11 @@ test('release-catalog detects packaged drift on unchanged plugins, still publish
   };
 
   // Commit 1: three plugins at 0.1.0-alpha.0, tagged and published in baseline catalog branch.
+  await mkdir(join(workDir, 'scripts'), { recursive: true });
+  await writeFile(
+    join(workDir, 'scripts/release-catalog-unpublished.json'),
+    JSON.stringify({ 'gamma-testonly': ['ios/', 'scripts/sync-dev.mjs'] }, null, 2) + '\n',
+  );
   await writeFixturePlugin('alpha-drift', {
     pluginId: 'official.alpha-drift',
     version: '0.1.0-alpha.0',
@@ -866,16 +869,12 @@ test('release-catalog detects packaged drift on unchanged plugins, still publish
   assert.match(cliResult.stderr, /official\.alpha-drift/);
   assert.match(cliResult.stderr, /packages\/alpha-drift\/src\/index\.js/);
 
-  // Also verify release-catalog.yml fetches full history/tags so tag diffs work in Actions.
+  // Also verify release-catalog.yml fetches full history/tags and watches unpublished paths.
   const releaseWorkflow = await readFile(new URL('../.github/workflows/release-catalog.yml', import.meta.url), 'utf8');
   assert.match(releaseWorkflow, /fetch-depth:\s*0/u);
-  const mobileMatcher = loadPluginPackagedFileMatcherAtCommit(
-    fileURLToPath(new URL('../', import.meta.url)),
-    'mobile-gateway',
-    'HEAD',
-  );
-  assert.equal(isPackagedPluginFile('mobile-gateway', 'ios/CatCafe/App.swift', mobileMatcher), false);
-  assert.equal(isPackagedPluginFile('mobile-gateway', 'scripts/sync-shell-copy.mjs', mobileMatcher), false);
-  assert.equal(isPackagedPluginFile('mobile-gateway', 'scripts/build.mjs', mobileMatcher), true);
+  assert.match(releaseWorkflow, /scripts\/release-catalog-unpublished\.json/u);
+  assert.equal(isPackagedPluginFile('mobile-gateway', 'ios/CatCafe/App.swift'), false);
+  assert.equal(isPackagedPluginFile('mobile-gateway', 'scripts/sync-shell-copy.mjs'), false);
+  assert.equal(isPackagedPluginFile('mobile-gateway', 'scripts/build.mjs'), true);
   assert.equal(typeof detectUnchangedPluginDrift, 'function');
 });
