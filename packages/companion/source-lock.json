@@ -306,12 +306,13 @@
     "package": "the other three cats of 猫猫球 (宪宪, 砚砚, 奶盖, each without clothes) and their things: the feather wand, the mat, the dried fish, the shelves and sisal post of the edges, the basket, the cup of milk tea, the tin",
     "builder": "packages/living-cat/scripts/slice-pack.py (sliced per-clip from the 0.66 packs at scale 0.37, preserving frame indices)",
     "command": "SCALE=.37 python3 pack.py <xianxian-base | yanyan/v1 | naigai/v1-bare> packs37; python3 skins.py <assets/skins>",
+    "headUp": "xianxian-base, 0.1.0-alpha.65: 42 walking drawings carry the raised head of the other half of the same round (head and ruff only; body, legs and tail as drawn), and five strides with the head down all the way are left out; made by cat-cafe .cat-cafe/evidence/f336-production/20261229-head-up/make.py",
     "scale": 0.37,
     "creator": "opus56",
     "files": [
       {
         "destination": "assets/skins/xianxian-base/world.json",
-        "sha256": "ca09a6f99c1ff4bb20c47c069edd6e2e9daeafa9a588c1dc653dde8635944114"
+        "sha256": "ac1a4ebbec5f559b645d5e31f6e8c47f0f2bb967b7584893e8f1d13582869f10"
       },
       {
         "destination": "assets/skins/xianxian-base/c-carry-put.webp",
@@ -434,28 +435,8 @@
         "sha256": "912a785f9e557ee8a2eb1b49944662db3b927ad2b7ff118150bab2d862e7f3ef"
       },
       {
-        "destination": "assets/skins/xianxian-base/c-walk-alt-2.webp",
-        "sha256": "f3221922af5687cd9df782f6bdae647114129fb85b95e2850e71dae2af5c9025"
-      },
-      {
         "destination": "assets/skins/xianxian-base/c-walk-alt-3.webp",
         "sha256": "2accc57dbe917460b2d58b5650d2d1c4240797c53fe9dc47f5b7765bad4f4157"
-      },
-      {
-        "destination": "assets/skins/xianxian-base/c-walk-alt-4.webp",
-        "sha256": "109b4dd2363e2bd7fa9a6219dca66e1b4ed1966bab7c0f837428def921bbb2ff"
-      },
-      {
-        "destination": "assets/skins/xianxian-base/c-walk-alt.webp",
-        "sha256": "85adb60e291d176772c214de578bf1c2c78be30cc8c1493eb35a4592f3f65ab6"
-      },
-      {
-        "destination": "assets/skins/xianxian-base/c-walk-look-2.webp",
-        "sha256": "cdcebfee428b7901868a255894041eaf0f67746db6506eb4d51b607473edc489"
-      },
-      {
-        "destination": "assets/skins/xianxian-base/c-walk-look-3.webp",
-        "sha256": "9ced2153275764ecfa711c51011a8e80347ce63faa4fd7bfaa58d7875c75fcc5"
       },
       {
         "destination": "assets/skins/xianxian-base/c-walk-look.webp",
@@ -463,11 +444,11 @@
       },
       {
         "destination": "assets/skins/xianxian-base/c-walk-start.webp",
-        "sha256": "40c3961fa51a4c30240295f6b282242c0c3f5a8c2d2a8ba12f4e1bc52e211cae"
+        "sha256": "7d0b7125d21da6a150258ad70859872dedd61f885feef341603911a5e3730546"
       },
       {
         "destination": "assets/skins/xianxian-base/c-walk-stop-far.webp",
-        "sha256": "dc0d148f1772192ae49a4c0807974b51dc40f118df298bcc61a0f334b9bb42bd"
+        "sha256": "c0bed088dfa1858a2339068914bd18a8e6b519bfbcfd1ff488669a667b1387d5"
       },
       {
         "destination": "assets/skins/xianxian-base/c-walk-stop.webp",
@@ -475,7 +456,7 @@
       },
       {
         "destination": "assets/skins/xianxian-base/c-walk.webp",
-        "sha256": "43253bfb98f47db98e83df1f054cf0f6c74a6161ed363cce8c6f6e35efba9861"
+        "sha256": "5b94d1199cf984219b2635e16b9180093c7aacdabdac25b619606823e60be81d"
       },
       {
         "destination": "assets/skins/xianxian-base/c-ws-to-ss.webp",
