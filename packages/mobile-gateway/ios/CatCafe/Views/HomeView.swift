@@ -21,6 +21,8 @@ struct HomeView: View {
     /// Row order held while the owner's finger is on the list (`HeldOrder`).
     @State private var heldOrder: [String]?
     @State private var releaseTask: Task<Void, Never>?
+    /// The lines for those outside that he unfolded, with who stood under each then.
+    @State private var unfolded: [String: [String]] = [:]
 
     /// How far past the top the list must be pulled, then let go, to open the sky.
     private static let pullToSky: CGFloat = 110
@@ -156,12 +158,17 @@ struct HomeView: View {
     @ViewBuilder private func content(_ home: HomeResponse) -> some View {
         if home.starsAsOf == nil && home.stars.isEmpty {
             note(app.todo.t("homeConstellationCopy.unavailableHome"), id: "homeNotReady")
-        } else if home.stars.isEmpty {
+        } else if home.list.isEmpty && home.more.isEmpty {
             note(app.todo.t("homeConstellationCopy.emptyHomeTitle"), id: "homeEmpty")
         } else {
-            let ordered = HeldOrder.apply(home.rows, shown: heldOrder ?? [])
+            let ordered = HeldOrder.apply(home.list, shown: heldOrder ?? [])
             VStack(spacing: 0) {
-                ForEach(ordered) { star in row(star, home: home) }
+                ForEach(ordered) { entry in
+                    switch entry {
+                    case .star(let star): row(star, home: home)
+                    case .outside(let line): OutsideLineRow(line: line, nowMs: app.nowMs, shown: $unfolded[line.id])
+                    }
+                }
                 if !home.more.isEmpty {
                     MoreStarsRow(count: home.more.count, expanded: moreExpanded) {
                         withAnimation(.easeOut(duration: 0.2)) { moreExpanded.toggle() }
@@ -219,7 +226,7 @@ struct HomeView: View {
         releaseTask?.cancel()
         if touching {
             if heldOrder == nil, let home = app.home {
-                heldOrder = home.rows.map(\.id)
+                heldOrder = home.list.map(\.id)
             }
             return
         }

@@ -24,7 +24,8 @@ export type AvatarResizer = (image: Buffer) => Promise<Buffer>;
 export async function sipsThumbnail(image: Buffer): Promise<Buffer> {
   const dir = await mkdtemp(join(tmpdir(), 'mobile-gateway-avatar-'));
   try {
-    const input = join(dir, 'original');
+    // sips knows every kind of picture by its bytes but SVG, which it knows by its name.
+    const input = join(dir, /^\s*<(\?xml|svg)/.test(image.subarray(0, 100).toString()) ? 'original.svg' : 'original');
     const output = join(dir, 'thumbnail.png');
     await writeFile(input, image);
     await run('/usr/bin/sips', ['-Z', String(AVATAR_SIDE), '-s', 'format', 'png', input, '--out', output], { timeout: SIPS_TIMEOUT_MS });

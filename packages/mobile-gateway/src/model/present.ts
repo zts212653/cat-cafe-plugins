@@ -2,6 +2,7 @@ import { ALL_PAGE } from '../constants.js';
 import type { GatewayStore } from '../state/store.js';
 import { catHandle } from './cat-handle.js';
 import { foldedOf, listedStars, type HomeStar, type HomeWaitingItem } from './home-data.js';
+import { outsideLines } from './outside.js';
 import type {
   CatRef,
   ChildrenSummary,
@@ -343,12 +344,15 @@ export class Presenter {
     // The star the owner spoke in last; among equals the host's order decides.
     const target = stars.reduce<HomeStar | null>((best, s) => (s.ownerLastAt !== null && s.ownerLastAt > (best?.ownerLastAt ?? -Infinity) ? s : best), null);
     const generalId = this.store.generalThreadId();
+    const placed = homeOrdered(stars.map((s) => [this.#star(s), s.homeOrder] as const));
+    const outside = outsideLines(this.store.outside, placed, this.store.threads);
     return {
       v: 1,
       serverTime: this.input.now,
       run: this.store.run,
       version: this.store.nextHomeVersion(),
-      stars: homeOrdered(stars.map((s) => [this.#star(s), s.homeOrder] as const)),
+      stars: placed,
+      ...(outside.length ? { outside } : {}),
       starsAsOf: data?.generatedAt ?? null,
       waiting: this.waiting(),
       allCount: data?.allCount ?? 0,

@@ -23,6 +23,7 @@ import { readCatOrder, readCats, readExecutions, readGroups, readMessages, readM
 import { MessageIntake, namedMessages } from './message-intake.js';
 import type { UpstreamEventName } from '../upstream/socket.js';
 import { HomeDataSync } from './home-data-sync.js';
+import { OutsideSync } from './outside-sync.js';
 import type { LabelKeeper } from './label-keeper.js';
 import { Coalescer, guard, KeyedDebounce, restAfter, SingleFlight, type Logger } from './schedule.js';
 import { readThreadInto } from './thread-reads.js';
@@ -79,6 +80,8 @@ export class Sync {
   readonly #executions: KeyedDebounce;
   /** The host's stars and waiting items. */
   readonly homeData: HomeDataSync;
+  /** Who came from outside. */
+  readonly outside: OutsideSync;
   readonly #home: Coalescer;
   readonly #status: KeyedThrottle;
   /** Per conversation: the status last sent, or queued to go out. */
@@ -114,6 +117,7 @@ export class Sync {
     this.#threadMeta = new KeyedDebounce(500, (id) => this.#refreshThread(id), log);
     this.#executions = new KeyedDebounce(800, () => this.#executionsRead.run(), log);
     this.homeData = new HomeDataSync({ upstream: options.upstream, store: options.store, log, changed: () => this.changed(), now: this.#now });
+    this.outside = new OutsideSync({ upstream: options.upstream, store: options.store, log, changed: () => this.changed() });
     // Threads, label ids and pin states: the store tells us whenever they change (whoever changed them).
     options.store.listen(() => this.changed());
     this.#home = new Coalescer(HOME_DEBOUNCE_MS, HOME_MIN_INTERVAL_MS, () => this.#publishHome(), log);
@@ -162,6 +166,7 @@ export class Sync {
     for (const waiter of this.#readyWaiters.splice(0)) waiter();
     this.#every(EXECUTIONS_POLL_MS, () => this.#executions.trigger('all'));
     this.#every(HOME_DATA_POLL_MS, () => this.homeData.soon());
+    this.#every(HOME_DATA_POLL_MS, () => this.outside.soon());
     // Group changes are not announced on the socket.
     this.#every(GROUPS_POLL_MS, () => this.#groups.run().then(() => this.changed()));
     this.#every(THREADS_POLL_MS, () => this.#threads.run());
@@ -179,6 +184,7 @@ export class Sync {
     this.#helpers.stop();
     this.#executions.stop();
     this.homeData.stop();
+    this.outside.stop();
     this.#o.labels.stop();
     this.#home.stop();
     this.#status.dispose();
@@ -193,7 +199,7 @@ export class Sync {
   async backfill(): Promise<void> {
     const { upstream, store } = this.#o;
     await upstream.session();
-    await Promise.all([this.#cats.run(), this.#threads.run(), this.#executionsRead.run(), this.#groups.run(), this.homeData.refresh()]);
+    await Promise.all([this.#cats.run(), this.#threads.run(), this.#executionsRead.run(), this.#groups.run(), this.homeData.refresh(), this.outside.refresh()]);
     const since = this.#now() - ACTIVITY_WINDOW_DAYS * DAY_MS;
     const recent = [...store.threads.values()].filter((t) => t.lastActiveAt >= since).map((t) => t.id);
     for (const threadId of recent) {
@@ -328,6 +334,7 @@ export class Sync {
       }
       this.#reads.delete(threadId);
       this.homeData.soon();
+      this.outside.moved(threadId);
     })();
   }
 
@@ -561,7 +568,8 @@ export class Sync {
       }
     }
     const generalId = this.#o.store.generalThreadId();
-    const watched = new Set<string>([...this.#o.store.homeRows(), ...(generalId ? [generalId] : []), ...this.#o.focused(), ...shown]);
+    const outside = this.#o.store.outside.flatMap((view) => view.conversations.map((one) => one.threadId));
+    const watched = new Set<string>([...this.#o.store.homeRows(), ...outside, ...(generalId ? [generalId] : []), ...this.#o.focused(), ...shown]);
     const running = new Set([...this.#o.store.executions.values()].map((e) => e.threadId));
     const since = this.#now() - ACTIVITY_WINDOW_DAYS * DAY_MS;
     const activeAt = (id: string) => index.byId.get(id)?.lastActiveAt ?? 0;
@@ -623,6 +631,7 @@ export class Sync {
     this.#streams.clear();
     this.#executions.trigger('all');
     this.homeData.soon();
+    this.outside.soon();
     guard(this.#o.log, 'reconnect refresh', async () => {
       await Promise.all([this.#threads.run(), this.#groups.run()]);
       await this.#messages.catchUpAll(this.#watched);
@@ -633,6 +642,7 @@ export class Sync {
   onUpstreamEvent(name: UpstreamEventName, payload: unknown): void {
     const p = (payload ?? {}) as Record<string, unknown>;
     const threadId = typeof p.threadId === 'string' ? p.threadId : undefined;
+    if (threadId && name !== 'agent_message') this.outside.moved(threadId);
     switch (name) {
       case 'agent_message':
         if (threadId) this.#agentMessage(threadId, p as AgentEvent);
@@ -659,6 +669,7 @@ export class Sync {
       case 'thread_created':
         if (typeof p.id === 'string') {
           this.#o.store.upsertThread(p as unknown as UpstreamThread);
+          this.outside.soon(); // it may be a stranger's
         }
         return;
       case 'thread_updated':

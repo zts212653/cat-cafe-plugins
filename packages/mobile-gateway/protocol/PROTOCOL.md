@@ -154,6 +154,7 @@ unless switched on in the plugin settings (`relayEnabled`; `relayAddress` as `ho
 
 | Method and path | Purpose |
 |---|---|
+| `GET /v1/faces/:id` | The picture of someone outside, as `outside` of home names it. The name is made from the picture and stands for it for good; 404 `face_not_found` once no line has it |
 | `GET /v1/home` | Where the app opens: the stars, the waiting items, the tagged 「总」 conversation (`generalConversationId`, `generalConversation`), plus the data for the corner list (fixture `home.json`) |
 | `GET /v1/cats` | Routable cats for the `@` mention picker, in the desktop's catalog order (`catOrder` first, then host catalog order) → `{"cats": [...]}` |
 | `POST /v1/conversations` | Create a new empty conversation (`{"clientId"?: "<UUID>", "title"?: "...", "preferredCats"?: ["<cat id>"]}`; `clientId` maps to host `idempotencyKey`; when `preferredCats` is omitted or empty, host default routing decides — matching desktop) → `201 {"conversation": ...}` |
@@ -430,6 +431,17 @@ What runs in a conversation is the host's call, the groups of Home's "Happening 
     `{"id", "title", "lastActiveAt", "running", "waiting"}`.
   - `cat` is the cat that spoke there last (the host's `leadCatId`), `running` and `status` are
     the gateway's live view as for every `Conversation`.
+- `outside` (left out when there is none): those outside this home he talks with, one line of home for each plugin
+  that keeps such conversations (its `sidebar.view`). `{"id", "label", "icon", "at", "before", "conversations"}`:
+  - `label` and every `by` and `waits` are `{"zh", "en"}`: one home goes to every phone, and each shows its own language.
+  - `icon`: the plugin's own mark, to draw in the colour of the text around it (`GET /v1/faces/:icon`), or `null`.
+  - `before`: the home row the line stands above, or `null` below them all. While someone waits it stands with what
+    is new for him, else where its latest words belong.
+  - `conversations`: `{"conversationId", "title", "by", "face", "at", "waits"?}`, those someone came to first, then
+    by time. `waits` is why he should look, in a word ("年糕来信了"): someone came after he last looked, or waits for
+    his answer. What a group says among itself does not count. `face` is the picture's name, or `null`.
+  - The app does not show these conversations a second time among the home rows. One he pinned, or where a cat asks
+    him something, is not in the line and keeps its own row. `stars` still has them all, for an app older than this.
 - `run` and `version` (numbers): `run` counts the gateway's starts, one up each time it starts (kept in
   the plugin's data folder with its certificate; a new folder means a new certificate, so phones pair
   again); `version` counts from 1 within a run, one step for every home it builds and every write it
