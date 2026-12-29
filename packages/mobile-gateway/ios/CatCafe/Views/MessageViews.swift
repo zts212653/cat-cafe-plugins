@@ -424,21 +424,39 @@ struct QuoteBlock: View {
 /// The writer's face, name and time above a cat message (on the front desk, whoever is on
 /// duty can change, so each message shows its own author).
 struct AuthorLine: View {
+    @Environment(AppModel.self) private var app
     let cat: CatRef
     var at: EpochMs?
+    var messageId: String?
+    var onTap: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 7) {
-            AvatarView(cat: cat, size: 22)
-            Text(cat.name)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Palette.catNameColor(cat.id))
+            if let onTap {
+                Button(action: onTap) { identity }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(app.todo.t("catProfileCardCopy.title", args: [.string(cat.name)]))
+                    .accessibilityIdentifier(messageId.map { "authorLine-\($0)" } ?? "authorLine-\(cat.id)")
+            } else {
+                identity
+            }
             if let at {
                 Text(TimeText.short(at))
                     .font(Fonts.meta)
                     .foregroundStyle(Palette.muted)
             }
         }
+    }
+
+    private var identity: some View {
+        HStack(spacing: 7) {
+            AvatarView(cat: cat, size: 22)
+            Text(cat.name)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Palette.catNameColor(cat.id))
+        }
+        .contentShape(Rectangle())
     }
 }
 
@@ -451,10 +469,13 @@ struct CatMessageView: View {
     var onLink: (InAppLink) -> Void
     var onQuote: ((QuoteSelection) -> Void)? = nil
     var onSubagents: () -> Void = {}
+    var onCatTap: ((CatRef) -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if let author { AuthorLine(cat: author, at: message.at) }
+            if let author {
+                AuthorLine(cat: author, at: message.at, messageId: message.id, onTap: onCatTap.map { tap in { tap(author) } })
+            }
             if let quote = message.quote { QuoteBlock(text: quote.text) }
             MessageContent(message: message, onLink: onLink, onQuote: onQuote)
             if let subagents = message.subagents {
@@ -1143,12 +1164,14 @@ struct StreamingText: View {
     var lead = false
     /// The helpers at work for this reply.
     var helpers: SubagentsEvent?
+    var onCatTap: ((CatRef) -> Void)? = nil
     var onSubagents: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: lead ? 6 : 10) {
             if let author {
-                if lead { NamePlate(cat: author) } else { AuthorLine(cat: author) }
+                let tap = onCatTap.map { handler in { handler(author) } }
+                if lead { NamePlate(cat: author, onTap: tap) } else { AuthorLine(cat: author, onTap: tap) }
             }
             if lead, !text.isEmpty {
                 words(fill: false).bubble()

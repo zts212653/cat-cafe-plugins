@@ -97,6 +97,22 @@ extension Color {
             opacity: opacity
         )
     }
+
+    init?(hexString: String) {
+        let raw = hexString.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard raw.hasPrefix("#") else { return nil }
+        let hex = String(raw.dropFirst())
+        if hex.count == 6, let value = UInt32(hex, radix: 16) {
+            self.init(hex: value)
+        } else if hex.count == 3, let short = UInt32(hex, radix: 16) {
+            let r = ((short >> 8) & 0xF) * 17
+            let g = ((short >> 4) & 0xF) * 17
+            let b = (short & 0xF) * 17
+            self.init(hex: (r << 16) | (g << 8) | b)
+        } else {
+            return nil
+        }
+    }
 }
 
 /// The type scale is iOS's own text styles, so all of it follows the size he reads at (`TextSizeSetting`): `.body` for what

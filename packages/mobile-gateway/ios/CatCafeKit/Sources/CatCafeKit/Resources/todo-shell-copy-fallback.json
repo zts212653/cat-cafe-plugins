@@ -1033,6 +1033,294 @@
         "value": "You"
       }
     },
+    "catProfileCardCopy.activity": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "看它在干什么 ›"
+      },
+      "en": {
+        "op": "literal",
+        "value": "View activity ›"
+      }
+    },
+    "catProfileCardCopy.close": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "收起小卡"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Close cat card"
+      }
+    },
+    "catProfileCardCopy.loading": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "读取中"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Loading"
+      }
+    },
+    "catProfileCardCopy.mention": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "@ 它"
+      },
+      "en": {
+        "op": "literal",
+        "value": "@ Mention"
+      }
+    },
+    "catProfileCardCopy.model": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "模型"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Model"
+      }
+    },
+    "catProfileCardCopy.onlyCat": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "只看它的回话"
+      },
+      "en": {
+        "op": "literal",
+        "value": "View this cat"
+      }
+    },
+    "catProfileCardCopy.original": {
+      "parameters": [
+        "name"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "查看"
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": "的原图"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "View "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": "'s original image"
+          }
+        ]
+      }
+    },
+    "catProfileCardCopy.originalAlt": {
+      "parameters": [
+        "name"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": "的原图"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": "'s original image"
+          }
+        ]
+      }
+    },
+    "catProfileCardCopy.record": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "执行记录"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Execution record"
+      }
+    },
+    "catProfileCardCopy.recordUnavailable": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "这一轮的记录暂时无法定位，请稍后再试。"
+      },
+      "en": {
+        "op": "literal",
+        "value": "This turn’s record cannot be located yet. Try again shortly."
+      }
+    },
+    "catProfileCardCopy.settings": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "设置 ›"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Settings ›"
+      }
+    },
+    "catProfileCardCopy.switchFailed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "未能切换对话视图，请重试。"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Could not switch the conversation view. Try again."
+      }
+    },
+    "catProfileCardCopy.switching": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "切换中…"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Switching…"
+      }
+    },
+    "catProfileCardCopy.title": {
+      "parameters": [
+        "name"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "看猫 · "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Meet "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      }
+    },
+    "catProfileCardCopy.unconfirmed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "回复状态未确认"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Reply status unconfirmed"
+      }
+    },
+    "catProfileCardCopy.working": {
+      "parameters": [
+        "time"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "正在这条对话里回复 · "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " ·"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Replying here · "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " ·"
+          }
+        ]
+      }
+    },
     "chatApprovalReceiptCopy.approved": {
       "parameters": [],
       "zh": {

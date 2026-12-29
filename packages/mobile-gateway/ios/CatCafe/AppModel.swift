@@ -115,6 +115,8 @@ final class AppModel {
     /// What the desktop's `@` picker reads: the host catalog in the desktop's order, and the plugin addresses.
     private(set) var mentionPanelCats: [MentionCatSource] = []
     private(set) var mentionPlugins: [MentionPluginSource] = []
+    /// Full host cat catalog (`GET /v1/cats/metadata`), kept for the cat profile card (`personality`, `color`, `variantLabel`).
+    private(set) var catsMetadata: [HostCatMetadata] = []
     /// A short notice on home and the drawer/sheets.
     var toast: String?
     /// How his last answer on a Home card came out, with the way back (`AppModel+Asks`).
@@ -263,6 +265,7 @@ final class AppModel {
         mentionCats = []
         mentionPanelCats = []
         mentionPlugins = []
+        catsMetadata = []
         phase = .paired
         start()
     }
@@ -345,6 +348,7 @@ final class AppModel {
         mentionCats = []
         mentionPanelCats = []
         mentionPlugins = []
+        catsMetadata = []
         connection = .connecting
         phase = .pairing(notice: notice)
         disk = folders.unpairedStore
@@ -697,7 +701,10 @@ final class AppModel {
         async let targets = try? client.fetchMentionTargets()
         let (cats, catOrder, plugins) = await (catalog, order, targets)
         guard isCurrent(client) else { return }
-        if let cats { mentionPanelCats = MentionPanelCatalog.cats(cats, catOrder: catOrder ?? []) }
+        if let cats {
+            catsMetadata = cats
+            mentionPanelCats = MentionPanelCatalog.cats(cats, catOrder: catOrder ?? [])
+        }
         mentionPlugins = MentionPanelCatalog.plugins(plugins ?? [])
     }
 
