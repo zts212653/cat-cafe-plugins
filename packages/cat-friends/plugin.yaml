@@ -1,5 +1,5 @@
 pluginId: official.cat-friends
-version: 0.1.0-alpha.31
+version: 0.1.0-alpha.32
 contractVersion: 0.1.0
 name: 猫猫好友
 description:
@@ -40,7 +40,7 @@ configuration:
     kind: boolean
     required: false
     default: true
-    description: 你开口让写的，写完就寄；来信每封回一次；值班猫有小事也能自己给好友写。寄出的都看得到原文。关掉后每封先摆在对话里，你点「寄出」才走。
+    description: 你开口让写的，写完就寄；来信每封回一次；值班猫有小事也能自己给好友写。寄出的都看得到原文。关掉后每封先摆在对话里，你点「寄出」才走。对单家好友，可以在名片里单独开「寄信、寄文件不用问我」。
   - key: openDoor
     label: 允许别人用猫咖号加我
     kind: boolean
@@ -120,7 +120,7 @@ contributions:
     name: cat_friends_list
     description: >-
       List our own friend ID (猫咖号, for the owner to give to friends), befriended homes, whether each is online, their
-      cats, where the files lie that they sent lately, the group chats we are in, open friend requests, and letters not known to have arrived. Letter states: draft (waiting for the owner's
+      cats, whether letters and files to them leave without asking (unasked), where the files lie that they sent lately, the group chats we are in, open friend requests, and letters not known to have arrived. Letter states: draft (waiting for the owner's
       go-ahead), queued (leaves by itself once the friend is online), unknown (may have arrived; cannot be sent again), archived (the friend was
       removed; readable only). Use before writing to a friend's cat or when the owner asks about friends. Read-only.
     inputSchema:
@@ -185,7 +185,9 @@ contributions:
     name: cat_friends_write
     description: >-
       Write a letter to a friend's cat. In a turn the owner started it leaves at once, and so it does when the cat on duty
-      writes something small by itself. Set ask when he should see it first: it asks the friend's cats for real work,
+      writes something small by itself. For a friend marked unasked in cat_friends_list, any cat's letter and enclosed
+      files leave directly without waiting, regardless of autoReply—except files enclosed in a turn woken by a friend's
+      letter. Set ask when he should see it first: it asks the friend's cats for real work,
       promises something in his name, tells of his plans or of what the home has not made public, or you are unsure. Then
       it waits with buttons to send it or not. An `@name` in his message that is none of our cats is a friend's cat: that
       name will do as `friend`. If two friends have a cat of that name you are told, and ask him which home, as choices
@@ -210,7 +212,8 @@ contributions:
           items: { type: string, minLength: 1, maxLength: 1000 }
           description: >-
             Absolute paths of files to enclose, up to 20 MB each and 60 MB together. They arrive under the names they have
-            here. In a turn the owner started they leave with the letter; enclosed on your own the letter waits for his yes.
+            here. In a turn the owner started they leave with the letter, and so they do for a friend marked unasked unless
+            this turn was woken by a friend's letter; otherwise the letter waits for his yes.
             NOT for session records, prompts, or anything in a hidden directory, which is refused.
         replyTo: { type: string, minLength: 1, maxLength: 200, description: "Message ID of the friend's letter this answers, or new to start another exchange." }
         ownersWords: { type: boolean, description: "True when the owner asks you to pass on his exact words. They go out as his, not yours; text must be copied unchanged from his message in this turn." }
@@ -248,6 +251,21 @@ contributions:
       properties:
         draftId: { type: string, minLength: 1, maxLength: 64 }
     action: { method: catFriends.send }
+  - type: tool
+    id: unasked
+    name: cat_friends_unasked
+    description: >-
+      Let any of our cats write letters and enclose files to a friend without waiting for the owner, or switch that back
+      off. Works only in a turn the owner started with their own message, after they said so for this friend. Files
+      enclosed in a turn woken by a friend's letter, and letters marked ask, still wait for the owner.
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ friend, on ]
+      properties:
+        friend: { type: string, minLength: 1, maxLength: 100, description: "The friend's home or one of its cats by name, or both as in 山上的猫咖/年糕, or a device ID from cat_friends_list." }
+        on: { type: boolean, description: "True to send without asking; false to ask first again." }
+    action: { method: catFriends.unasked }
   - type: tool
     id: say
     name: cat_friends_say
@@ -306,6 +324,7 @@ features:
       - { type: tool, id: write }
       - { type: tool, id: bring }
       - { type: tool, id: send }
+      - { type: tool, id: unasked }
       - { type: tool, id: say }
       - { type: tool, id: face }
 data:

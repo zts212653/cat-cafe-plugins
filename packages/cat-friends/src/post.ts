@@ -47,10 +47,11 @@ export class Post {
   }
 
   /**
-   * A new letter. It leaves at once when the owner asked for it in this turn, and when the cat on duty writes by itself.
-   * Whatever the cat wants him to see first, and with `autoReply` off everything but his own words, waits in the
-   * friend's conversation until he presses a button there or says so. So does every file he did not ask for: a friend can
-   * talk a cat into enclosing one, and nobody gets it back.
+   * A new letter. It leaves at once when the owner asked for it in this turn, when the cat on duty writes by itself, or
+   * when this friend is marked `unasked` (for any of our cats, regardless of `autoReply`). Whatever the cat wants him to
+   * see first (`ask`), and with `autoReply` off and `unasked` off everything but his own words, waits until he presses a
+   * button or says so. So does every file he did not ask for — and even with `unasked` on, files enclosed in a turn woken
+   * by a friend's letter still wait: a friend can talk a cat into enclosing one, and nobody gets it back.
    */
   async write(input: { friend: string; toCat?: string; text: string; files?: string[]; replyTo?: string; ownersWords?: boolean; ask?: boolean }, caller: Caller) {
     const text = readText(input.text);
@@ -65,14 +66,36 @@ export class Post {
     const wanted = input.toCat?.trim() || named;
     const cat = wanted && friend.cats.find(({ name }) => sameName(name, wanted))?.name;
     if (wanted && !cat && wanted !== writtenBy) throw new Refusal(`${friend.name}家没有公开叫「${wanted}」的猫`);
-    const letter = await this.#keep(friend, { toCat: cat || wanted || writtenBy || defaultCat(friend.cats), catId: input.ownersWords ? '' : caller.catId, text, exchange: input.ownersWords ? null : exchange, threadId: caller.threadId }, files);
-    const mayLeave = said ? autoReply || (input.ownersWords && !files.length) : this.#onDuty(caller) && !files.length;
+    const letter = await this.#keep(
+      friend,
+      {
+        toCat: cat || wanted || writtenBy || defaultCat(friend.cats),
+        catId: input.ownersWords ? '' : caller.catId,
+        text,
+        exchange: input.ownersWords ? null : exchange,
+        threadId: caller.threadId,
+        ...(input.ask ? { ask: true as const } : {}),
+      },
+      files,
+    );
+    const wokenByLetter =
+      !said &&
+      (!isAtHome(state, caller.threadId) ||
+        Boolean(caller.originTriggerMessageId && state.received.some((r) => r.broughtMessageId === caller.originTriggerMessageId)));
+    const usual = said ? autoReply || (input.ownersWords && !files.length) : this.#onDuty(caller) && !files.length;
+    const byUnasked = Boolean(friend.unasked) && !(files.length > 0 && wokenByLetter);
+    const mayLeave = usual || byUnasked;
     if (input.ask || !mayLeave) {
       await show(this.#home, letter);
       const here = isAtHome(state, caller.threadId) ? '这个对话里，也在' : '';
       return { result: 'waiting', draftId: letter.id, to: friend.name, note: `信摆在${here}「${friend.name}」的对话里，还没寄。铲屎官点「寄出」就走；他要是说发，调 cat_friends_send。跟他说一声有封信等他看` };
     }
-    const still = () => (said ? requireOwnerMessage(this.#home.host, caller) : caller.assertCurrent());
+    const still = async () => {
+      if (said) await requireOwnerMessage(this.#home.host, caller);
+      else await caller.assertCurrent();
+      if (!usual && !(await this.#state.read()).friends.some((f) => f.deviceId === friend.deviceId && f.unasked))
+        throw new Refusal('铲屎官刚关掉了给这位好友免问直接寄，信没有发');
+    };
     const note = await this.#whoSeesTheAnswer(letter);
     const sent = await this.#alone(letter.id, () => this.#deliver(letter.id, { still }));
     return sent.result === 'delivered' && note ? { ...sent, note } : sent;
@@ -87,7 +110,7 @@ export class Post {
     return `铲屎官在这个对话里看得到这封信，不用再抄一遍。对方一回，${cat}就把信带到这里，说一两句大意；原文铲屎官在这里看得到，你看不到，也别自己去「${to}」的对话里看，朋友的信只给铲屎官和${cat}看。你要接着做的话他会叫你，不用等着`;
   }
 
-  async #keep(friend: Friend, words: Pick<Letter, 'toCat' | 'catId' | 'text' | 'exchange' | 'threadId'>, files: string[] = []): Promise<Letter> {
+  async #keep(friend: Friend, words: Pick<Letter, 'toCat' | 'catId' | 'text' | 'exchange' | 'threadId' | 'ask'>, files: string[] = []): Promise<Letter> {
     const id = newId('d_');
     return await this.#withFiles(id, files, (more) => this.#state.addLetter(() => ({ id, state: 'draft', deviceId: friend.deviceId, to: friend.name, at: Date.now(), ...words, ...more })));
   }
@@ -133,6 +156,41 @@ export class Post {
   /** He pressed "send" under it himself. */
   async sendNow(id: string): Promise<Sent> {
     return await this.#alone(id, () => this.#deliver(id, { still: async () => {} }));
+  }
+
+  /** He pressed "send, and don't ask again" under it: remember first, then send (even if it ends up queued). */
+  async sendUnasked(id: string): Promise<Sent> {
+    return await this.#alone(id, async () => {
+      const letter = await this.#state.letter(id);
+      if (!letter) throw new Refusal('没有这份草稿，或者已经发过了');
+      if (letter.state === 'unknown') throw new Refusal('这封信正在发，或者可能已经送到了，不能再发。请先问问对方收到没有');
+      await this.#state.change((s) => {
+        const friend = s.friends.find((f) => f.deviceId === letter.deviceId);
+        if (!friend || statusOf(letter, s.friends) === 'archived') throw new Refusal('写完这封信以后，这位好友被删除过。信只能看，要发请重新写');
+        friend.unasked = true;
+      });
+      return await this.#deliver(id, { still: async () => {} });
+    });
+  }
+
+  /** He told a cat in conversation to let letters and files go to this friend without asking, or to ask again. */
+  async setUnasked(input: { friend: string; on: boolean }, caller: Caller) {
+    await requireOwnerMessage(this.#home.host, caller);
+    if (typeof input.on !== 'boolean') throw new Refusal('on 要填 true 或 false');
+    const name = await this.#state.change((s) => {
+      const { friend } = findFriend(s.friends, input.friend);
+      if (input.on) friend.unasked = true;
+      else delete friend.unasked;
+      return friend.name;
+    });
+    return {
+      result: input.on ? 'on' : 'off',
+      friend: name,
+      unasked: input.on,
+      note: input.on
+        ? `以后家里哪只猫给「${name}」寄信、带文件都会直接走。他家来信要的文件，还有标了 ask 的信，还是会先给铲屎官看`
+        : `已关掉：以后按家里的默认设置来，也可以在「${name}」的名片里再改`,
+    };
   }
 
   /** What he wrote to a friend himself, past the cats. It is for `cat`, or the one he calls in it, or else for the one who wrote last. */

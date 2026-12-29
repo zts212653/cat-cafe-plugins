@@ -78,13 +78,18 @@ export class Homeward {
       });
     // He who wrote goes on with it, if it was one of our cats and not the one who brings it.
     const next = wake && home.catId && home.catId !== by ? home.catId : undefined;
+    let sent: { messageId: string };
     try {
       // If that cat is away, the owner can still read it there.
-      await (next ? lay(next).catch(() => lay()) : lay());
+      sent = await (next ? lay(next).catch(() => lay()) : lay());
     } catch (error) {
       await mark(false);
       throw error;
     }
+    await state.change((s) => {
+      const one = s.received.find((r) => r.receipt === receipt);
+      if (one) one.broughtMessageId = sent.messageId;
+    });
     return true;
   }
 }
