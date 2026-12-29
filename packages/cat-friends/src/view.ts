@@ -166,8 +166,17 @@ function aboutRequest({ by, outcome, deviceId }: Request, words: Words): News {
 
 function aboutLetter(letter: Letter, friends: Friend[], words: Words): News {
   switch (statusOf(letter, friends)) {
-    case 'draft':
-      return { note: words.draft, acts: [press(words.send, 'send', letter.id, true), press(words.drop, 'keep', letter.id)] };
+    case 'draft': {
+      const friend = friends.find((f) => f.deviceId === letter.deviceId);
+      return {
+        note: words.draft,
+        acts: [
+          press(words.send, 'send', letter.id, true),
+          ...(letter.catId && !letter.ask && !friend?.unasked ? [press(words.sendUnasked, 'sendUnasked', letter.id)] : []),
+          press(words.drop, 'keep', letter.id),
+        ],
+      };
+    }
     case 'queued':
       return { note: words.queued(letter.to), acts: [press(words.hold, 'keep', letter.id)] };
     case 'unknown':

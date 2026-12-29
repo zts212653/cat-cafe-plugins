@@ -22,7 +22,7 @@ const text = (value: unknown) => (typeof value === 'string' ? value : '');
 /** What a window knows when it opens. */
 export type Shown =
   | { page: 'add'; problem: string | null; home: string; friendId: string | null }
-  | { page: 'friend'; id: string; name: string; cat: string; online: boolean; friendId: string; note: string }
+  | { page: 'friend'; id: string; name: string; cat: string; online: boolean; friendId: string; note: string; unasked: boolean }
   | { page: 'group'; id: string; name: string; cat: string; left: number | null; daily?: number; asks: { id: string; who: string; text: string }[]; homes: { name: string; cats: string[] }[] }
   | Plaza
   | { page: 'gone'; group?: true };
@@ -54,8 +54,8 @@ export class Page {
   async friend(request: PageRequest) {
     const friend = (await this.#home.state.read()).friends.find((f) => f.deviceId === text(request.query?.id));
     if (!friend) return await this.#html(request, { page: 'gone' });
-    const { deviceId: id, name, note = '' } = friend;
-    return await this.#html(request, { page: 'friend', id, name, cat: defaultCat(friend.cats), online: this.#home.online.has(id), friendId: friendIdOf(id), note });
+    const { deviceId: id, name, note = '', unasked } = friend;
+    return await this.#html(request, { page: 'friend', id, name, cat: defaultCat(friend.cats), online: this.#home.online.has(id), friendId: friendIdOf(id), note, unasked: Boolean(unasked) });
   }
 
   async group(request: PageRequest) {
@@ -102,7 +102,9 @@ export class Page {
       withdraw: () => befriend.withdraw(id),
       remove: () => this.#friends.remove(id),
       note: () => this.#note(id, cut(value.replace(/\s+/g, ' ').trim(), MAX_NOTE)),
+      unasked: () => this.#unasked(id, value === 'true'),
       send: () => post.sendNow(id),
+      sendUnasked: () => post.sendUnasked(id),
       keep: () => post.drop(id),
       write: () => this.#write(id, text, cat, threadId),
       visit: () => this.#friends.visit(id),
@@ -142,6 +144,15 @@ export class Page {
   #note(deviceId: string, note: string): Promise<void> {
     return this.#home.state.change((s) => {
       for (const f of s.friends) if (f.deviceId === deviceId) f.note = note;
+    });
+  }
+
+  #unasked(deviceId: string, on: boolean): Promise<void> {
+    return this.#home.state.change((s) => {
+      const friend = s.friends.find((f) => f.deviceId === deviceId);
+      if (!friend) throw new Refusal('这位好友刚被删掉了');
+      if (on) friend.unasked = true;
+      else delete friend.unasked;
     });
   }
 }

@@ -25,6 +25,8 @@ export interface Friend {
   askedForFace?: boolean;
   /** Nobody has written to him yet. */
   isNew?: boolean;
+  /** The owner lets any of our cats write and enclose files to this friend without waiting. */
+  unasked?: true;
 }
 
 /** Where a letter goes: an exchange of letters, or the room for two with this ID. */
@@ -101,6 +103,8 @@ export interface Received {
   prompt?: boolean;
   /** That conversation has heard of it. */
   brought?: boolean;
+  /** The message laid in `home.threadId` that told of it, if any. */
+  broughtMessageId?: string;
 }
 
 /** The conversation of ours, other than the friend's own, where an exchange is written from. Answers are taken there. */
@@ -157,6 +161,8 @@ export interface Letter {
   said?: string;
   /** The letter it answers without the owner's go-ahead, by message ID. While it is kept, nobody answers that one again. */
   answers?: string;
+  /** The cat itself asked the owner to see this letter first. */
+  ask?: true;
 }
 
 /** What became of a letter or a request that is not kept here any more. The message about it was written before that. */

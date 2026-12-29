@@ -122,7 +122,7 @@ test('a cat does not send files by himself: they wait for the owner, and go as t
   assert.equal(result, 'waiting');
   await assert.rejects(ours.actions['catFriends.send']({ draftId }, by), /铲屎官/);
   const [waits] = ours.shown;
-  assert.deepEqual([await footOf(ours, waits), cardsIn(waits).map((c) => c.fileName)], [['还没寄', 'send', 'keep'], ['报告.md']]);
+  assert.deepEqual([await footOf(ours, waits), cardsIn(waits).map((c) => c.fileName)], [['还没寄', 'send', 'sendUnasked', 'keep'], ['报告.md']]);
   await writeFile(paths[0] ?? '', '后来改过');
   assert.equal((await ours.page.press('send', envelopeOf(waits)?.id)).result?.result, 'delivered');
   assert.equal(String((await reached(air, us, '给'))?.[0]?.[1]), '第一版');

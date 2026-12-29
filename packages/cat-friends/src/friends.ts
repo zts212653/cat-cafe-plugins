@@ -133,6 +133,7 @@ export class CatFriends {
         cats: f.cats.map((c) => c.name),
         /** From the owner, for our cats only. */
         ...(f.note ? { ownersNote: f.note } : {}),
+        ...(f.unasked ? { unasked: true as const } : {}),
         ...(await filesFrom(f.deviceId)),
         addedAt: f.addedAt,
       }))),

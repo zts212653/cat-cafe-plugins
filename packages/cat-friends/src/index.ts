@@ -71,6 +71,7 @@ export function createCatFriendsPlugin() {
               'catFriends.write': (input: { friend: string; toCat?: string; text: string; files?: string[]; replyTo?: string; ownersWords?: boolean; ask?: boolean }, caller?: Caller) =>
                 told(friends.post.write(input, requireCaller(caller))),
               'catFriends.send': (input: { draftId: string }, caller?: Caller) => told(friends.post.send(input.draftId, requireCaller(caller))),
+              'catFriends.unasked': (input: { friend: string; on: boolean }, caller?: Caller) => told(friends.post.setUnasked(input, requireCaller(caller))),
               'catFriends.reply': (input: { replyTo: string; text: string; files?: string[] }, caller?: Caller) => told(friends.post.reply(input, requireCaller(caller))),
               'catFriends.bring': (input: { letter: string; text: string; wake?: boolean }, caller?: Caller) => told(friends.homeward.bring(input, requireCaller(caller))),
               'catFriends.say': (input: { text: string; group?: string }, caller?: Caller) => told(friends.groups.calls.say(input, requireCaller(caller))),
