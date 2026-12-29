@@ -134,9 +134,10 @@ test('the cat on duty may write to a friend by itself, any other cat only when t
   let checks = 0;
   const assertCurrent = async () => void (++checks > 1 && ours.messages.delete(recalled.originTriggerMessageId ?? ''));
   await assert.rejects(letter.send({ ...recalled, assertCurrent }), /铲屎官/);
-  assert.equal((await letter.send(timer)).result, 'delivered');
+  assert.equal((await letter.send(sonnet('work'))).result, 'delivered');
   assert.equal(textOf(ours.shown[0]), '直播改到八点');
-  await until(() => theirs.letters.length === 1);
+  assert.equal((await ours.actions['catFriends.write']({ friend: THEM, text: '顺便打个招呼' }, timer)).result, 'delivered');
+  await until(() => theirs.letters.length === 2);
 });
 
 test('a letter from outside cannot make a cat add anybody, nor one that is not on duty send', async (t) => {

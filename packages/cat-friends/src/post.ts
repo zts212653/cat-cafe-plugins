@@ -147,7 +147,7 @@ export class Post {
         still,
         letter(letter) {
           if (caller.threadId !== letter.threadId && caller.threadId !== threads[letter.deviceId]) throw new Refusal('这封信是在另一个对话里写的，要在那里或者在这位好友的对话里发');
-          if ((letter.files || !autoReply) && (!said || said.timestamp <= letter.at)) throw new Refusal('铲屎官还没看过这封信。它摆在这位好友的对话里，等铲屎官回话');
+          if ((letter.ask || letter.files || !autoReply) && (!said || said.timestamp <= letter.at)) throw new Refusal('铲屎官还没看过这封信。它摆在这位好友的对话里，等铲屎官回话');
         },
       }),
     );
