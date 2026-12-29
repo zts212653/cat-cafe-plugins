@@ -589,11 +589,14 @@ test('buildSelfContainedPluginArchive produces deterministic archive bytes acros
     await rm(outB, { recursive: true, force: true });
   });
 
+  const mobileGatewayPkg = JSON.parse(
+    await readFile(new URL('../packages/mobile-gateway/package.json', import.meta.url), 'utf8'),
+  );
   const descriptor = {
     dir: 'mobile-gateway',
     sourceDirectory: 'packages/mobile-gateway',
     pluginId: 'official.mobile-gateway',
-    version: '0.1.0-alpha.0',
+    version: mobileGatewayPkg.version,
     contractVersion: '0.1.0',
     name: '手机网关',
     description: 'Mobile gateway',
