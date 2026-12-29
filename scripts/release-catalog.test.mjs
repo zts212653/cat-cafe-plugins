@@ -10,9 +10,13 @@ import {
   buildSelfContainedPluginArchive,
   commitAndPushCatalogBranch,
   compareSemVer,
+  detectUnchangedPluginDrift,
   discoverEligiblePlugins,
   dropDeletedPlugins,
+  executeReleaseCatalog,
+  formatDriftedPluginsError,
   isExcludedPluginDirectory,
+  isPackagedPluginFile,
   isSupportedHostContractVersion,
   mergeReleasedArtifactsIntoCatalog,
   normalizeCatalogKeywords,
@@ -623,4 +627,236 @@ test('buildSelfContainedPluginArchive produces deterministic archive bytes acros
   assert.equal(first.integrity, second.integrity);
   assert.equal(first.shasum, second.shasum);
   assert.equal(first.size, second.size);
+});
+
+test('release-catalog detects packaged drift on unchanged plugins, still publishes other plugins, and exits 1', async (t) => {
+  const tempRoot = await mkdtemp(join(tmpdir(), 'release-catalog-drift-'));
+  t.after(() => rm(tempRoot, { recursive: true, force: true }));
+
+  const remoteDir = join(tempRoot, 'remote.git');
+  const workDir = join(tempRoot, 'work');
+  await mkdir(remoteDir);
+  await mkdir(workDir);
+
+  const gitEnv = {
+    ...process.env,
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_AUTHOR_NAME: 'test-bot',
+    GIT_AUTHOR_EMAIL: 'test-bot@example.invalid',
+    GIT_COMMITTER_NAME: 'test-bot',
+    GIT_COMMITTER_EMAIL: 'test-bot@example.invalid',
+  };
+  const git = (cwd, ...args) => {
+    const res = spawnSync('git', args, { cwd, env: gitEnv, encoding: 'utf8' });
+    assert.equal(res.status, 0, `git ${args.join(' ')} failed:\n${res.stdout}\n${res.stderr}`);
+    return res.stdout.trim();
+  };
+
+  git(remoteDir, 'init', '--bare', '--quiet');
+  git(workDir, 'init', '--quiet', '--initial-branch', 'main');
+  git(workDir, 'remote', 'add', 'origin', remoteDir);
+
+  const writeFixturePlugin = async (dir, { pluginId, version, srcBody, testBody = 'export const ok = true;\n' }) => {
+    const pkgDir = join(workDir, 'packages', dir);
+    await mkdir(join(pkgDir, 'dist'), { recursive: true });
+    await mkdir(join(pkgDir, 'src'), { recursive: true });
+    await mkdir(join(pkgDir, 'test'), { recursive: true });
+    await writeFile(
+      join(pkgDir, 'package.json'),
+      JSON.stringify(
+        {
+          name: `@clowder-ai/${dir}`,
+          version,
+          type: 'module',
+          main: './dist/index.js',
+          files: ['dist', 'plugin.yaml'],
+        },
+        null,
+        2,
+      ) + '\n',
+    );
+    await writeFile(
+      join(pkgDir, 'plugin.yaml'),
+      [
+        `pluginId: ${pluginId}`,
+        `version: ${version}`,
+        'contractVersion: 0.1.0',
+        `name: ${dir}`,
+        `description: Fixture ${dir}`,
+        'icon: github',
+        'runtime:',
+        '  transport: builtin',
+        '  entrypoint: dist/index.js',
+        'features:',
+        '  - id: main',
+        '    name: Main',
+        '    resources: []',
+        '    capabilities: []',
+      ].join('\n') + '\n',
+    );
+    await writeFile(join(pkgDir, 'src/index.js'), srcBody);
+    await writeFile(join(pkgDir, 'dist/index.js'), `export default { create() {} };\n${srcBody}`);
+    await writeFile(join(pkgDir, 'test/basic.test.js'), testBody);
+  };
+
+  // Commit 1: three plugins at 0.1.0-alpha.0, tagged and published in baseline catalog branch.
+  await writeFixturePlugin('alpha-drift', {
+    pluginId: 'official.alpha-drift',
+    version: '0.1.0-alpha.0',
+    srcBody: 'export const v = 1;\n',
+  });
+  await writeFixturePlugin('beta-bumped', {
+    pluginId: 'official.beta-bumped',
+    version: '0.1.0-alpha.0',
+    srcBody: 'export const v = 1;\n',
+  });
+  await writeFixturePlugin('gamma-testonly', {
+    pluginId: 'official.gamma-testonly',
+    version: '0.1.0-alpha.0',
+    srcBody: 'export const v = 1;\n',
+  });
+  git(workDir, 'add', '-A');
+  git(workDir, 'commit', '--quiet', '-m', 'initial release commit');
+  git(workDir, 'tag', releaseTagForPlugin('alpha-drift', '0.1.0-alpha.0'));
+  git(workDir, 'tag', releaseTagForPlugin('beta-bumped', '0.1.0-alpha.0'));
+  git(workDir, 'tag', releaseTagForPlugin('gamma-testonly', '0.1.0-alpha.0'));
+
+  const makeEntry = (dir, pluginId, version) => {
+    const tag = releaseTagForPlugin(dir, version);
+    const asset = releaseAssetFilename(`@clowder-ai/${dir}`, version, 'darwin', 'arm64');
+    return {
+      pluginId,
+      name: dir,
+      description: `Fixture ${dir}`,
+      icon: 'github',
+      publisher: { id: 'clowder-ai', name: 'Clowder AI' },
+      versions: [
+        {
+          version,
+          contractVersion: '0.1.0',
+          manifestPath: 'plugin.yaml',
+          artifact: {
+            kind: 'github-release',
+            packageName: `@clowder-ai/${dir}`,
+            version,
+            tarballUrl: releaseDownloadUrl('zts212653/cat-cafe-plugins', tag, asset),
+            integrity: makeIntegrity(`${dir}@${version}`),
+            shasum: makeShasum(`${dir}@${version}`),
+            provenance: {
+              repository: 'https://github.com/zts212653/cat-cafe-plugins',
+              sourceDirectory: `packages/${dir}`,
+            },
+          },
+        },
+      ],
+    };
+  };
+
+  const baselineCatalog = {
+    schemaVersion: '1',
+    plugins: [
+      makeEntry('alpha-drift', 'official.alpha-drift', '0.1.0-alpha.0'),
+      makeEntry('beta-bumped', 'official.beta-bumped', '0.1.0-alpha.0'),
+      makeEntry('gamma-testonly', 'official.gamma-testonly', '0.1.0-alpha.0'),
+    ],
+  };
+  commitAndPushCatalogBranch(workDir, `${JSON.stringify(baselineCatalog, null, 2)}\n`, {
+    parentCommitSha: null,
+    remoteName: 'origin',
+    catalogBranch: 'catalog',
+    commitMessage: 'chore(catalog): seed baseline',
+    push: true,
+  });
+
+  // Case A: Only a test file changes under gamma-testonly -> 0 drift, exit 0.
+  await writeFile(join(workDir, 'packages/gamma-testonly/test/basic.test.js'), 'export const ok = 2;\n');
+  git(workDir, 'add', '-A');
+  git(workDir, 'commit', '--quiet', '-m', 'test-only change on gamma');
+
+  const testOnlyRun = await executeReleaseCatalog({
+    repoRoot: workDir,
+    publish: true,
+    remoteName: 'origin',
+    catalogBranch: 'catalog',
+    skipBuild: true,
+    ensureAssetFn: () => {
+      throw new Error('no plugin should publish on test-only commit');
+    },
+  });
+  assert.equal(testOnlyRun.exitCode, 0);
+  assert.deepEqual(testOnlyRun.drifted, []);
+
+  // Case B: Commit 2 modifies alpha-drift src WITHOUT bumping version, AND bumps beta-bumped to 0.1.0-alpha.1.
+  await writeFile(join(workDir, 'packages/alpha-drift/src/index.js'), 'export const v = 2;\n');
+  await writeFixturePlugin('beta-bumped', {
+    pluginId: 'official.beta-bumped',
+    version: '0.1.0-alpha.1',
+    srcBody: 'export const v = 2;\n',
+  });
+  git(workDir, 'add', '-A');
+  git(workDir, 'commit', '--quiet', '-m', 'drift alpha + bump beta');
+
+  const uploadedPlugins = [];
+  const driftRun = await executeReleaseCatalog({
+    repoRoot: workDir,
+    publish: true,
+    remoteName: 'origin',
+    catalogBranch: 'catalog',
+    skipBuild: true,
+    buildArchiveFn: async (plugin) => ({
+      archivePath: join(workDir, `${plugin.dir}-${plugin.version}.tgz`),
+      assetFilename: releaseAssetFilename(plugin.packageName, plugin.version, 'darwin', 'arm64'),
+      integrity: makeIntegrity(`${plugin.dir}@${plugin.version}`),
+      shasum: makeShasum(`${plugin.dir}@${plugin.version}`),
+      size: 128,
+    }),
+    ensureAssetFn: ({ plugin, packed, repositorySlug }) => {
+      uploadedPlugins.push(`${plugin.pluginId}@${plugin.version}`);
+      const tag = releaseTagForPlugin(plugin.dir, plugin.version);
+      // Mirror `gh release create <tag> --target <headSha>`, which creates the git tag on publish.
+      git(workDir, 'tag', tag);
+      return {
+        tag,
+        tarballUrl: releaseDownloadUrl(repositorySlug, tag, packed.assetFilename),
+        integrity: packed.integrity,
+        shasum: packed.shasum,
+        size: packed.size,
+        reusedExistingAsset: false,
+      };
+    },
+  });
+
+  // Other plugin published and catalog branch pushed despite drift!
+  assert.deepEqual(uploadedPlugins, ['official.beta-bumped@0.1.0-alpha.1']);
+  assert.equal(driftRun.summary.publishedCount, 1);
+  assert.ok(driftRun.summary.catalogCommitSha, 'catalog branch must still be pushed');
+  const pushedCatalog = JSON.parse(git(remoteDir, 'show', 'refs/heads/catalog:catalog/catalog.json'));
+  const pushedBeta = pushedCatalog.plugins.find((p) => p.pluginId === 'official.beta-bumped');
+  assert.equal(pushedBeta?.versions[0]?.version, '0.1.0-alpha.1');
+
+  // Drift reported and exitCode is 1.
+  assert.equal(driftRun.exitCode, 1);
+  assert.equal(driftRun.drifted.length, 1);
+  assert.equal(driftRun.drifted[0].pluginId, 'official.alpha-drift');
+  assert.deepEqual(driftRun.drifted[0].packagedFiles, ['packages/alpha-drift/src/index.js']);
+  assert.match(formatDriftedPluginsError(driftRun.drifted), /official\.alpha-drift/);
+  assert.match(formatDriftedPluginsError(driftRun.drifted), /packages\/alpha-drift\/src\/index\.js/);
+
+  // Direct CLI --dry-run must also exit 1 and print drift error to stderr.
+  const cliScript = new URL('./release-catalog.mjs', import.meta.url).pathname;
+  const cliResult = spawnSync(
+    process.execPath,
+    [cliScript, '--dry-run', '--skip-build', '--repo-root', workDir],
+    { cwd: workDir, env: gitEnv, encoding: 'utf8' },
+  );
+  assert.equal(cliResult.status, 1);
+  assert.match(cliResult.stderr, /official\.alpha-drift/);
+  assert.match(cliResult.stderr, /packages\/alpha-drift\/src\/index\.js/);
+
+  // Also verify release-catalog.yml fetches full history/tags so tag diffs work in Actions.
+  const releaseWorkflow = await readFile(new URL('../.github/workflows/release-catalog.yml', import.meta.url), 'utf8');
+  assert.match(releaseWorkflow, /fetch-depth:\s*0/u);
+  assert.equal(isPackagedPluginFile('mobile-gateway', 'ios/CatCafe/App.swift'), false);
+  assert.equal(typeof detectUnchangedPluginDrift, 'function');
 });

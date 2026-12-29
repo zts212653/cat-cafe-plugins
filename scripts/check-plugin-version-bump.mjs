@@ -10,13 +10,14 @@ import {
   compareSemVer,
   discoverEligiblePlugins,
   isExcludedPluginDirectory,
+  isPackagedPluginFile,
   isSupportedHostContractVersion,
   isValidSemVer,
 } from './release-catalog.mjs';
 
+export { isPackagedPluginFile };
+
 const defaultRepoRoot = fileURLToPath(new URL('../', import.meta.url));
-const EXCLUDED_DIR_NAMES = new Set(['test', 'tests', '__tests__']);
-const EXCLUDED_FILE_PATTERN = /^.+\.(?:test|spec)\..+$/u;
 
 function runGit(args, cwd, { allowFailure = false } = {}) {
   const result = spawnSync('git', args, {
@@ -53,30 +54,6 @@ async function loadManifestValidator(repoRoot) {
   }
   const mod = await import(contractEntry);
   return mod.validateManifest;
-}
-
-/**
- * Returns true if a file under `packages/<pluginDir>/<relativePath>` should be
- * treated as affecting the published package archive.
- *
- * Only explicit non-packaged paths are excluded (`test/`, `tests/`, `__tests__/`,
- * `*.test.*`, `*.spec.*`, and `packages/mobile-gateway/ios/`). Anything uncertain
- * counts as packaged so a real release change cannot slip through silently.
- */
-export function isPackagedPluginFile(pluginDir, relativePath) {
-  const normalized = relativePath.replaceAll('\\', '/').replace(/^\.\//u, '');
-  if (!normalized) return false;
-  const segments = normalized.split('/').filter(Boolean);
-  if (segments.length === 0) return false;
-
-  const directories = segments.slice(0, -1);
-  const fileName = segments.at(-1) ?? '';
-
-  if (directories.some((segment) => EXCLUDED_DIR_NAMES.has(segment))) return false;
-  if (EXCLUDED_FILE_PATTERN.test(fileName)) return false;
-  if (pluginDir === 'mobile-gateway' && (directories[0] === 'ios' || normalized === 'ios')) return false;
-
-  return true;
 }
 
 /**
