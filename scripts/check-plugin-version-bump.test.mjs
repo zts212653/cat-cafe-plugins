@@ -400,8 +400,18 @@ test('checkPluginVersionBumps treats all non-test files as packaged when base co
     head: 'HEAD',
     validateManifestFn: passThroughValidateManifest,
   });
+  assert.equal(result.baseHasUnpublishedManifest, false);
   assert.equal(result.violations.length, 1);
   assert.deepEqual(result.violations[0].packagedFiles, ['packages/mobile-gateway/ios/App.swift']);
+
+  const withHint = formatUnbumpedPluginsError(result.violations, {
+    baseMissingUnpublishedManifest: !result.baseHasUnpublishedManifest,
+  });
+  assert.match(withHint, /predates scripts\/release-catalog-unpublished\.json; merge origin\/main first/i);
+  const withoutHint = formatUnbumpedPluginsError(result.violations, {
+    baseMissingUnpublishedManifest: false,
+  });
+  assert.doesNotMatch(withoutHint, /predates scripts\/release-catalog-unpublished\.json/i);
 });
 
 test('scripts/release-catalog-unpublished.json entries exist and never overlap real npm pack members', async () => {

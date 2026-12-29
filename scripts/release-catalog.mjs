@@ -624,17 +624,13 @@ export function detectUnchangedPluginDrift({
     const changedPaths = diffOutput.split('\0').filter(Boolean);
     if (changedPaths.length === 0) continue;
 
-    const tagUnpublishedPaths = loadUnpublishedPluginPathsAtCommit(repoRoot, tagSha);
     const prefix = `packages/${plugin.dir}/`;
     const packagedFiles = [];
     for (const rawPath of changedPaths) {
       const normalized = rawPath.replaceAll('\\', '/');
       if (!normalized.startsWith(prefix)) continue;
       const relPath = normalized.slice(prefix.length);
-      if (
-        isPackagedPluginFile(plugin.dir, relPath, tagUnpublishedPaths) ||
-        isPackagedPluginFile(plugin.dir, relPath, headUnpublishedPaths)
-      ) {
+      if (isPackagedPluginFile(plugin.dir, relPath, headUnpublishedPaths)) {
         packagedFiles.push(normalized);
       }
     }

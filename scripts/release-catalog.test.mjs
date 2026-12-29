@@ -702,6 +702,7 @@ test('release-catalog detects packaged drift on unchanged plugins, still publish
     );
     await writeFile(join(pkgDir, 'scripts/build.mjs'), "const src = new URL('src/index.js', import.meta.url);\nvoid src;\n");
     await writeFile(join(pkgDir, 'scripts/sync-dev.mjs'), 'export const helper = 1;\n');
+    await writeFile(join(pkgDir, 'scripts/later-excluded.mjs'), 'export const later = 1;\n');
     await writeFile(join(pkgDir, 'ios/App.swift'), 'let v = 1\n');
     await writeFile(join(pkgDir, 'src/index.js'), srcBody);
     await writeFile(join(pkgDir, 'dist/index.js'), `export default { create() {} };\n${srcBody}`);
@@ -782,12 +783,24 @@ test('release-catalog detects packaged drift on unchanged plugins, still publish
     push: true,
   });
 
-  // Case A: Only test + non-packaged helper script + non-packaged ios/ change under gamma-testonly -> 0 drift, exit 0.
+  // Case A: Test + unpublished paths (including an entry added to the manifest on HEAD after the release tag)
+  // change under gamma-testonly -> 0 drift, exit 0 (drift detection trusts merged HEAD's manifest).
+  await writeFile(
+    join(workDir, 'scripts/release-catalog-unpublished.json'),
+    JSON.stringify(
+      {
+        'gamma-testonly': ['ios/', 'scripts/sync-dev.mjs', 'scripts/later-excluded.mjs'],
+      },
+      null,
+      2,
+    ) + '\n',
+  );
   await writeFile(join(workDir, 'packages/gamma-testonly/test/basic.test.js'), 'export const ok = 2;\n');
   await writeFile(join(workDir, 'packages/gamma-testonly/scripts/sync-dev.mjs'), 'export const helper = 2;\n');
+  await writeFile(join(workDir, 'packages/gamma-testonly/scripts/later-excluded.mjs'), 'export const later = 2;\n');
   await writeFile(join(workDir, 'packages/gamma-testonly/ios/App.swift'), 'let v = 2\n');
   git(workDir, 'add', '-A');
-  git(workDir, 'commit', '--quiet', '-m', 'non-packaged-only change on gamma');
+  git(workDir, 'commit', '--quiet', '-m', 'non-packaged-only change on gamma (incl. post-tag exclusion)');
 
   const testOnlyRun = await executeReleaseCatalog({
     repoRoot: workDir,
@@ -802,19 +815,7 @@ test('release-catalog detects packaged drift on unchanged plugins, still publish
   assert.equal(testOnlyRun.exitCode, 0);
   assert.deepEqual(testOnlyRun.drifted, []);
 
-  // Case B: Commit 2 modifies alpha-drift src WITHOUT bumping version (and tries to add src/ to unpublished manifest in HEAD),
-  // AND bumps beta-bumped to 0.1.0-alpha.1. Because tag ∩ head excludes only entries present in BOTH, alpha-drift still drifts.
-  await writeFile(
-    join(workDir, 'scripts/release-catalog-unpublished.json'),
-    JSON.stringify(
-      {
-        'alpha-drift': ['src/'],
-        'gamma-testonly': ['ios/', 'scripts/sync-dev.mjs'],
-      },
-      null,
-      2,
-    ) + '\n',
-  );
+  // Case B: Commit 2 modifies alpha-drift src WITHOUT bumping version, AND bumps beta-bumped to 0.1.0-alpha.1.
   await writeFile(join(workDir, 'packages/alpha-drift/src/index.js'), 'export const v = 2;\n');
   await writeFixturePlugin('beta-bumped', {
     pluginId: 'official.beta-bumped',

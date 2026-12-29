@@ -126,7 +126,7 @@ export function findUnbumpedChangedPlugins({
   return violations;
 }
 
-export function formatUnbumpedPluginsError(violations) {
+export function formatUnbumpedPluginsError(violations, { baseMissingUnpublishedManifest = false } = {}) {
   const lines = [
     'Publishable plugin(s) modified packaged files without bumping their version:',
     '',
@@ -146,6 +146,12 @@ export function formatUnbumpedPluginsError(violations) {
     }
     lines.push(
       `  Bump the version in both packages/${violation.dir}/package.json and packages/${violation.dir}/plugin.yaml${shrinkwrapHint}.`,
+    );
+  }
+  if (baseMissingUnpublishedManifest) {
+    lines.push('');
+    lines.push(
+      'Note: this branch predates scripts/release-catalog-unpublished.json; merge origin/main first and re-check before bumping any plugin version.',
     );
   }
   return lines.join('\n');
@@ -246,6 +252,10 @@ export async function checkPluginVersionBumps({
     return typeof basePkg.version === 'string' ? basePkg.version : null;
   };
 
+  const baseHasUnpublishedManifest = gitObjectExists(
+    repoRoot,
+    `${mergeBase}:scripts/release-catalog-unpublished.json`,
+  );
   const baseUnpublishedPaths = loadUnpublishedPluginPathsAtCommit(repoRoot, mergeBase);
   const headUnpublishedPaths = loadUnpublishedPluginPathsAtCommit(repoRoot, headSha);
 
@@ -257,7 +267,7 @@ export async function checkPluginVersionBumps({
     headUnpublishedPaths,
   });
 
-  return { baseSha, headSha, mergeBase, changedFiles, violations };
+  return { baseSha, headSha, mergeBase, baseHasUnpublishedManifest, changedFiles, violations };
 }
 
 function resolveDefaultBaseRef(repoRoot) {
@@ -311,7 +321,11 @@ async function main() {
   });
 
   if (result.violations.length > 0) {
-    process.stderr.write(`${formatUnbumpedPluginsError(result.violations)}\n`);
+    process.stderr.write(
+      `${formatUnbumpedPluginsError(result.violations, {
+        baseMissingUnpublishedManifest: !result.baseHasUnpublishedManifest,
+      })}\n`,
+    );
     process.exit(1);
   }
 
