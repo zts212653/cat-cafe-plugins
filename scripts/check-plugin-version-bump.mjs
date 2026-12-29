@@ -7,15 +7,23 @@ import { parseArgs } from 'node:util';
 import { parse as parseYaml } from 'yaml';
 
 import {
+  DEFAULT_UNPUBLISHED_PLUGIN_PATHS,
   compareSemVer,
   discoverEligiblePlugins,
   isExcludedPluginDirectory,
   isPackagedPluginFile,
   isSupportedHostContractVersion,
   isValidSemVer,
+  loadUnpublishedPluginPathsAtCommit,
+  validateUnpublishedPluginPaths,
 } from './release-catalog.mjs';
 
-export { isPackagedPluginFile };
+export {
+  DEFAULT_UNPUBLISHED_PLUGIN_PATHS,
+  isPackagedPluginFile,
+  loadUnpublishedPluginPathsAtCommit,
+  validateUnpublishedPluginPaths,
+};
 
 const defaultRepoRoot = fileURLToPath(new URL('../', import.meta.url));
 
@@ -59,7 +67,13 @@ async function loadManifestValidator(repoRoot) {
 /**
  * Pure check over changed file paths against the set of publishable plugins.
  */
-export function findUnbumpedChangedPlugins({ eligiblePlugins, changedFiles, readBaseVersion }) {
+export function findUnbumpedChangedPlugins({
+  eligiblePlugins,
+  changedFiles,
+  readBaseVersion,
+  baseUnpublishedPaths = DEFAULT_UNPUBLISHED_PLUGIN_PATHS,
+  headUnpublishedPaths = baseUnpublishedPaths,
+}) {
   const eligibleByDir = new Map(eligiblePlugins.map((plugin) => [plugin.dir, plugin]));
   const packagedByDir = new Map();
 
@@ -72,7 +86,10 @@ export function findUnbumpedChangedPlugins({ eligiblePlugins, changedFiles, read
     const dir = rest.slice(0, slashIndex);
     const relPath = rest.slice(slashIndex + 1);
     if (!eligibleByDir.has(dir)) continue;
-    if (!isPackagedPluginFile(dir, relPath)) continue;
+    const isPackaged =
+      isPackagedPluginFile(dir, relPath, baseUnpublishedPaths) ||
+      isPackagedPluginFile(dir, relPath, headUnpublishedPaths);
+    if (!isPackaged) continue;
 
     let list = packagedByDir.get(dir);
     if (!list) {
@@ -109,7 +126,7 @@ export function findUnbumpedChangedPlugins({ eligiblePlugins, changedFiles, read
   return violations;
 }
 
-export function formatUnbumpedPluginsError(violations) {
+export function formatUnbumpedPluginsError(violations, { baseMissingUnpublishedManifest = false } = {}) {
   const lines = [
     'Publishable plugin(s) modified packaged files without bumping their version:',
     '',
@@ -129,6 +146,12 @@ export function formatUnbumpedPluginsError(violations) {
     }
     lines.push(
       `  Bump the version in both packages/${violation.dir}/package.json and packages/${violation.dir}/plugin.yaml${shrinkwrapHint}.`,
+    );
+  }
+  if (baseMissingUnpublishedManifest) {
+    lines.push('');
+    lines.push(
+      'Note: this branch predates scripts/release-catalog-unpublished.json; merge origin/main first and re-check before bumping any plugin version.',
     );
   }
   return lines.join('\n');
@@ -229,13 +252,22 @@ export async function checkPluginVersionBumps({
     return typeof basePkg.version === 'string' ? basePkg.version : null;
   };
 
+  const baseHasUnpublishedManifest = gitObjectExists(
+    repoRoot,
+    `${mergeBase}:scripts/release-catalog-unpublished.json`,
+  );
+  const baseUnpublishedPaths = loadUnpublishedPluginPathsAtCommit(repoRoot, mergeBase);
+  const headUnpublishedPaths = loadUnpublishedPluginPathsAtCommit(repoRoot, headSha);
+
   const violations = findUnbumpedChangedPlugins({
     eligiblePlugins,
     changedFiles,
     readBaseVersion,
+    baseUnpublishedPaths,
+    headUnpublishedPaths,
   });
 
-  return { baseSha, headSha, mergeBase, changedFiles, violations };
+  return { baseSha, headSha, mergeBase, baseHasUnpublishedManifest, changedFiles, violations };
 }
 
 function resolveDefaultBaseRef(repoRoot) {
@@ -289,7 +321,11 @@ async function main() {
   });
 
   if (result.violations.length > 0) {
-    process.stderr.write(`${formatUnbumpedPluginsError(result.violations)}\n`);
+    process.stderr.write(
+      `${formatUnbumpedPluginsError(result.violations, {
+        baseMissingUnpublishedManifest: !result.baseHasUnpublishedManifest,
+      })}\n`,
+    );
     process.exit(1);
   }
 

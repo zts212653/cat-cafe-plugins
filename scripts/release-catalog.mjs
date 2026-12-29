@@ -46,6 +46,104 @@ const SOURCE_DIRECTORY_PATTERN = /^packages\/[a-z0-9-]+$/u;
 const SHA1_HEX_PATTERN = /^[0-9a-f]{40}$/u;
 const EXCLUDED_PACKAGED_DIR_NAMES = new Set(['test', 'tests', '__tests__']);
 const EXCLUDED_PACKAGED_FILE_PATTERN = /^.+\.(?:test|spec)\..+$/u;
+const UNPUBLISHED_PATHS_FILENAME = 'scripts/release-catalog-unpublished.json';
+const NEVER_EXCLUDABLE_FILES = new Set([
+  'package.json',
+  'plugin.yaml',
+  'npm-shrinkwrap.json',
+  '.npmignore',
+]);
+
+function normalizePackageRelPath(relativePath) {
+  if (typeof relativePath !== 'string') return '';
+  return relativePath.replaceAll('\\', '/').replace(/^\.\//u, '');
+}
+
+export function validateUnpublishedPluginPaths(raw) {
+  assert.ok(raw && typeof raw === 'object' && !Array.isArray(raw), 'unpublished paths must be an object');
+  const normalized = {};
+  for (const [pluginDir, entries] of Object.entries(raw)) {
+    assert.match(pluginDir, /^[a-z0-9-]+$/u, `Invalid plugin directory in unpublished paths: ${pluginDir}`);
+    assert.ok(Array.isArray(entries), `unpublished paths for ${pluginDir} must be an array`);
+    const cleaned = [];
+    for (const entry of entries) {
+      assert.equal(typeof entry, 'string', `unpublished path entry for ${pluginDir} must be a string`);
+      assert.ok(
+        entry.length > 0 && !entry.startsWith('/') && !entry.includes('\\'),
+        `Invalid unpublished path: ${entry}`,
+      );
+      assert.ok(!/[*?[\]]/u.test(entry), `Wildcards are not allowed in unpublished paths: ${entry}`);
+      const bare = entry.replace(/\/+$/u, '');
+      const segments = bare.split('/');
+      assert.ok(
+        segments.length > 0 && segments.every((seg) => seg.length > 0 && seg !== '.' && seg !== '..'),
+        `Invalid unpublished path segments: ${entry}`,
+      );
+      assert.ok(!NEVER_EXCLUDABLE_FILES.has(bare), `Cannot exclude required package file: ${entry}`);
+      cleaned.push(entry.endsWith('/') ? `${bare}/` : bare);
+    }
+    normalized[pluginDir] = cleaned;
+  }
+  return normalized;
+}
+
+export const DEFAULT_UNPUBLISHED_PLUGIN_PATHS = validateUnpublishedPluginPaths(
+  JSON.parse(readFileSync(join(defaultRepoRoot, UNPUBLISHED_PATHS_FILENAME), 'utf8')),
+);
+
+export function loadUnpublishedPluginPathsAtCommit(repoRoot, commitSha) {
+  const show = spawnSync('git', ['show', `${commitSha}:${UNPUBLISHED_PATHS_FILENAME}`], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+    maxBuffer: 4 * 1024 * 1024,
+  });
+  if (show.status !== 0) {
+    return {};
+  }
+  return validateUnpublishedPluginPaths(JSON.parse(show.stdout));
+}
+
+function matchesUnpublishedEntry(normalizedPath, entry) {
+  if (entry.endsWith('/')) {
+    const dirPrefix = entry.slice(0, -1);
+    return normalizedPath === dirPrefix || normalizedPath.startsWith(entry);
+  }
+  return normalizedPath === entry;
+}
+
+/**
+ * Returns true if a file under `packages/<pluginDir>/<relativePath>` should be
+ * treated as affecting the published package archive.
+ *
+ * Fail-closed single source of truth shared by PR version-bump checks and
+ * Release Catalog drift detection: everything counts as packaged EXCEPT
+ * universal test paths (`test/`, `tests/`, `__tests__/`, `*.test.*`, `*.spec.*`),
+ * `.gitignore`, and explicit entries declared in `scripts/release-catalog-unpublished.json`.
+ */
+export function isPackagedPluginFile(
+  pluginDir,
+  relativePath,
+  unpublishedPathsByPlugin = DEFAULT_UNPUBLISHED_PLUGIN_PATHS,
+) {
+  const normalized = normalizePackageRelPath(relativePath);
+  if (!normalized) return false;
+  const segments = normalized.split('/').filter(Boolean);
+  if (segments.length === 0) return false;
+
+  const directories = segments.slice(0, -1);
+  const fileName = segments.at(-1) ?? '';
+
+  if (directories.some((segment) => EXCLUDED_PACKAGED_DIR_NAMES.has(segment))) return false;
+  if (EXCLUDED_PACKAGED_FILE_PATTERN.test(fileName)) return false;
+  if (fileName === '.gitignore') return false;
+
+  const entries = unpublishedPathsByPlugin?.[pluginDir];
+  if (Array.isArray(entries) && entries.some((entry) => matchesUnpublishedEntry(normalized, entry))) {
+    return false;
+  }
+
+  return true;
+}
 
 function run(command, args, cwd, options = {}) {
   const result = spawnSync(command, args, {
@@ -114,31 +212,6 @@ export function compareSemVer(left, right) {
 
 export function isExcludedPluginDirectory(directoryName) {
   return directoryName.startsWith('agent-');
-}
-
-/**
- * Returns true if a file under `packages/<pluginDir>/<relativePath>` should be
- * treated as affecting the published package archive.
- *
- * Single source of truth shared by PR version-bump checks and Release Catalog
- * drift detection. Only explicit non-packaged paths are excluded (`test/`,
- * `tests/`, `__tests__/`, `*.test.*`, `*.spec.*`, and
- * `packages/mobile-gateway/ios/`). Anything uncertain counts as packaged.
- */
-export function isPackagedPluginFile(pluginDir, relativePath) {
-  const normalized = relativePath.replaceAll('\\', '/').replace(/^\.\//u, '');
-  if (!normalized) return false;
-  const segments = normalized.split('/').filter(Boolean);
-  if (segments.length === 0) return false;
-
-  const directories = segments.slice(0, -1);
-  const fileName = segments.at(-1) ?? '';
-
-  if (directories.some((segment) => EXCLUDED_PACKAGED_DIR_NAMES.has(segment))) return false;
-  if (EXCLUDED_PACKAGED_FILE_PATTERN.test(fileName)) return false;
-  if (pluginDir === 'mobile-gateway' && (directories[0] === 'ios' || normalized === 'ios')) return false;
-
-  return true;
 }
 
 export function isSupportedHostContractVersion(
@@ -518,6 +591,7 @@ export function detectUnchangedPluginDrift({
   head = 'HEAD',
 }) {
   const headSha = run('git', ['rev-parse', '--verify', `${head}^{commit}`], repoRoot).trim();
+  const headUnpublishedPaths = loadUnpublishedPluginPathsAtCommit(repoRoot, headSha);
   const existingById = new Map((baselineCatalog?.plugins ?? []).map((entry) => [entry.pluginId, entry]));
   const drifted = [];
 
@@ -547,13 +621,16 @@ export function detectUnchangedPluginDrift({
       ['diff', '--no-renames', '--name-only', '-z', tagSha, headSha, '--', `packages/${plugin.dir}`],
       repoRoot,
     );
+    const changedPaths = diffOutput.split('\0').filter(Boolean);
+    if (changedPaths.length === 0) continue;
+
     const prefix = `packages/${plugin.dir}/`;
     const packagedFiles = [];
-    for (const rawPath of diffOutput.split('\0').filter(Boolean)) {
+    for (const rawPath of changedPaths) {
       const normalized = rawPath.replaceAll('\\', '/');
       if (!normalized.startsWith(prefix)) continue;
       const relPath = normalized.slice(prefix.length);
-      if (isPackagedPluginFile(plugin.dir, relPath)) {
+      if (isPackagedPluginFile(plugin.dir, relPath, headUnpublishedPaths)) {
         packagedFiles.push(normalized);
       }
     }

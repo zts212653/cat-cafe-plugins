@@ -6,6 +6,7 @@ on:
     paths:
       - 'packages/**'
       - 'scripts/release-catalog.mjs'
+      - 'scripts/release-catalog-unpublished.json'
       - 'scripts/pack-publish-artifact.mjs'
       - 'scripts/pack-self-contained-artifact.mjs'
       - 'scripts/materialize-locked-dependencies.mjs'

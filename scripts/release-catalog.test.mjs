@@ -661,6 +661,8 @@ test('release-catalog detects packaged drift on unchanged plugins, still publish
     const pkgDir = join(workDir, 'packages', dir);
     await mkdir(join(pkgDir, 'dist'), { recursive: true });
     await mkdir(join(pkgDir, 'src'), { recursive: true });
+    await mkdir(join(pkgDir, 'scripts'), { recursive: true });
+    await mkdir(join(pkgDir, 'ios'), { recursive: true });
     await mkdir(join(pkgDir, 'test'), { recursive: true });
     await writeFile(
       join(pkgDir, 'package.json'),
@@ -671,6 +673,9 @@ test('release-catalog detects packaged drift on unchanged plugins, still publish
           type: 'module',
           main: './dist/index.js',
           files: ['dist', 'plugin.yaml'],
+          scripts: {
+            build: 'node scripts/build.mjs',
+          },
         },
         null,
         2,
@@ -695,12 +700,21 @@ test('release-catalog detects packaged drift on unchanged plugins, still publish
         '    capabilities: []',
       ].join('\n') + '\n',
     );
+    await writeFile(join(pkgDir, 'scripts/build.mjs'), "const src = new URL('src/index.js', import.meta.url);\nvoid src;\n");
+    await writeFile(join(pkgDir, 'scripts/sync-dev.mjs'), 'export const helper = 1;\n');
+    await writeFile(join(pkgDir, 'scripts/later-excluded.mjs'), 'export const later = 1;\n');
+    await writeFile(join(pkgDir, 'ios/App.swift'), 'let v = 1\n');
     await writeFile(join(pkgDir, 'src/index.js'), srcBody);
     await writeFile(join(pkgDir, 'dist/index.js'), `export default { create() {} };\n${srcBody}`);
     await writeFile(join(pkgDir, 'test/basic.test.js'), testBody);
   };
 
   // Commit 1: three plugins at 0.1.0-alpha.0, tagged and published in baseline catalog branch.
+  await mkdir(join(workDir, 'scripts'), { recursive: true });
+  await writeFile(
+    join(workDir, 'scripts/release-catalog-unpublished.json'),
+    JSON.stringify({ 'gamma-testonly': ['ios/', 'scripts/sync-dev.mjs'] }, null, 2) + '\n',
+  );
   await writeFixturePlugin('alpha-drift', {
     pluginId: 'official.alpha-drift',
     version: '0.1.0-alpha.0',
@@ -769,10 +783,24 @@ test('release-catalog detects packaged drift on unchanged plugins, still publish
     push: true,
   });
 
-  // Case A: Only a test file changes under gamma-testonly -> 0 drift, exit 0.
+  // Case A: Test + unpublished paths (including an entry added to the manifest on HEAD after the release tag)
+  // change under gamma-testonly -> 0 drift, exit 0 (drift detection trusts merged HEAD's manifest).
+  await writeFile(
+    join(workDir, 'scripts/release-catalog-unpublished.json'),
+    JSON.stringify(
+      {
+        'gamma-testonly': ['ios/', 'scripts/sync-dev.mjs', 'scripts/later-excluded.mjs'],
+      },
+      null,
+      2,
+    ) + '\n',
+  );
   await writeFile(join(workDir, 'packages/gamma-testonly/test/basic.test.js'), 'export const ok = 2;\n');
+  await writeFile(join(workDir, 'packages/gamma-testonly/scripts/sync-dev.mjs'), 'export const helper = 2;\n');
+  await writeFile(join(workDir, 'packages/gamma-testonly/scripts/later-excluded.mjs'), 'export const later = 2;\n');
+  await writeFile(join(workDir, 'packages/gamma-testonly/ios/App.swift'), 'let v = 2\n');
   git(workDir, 'add', '-A');
-  git(workDir, 'commit', '--quiet', '-m', 'test-only change on gamma');
+  git(workDir, 'commit', '--quiet', '-m', 'non-packaged-only change on gamma (incl. post-tag exclusion)');
 
   const testOnlyRun = await executeReleaseCatalog({
     repoRoot: workDir,
@@ -854,9 +882,12 @@ test('release-catalog detects packaged drift on unchanged plugins, still publish
   assert.match(cliResult.stderr, /official\.alpha-drift/);
   assert.match(cliResult.stderr, /packages\/alpha-drift\/src\/index\.js/);
 
-  // Also verify release-catalog.yml fetches full history/tags so tag diffs work in Actions.
+  // Also verify release-catalog.yml fetches full history/tags and watches unpublished paths.
   const releaseWorkflow = await readFile(new URL('../.github/workflows/release-catalog.yml', import.meta.url), 'utf8');
   assert.match(releaseWorkflow, /fetch-depth:\s*0/u);
+  assert.match(releaseWorkflow, /scripts\/release-catalog-unpublished\.json/u);
   assert.equal(isPackagedPluginFile('mobile-gateway', 'ios/CatCafe/App.swift'), false);
+  assert.equal(isPackagedPluginFile('mobile-gateway', 'scripts/sync-shell-copy.mjs'), false);
+  assert.equal(isPackagedPluginFile('mobile-gateway', 'scripts/build.mjs'), true);
   assert.equal(typeof detectUnchangedPluginDrift, 'function');
 });
