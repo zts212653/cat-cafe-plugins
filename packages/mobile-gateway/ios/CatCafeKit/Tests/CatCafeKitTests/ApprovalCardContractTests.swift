@@ -307,4 +307,60 @@ final class ApprovalCardContractTests: XCTestCase {
             nil,
         ])
     }
+
+    func testF221WriteFailureParsingAndMissingCopyTableGuard() throws {
+        let fixture = try loadFixture("F221.v1")
+        let pending = try XCTUnwrap(fixture.cases.first(where: { $0.input.name == "pending" })?.input.item)
+        let store = ShellCopyStore()
+        let olderHostStore = ShellCopyStore(bundled: ShellCopyTableV1(version: "older-host", entries: [:]))
+
+        func withDetail(_ detail: [String: JSONValue], feature: String = "F221", resolution: String = "open") -> ApprovalHubItem {
+            ApprovalHubItem(
+                proposalId: pending.proposalId,
+                sourceFeatureId: feature,
+                ownerUserId: pending.ownerUserId,
+                requesterCatId: pending.requesterCatId,
+                createdAt: pending.createdAt,
+                expiresAt: pending.expiresAt,
+                inlineApprovable: pending.inlineApprovable,
+                decisionMode: pending.decisionMode,
+                summary: pending.summary,
+                detail: detail,
+                navigation: pending.navigation,
+                resolution: resolution,
+                materialization: pending.materialization,
+                round: pending.round
+            )
+        }
+
+        // Absent writeFailure draws nothing, and F221 stays on contract v1.
+        XCTAssertEqual(ApprovalCardVersionGate.supportedVersion(for: "F221"), 1)
+        XCTAssertNil(ApprovalCardContract.tasteWriteFailureCopyKey(for: pending))
+        XCTAssertNil(ApprovalCardContract.tasteWriteFailureText(for: pending, copyStore: store, language: .zh))
+
+        // Both known host failure reasons resolve to their English copy in both zh and en UIs.
+        var notSavedDetail = pending.detail
+        notSavedDetail["writeFailure"] = .object(["at": .number(1_700_000_002_000), "reason": .string("not_saved")])
+        let notSaved = withDetail(notSavedDetail)
+        XCTAssertEqual(ApprovalCardContract.tasteWriteFailureCopyKey(for: notSaved), "domainApprovalCopy.writeFailed.not_saved")
+        let expectedNotSaved = "You approved this, but it couldn't be saved. Approve again to retry."
+        XCTAssertEqual(ApprovalCardContract.tasteWriteFailureText(for: notSaved, copyStore: store, language: .zh), expectedNotSaved)
+        XCTAssertEqual(ApprovalCardContract.tasteWriteFailureText(for: notSaved, copyStore: store, language: .en), expectedNotSaved)
+        XCTAssertNil(ApprovalCardContract.tasteWriteFailureText(for: notSaved, copyStore: olderHostStore, language: .zh))
+
+        var sourceChangedDetail = pending.detail
+        sourceChangedDetail["writeFailure"] = .object(["at": .number(1_700_000_003_000), "reason": .string("source_changed")])
+        let sourceChanged = withDetail(sourceChangedDetail)
+        XCTAssertEqual(ApprovalCardContract.tasteWriteFailureCopyKey(for: sourceChanged), "domainApprovalCopy.writeFailed.source_changed")
+        let expectedSourceChanged = "You approved this, but the taste it corrects has changed since, so nothing was saved. Reject it, or ask for a new one."
+        XCTAssertEqual(ApprovalCardContract.tasteWriteFailureText(for: sourceChanged, copyStore: store, language: .zh), expectedSourceChanged)
+        XCTAssertEqual(ApprovalCardContract.tasteWriteFailureText(for: sourceChanged, copyStore: store, language: .en), expectedSourceChanged)
+
+        // Unknown reason, settled card, or non-F221 card draws nothing.
+        var unknownDetail = pending.detail
+        unknownDetail["writeFailure"] = .object(["at": .number(1_700_000_004_000), "reason": .string("unknown_future")])
+        XCTAssertNil(ApprovalCardContract.tasteWriteFailureText(for: withDetail(unknownDetail), copyStore: store, language: .zh))
+        XCTAssertNil(ApprovalCardContract.tasteWriteFailureCopyKey(for: withDetail(notSavedDetail, resolution: "accepted")))
+        XCTAssertNil(ApprovalCardContract.tasteWriteFailureCopyKey(for: withDetail(notSavedDetail, feature: "F128")))
+    }
 }

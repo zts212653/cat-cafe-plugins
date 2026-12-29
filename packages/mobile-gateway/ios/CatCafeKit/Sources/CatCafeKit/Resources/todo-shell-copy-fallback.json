@@ -4791,6 +4791,28 @@
         "value": "Current status is unverified. Read it again."
       }
     },
+    "domainApprovalCopy.writeFailed.not_saved": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "You approved this, but it couldn't be saved. Approve again to retry."
+      },
+      "en": {
+        "op": "literal",
+        "value": "You approved this, but it couldn't be saved. Approve again to retry."
+      }
+    },
+    "domainApprovalCopy.writeFailed.source_changed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "You approved this, but the taste it corrects has changed since, so nothing was saved. Reject it, or ask for a new one."
+      },
+      "en": {
+        "op": "literal",
+        "value": "You approved this, but the taste it corrects has changed since, so nothing was saved. Reject it, or ask for a new one."
+      }
+    },
     "effortCopy.adjusted": {
       "parameters": [
         "n"
