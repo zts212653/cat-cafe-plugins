@@ -95,10 +95,11 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
     ptr: { x: -1e4, y: -1e4 },
     dock: 0,
     quiet: false,
+    hiddenByHandoff: new Set(),
     rest: { x: -1e4, y: -1e4, t: 0 },
     /** everybody on the floor, the guests too */
     get all() {
-      return [...this.cats, ...guests.filter(q => q.here)];
+      return [...this.cats.filter(c => !this.hiddenByHandoff.has(c.id)), ...guests.filter(q => q.here)];
     },
     kept: (id, n) => id === 'xx' && n === 'SS_IDLE_V2', // his fall belongs to the feather
     at(o) {
@@ -628,7 +629,10 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
     const lost = R.mail.under(x, y);
     if (lost) return lost;
     if (R.wand && (inside(feather(), x, y, 4) || inside(foot(), x, y))) return R.wand;
-    const c = [...R.cats].sort((a, b) => order(b) - order(a)).find(q => (q.yours || atBasket(x, y)) && q.hit(x, y)),
+    const c = [...R.cats]
+        .filter(q => !R.hiddenByHandoff.has(q.id))
+        .sort((a, b) => order(b) - order(a))
+        .find(q => (q.yours || atBasket(x, y)) && q.hit(x, y)),
       f = R.fish.find(q => !q.held && inside(fishRect(q), x, y, 5));
     if (f && (!c || f.y >= c.y)) return f;
     const cup = R.cups.find(q => inside(cupRect(q), x, y, 3));
@@ -1134,6 +1138,7 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
       R.W,
       R.H,
       R.S,
+      [...R.hiddenByHandoff].sort().join(':'),
       R.over && [R.over.id, R.names[R.over.id], R.spoken.includes(R.over.id)].join(),
       R.out,
       R.kinds.length,
@@ -1177,7 +1182,7 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
   function hitRects(most = 8, area = Infinity) {
     if (R.bare) return [win(basketRect())];
     const w = R.wand,
-      L = [...R.cats.filter(c => c.yours).map(c => c.rect()), R.basket.open ? card() : null, basketRect()];
+      L = [...R.cats.filter(c => c.yours && !R.hiddenByHandoff.has(c.id)).map(c => c.rect()), R.basket.open ? card() : null, basketRect()];
     if (w) {
       if (w.ptr) L.unshift({ x: w.ptr.x - 40, y: w.ptr.y - 40, w: 80, h: 80 });
       else L.push(feather());
@@ -1247,9 +1252,56 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
   const dress = () => {
     for (const [side, up] of FIRST) if (up * R.S < R.H - 2.5 * R.S) put('tree', 0, { side, up: up * R.S });
   };
+  /** hide cats currently in flight or inside the browser living room so each cat exists in one place at a time */
+  function setHandoffHidden(ids) {
+    R.hiddenByHandoff = new Set(Array.isArray(ids) ? ids : []);
+    if (R.over && R.hiddenByHandoff.has(R.over.id)) R.over = null;
+  }
+  /** land a cat returning from the browser living room calmly on the desktop floor */
+  function placeFromHandoff(id, x, y, facing, hub = 'SS') {
+    R.hiddenByHandoff.delete(id);
+    if (!R.W) return;
+    let c = R.cats.find(q => q.id === id);
+    if (!c) {
+      const entry = cast?.find(([cid]) => cid === id);
+      if (!entry) return;
+      c = new Cat(entry[0], entry[1], entry[2], R);
+      R.cats.push(c);
+      new Mind(c, R);
+    }
+    if (c.carry) c.mind.drop(c.carry);
+    c.life?.return?.();
+    const targetHub = c.C['hub-' + hub] ? hub : 'SS';
+    Object.assign(c, {
+      on: null,
+      land: null,
+      aim: null,
+      eye: null,
+      goal: null,
+      next: null,
+      moving: false,
+      glide: null,
+      fly: null,
+      air: 0,
+      lean: 0,
+      leaving: false,
+      home: false,
+      acc: 0,
+      ms: 0,
+      busy: 'rest',
+      hub: targetHub,
+      x: clamp(Number.isFinite(x) ? x : R.W * 0.5, R.L, R.R),
+      y: clamp(Number.isFinite(y) ? y : R.T + 0.5 * (R.B - R.T), R.T, R.B),
+      facing: facing < 0 ? -1 : 1,
+    });
+    c.show('hub-' + targetHub, 0);
+    c.life = c.mind.life(0);
+  }
   const paint = createPainter(R, art, { cupY, card, basketRect, shelfRect, inside, order, holding: () => !!grab });
   return Object.assign(R, {
     dress,
+    setHandoffHidden,
+    placeFromHandoff,
     card,
     /** the basket as it stands in the window */
     basketAt: () => win(basketRect()),

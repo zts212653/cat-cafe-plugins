@@ -141,6 +141,8 @@ export function createDirectorEngine({ data, now = () => performance.now(), stan
   const tidy = () => brain.clearToys();
   /** Home over the nearer edge, on his feet, or back in from there. */
   const goHome = on => brain.goHome(on);
+  /** Place him calmly on the floor after returning from the living room. */
+  const placeOnFloor = (x, facing) => brain.placeOnFloor(x, facing);
   /** What he is doing, for window.__xxCat and the browser checks: ready once his resident core atlases are in and he has started. */
   function debug() {
     return { ...brain.info(), ready: brain.ready() && (sheets ? sheets.ready() : brain.atlases.every(Boolean)), room: [view.W, view.H], behavior: e.behaviorEnabled,
@@ -151,7 +153,7 @@ export function createDirectorEngine({ data, now = () => performance.now(), stan
   return Object.assign(e, {
     layout, tick, draw, renderKey, hitRects, anchorRect, menuHit, boxGrip,
     pointerMove, pointerDown, pointerUp, pointerCancel, takes,
-    snapshot, restoreScene, resetScene, setBehaviorEnabled, setHousehold, setSceneFields, give, tidy, goHome, away, debug,
+    snapshot, restoreScene, resetScene, setBehaviorEnabled, setHousehold, setSceneFields, give, tidy, goHome, placeOnFloor, away, debug,
   });
 }
 

@@ -396,6 +396,7 @@ export function createPainter(R, art, { cupY, card, basketRect, shelfRect, insid
         g.drawImage(art.mat, m.x - m.w / 2, m.y - m.z - m.w * 0.1, m.w, m.w * 0.2);
       });
     for (const c of R.cats) {
+      if (R.hiddenByHandoff.has(c.id)) continue;
       const q = c.box(c.moving ? 'ST' : c.hub),
         w = (q.r - q.l) * 0.46,
         y = under_(c),
@@ -426,7 +427,7 @@ export function createPainter(R, art, { cupY, card, basketRect, shelfRect, insid
       ...R.mail.items
         .filter(({ m }) => !flying(m))
         .map(q => ({ y: q.cat?.guest ? 1e4 : (q.m.on ? R.T + 0.01 : q.m.y) - 0.005, f: () => drawMail(q) })),
-      ...R.cats.filter(c => !c.held).map(c => ({
+      ...R.cats.filter(c => !c.held && !R.hiddenByHandoff.has(c.id)).map(c => ({
         y: order(c),
         f: () => {
           g.globalAlpha = c.see ?? 1;
@@ -578,7 +579,7 @@ export function createPainter(R, art, { cupY, card, basketRect, shelfRect, insid
     } else if (!holding() && R.mail.under(R.ptr.x, R.ptr.y)) {
       const b = R.mail.under(R.ptr.x, R.ptr.y);
       label('Send again', clamp(b.x, 46, R.W - 46), b.y - 2 * R.mail.radius() - 18, true);
-    } else if (R.over && !holding() && !R.spoken.includes(R.over.id)) {
+    } else if (R.over && !R.hiddenByHandoff.has(R.over.id) && !holding() && !R.spoken.includes(R.over.id)) {
       const c = R.over;
       label(R.names[c.id] ?? c.name, c.mid, c.y - c.air - c.box(c.moving ? 'ST' : c.hub).h - 18, true);
     }

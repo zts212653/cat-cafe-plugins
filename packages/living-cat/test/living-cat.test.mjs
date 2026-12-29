@@ -313,3 +313,123 @@ test('hop takeoff callback does not fire if interrupted via CUT while waiting fo
   assert.equal(landed, 1, 'landed fired once');
   assert.equal(cat.y, 500, 'landed on floor');
 });
+
+test('per-cat frame specs and tail SVGs match all four cats', async () => {
+  const {
+    CAT_FRAME_SPECS,
+    buildFrameTailSvg,
+    frameTailInsetPx,
+  } = await import('../src/index.mjs');
+  for (const id of ['director', 'xianxian', 'yanyan', 'naigai']) {
+    const spec = CAT_FRAME_SPECS[id];
+    assert.ok(spec, `missing frame spec for ${id}`);
+    const svg = buildFrameTailSvg(id);
+    assert.match(svg, /^<svg\b/);
+    assert.ok(svg.includes(spec.ink), `tail svg for ${id} includes its stroke color`);
+    const inset = frameTailInsetPx(id);
+    assert.ok(inset < -10 && inset > -20, `tail inset for ${id} within expected range: ${inset}`);
+  }
+  assert.equal(CAT_FRAME_SPECS.naigai.over, 17);
+});
+
+test('handoff carpet landings keep all four cats at least 185 room px apart and avoid stacking', async () => {
+  const {
+    HANDOFF_MIN_SPACING,
+    normalizeEnterSchedule,
+    orderEnterBodies,
+    pickCarpetLandings,
+    projectBrowserToBody,
+    sampleHandoffArc,
+  } = await import('../src/index.mjs');
+
+  // Ordering: last speaker first, yanyan always last.
+  assert.deepEqual(
+    orderEnterBodies(['director', 'xianxian', 'yanyan', 'naigai'], 'naigai'),
+    ['naigai', 'director', 'xianxian', 'yanyan'],
+  );
+  assert.deepEqual(
+    orderEnterBodies(['director', 'xianxian', 'yanyan', 'naigai'], 'yanyan'),
+    ['yanyan', 'director', 'xianxian', 'naigai'],
+  );
+
+  // Even when all 4 cats prefer the exact same x coordinate, landings stay >= 185 room px apart.
+  const landings = pickCarpetLandings({
+    orderedCats: [
+      { bodyId: 'xianxian', preferredX: 760, originX: 760 },
+      { bodyId: 'naigai', preferredX: 760, originX: 760 },
+      { bodyId: 'director', preferredX: 760, originX: 760 },
+      { bodyId: 'yanyan', preferredX: 760, originX: 760 },
+    ],
+    visibleMinX: 160,
+    visibleMaxX: 1360,
+    items: [{ x: 760, w: 180 }],
+  });
+  const xs = [...landings.values()].sort((a, b) => a - b);
+  assert.equal(xs.length, 4);
+  for (let i = 1; i < xs.length; i++) {
+    assert.ok(
+      xs[i] - xs[i - 1] >= HANDOFF_MIN_SPACING,
+      `expected landing separation >= ${HANDOFF_MIN_SPACING}, got ${JSON.stringify(xs)}`,
+    );
+  }
+
+  // Schedule normalization guarantees the 0th cat lands strictly first even if it took longer to rise.
+  const norm = normalizeEnterSchedule([
+    { who: 'xianxian', startAt: 220, landAt: 760 },
+    { who: 'naigai', startAt: 230, landAt: 620 },
+    { who: 'director', startAt: 520, landAt: 940 },
+    { who: 'yanyan', startAt: 760, landAt: 1180 },
+  ]);
+  for (let i = 1; i < norm.length; i++) {
+    assert.ok(norm[i].landAt >= norm[i - 1].landAt + 80, `cat ${i} must land after cat ${i - 1}`);
+  }
+
+  // Coordinate projection matches exact zoom formula z = browserDpr / displayScaleFactor.
+  const direct = projectBrowserToBody({
+    click: { screenX: 430, screenY: 320, clientX: 200, clientY: 160 },
+    browserDpr: 2.5,
+    displayScaleFactor: 2,
+    displayBounds: { x: 0, y: 0, width: 1512, height: 982 },
+    bodyBounds: { x: 0, y: 38, width: 1512, height: 944 },
+    viewportRect: { left: 0, top: 0, width: 1000, height: 640 },
+    points: [{ id: 'xianxian', clientX: 400, clientY: 480, clientH: 100 }],
+  });
+  assert.equal(direct.mode, 'direct');
+  assert.equal(direct.z, 1.25);
+  // contentLeftDIP = 430 - 200*1.25 = 180; bodyX = 180 + 400*1.25 - 0 = 680
+  assert.equal(direct.points[0].bodyX, 680);
+  // contentTopDIP = 320 - 160*1.25 = 120; bodyY = 120 + 480*1.25 - 38 = 682
+  assert.equal(direct.points[0].bodyY, 682);
+  assert.equal(direct.points[0].bodyH, 125);
+
+  // Uncalibrated navigation (no click) falls back cleanly to Scheme B (ledge).
+  const ledge = projectBrowserToBody({
+    click: null,
+    browserDpr: 2,
+    displayScaleFactor: 2,
+    displayBounds: { x: 0, y: 0, width: 1512, height: 982 },
+    bodyBounds: { x: 0, y: 38, width: 1512, height: 944 },
+    viewportRect: { left: 0, top: 0, width: 1000, height: 640, screenLeft: 180, screenTop: 120 },
+    points: [{ id: 'xianxian', clientX: 400, clientY: 480, clientH: 100 }],
+  });
+  assert.equal(ledge.mode, 'ledge');
+
+  // Browser window on a secondary display skips cross-display leaping (instant).
+  const otherDisplay = projectBrowserToBody({
+    click: { screenX: 2000, screenY: 320, clientX: 200, clientY: 160 },
+    browserDpr: 2,
+    displayScaleFactor: 2,
+    displayBounds: { x: 0, y: 0, width: 1512, height: 982 },
+    bodyBounds: { x: 0, y: 38, width: 1512, height: 944 },
+    viewportRect: { left: 0, top: 0, width: 1000, height: 640 },
+    points: [{ id: 'xianxian', clientX: 400, clientY: 480, clientH: 100 }],
+  });
+  assert.equal(otherDisplay.mode, 'instant');
+
+  // Arc sampling interpolates smoothly from start to target height and peaks at u=0.5.
+  const mid = sampleHandoffArc({ x: 200, y: 900, h: 90 }, { x: 600, y: 650, h: 130 }, 0.5, 100);
+  assert.equal(mid.x, 400);
+  assert.equal(mid.y, 775);
+  assert.equal(mid.air, 100);
+  assert.equal(mid.standHeight, 110);
+});

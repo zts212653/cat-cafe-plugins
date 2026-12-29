@@ -6,6 +6,8 @@
 // press takes it and his words. Folded, it is gone too.
 // No two of them lie on each other, and none on the face of another cat: it goes higher.
 // Page elements over the canvas: the words are set by the page, and a press is theirs.
+import { CAT_FRAME_SPECS, buildFrameTailSvg, frameTailInsetPx } from '@clowder-ai/living-cat';
+
 export const MARK_MS = 600000; // a mark without words that nobody pressed goes
 const GAP = 10,
   EDGE = 8,
@@ -14,24 +16,13 @@ const GAP = 10,
   TAIL = 14, // how near a corner its tail may stand
   TAIL_FRAMED = 36, // in a drawn frame the corner is that much wider
   STICKER = { size: 1, aside: 0.78, down: 0.3 }; // of a standing cat: how big, how far from the middle of his head, how far under its top
-/** his words stand in his own frame (frames.css). Its line: page px for one px of the drawing, how far its outer and inner side lie
- * from the edge of the drawing there, its colour; over: how far something of his stands out above it */
-const FRAMES = {
-  director: { k: 0.165, line: [1, 34], ink: '#72301a' },
-  xianxian: { k: 0.165, line: [6, 16], ink: '#a9825c' },
-  yanyan: { k: 0.105, line: [23, 50], ink: '#2f2826' },
-  naigai: { k: 0.115, line: [1, 29], ink: '#f0b07d', over: 17 },
-};
-const PAPER = '#fffbf6';
 
-/** the tail: paper over the line of the frame where it opens, then its two sides down to the tip. y 0 is the inner side of the line. */
-function tailOf(doc, { k, line: [outer, inner], ink }) {
-  const wide = (inner - outer) * k,
-    y = wide / 2,
-    el = doc.createElement('i');
+/** the tail: paper over the line of the frame where it opens, then its two sides down to the tip. */
+function tailOf(doc, spec) {
+  const el = doc.createElement('i');
   el.className = 'tail';
-  el.style.setProperty('--in', `${inner * k - 20}px`);
-  el.innerHTML = `<svg viewBox="0 0 22 20" fill="${PAPER}"><path d="M2 -.8H20V${y}L11 ${y + 10}L2 ${y}Z"/><path d="M1.5 ${y}Q6 ${y + 0.6} 11 ${y + 10}Q16 ${y + 0.6} 20.5 ${y}" stroke="${ink}" stroke-width="${Math.max(1.1, wide * 0.92)}" stroke-linejoin="round" stroke-linecap="round"/><path d="M4 -.8H18L13.5 ${y + 3}H8.5Z"/></svg>`;
+  el.style.setProperty('--in', `${frameTailInsetPx(spec)}px`);
+  el.innerHTML = buildFrameTailSvg(spec);
   return el;
 }
 
@@ -52,7 +43,7 @@ export function createLines({ doc, root, bodies, where, open }) {
     l.full = full;
     const name = doc.createElement('b');
     name.textContent = l.name;
-    const frame = full ? FRAMES[l.who] : undefined;
+    const frame = full ? CAT_FRAME_SPECS[l.who] : undefined;
     l.over = frame?.over ?? 0;
     l.tail = frame ? TAIL_FRAMED : TAIL;
     l.el.className = full ? `line${frame ? ' framed' : ''}` : 'line mark';

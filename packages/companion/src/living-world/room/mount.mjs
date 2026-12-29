@@ -50,6 +50,7 @@ export function mountRoom({ engine, room: { cast, art }, pool, loadImage, reduce
     laying = false,
     scene,
     last;
+  const castPacks = new Map();
   function lay() {
     if (!ready || !room.W || scene === undefined) return;
     laying = true;
@@ -77,7 +78,9 @@ export function mountRoom({ engine, room: { cast, art }, pool, loadImage, reduce
           onError,
         });
         await sheets.preloadCore();
-        return [id, name, { ...data, sheets, img: sheets.atlases }];
+        const world = { ...data, sheets, img: sheets.atlases };
+        castPacks.set(id, { id, name, world });
+        return [id, name, world];
       }),
     );
     room.arrive(list, reduced());
@@ -147,8 +150,9 @@ export function mountRoom({ engine, room: { cast, art }, pool, loadImage, reduce
     bodies: Object.keys(BODY),
     /** where he is seen now, and the x of his head and of the place he stands on; or null */
     where(body) {
-      const id = BODY[body],
-        c = id !== guest.id ? room.cats.find(q => q.id === id) : engine.brain.ready() && !guest.away ? guest : null;
+      const id = BODY[body];
+      if (id && id !== guest.id && room.hiddenByHandoff.has(id)) return null;
+      const c = id !== guest.id ? room.cats.find(q => q.id === id) : engine.brain.ready() && !guest.away ? guest : null;
       if (!c) return null;
       const r = c.falling ? room.held.fallRect(c.falling) : c.rect(),
         up = 0.08 * room.S; // his hair stands up in your hand
@@ -156,6 +160,9 @@ export function mountRoom({ engine, room: { cast, art }, pool, loadImage, reduce
       const u = headIn(id, c.frame);
       return { ...r, head: r.x + r.w * (c.facing > 0 ? u : 1 - u), foot: c.x, quick: !!(c.falling || c.fly?.fall) };
     },
+    getCastPack: id => castPacks.get(id) ?? null,
+    setHandoffHidden: ids => room.setHandoffHidden(ids),
+    placeFromHandoff: (id, x, y, facing, hub) => room.placeFromHandoff(id, x, y, facing, hub),
     /** whose drawing is under this place */
     who(x, y) {
       if (guest.hit(x, y)) return bodyOf(guest.id);

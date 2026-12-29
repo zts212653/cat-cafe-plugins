@@ -3163,6 +3163,25 @@ function setDown(x, y) {
   cat.wall = { side: 1, to: 'floorL', shimmy: 0, fetch: false, x0: cat.fx, y0: y, run: null, off: null, drop: { line: 'floorL', hand: true }, down: false };
   play('hang-drop', D.release);
 }
+/** Place him calmly on the floor after returning from the living room (no drop animation). */
+function placeOnFloor(x, facing) {
+  if (!V.W) return;
+  measure();
+  offFeet();
+  S.ptr.down = S.ptr.lure = null;
+  S.ptr.stroke = { ax: [S.ptr.x, 0], ay: [S.ptr.y, 0], turns: [], last: 0, on: false };
+  const fl = seg('floorL');
+  if (fl) {
+    cat.fx = clamp(Number.isFinite(x) ? x : fl.x0 + (fl.x1 - fl.x0) * 0.5, fl.x0, fl.x1);
+    cat.fy = fl.y;
+  }
+  if (facing === -1 || facing === 1) cat.facing = facing;
+  cat.seg = 'floorL';
+  cat.act = 'idle';
+  goIdleAt(floorSpotNear(cat.fx));
+  hold('SS', 800);
+  S.goalVer++;
+}
 const falling = () => !!cat.wall?.drop?.hand && cat.i < C['hang-drop'].landing;   // out of your hand: the room draws him as you held him (held.mjs)
 
 // ---------------------------------------------------------------- your pointer (the body window forwards every move)
@@ -3301,7 +3320,7 @@ return {
   ready: () => ready() && started, catRect, frame: curFrame, catHit: (x, y) => catHit(x, y) || thingHit(x, y), thingRect, settled, restHub, boxGeom, boxHit, boxHeld: () => !!boxDrag,
   pointerMove, pointerDown, pointerUp, pointerCancel, releaseBox,
   takes: (x, y, him = true) => ready() && started && !!(ballHit(x, y) || (him && catHit(x, y)) || thingHit(x, y) || boxHit(x, y)),
-  lift, setDown, falling, setHands(on, avoid) { lifts = on; shuns = avoid; },
+  lift, setDown, placeOnFloor, falling, setHands(on, avoid) { lifts = on; shuns = avoid; },
   callTo, clearToys, goHome, atHome, giveBall, handBall, giveDraft, giveBox, givePlane,
   sceneState, restoreScene, resetScene,
   // off: no moving on, and what this stint was going to hold (his sheet, the ball, settling in, a groom) is dropped unless
