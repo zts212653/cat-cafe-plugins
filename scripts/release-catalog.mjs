@@ -44,6 +44,8 @@ const SEMVER_PATTERN =
 const SCOPED_PACKAGE_NAME_PATTERN = /^@[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*$/u;
 const SOURCE_DIRECTORY_PATTERN = /^packages\/[a-z0-9-]+$/u;
 const SHA1_HEX_PATTERN = /^[0-9a-f]{40}$/u;
+const EXCLUDED_PACKAGED_DIR_NAMES = new Set(['test', 'tests', '__tests__']);
+const EXCLUDED_PACKAGED_FILE_PATTERN = /^.+\.(?:test|spec)\..+$/u;
 
 function run(command, args, cwd, options = {}) {
   const result = spawnSync(command, args, {
@@ -112,6 +114,31 @@ export function compareSemVer(left, right) {
 
 export function isExcludedPluginDirectory(directoryName) {
   return directoryName.startsWith('agent-');
+}
+
+/**
+ * Returns true if a file under `packages/<pluginDir>/<relativePath>` should be
+ * treated as affecting the published package archive.
+ *
+ * Single source of truth shared by PR version-bump checks and Release Catalog
+ * drift detection. Only explicit non-packaged paths are excluded (`test/`,
+ * `tests/`, `__tests__/`, `*.test.*`, `*.spec.*`, and
+ * `packages/mobile-gateway/ios/`). Anything uncertain counts as packaged.
+ */
+export function isPackagedPluginFile(pluginDir, relativePath) {
+  const normalized = relativePath.replaceAll('\\', '/').replace(/^\.\//u, '');
+  if (!normalized) return false;
+  const segments = normalized.split('/').filter(Boolean);
+  if (segments.length === 0) return false;
+
+  const directories = segments.slice(0, -1);
+  const fileName = segments.at(-1) ?? '';
+
+  if (directories.some((segment) => EXCLUDED_PACKAGED_DIR_NAMES.has(segment))) return false;
+  if (EXCLUDED_PACKAGED_FILE_PATTERN.test(fileName)) return false;
+  if (pluginDir === 'mobile-gateway' && (directories[0] === 'ios' || normalized === 'ios')) return false;
+
+  return true;
 }
 
 export function isSupportedHostContractVersion(
@@ -344,10 +371,20 @@ export function normalizeCatalogKeywords(keywords) {
 
 async function loadManifestValidator(repoRoot) {
   const contractEntry = join(repoRoot, 'packages/plugin-contract/dist/index.js');
-  if (!existsSync(contractEntry)) {
-    run('pnpm', ['--filter', '@clowder-ai/plugin-contract', 'build'], repoRoot);
+  if (existsSync(contractEntry)) {
+    const mod = await import(contractEntry);
+    return mod.validateManifest;
   }
-  const mod = await import(contractEntry);
+  if (existsSync(join(repoRoot, 'packages/plugin-contract/package.json'))) {
+    run('pnpm', ['--filter', '@clowder-ai/plugin-contract', 'build'], repoRoot);
+    const mod = await import(contractEntry);
+    return mod.validateManifest;
+  }
+  const fallbackEntry = join(defaultRepoRoot, 'packages/plugin-contract/dist/index.js');
+  if (!existsSync(fallbackEntry)) {
+    run('pnpm', ['--filter', '@clowder-ai/plugin-contract', 'build'], defaultRepoRoot);
+  }
+  const mod = await import(fallbackEntry);
   return mod.validateManifest;
 }
 
@@ -465,6 +502,97 @@ export function selectPluginsToPublish(eligiblePlugins, baselineCatalog) {
   }
 
   return { toPublish, unchanged };
+}
+
+/**
+ * Checks every unchanged (already-published) plugin for packaged file changes
+ * between its release tag (`plugin-<dir>-v<version>`) and `head`.
+ *
+ * Catches concurrent-PR collisions where two PRs both bump to the same next
+ * version and merge cleanly, leaving the second PR's code unshipped.
+ */
+export function detectUnchangedPluginDrift({
+  repoRoot = defaultRepoRoot,
+  unchangedPlugins,
+  baselineCatalog,
+  head = 'HEAD',
+}) {
+  const headSha = run('git', ['rev-parse', '--verify', `${head}^{commit}`], repoRoot).trim();
+  const existingById = new Map((baselineCatalog?.plugins ?? []).map((entry) => [entry.pluginId, entry]));
+  const drifted = [];
+
+  for (const plugin of [...unchangedPlugins].sort((a, b) => compareAscii(a.dir, b.dir))) {
+    const existing = existingById.get(plugin.pluginId);
+    const matchedRelease = existing?.versions?.find((release) => release.version === plugin.version);
+    if (matchedRelease && matchedRelease.artifact?.kind !== 'github-release') {
+      continue;
+    }
+
+    const tag = releaseTagForPlugin(plugin.dir, plugin.version);
+    const tagLookup = spawnSync('git', ['rev-parse', '--verify', `${tag}^{commit}`], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+    });
+    if (tagLookup.status !== 0) {
+      throw new Error(
+        `Missing release tag ${tag} for ${plugin.pluginId}@${plugin.version}; ` +
+          'fetch full history and tags (fetch-depth: 0) before running release-catalog.',
+      );
+    }
+    const tagSha = tagLookup.stdout.trim();
+    if (tagSha === headSha) continue;
+
+    const diffOutput = run(
+      'git',
+      ['diff', '--no-renames', '--name-only', '-z', tagSha, headSha, '--', `packages/${plugin.dir}`],
+      repoRoot,
+    );
+    const prefix = `packages/${plugin.dir}/`;
+    const packagedFiles = [];
+    for (const rawPath of diffOutput.split('\0').filter(Boolean)) {
+      const normalized = rawPath.replaceAll('\\', '/');
+      if (!normalized.startsWith(prefix)) continue;
+      const relPath = normalized.slice(prefix.length);
+      if (isPackagedPluginFile(plugin.dir, relPath)) {
+        packagedFiles.push(normalized);
+      }
+    }
+
+    if (packagedFiles.length > 0) {
+      drifted.push({
+        dir: plugin.dir,
+        pluginId: plugin.pluginId,
+        version: plugin.version,
+        tag,
+        tagSha,
+        hasShrinkwrap: Boolean(plugin.hasShrinkwrap),
+        packagedFiles: [...new Set(packagedFiles)].sort(compareAscii),
+      });
+    }
+  }
+
+  return { headSha, drifted };
+}
+
+export function formatDriftedPluginsError(drifted) {
+  const lines = [
+    'Unpublished packaged changes detected on already-released plugin version(s):',
+    '',
+  ];
+  for (const item of drifted) {
+    const shrinkwrapHint = item.hasShrinkwrap
+      ? ` (and root version in packages/${item.dir}/npm-shrinkwrap.json)`
+      : '';
+    lines.push(`- ${item.pluginId} (packages/${item.dir}@${item.version}, tag ${item.tag} -> ${item.tagSha.slice(0, 8)}):`);
+    lines.push('  Changed packaged files since release tag:');
+    for (const file of item.packagedFiles) {
+      lines.push(`    - ${file}`);
+    }
+    lines.push(
+      `  Bump the version in both packages/${item.dir}/package.json and packages/${item.dir}/plugin.yaml${shrinkwrapHint} so Release Catalog publishes these changes.`,
+    );
+  }
+  return lines.join('\n');
 }
 
 /**
@@ -911,67 +1039,72 @@ export function commitAndPushCatalogBranch(
   return commitSha;
 }
 
-async function main() {
-  const { values } = parseArgs({
-    options: {
-      repo: { type: 'string', default: process.env.GITHUB_REPOSITORY || DEFAULT_REPOSITORY_SLUG },
-      'catalog-branch': { type: 'string', default: DEFAULT_CATALOG_BRANCH },
-      remote: { type: 'string', default: 'origin' },
-      baseline: { type: 'string' },
-      'output-dir': { type: 'string' },
-      'output-catalog': { type: 'string' },
-      only: { type: 'string' },
-      'max-contract-version': { type: 'string', default: DEFAULT_MAX_HOST_CONTRACT_VERSION },
-      'dry-run': { type: 'boolean', default: false },
-      publish: { type: 'boolean', default: false },
-      'skip-build': { type: 'boolean', default: false },
-    },
-  });
-
-  if (!values['dry-run'] && !values.publish) {
-    throw new Error('Specify either --dry-run (local build & catalog preview) or --publish (upload GitHub Releases & push catalog branch)');
-  }
-
-  const repoRoot = defaultRepoRoot;
-  const repositorySlug = values.repo;
+export async function executeReleaseCatalog({
+  repoRoot = defaultRepoRoot,
+  repositorySlug = DEFAULT_REPOSITORY_SLUG,
+  catalogBranch = DEFAULT_CATALOG_BRANCH,
+  remoteName = 'origin',
+  baselinePath,
+  outputDir,
+  outputCatalog,
+  only,
+  maxContractVersion = DEFAULT_MAX_HOST_CONTRACT_VERSION,
+  publish = false,
+  skipBuild = false,
+  head = 'HEAD',
+  buildArchiveFn = buildSelfContainedPluginArchive,
+  ensureAssetFn = ensureGitHubReleaseAsset,
+  validateManifestFn,
+} = {}) {
   const { catalog: publishedCatalog, parentCommitSha, source: baselineSource } = await readBaselineCatalog(repoRoot, {
-    catalogBranch: values['catalog-branch'],
-    remoteName: values.remote,
-    baselinePath: values.baseline,
+    catalogBranch,
+    remoteName,
+    baselinePath,
   });
 
   const { eligible, skipped } = await discoverEligiblePlugins(repoRoot, {
-    maxContractVersion: values['max-contract-version'],
+    maxContractVersion,
+    validateManifestFn,
   });
   const { catalog: baselineCatalog, dropped } = dropDeletedPlugins(
     publishedCatalog,
     [...eligible, ...skipped].map((plugin) => plugin.pluginId),
   );
-  const onlyFilter = values.only
-    ? new Set(values.only.split(',').map((item) => item.trim()).filter(Boolean))
+  const onlyFilter = only
+    ? new Set(only.split(',').map((item) => item.trim()).filter(Boolean))
     : null;
   const filteredEligible = onlyFilter
     ? eligible.filter((plugin) => onlyFilter.has(plugin.dir) || onlyFilter.has(plugin.pluginId))
     : eligible;
 
   const { toPublish, unchanged } = selectPluginsToPublish(filteredEligible, baselineCatalog);
+  const { headSha, drifted } = detectUnchangedPluginDrift({
+    repoRoot,
+    unchangedPlugins: unchanged,
+    baselineCatalog,
+    head,
+  });
+
   if (toPublish.length === 0 && dropped.length === 0 && parentCommitSha !== null) {
-    process.stdout.write(
-      `${JSON.stringify({
+    return {
+      exitCode: drifted.length > 0 ? 1 : 0,
+      drifted,
+      summary: {
         status: 'up-to-date',
         baselineSource,
         eligibleCount: filteredEligible.length,
         unchangedCount: unchanged.length,
         skippedCount: skipped.length,
-      }, null, 2)}\n`,
-    );
-    return;
+        driftedCount: drifted.length,
+        drifted,
+      },
+    };
   }
 
-  const tempWorkDir = values['output-dir']
-    ? resolve(values['output-dir'])
+  const tempWorkDir = outputDir
+    ? resolve(outputDir)
     : await mkdtemp(join(tmpdir(), 'clowder-release-out-'));
-  const ownsTempWorkDir = !values['output-dir'];
+  const ownsTempWorkDir = !outputDir;
 
   try {
     await mkdir(tempWorkDir, { recursive: true });
@@ -983,20 +1116,19 @@ async function main() {
       ? await prepareLocalWorkspacePacks(repoRoot, localPacksDir)
       : new Map();
 
-    const headSha = run('git', ['rev-parse', 'HEAD'], repoRoot).trim();
     const releasedItems = [];
 
     for (const plugin of toPublish) {
       process.stderr.write(`[release-catalog] packing ${plugin.pluginId}@${plugin.version} (${plugin.sourceDirectory})...\n`);
-      const packed = await buildSelfContainedPluginArchive(plugin, {
+      const packed = await buildArchiveFn(plugin, {
         repoRoot,
         outputDirectory: tempWorkDir,
         localWorkspacePacks,
-        skipBuild: values['skip-build'],
+        skipBuild,
       });
 
-      if (values.publish) {
-        const uploaded = ensureGitHubReleaseAsset({
+      if (publish) {
+        const uploaded = await ensureAssetFn({
           plugin,
           packed,
           repositorySlug,
@@ -1031,14 +1163,14 @@ async function main() {
     });
     const catalogJsonText = `${JSON.stringify(mergedCatalog, null, 2)}\n`;
 
-    if (values['output-catalog']) {
-      const outPath = resolve(values['output-catalog']);
+    if (outputCatalog) {
+      const outPath = resolve(outputCatalog);
       await mkdir(dirname(outPath), { recursive: true });
       await writeFile(outPath, catalogJsonText);
     }
 
     let catalogCommitSha = null;
-    if (values.publish) {
+    if (publish) {
       const summary = [
         ...(releasedItems.length > 0
           ? [`Releases: ${releasedItems.map((item) => `${item.plugin.pluginId}@${item.plugin.version}`).join(', ')}`]
@@ -1051,23 +1183,27 @@ async function main() {
       ].join('\n\n');
       catalogCommitSha = commitAndPushCatalogBranch(repoRoot, catalogJsonText, {
         parentCommitSha,
-        remoteName: values.remote,
-        catalogBranch: values['catalog-branch'],
+        remoteName,
+        catalogBranch,
         commitMessage,
         push: true,
       });
     }
 
-    process.stdout.write(
-      `${JSON.stringify({
-        status: values.publish ? 'published' : 'dry-run',
+    return {
+      exitCode: drifted.length > 0 ? 1 : 0,
+      drifted,
+      summary: {
+        status: publish ? 'published' : 'dry-run',
         baselineSource,
-        catalogBranch: values['catalog-branch'],
+        catalogBranch,
         catalogCommitSha,
         publishedCount: releasedItems.length,
         unchangedCount: unchanged.length,
         skippedCount: skipped.length,
         dropped,
+        driftedCount: drifted.length,
+        drifted,
         releases: releasedItems.map((item) => ({
           pluginId: item.plugin.pluginId,
           version: item.plugin.version,
@@ -1077,12 +1213,55 @@ async function main() {
           tarballUrl: item.tarballUrl,
           reusedExistingAsset: item.reusedExistingAsset,
         })),
-      }, null, 2)}\n`,
-    );
+      },
+    };
   } finally {
     if (ownsTempWorkDir) {
       await rm(tempWorkDir, { recursive: true, force: true });
     }
+  }
+}
+
+async function main() {
+  const { values } = parseArgs({
+    options: {
+      repo: { type: 'string', default: process.env.GITHUB_REPOSITORY || DEFAULT_REPOSITORY_SLUG },
+      'repo-root': { type: 'string' },
+      'catalog-branch': { type: 'string', default: DEFAULT_CATALOG_BRANCH },
+      remote: { type: 'string', default: 'origin' },
+      baseline: { type: 'string' },
+      'output-dir': { type: 'string' },
+      'output-catalog': { type: 'string' },
+      only: { type: 'string' },
+      'max-contract-version': { type: 'string', default: DEFAULT_MAX_HOST_CONTRACT_VERSION },
+      'dry-run': { type: 'boolean', default: false },
+      publish: { type: 'boolean', default: false },
+      'skip-build': { type: 'boolean', default: false },
+    },
+  });
+
+  if (!values['dry-run'] && !values.publish) {
+    throw new Error('Specify either --dry-run (local build & catalog preview) or --publish (upload GitHub Releases & push catalog branch)');
+  }
+
+  const result = await executeReleaseCatalog({
+    repoRoot: values['repo-root'] ? resolve(values['repo-root']) : defaultRepoRoot,
+    repositorySlug: values.repo,
+    catalogBranch: values['catalog-branch'],
+    remoteName: values.remote,
+    baselinePath: values.baseline,
+    outputDir: values['output-dir'],
+    outputCatalog: values['output-catalog'],
+    only: values.only,
+    maxContractVersion: values['max-contract-version'],
+    publish: values.publish,
+    skipBuild: values['skip-build'],
+  });
+
+  process.stdout.write(`${JSON.stringify(result.summary, null, 2)}\n`);
+  if (result.drifted.length > 0) {
+    process.stderr.write(`${formatDriftedPluginsError(result.drifted)}\n`);
+    process.exit(result.exitCode);
   }
 }
 
