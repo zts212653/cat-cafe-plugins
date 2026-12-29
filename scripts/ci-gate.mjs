@@ -189,6 +189,7 @@ export function buildGateSteps() {
     },
     { name: 'Conformance runner', lane: 'contract', command: 'pnpm --filter @clowder-ai/plugin-contract conformance' },
     { name: 'Git guards', lane: 'contract', command: 'pnpm test:guards' },
+    { name: 'Plugin version bumps', lane: 'contract', command: 'node scripts/check-plugin-version-bump.mjs' },
     { name: 'Fresh consumer install', lane: 'fresh-consumer', command: 'pnpm test:fresh-consumer' },
     {
       name: 'Collective connector gates',
