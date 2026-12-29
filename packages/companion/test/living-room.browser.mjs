@@ -319,8 +319,11 @@ test('a cat on a shelf interrupted while the jump sheet reloads keeps his shelf 
       const evicted = !c.W.sheets.hasClip('hop-over');
       // Ask him to jump down, step synchronously until he reaches hop() waiting on hop-over (no await -> sheet still in flight)
       c.want({ name: 'down', go: () => c.mind.down() });
-      for (let n = 0; n < 2000 && window.__xxPool().inflightCount === 0; n++) window.__run(16);
-      const waitingWithOn = c.on === shelf && !c.fly && !c.W.sheets.hasClip('hop-over');
+      // his own jump sheet: the sweep emptied everybody's, so somebody else's may be on its way long before he is at the edge
+      const sheets = c.W.sheets, need = sheets.needClip; let asked = false;
+      sheets.needClip = name => { asked ||= name === 'hop-over'; return need(name); };
+      for (let n = 0; n < 2000 && !asked; n++) window.__run(16);
+      const waitingWithOn = asked && c.on === shelf && !c.fly && !sheets.hasClip('hop-over');
       // Interrupt while hop-over is still loading
       c.want({ name: 'rest', go: () => c.mind.stay() });
       window.__run(64);
