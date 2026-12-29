@@ -246,3 +246,21 @@ test('cat_friends_unasked refuses non-owner turns, and friend card toggles immed
   // Missing friend returns ok: false so the card reverts the checkbox.
   assert.equal((await ours.page.press('unasked', '0'.repeat(16), 'true')).ok, false);
 });
+
+test('a text-only ask draft written by the cat on duty cannot be sent without the owner seeing it first', async (t) => {
+  const { ours, theirs } = await twoFriends(t);
+  const sameTurn = ours.says('work', 0);
+  const { result, draftId = '' } = await ours.actions['catFriends.write']({ friend: THEM, text: '先请铲屎官看看', ask: true }, sameTurn);
+  assert.equal(result, 'waiting');
+
+  // Non-owner turn by the cat on duty (opus56) must be refused.
+  await assert.rejects(ours.actions['catFriends.send']({ draftId }, byAnotherCat(ours, 'work', 'opus56')), /还没看过/);
+  // Same owner turn (before the draft existed) must also be refused.
+  await assert.rejects(ours.actions['catFriends.send']({ draftId }, sameTurn), /还没看过/);
+  assert.equal(theirs.letters.length, 0);
+
+  // Once the owner speaks after the draft was shown, sending succeeds.
+  assert.equal((await ours.actions['catFriends.send']({ draftId }, ours.says('work'))).result, 'delivered');
+  await until(() => theirs.letters.length === 1);
+  assert.equal(textOf(theirs.letters[0]), '先请铲屎官看看');
+});
