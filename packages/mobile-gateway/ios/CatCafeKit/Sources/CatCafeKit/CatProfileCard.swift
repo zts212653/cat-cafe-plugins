@@ -280,12 +280,14 @@ public enum CatProfileCardModel {
             let short = MentionNames.shortName(panel)
             if !short.isEmpty { return short }
         }
-        if let nick = firstNonEmpty([meta?.nickname, listed?.nickname]) {
-            let seg = nick.split(whereSeparator: { "·•・(（".contains($0) }).first.map(String.init)?.trimmingCharacters(in: .whitespacesAndNewlines)
-            if let seg, !seg.isEmpty { return seg }
-            return nick
-        }
-        return firstNonEmpty([listed?.name, cat.name, meta?.displayName]) ?? cat.id
+        return firstNonEmpty([
+            meta?.nickname,
+            listed?.nickname,
+            meta?.displayName,
+            listed?.displayName,
+            listed?.name,
+            cat.name,
+        ]) ?? cat.id
     }
 
     private static func preferredDisplayHandle(

@@ -122,12 +122,21 @@ final class CatProfileCardTests: XCTestCase {
             panelCats: panel,
             mentionCats: []
         )
-        XCTAssertEqual(neon.name, "奶盖")
+        XCTAssertEqual(neon.name, "奶盖·烁烁")
         XCTAssertEqual(neon.identityLine, "暹罗猫 · @gemini-neon")
         XCTAssertEqual(neon.modelText, "Gemini 4 Neon")
         XCTAssertEqual(neon.personality, "手快眼尖的小奶糕")
         XCTAssertEqual(neon.secondaryColorHex, "#E3F3FD")
         XCTAssertEqual(neon.mentionHandle, "gemini-neon")
+
+        // Metadata-only fallback (before mention panel loads) follows the same formatCatShortName rule.
+        let neonMetaOnly = CatProfileCardModel.resolve(
+            cat: CatRef(id: "gemini-neon", name: "奶盖"),
+            metadata: meta,
+            panelCats: [],
+            mentionCats: []
+        )
+        XCTAssertEqual(neonMetaOnly.name, "奶盖·烁烁")
 
         // Fallback to defaultModel when variantLabel is absent; shared handle disables @ Mention.
         let shared = CatProfileCardModel.resolve(
