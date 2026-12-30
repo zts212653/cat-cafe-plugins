@@ -173,8 +173,8 @@ export function mountRoom({ engine, room: { cast, art }, pool, loadImage, reduce
       const o = ready && room.under(x, y);
       return o && !o.kind && !o.pick ? bodyOf(o.id) : undefined;
     },
-    /** whom you carry, where he is drawn */
-    held: () => room.heldAt(),
+    /** 小导演 off the floor, where he is drawn */
+    held: () => room.heldAt(guest),
     basket: () => (ready && room.W ? room.basketAt() : null),
     back: g => ready && room.back(g),
     front: g => ready && room.front(g),

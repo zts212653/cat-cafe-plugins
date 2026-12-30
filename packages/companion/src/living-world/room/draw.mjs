@@ -495,11 +495,11 @@ export function createPainter(R, art, { cupY, card, basketRect, shelfRect, insid
       shadow(falling.x, R.B, 0.26 * R.S, 0.1);
       R.held.fall(g, falling);
     }
-    if (R.held.cat) {
-      const r = R.held.rect;
+    for (const q of R.held.all) {
+      const r = q.rect;
       g.globalAlpha = 1;
-      if (R.held.cat.guest) shadow(r.x + r.w / 2, R.B, 0.26 * R.S, 0.1);
-      R.held.draw(g);
+      if (q.c.guest) shadow(r.x + r.w / 2, R.B, 0.26 * R.S, 0.1);
+      q.draw(g);
     }
     if (R.dot) spot(R.dot.x, R.dot.y, 1 + 0.9 * Math.max(0, 1 - (R.t - R.dot.hit) / 260));
     for (const h of R.marks) {
