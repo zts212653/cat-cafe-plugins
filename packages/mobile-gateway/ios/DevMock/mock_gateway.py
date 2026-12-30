@@ -46,7 +46,7 @@ Dev-only behaviour, to reach every state of the app from the simulator:
 
 Dev-only endpoints (no device key; for the UI test and for poking by hand):
 - GET /dev/requests[?since=<seq>]: every request the app made, in order
-  ({"requests": [{"seq", "method", "path", "body"}]}).
+  ({"requests": [{"seq", "method", "path", "body", "at"}]}; `at` is when it came, in monotonic seconds).
 - POST /dev/avatar {"catId", "color": [r, g, b]}: that cat's avatar becomes a plain square of that colour (as when
   a cat changes its avatar on the desktop). GET /dev/avatar-asks lists every avatar request with the version the
   phone sent (If-None-Match) and the status it got ({"asks": [{"catId", "ifNoneMatch", "status"}]}).
@@ -93,6 +93,7 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
 - POST /dev/conversation-delay {"conversationId", "ms"}: the next GET of that conversation takes it as it is when the
   request comes (its host draft included) and answers it ms later (an old read that answers late).
 - POST /dev/preview-delay {"ms"}: every routing preview answers that late (0 to stop).
+- POST /dev/approval-read-delay {"ms"}: every GET /v1/approvals/<kind>/<id> answers that late (0 to stop).
 - POST /dev/reroute: the next send carrying `expectTo` finds the host would now route elsewhere (409
   recipients_changed, nothing sent).
 - POST /dev/cancel-next {"status": "canceled" | "removed"}: the next first send answers 503 (its outcome
@@ -520,6 +521,7 @@ class State(home_asks.HomeAsks):
         self.home_version = 0
         self.focus_fail_delay_ms = None   # dev: the next POST /v1/focus answers 503 after this long
         self.preview_delay_ms = 0         # dev: routing previews answer this late
+        self.approval_read_delay_ms = 0   # dev: GET /v1/approvals/<kind>/<id> answers this late
         self.reroute_once = False         # dev: the next expectTo check finds other cats
         self.cancel_next = None           # dev: the next first send fails, and its retry's receipt says this
         self.cancel_ids = {}              # dev: client id -> the receipt status its retry finds
@@ -2958,7 +2960,8 @@ figcaption{{font-size:13px;color:#5F5D57;margin-top:6px}}img{{display:block;widt
         with self.lock:
             if isinstance(body, dict) and isinstance(body.get("__raw__"), (bytes, bytearray)):
                 body = {"bytes": len(body["__raw__"])}
-            self.requests.append({"seq": len(self.requests) + 1, "method": method, "path": path, "body": body})
+            self.requests.append({"seq": len(self.requests) + 1, "method": method, "path": path, "body": body,
+                                  "at": round(time.monotonic(), 3)})
 
     def play_fixture_once(self):
         with self.lock:
@@ -3309,6 +3312,9 @@ class Handler(BaseHTTPRequestHandler):
         if len(parts) == 4 and parts[:2] == ["v1", "approvals"]:
             with STATE.lock:
                 read = copy.deepcopy(STATE.decision_reads.get(f"{parts[2]}/{parts[3]}")) if STATE.decision_routes else None
+                delay = STATE.approval_read_delay_ms
+            if delay:
+                time.sleep(delay / 1000)
             return self.send_json(200, read) if read is not None else self.error(404, "NOT_FOUND", "No such approval")
         if parts == ["v1", "approval-hub", "settled", "page"]:
             limit = int(query.get("limit") or 30)
@@ -3557,6 +3563,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {})
         if parts == ["dev", "preview-delay"]:
             STATE.preview_delay_ms = int(body.get("ms", 0))
+            return self.send_json(200, {})
+        if parts == ["dev", "approval-read-delay"]:
+            STATE.approval_read_delay_ms = int(body.get("ms", 0))
             return self.send_json(200, {})
         if parts == ["dev", "reroute"]:
             STATE.reroute_once = True
