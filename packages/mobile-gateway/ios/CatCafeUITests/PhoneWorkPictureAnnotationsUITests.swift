@@ -98,12 +98,13 @@ final class PhoneWorkPictureAnnotationsUITests: XCTestCase {
 
         // 3. Brush tool -> draw 2 strokes -> tap Undo (keeps 1st stroke) -> stage 2nd note!
         app.buttons["workPictureToolBrush"].firstMatch.tap()
-        let b1a = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.56, dy: 0.43))
-        let b1b = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.52))
+        let b1a = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.68, dy: 0.43))
+        let b1b = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.52))
         b1a.press(forDuration: 0.08, thenDragTo: b1b)
         must(element("workNotePaper"), 8, tag: "paper-brush-1")
-        let b2a = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.20, dy: 0.44))
-        let b2b = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.36, dy: 0.49))
+        // Once Note Paper + keyboard open, the diagram shifts upward into the visible top strip (~y=0.14..0.26).
+        let b2a = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.20, dy: 0.20))
+        let b2b = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.38, dy: 0.23))
         b2a.press(forDuration: 0.08, thenDragTo: b2b)
         let undoBtn = app.buttons["workNotePaperUndo"].firstMatch
         must(undoBtn, 6, tag: "brush-undo")

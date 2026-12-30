@@ -111,7 +111,10 @@ final class PhoneV6PR2UITests: XCTestCase {
         must(pin3, 10, tag: "webview-pin3")
         pin3.tap()
         must(element("workNotePaper"), 6, tag: "pin3-paper")
-        must(app.staticTexts["Real selection note"], 6, tag: "pin3-detail")
+        let pin3Input = element("workNotePaperInput").firstMatch
+        must(pin3Input, 6, tag: "pin3-detail")
+        let pin3Val = (pin3Input.value as? String) ?? ""
+        XCTAssertTrue(pin3Val.contains("Real selection note"), "tapping held pin #3 must open its editable Note Paper; saw '\(pin3Val)'")
         let paperClose = app.buttons["workNotePaperClose"].firstMatch
         must(paperClose, 5)
         paperClose.tap()
@@ -270,8 +273,12 @@ final class PhoneV6PR2UITests: XCTestCase {
             return nil
         }
 
-        // As the page's bar tells him to. A double tap selects the word on iOS 27.2 and shows no menu, and a press on a
-        // word already selected shows none either.
+        // As the page's bar tells him to. On iOS 27.2 a 0.75s long press selects the word and shows the edit menu,
+        // while holding past ~1.2s or double-tapping can select without showing a menu.
+        target.press(forDuration: 0.75)
+        if let found = findAction() { return found }
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.22)).tap()
+        usleep(300_000)
         target.press(forDuration: 1.2)
         if let found = findAction() { return found }
         target.doubleTap()
