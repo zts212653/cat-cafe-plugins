@@ -74,7 +74,12 @@ export function createDirectorEngine({ data, now = () => performance.now(), stan
   /** What he brings you (bring.mjs): a press on it is a call, as one on him. */
   function thingWindowRect() { return brain.ready() ? windowRect(brain.thingRect()) : null; }
   /** Where a press is his: his frame's box (the press itself is tested on his drawn pixels), the box's grip and his ball. */
-  function hitRects({ cat = true } = {}) { return away() ? [] : [cat ? catWindowRect() : null, boxGrip(), ballWindowRect(), thingWindowRect()].filter(Boolean); }
+  function hitRects({ cat = true, props = true } = {}) {
+    if (away()) return [];
+    const showBox = props || brain.boxHeld();
+    const showBall = props || brain.ballHeld();
+    return [cat ? catWindowRect() : null, showBox ? boxGrip() : null, showBall ? ballWindowRect() : null, props ? thingWindowRect() : null].filter(Boolean);
+  }
   function anchorRect() { return catWindowRect(); }
   function menuHit(x, y) { return !away() && brain.ready() && brain.catHit(x, y); }
 

@@ -1066,8 +1066,8 @@ function tidyUp() {
     if (leftBehind(ball, wanted, AWAY_MS.ball)) { oldBall = { ...ball, v: 0, gone: S.simT }; ball = null; }
   }
 }
-function drawPapers() {
-  if (!DRAFT) return;
+function drawPapers(propsSee = 1) {
+  if (!DRAFT || propsSee <= 0) return;
   const pr = WD.props['draft-paper'], [ax, ay, aw, ah, aid] = pr.tile, atlas = atlases[aid || 0], b = pr.body, c = pr.crop; if (!atlas) return;
   const s = paperW() / (b[2] - b[0]);
   if (oldPaper && S.simT - oldPaper.gone >= PAPER_FADE_MS) oldPaper = null;
@@ -1075,7 +1075,7 @@ function drawPapers() {
   ctx.save(); ctx.shadowColor = 'rgba(92,60,30,0.5)'; ctx.shadowBlur = 1.5 * V.dpr; ctx.shadowOffsetY = 0.8 * V.dpr;
   for (const P of [oldPaper, paper]) {
     if (!P) continue;
-    const L = seg(P.seg), nx = paperNear(P), a = P.gone != null ? clamp(1 - (S.simT - P.gone) / PAPER_FADE_MS, 0, 1) : clamp((S.simT - P.born) / PAPER_FADE_MS, 0, 1);
+    const L = seg(P.seg), nx = paperNear(P), a = (P.gone != null ? clamp(1 - (S.simT - P.gone) / PAPER_FADE_MS, 0, 1) : clamp((S.simT - P.born) / PAPER_FADE_MS, 0, 1)) * propsSee;
     if (!L || nx == null || a <= 0) continue;
     const y = L.y - (b[3] - c[1]) * s;   // its opaque bottom on the line
     ctx.globalAlpha = a;
@@ -1452,7 +1452,7 @@ function knockBall() {
   return true;
 }
 // over: only the ball that got away back past him, over him until it is clear of him; every other ball is behind him
-function drawBalls(over = false) {
+function drawBalls(over = false, propsSee = 1) {
   if (!BALL || (over && !(ball && ball.over))) return;
   const pr = WD.props['paper-ball'], [ax, ay, aw, ah, aid] = pr.tile, atlas = atlases[aid || 0], b = pr.body, c = pr.crop; if (!atlas) return;
   if (oldBall && S.simT - oldBall.gone >= BALL_FADE_MS) oldBall = null;
@@ -1460,7 +1460,8 @@ function drawBalls(over = false) {
   ctx.save(); ctx.shadowColor = 'rgba(92,60,30,0.45)'; ctx.shadowBlur = 1.5 * V.dpr; ctx.shadowOffsetY = 0.8 * V.dpr;
   for (const B of over ? [ball] : [oldBall, ball && !ball.over ? ball : null]) {
     if (!B) continue;
-    const L = seg(B.seg), a = B.gone != null ? clamp(1 - (S.simT - B.gone) / BALL_FADE_MS, 0, 1) : clamp((S.simT - B.born) / BALL_FADE_MS, 0, 1);
+    const vis = B.held ? 1 : propsSee;
+    const L = seg(B.seg), a = (B.gone != null ? clamp(1 - (S.simT - B.gone) / BALL_FADE_MS, 0, 1) : clamp((S.simT - B.born) / BALL_FADE_MS, 0, 1)) * vis;
     if (!L || a <= 0) continue;
     if (B.h > 0.5) {   // up in the air: a soft shadow on the floor under it, fainter the higher it is
       const lift = clamp(B.h / (2 * S.size), 0, 1); ctx.save(); ctx.shadowColor = 'transparent';
@@ -1888,8 +1889,8 @@ function planeBeat() {
 }
 // floor: its shadow (every plane's, the flying one's too, so it falls under him) and the ones on the floor, under him;
 // air: the one in flight, over him
-function drawPlanes(air) {
-  if (!PLANE) return;
+function drawPlanes(air, propsSee = 1) {
+  if (!PLANE || propsSee <= 0) return;
   const L = seg('floorL'); if (!L) return;
   const ref = WD.props['plane-landed'].body, s = planeLen() / (ref[2] - ref[0]), cx = (ref[0] + ref[2]) / 2, cy = (ref[1] + ref[3]) / 2;
   const sprite = (Q, name, alpha) => {
@@ -1899,7 +1900,7 @@ function drawPlanes(air) {
   };
   for (const Q of [oldPlane, plane]) {
     if (!Q) continue;
-    const a = Q.gone != null ? clamp(1 - (S.simT - Q.gone) / PLANE_FADE_MS, 0, 1) : 1; if (a <= 0) continue;
+    const a = (Q.gone != null ? clamp(1 - (S.simT - Q.gone) / PLANE_FADE_MS, 0, 1) : 1) * propsSee; if (a <= 0) continue;
     const flying = (Q.phase === 'fly' && !Q.under) || Q.phase === 'held';   // in the air, or in his paws: over him; sprung at from behind: under him
     if (!air) {   // a soft shadow on the floor: fainter and wider the higher it flies
       const lift = clamp(Q.h / (2 * S.size), 0, 1);
@@ -2441,9 +2442,9 @@ function drawHearts() {
 // his box, closed (he sits on it; the open box he hides in waits for its own frames): the colours and the paw print of
 // the 11-18 box, drawn behind him. It fades in over BOX_FADE_MS when you give it to him.
 const BOX_FADE_MS = 600;
-function drawBox() {
+function drawBox(propsSee = 1) {
   const b = boxGeom(); if (!b) return;
-  const a = clamp((S.simT - (T.box.born || -1e9)) / BOX_FADE_MS, 0, 1); if (a <= 0) return;
+  const a = clamp((S.simT - (T.box.born || -1e9)) / BOX_FADE_MS, 0, 1) * (boxDrag ? 1 : propsSee); if (a <= 0) return;
   const L = b.x0, R = b.x1, bot = b.bottom, F = b.top, d = 0.07 * S.size, ln = Math.max(1, 0.006 * S.size);
   ctx.save(); ctx.globalAlpha = a; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(112,72,40,0.36)'; ctx.lineWidth = ln;
   ctx.fillStyle = 'rgba(120,80,50,0.16)'; ctx.beginPath(); ctx.ellipse((L + R) / 2, bot + 0.01 * S.size, (R - L) * 0.56, 0.04 * S.size, 0, 0, Math.PI * 2); ctx.fill();
@@ -2460,27 +2461,27 @@ function drawBox() {
   ctx.restore();
 }
 /** behind: drawn on the cleared canvas before him (the room of the other cats); see: how much of him shows (your hand passing over him) */
-function render(g, { behind, see = 1, his = true } = {}) {
+function render(g, { behind, see = 1, his = true, propsSee = 1 } = {}) {
   ctx = g;
   ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0); ctx.clearRect(0, 0, V.W, V.H);
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   behind?.(ctx);
   if (!ready() || !started || !his) return;
-  drawBox();      // behind him: he sits on it, or walks along the floor in front of it
-  drawPapers();   // behind him and under his shadow: he sits on or next to his sheet
-  drawBalls();
-  drawPlanes(false);
+  drawBox(propsSee);      // behind him: he sits on it, or walks along the floor in front of it
+  drawPapers(propsSee);   // behind him and under his shadow: he sits on or next to his sheet
+  drawBalls(false, propsSee);
+  drawPlanes(false, propsSee);
   if (cat.seg) { ctx.globalAlpha = cat.alpha * see; ctx.fillStyle = 'rgba(120,80,50,0.13)'; ctx.beginPath(); ctx.ellipse(cat.fx, (seg(cat.seg) || { y: cat.fy }).y, (WALKCLIPS.has(cat.clip) || cat.clip === 'hub-ST' ? 120 : 95) * V.k, Math.max(1.5, 11 * V.k), 0, 0, Math.PI * 2); ctx.fill(); }
-  drawThings(true);   // his back to you: what he holds is on the far side of him
+  drawThings(true, propsSee);   // his back to you: what he holds is on the far side of him
   ctx.globalAlpha = cat.alpha * see; {
     const sy = squashY();
     if (swaying()) { const q = sway(); ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.turn); drawFrameOn(ctx, curFrame(), cat.fx - q.x, cat.fy - q.y, cat.facing, V.k); ctx.restore(); }
     else if (sy === 1) drawFrameOn(ctx, curFrame(), cat.fx, cat.fy, cat.facing, V.k);
     else { ctx.save(); ctx.translate(cat.fx, cat.fy); ctx.scale(1 + (1 - sy) * 0.6, sy); drawFrameOn(ctx, curFrame(), 0, 0, cat.facing, V.k); ctx.restore(); }
   } ctx.globalAlpha = 1;
-  drawBalls(true);
-  drawPlanes(true);
-  drawThings(false);
+  drawBalls(true, propsSee);
+  drawPlanes(true, propsSee);
+  drawThings(false, propsSee);
   drawHearts();
 }
 // everything a frame would show, so the mount repaints only when it changes (a still cat on a hub frame costs nothing)
@@ -2878,13 +2879,13 @@ function visitAct(hub, justArrived) {
   else { I.watched = false; playIdle('FS'); }
   return true;
 }
-function drawThings(behind) {
-  if (!CARRY) return;
+function drawThings(behind, propsSee = 1) {
+  if (!CARRY || propsSee <= 0) return;
   const floor = (seg('floorL') || { y: 0 }).y, at = thingAt();
-  if (at && !!at.behind === behind) things.draw(ctx, atlases, thing.kind, at, V.k, floor);
+  if (at && !!at.behind === behind) { ctx.save(); ctx.globalAlpha = propsSee; things.draw(ctx, atlases, thing.kind, at, V.k, floor); ctx.restore(); }
   if (behind) return;
   if (goneThing && S.simT - goneThing.gone >= PAPER_FADE_MS) goneThing = null;
-  if (goneThing) { ctx.globalAlpha = 1 - (S.simT - goneThing.gone) / PAPER_FADE_MS; things.draw(ctx, atlases, goneThing.kind, goneThing, V.k, floor); ctx.globalAlpha = 1; }
+  if (goneThing) { ctx.globalAlpha = (1 - (S.simT - goneThing.gone) / PAPER_FADE_MS) * propsSee; things.draw(ctx, atlases, goneThing.kind, goneThing, V.k, floor); ctx.globalAlpha = 1; }
 }
 /** Where it is drawn now; null without one. As he stands up with it, it comes the rest of the way
  * to his mouth (slip: he took it up a little beside it). */
@@ -3317,7 +3318,7 @@ return {
   WD, C, S, V, T, cat, atlases, hearts,
   advance, render, renderKey, resize, measure,
   ballRect: () => { if (!ball || !BALL || !ready() || !started) return null; const L = seg('floorL'), r = ballR() + 6; return L ? { x: ball.x - r, y: L.y - (ball.h || 0) - ballR() - r, w: 2 * r, h: 2 * r } : null; },
-  ready: () => ready() && started, catRect, frame: curFrame, catHit: (x, y) => catHit(x, y) || thingHit(x, y), thingRect, settled, restHub, boxGeom, boxHit, boxHeld: () => !!boxDrag,
+  ready: () => ready() && started, catRect, frame: curFrame, catHit: (x, y) => catHit(x, y) || thingHit(x, y), thingRect, settled, restHub, boxGeom, boxHit, boxHeld: () => !!boxDrag, ballHeld: () => !!(ball && ball.held),
   pointerMove, pointerDown, pointerUp, pointerCancel, releaseBox,
   takes: (x, y, him = true) => ready() && started && !!(ballHit(x, y) || (him && catHit(x, y)) || thingHit(x, y) || boxHit(x, y)),
   lift, setDown, placeOnFloor, falling, setHands(on, avoid) { lifts = on; shuns = avoid; },

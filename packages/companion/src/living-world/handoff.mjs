@@ -110,14 +110,21 @@ export function createDesktopHandoff({
     };
   }
 
+  function allInRoom() {
+    return allowedOnDesktop.size > 0 && [...allowedOnDesktop].every(who => state[who] === 'in-room');
+  }
+
   function syncRoomHidden() {
-    if (!room?.setHandoffHidden) return;
-    const hidden = [];
-    for (const who of BODIES) {
-      if (who === 'director') continue;
-      if (state[who] !== 'desktop') hidden.push(BODY_TO_ROOM[who]);
+    if (!room) return;
+    if (room.setHandoffHidden) {
+      const hidden = [];
+      for (const who of BODIES) {
+        if (who === 'director') continue;
+        if (state[who] !== 'desktop') hidden.push(BODY_TO_ROOM[who]);
+      }
+      room.setHandoffHidden(hidden);
     }
-    room.setHandoffHidden(hidden);
+    room.setPropsHidden?.(allInRoom());
   }
 
   function sampleFlight(flight, tNow) {
@@ -791,10 +798,12 @@ export function createDesktopHandoff({
     step,
     draw,
     renderKey,
+    allInRoom,
     hides: who => state[who] !== 'desktop',
     active: () => flights.size > 0,
     debug: () => ({
       activeHandoffId,
+      propsHidden: allInRoom(),
       state: { ...state },
       flights: [...flights.values()].map(f => ({
         who: f.who,

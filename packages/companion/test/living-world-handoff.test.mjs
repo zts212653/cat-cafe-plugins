@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
+import { createDirectorEngine } from '../src/living-world/engine.mjs';
 import { createDesktopHandoff } from '../src/living-world/handoff.mjs';
 import { createRoom } from '../src/living-world/room/room.mjs';
 
@@ -20,6 +21,7 @@ function makeWorldPack(heightRatio = 1, hasHopOver = true) {
       'hub-ST': { frames: [0] },
       'hub-SS': { frames: [0] },
       'hub-FS': { frames: [0] },
+      walk: { frames: [0], dx: [0], kind: 'walk' },
       ...(hasHopOver
         ? { 'hop-over': { frames: [0, 1, 2], takeoff: 0, landing: 2 } }
         : {
@@ -35,6 +37,7 @@ function makeHarness({ reduced = false } = {}) {
   let clock = 10_000;
   const reports = [];
   const hiddenHistory = [];
+  const propsHiddenHistory = [];
   const placedOnDesktop = [];
   const linesKept = [];
   const directorWorld = makeWorldPack(1, false);
@@ -67,6 +70,7 @@ function makeHarness({ reduced = false } = {}) {
     room: { S: 96, B: 854, basket: { x: 1320 }, cats: roomCats },
     getCastPack: id => castPacks[id] ?? null,
     setHandoffHidden: ids => hiddenHistory.push([...ids].sort()),
+    setPropsHidden: hidden => propsHiddenHistory.push(hidden),
     placeFromHandoff(id, x, y, facing, hub) {
       placedOnDesktop.push({ who: id, x, y, facing, hub });
       const c = roomCats.find(q => q.id === id);
@@ -94,6 +98,7 @@ function makeHarness({ reduced = false } = {}) {
     room,
     reports,
     hiddenHistory,
+    propsHiddenHistory,
     placedOnDesktop,
     linesKept,
     now: () => clock,
@@ -252,6 +257,7 @@ test('built renderer/frames.css is generated from single-source @clowder-ai/livi
 
 test('real createRoom placeFromHandoff lands cleanly without throwing on read-only Cat.lean and keeps ticking', () => {
   const realRoom = createRoom({ art: {} });
+  realRoom.behavior = false;
   const xxPack = makeWorldPack(1, true);
   const yyPack = makeWorldPack(1.29, true);
   const ssPack = makeWorldPack(0.95, true);
@@ -367,4 +373,186 @@ test('rapid mid-air reverse lets airborne cat finish its arc and chains with zer
   assert.equal(h.handoff.active(), false);
   assert.equal(h.handoff.hides('naigai'), false);
   assert.equal(h.handoff.hides('xianxian'), false);
+});
+
+test('desktop props fade out only after all 4 cats enter, stay visible while held in hand, and fade back on first leave at unchanged positions', async () => {
+  const loadRealPack = async dir => {
+    const raw = JSON.parse(await readFile(new URL(`../assets/skins/${dir}/world.json`, import.meta.url), 'utf8'));
+    const count = Array.isArray(raw.atlases) ? raw.atlases.length : 1;
+    return { ...raw, img: Array.from({ length: count }, () => ({ width: 1024, height: 1024 })) };
+  };
+  const realRoom = createRoom({ art: {} });
+  realRoom.behavior = false;
+  const xxPack = await loadRealPack('xianxian-base');
+  const yyPack = await loadRealPack('yanyan');
+  const ssPack = await loadRealPack('naigai');
+  realRoom.layout(1440, 860, 96);
+  realRoom.dress();
+  realRoom.arrive([
+    ['xx', '宪宪', xxPack],
+    ['yy', '砚砚', yyPack],
+    ['ss', '奶盖', ssPack],
+  ], true);
+  realRoom.gather(['xx', 'yy', 'ss'], false);
+
+  // Place toys on desktop alongside the default cat tree shelves and basket.
+  const fish = realRoom.put('fish', 420);
+  const cup = realRoom.put('cup', 620);
+  const mat = realRoom.put('mat', 780);
+  const wand = realRoom.put('wand', 960);
+  const origBasketX = realRoom.basket.x;
+  const origShelfPos = realRoom.shelves.map(s => ({ side: s.side, up: s.up, x: s.x, y: s.y }));
+  const origFishX = fish.x;
+  const origCupX = cup.x;
+  const origMatX = mat.x;
+  const origWandX = wand.x;
+
+  let clock = 30_000;
+  const directorWorld = makeWorldPack(1, false);
+  const engine = {
+    view: { W: 1440, H: 860 },
+    sheets: null,
+    brain: { WD: directorWorld, atlases: directorWorld.img, S: { size: 96 }, cat: { fx: 400, fy: 850, facing: 1 } },
+    placeOnFloor() {},
+  };
+  const handoff = createDesktopHandoff({
+    engine,
+    room: {
+      room: realRoom,
+      getCastPack: id => ({ xx: { world: xxPack }, yy: { world: yyPack }, ss: { world: ssPack } }[id] ?? null),
+      setHandoffHidden: ids => realRoom.setHandoffHidden(ids),
+      setPropsHidden: hidden => realRoom.setPropsHidden(hidden),
+      placeFromHandoff: (id, x, y, facing, hub) => realRoom.placeFromHandoff(id, x, y, facing, hub),
+    },
+    lines: { keep() {} },
+    host: { reportHandoff: async () => true },
+    now: () => clock,
+  });
+
+  // Start enter with staggered delays: while cats are still leaping in, props stay visible.
+  handoff.onHandoff({
+    handoffId: 'props-enter-1',
+    action: 'enter',
+    mode: 'direct',
+    cats: [
+      { who: 'naigai', targetX: 400, targetY: 500, targetH: 120, facing: 1, delayMs: 60 },
+      { who: 'xianxian', targetX: 600, targetY: 500, targetH: 120, facing: 1, delayMs: 230 },
+      { who: 'director', targetX: 800, targetY: 500, targetH: 120, facing: -1, delayMs: 520 },
+      { who: 'yanyan', targetX: 1000, targetY: 500, targetH: 120, facing: -1, delayMs: 760 },
+    ],
+  });
+  assert.equal(handoff.allInRoom(), false, 'not all in room while leaping');
+  assert.equal(realRoom.propsHidden, false);
+
+  // Hold the fish in hand BEFORE the 4th cat lands.
+  realRoom.pointerMove(fish.x, fish.y - 4);
+  assert.equal(realRoom.pointerDown(fish.x, fish.y - 4), true, 'grab fish on desktop');
+  assert.equal(fish.hand, true);
+
+  // Advance until the first 3 cats have landed, but the 4th is still airborne.
+  const landTimes = handoff.debug().flights.map(f => f.landAt).sort((a, b) => a - b);
+  clock = landTimes[2] + 5;
+  handoff.step();
+  realRoom.step(100);
+  assert.equal(handoff.allInRoom(), false, 'props still stay visible when only 3 of 4 cats are in room');
+  assert.equal(realRoom.propsHidden, false);
+
+  // Advance past the 4th cat landing: now all 4 are in room -> non-held props fade out, held fish stays visible!
+  clock = landTimes[3] + 5;
+  handoff.step();
+  assert.equal(handoff.allInRoom(), true, 'all 4 cats in room');
+  assert.equal(realRoom.propsHidden, true);
+
+  for (let i = 0; i < 30; i++) realRoom.step(30);
+  assert.equal(realRoom.basket.see, 0, 'basket faded out');
+  assert.equal(cup.see, 0, 'unheld cup faded out');
+  assert.equal(mat.see, 0, 'unheld mat faded out');
+  assert.equal(wand.see, 0, 'unheld wand faded out');
+  assert.equal(realRoom.propsFade.see, 0, 'shared propsFade reached 0');
+  for (const e of realRoom.edge) assert.equal(e.see, 0, `edge ${e.side} post faded out`);
+  for (const s of realRoom.shelves) assert.equal(s.see, 0, 'shelf board faded out');
+  assert.equal(fish.see, 1, 'prop currently held in hand stays visible');
+  assert.equal(realRoom.hitRects().length, 1, 'only held prop keeps a hit rect while in room');
+
+  // Release the held fish -> now it fades out too, and hitRects becomes completely empty.
+  realRoom.pointerUp();
+  assert.equal(fish.hand, false);
+  for (let i = 0; i < 30; i++) realRoom.step(30);
+  assert.equal(fish.see, 0, 'released fish fades out once let go');
+  assert.deepEqual(realRoom.hitRects(), [], 'no phantom hit rects over browser room once props faded out');
+  assert.equal(realRoom.under(realRoom.basket.x, realRoom.basket.y - 20), null, 'hidden basket does not intercept hover');
+
+  // First cat starts leaping back out -> props immediately begin fading back in at their exact original positions!
+  handoff.onHandoff({
+    handoffId: 'props-leave-1',
+    action: 'leave',
+    mode: 'direct',
+    cats: [
+      { who: 'director', originX: 400, originY: 500, originH: 120, facing: 1, delayMs: 0 },
+      { who: 'xianxian', originX: 600, originY: 500, originH: 120, facing: 1, delayMs: 90 },
+      { who: 'yanyan', originX: 800, originY: 500, originH: 120, facing: -1, delayMs: 140 },
+      { who: 'naigai', originX: 1000, originY: 500, originH: 120, facing: -1, delayMs: 180 },
+    ],
+  });
+  assert.equal(handoff.allInRoom(), false, 'propsHidden clears immediately when first cat leaves');
+  assert.equal(realRoom.propsHidden, false);
+
+  // Mid-fade check (smooth fade-in, not instant pop).
+  realRoom.step(120);
+  assert.ok(realRoom.basket.see > 0.1 && realRoom.basket.see < 0.9, `basket fades in smoothly (got ${realRoom.basket.see})`);
+
+  for (let i = 0; i < 60; i++) realRoom.step(40);
+  assert.equal(realRoom.basket.see, 1, 'basket fully visible again');
+  assert.equal(fish.see, 1, 'fish fully visible again');
+  assert.equal(cup.see, 1, 'cup fully visible again');
+  assert.equal(mat.see, 1, 'mat fully visible again');
+  assert.equal(wand.see, 1, 'wand fully visible again');
+  assert.equal(realRoom.propsFade.see, 1, 'shared propsFade back to 1');
+  for (const e of realRoom.edge) assert.equal(e.see, 1, `edge ${e.side} post back to 1`);
+  for (const s of realRoom.shelves) assert.equal(s.see, 1, 'shelf board back to 1');
+
+  // Positions preserved exactly.
+  assert.equal(realRoom.basket.x, origBasketX);
+  assert.equal(fish.x, origFishX);
+  assert.equal(cup.x, origCupX);
+  assert.equal(mat.x, origMatX);
+  assert.equal(wand.x, origWandX);
+  assert.deepEqual(
+    realRoom.shelves.map(s => ({ side: s.side, up: s.up, x: s.x, y: s.y })),
+    origShelfPos,
+  );
+
+  // Resting via basket (empty gang) keeps bare basket visible (does NOT trigger propsHidden).
+  handoff.onGang([]);
+  assert.equal(handoff.allInRoom(), false);
+  assert.equal(realRoom.propsHidden, false);
+});
+
+test('director box and ball drop from hitRects when props=false unless currently held in hand', async () => {
+  const dirData = JSON.parse(await readFile(new URL('../assets/skins/xianxian-director/world.json', import.meta.url), 'utf8'));
+  const engine = createDirectorEngine({ data: dirData, seed: 7 });
+  engine.atlases.fill({ width: 1, height: 1 });
+  engine.setBehaviorEnabled(false);
+  engine.sceneKept = () => true;
+  engine.setSceneFields(['box']);
+  engine.layout(1600, 900, 150);
+  engine.tick(16);
+  engine.give('box');
+  engine.give('ball');
+  for (let t = 32; t <= 400; t += 16) engine.tick(t);
+
+  assert.ok(engine.hitRects({ cat: false, props: true }).length >= 1, 'box/ball expose hitRects while desktop props are shown');
+  assert.deepEqual(engine.hitRects({ cat: false, props: false }), [], 'unheld box/ball leave zero hitRects once all cats enter room');
+
+  // Grab the director box in hand -> hitRect stays active even when props=false, then clears on release.
+  const grip = engine.boxGrip();
+  assert.ok(grip, 'expected director box grip rect');
+  engine.pointerMove(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  engine.pointerDown(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  assert.equal(engine.brain.boxHeld(), true, 'director box is held');
+  assert.equal(engine.hitRects({ cat: false, props: false }).length, 1, 'held director box retains its hitRect while props=false');
+
+  engine.pointerUp();
+  assert.equal(engine.brain.boxHeld(), false);
+  assert.deepEqual(engine.hitRects({ cat: false, props: false }), [], 'released director box clears hitRect while props=false');
 });
