@@ -1511,6 +1511,23 @@
       ],
       "versions": [
         {
+          "version": "0.1.0-alpha.69",
+          "contractVersion": "0.1.0",
+          "manifestPath": "plugin.yaml",
+          "artifact": {
+            "kind": "github-release",
+            "packageName": "@clowder-ai/companion",
+            "version": "0.1.0-alpha.69",
+            "tarballUrl": "https://github.com/zts212653/cat-cafe-plugins/releases/download/plugin-companion-v0.1.0-alpha.69/clowder-ai-companion-0.1.0-alpha.69-darwin-arm64.tgz",
+            "integrity": "sha512-JA3goTznfw6LT9hasezwB5QSWIO5ouN0AY4euur0/caTY03WqqLVKgTqHDRpze9nBJkBNXNTIkWNfUaLVRHV2g==",
+            "shasum": "c0bde63e8ee452ebbee1fb0a579349cc9ad78602",
+            "provenance": {
+              "repository": "https://github.com/zts212653/cat-cafe-plugins",
+              "sourceDirectory": "packages/companion"
+            }
+          }
+        },
+        {
           "version": "0.1.0-alpha.68",
           "contractVersion": "0.1.0",
           "manifestPath": "plugin.yaml",
