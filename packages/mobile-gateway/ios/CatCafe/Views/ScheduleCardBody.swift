@@ -126,7 +126,11 @@ struct ScheduleCardBody: View {
     private var reasonKey: String {
         let kind = approval.detail["mutationKind"]?.stringValue
             ?? derivation.fields.first?.copyKey.split(separator: ".").last.map(String.init) ?? "create"
-        return "scheduleApprovalCopy.\(kind)Reason"
+        switch kind {
+        case "update": return "scheduleApprovalCopy.updateReason"
+        case "delete": return "scheduleApprovalCopy.deleteReason"
+        default: return "scheduleApprovalCopy.createReason"
+        }
     }
 
     private func row(_ field: ApprovalContractField) -> some View {
@@ -169,18 +173,27 @@ struct ScheduleCardBody: View {
     }
 
     private func time(_ model: JSONValue) -> String {
-        func t(_ key: String) -> String { todo.t("scheduleApprovalCopy.\(key)") }
         let count = ShellCopyEvaluator.jsString(model["duration"]?["count"])
-        let unit = t(model["duration"]?["unitKey"]?.stringValue ?? "minutes")
+        let unitKey: String = switch model["duration"]?["unitKey"]?.stringValue {
+        case "seconds": "scheduleApprovalCopy.seconds"
+        case "hours": "scheduleApprovalCopy.hours"
+        case "days": "scheduleApprovalCopy.days"
+        default: "scheduleApprovalCopy.minutes"
+        }
+        let unit = todo.t(unitKey)
         switch model["kind"]?.stringValue {
-        case "relative": return "\(t("afterApproval")) \(count) \(unit) \(t("later"))"
-        case "interval": return "\(t("every")) \(count) \(unit)"
-        case "once": return model["fireAt"]?.int64Value.map { "\(t("at")) \(TimeText.short($0))" } ?? t("at")
+        case "relative": return "\(todo.t("scheduleApprovalCopy.afterApproval")) \(count) \(unit) \(todo.t("scheduleApprovalCopy.later"))"
+        case "interval": return "\(todo.t("scheduleApprovalCopy.every")) \(count) \(unit)"
+        case "once":
+            let at = todo.t("scheduleApprovalCopy.at")
+            return model["fireAt"]?.int64Value.map { "\(at) \(TimeText.short($0))" } ?? at
         case "cron":
             let day = model["day"]?.stringValue ?? "*"
-            let when = day == "*" ? t("daily") : "\(t("weekday")) \(t("weekdays.\(day)"))"
-            return "\(when) \(model["clock"]?.stringValue ?? "") · \(model["timezone"]?.stringValue ?? t("localTimezone"))"
-        default: return t("customCron")
+            let when = day == "*"
+                ? todo.t("scheduleApprovalCopy.daily")
+                : "\(todo.t("scheduleApprovalCopy.weekday")) \(todo.t("scheduleApprovalCopy.weekdays.\(day)"))"
+            return "\(when) \(model["clock"]?.stringValue ?? "") · \(model["timezone"]?.stringValue ?? todo.t("scheduleApprovalCopy.localTimezone"))"
+        default: return todo.t("scheduleApprovalCopy.customCron")
         }
     }
 }

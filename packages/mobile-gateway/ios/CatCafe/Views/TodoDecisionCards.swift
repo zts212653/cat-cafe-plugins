@@ -210,9 +210,15 @@ struct TodoDecisionCardView: View {
         let patchObj = derivation.content?["patch"]?.objectValue
         let patchRows: [(label: String?, value: String)] = {
             guard let patchObj else { return [] }
-            let ordered = ["takeaway", "scene", "quotes", "tags", "dimension"]
+            let ordered: [(key: String, labelKey: String?)] = [
+                ("takeaway", nil),
+                ("scene", "domainApprovalCopy.scene"),
+                ("quotes", nil),
+                ("tags", "domainApprovalCopy.tags"),
+                ("dimension", "domainApprovalCopy.dimension"),
+            ]
             var rows: [(String?, String)] = []
-            for key in ordered {
+            for (key, labelKey) in ordered {
                 guard let rawVal = patchObj[key], !rawVal.isNull else { continue }
                 let formatted: String
                 if case .array(let arr) = rawVal {
@@ -224,8 +230,7 @@ struct TodoDecisionCardView: View {
                     formatted = rawVal.stringValue ?? rawVal.compactText
                 }
                 guard !formatted.isEmpty else { continue }
-                let labelKey = "domainApprovalCopy.\(key)"
-                let label = todo.copyStore.hasKey(labelKey) ? todo.t(labelKey) : nil
+                let label = labelKey.flatMap { todo.copyStore.hasKey($0) ? todo.t($0) : nil }
                 rows.append((label, formatted))
             }
             return rows

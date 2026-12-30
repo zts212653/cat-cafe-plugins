@@ -574,7 +574,7 @@ public enum ApprovalCardContract {
         let policyBlocked = policyWriteBlocked || revisionSending
         let decisions = status == "pending" && !asking
         let revision = status == "pending" && !revisionSent
-        let approveKey = loading ? "submitting" : "agree"
+        let approveCopyKey = loading ? "proposalCardCopy.submitting" : "proposalCardCopy.agree"
 
         let encodedId = encodePathSegment(proposalId)
         var actions: [ApprovalContractAction] = []
@@ -582,7 +582,7 @@ public enum ApprovalCardContract {
             actions.append(ApprovalContractAction(
                 id: "approve",
                 enabled: !policyBlocked,
-                copyKey: "proposalCardCopy.\(approveKey)",
+                copyKey: approveCopyKey,
                 request: ApprovalContractRequest(
                     method: "POST",
                     path: "/api/proposals/\(encodedId)/approve",
@@ -887,17 +887,17 @@ public enum ApprovalCardContract {
         let policyBlocked = locked || busy
         let terminal = status == "approved" || status == "rejected"
 
-        let approveKey: String
+        let approveCopyKey: String
         if busy {
-            approveKey = "submitting"
+            approveCopyKey = "scheduleApprovalCopy.submitting"
         } else if status == "applying" {
-            approveKey = "resume"
+            approveCopyKey = "scheduleApprovalCopy.resume"
         } else if kind == "create" {
-            approveKey = "approveCreate"
+            approveCopyKey = "scheduleApprovalCopy.approveCreate"
         } else if kind == "update" {
-            approveKey = "approveUpdate"
+            approveCopyKey = "scheduleApprovalCopy.approveUpdate"
         } else {
-            approveKey = "approveDelete"
+            approveCopyKey = "scheduleApprovalCopy.approveDelete"
         }
 
         let encodedId = encodePathSegment(proposalId)
@@ -906,7 +906,7 @@ public enum ApprovalCardContract {
             actions.append(ApprovalContractAction(
                 id: "approve",
                 enabled: !(policyBlocked || drifted),
-                copyKey: "scheduleApprovalCopy.\(approveKey)",
+                copyKey: approveCopyKey,
                 request: ApprovalContractRequest(
                     method: "POST",
                     path: "/api/schedule-proposals/\(encodedId)/approve",
@@ -927,9 +927,17 @@ public enum ApprovalCardContract {
             ))
         }
 
+        let kindCopyKey: String
+        switch kind {
+        case "create": kindCopyKey = "scheduleApprovalCopy.create"
+        case "update": kindCopyKey = "scheduleApprovalCopy.update"
+        case "delete": kindCopyKey = "scheduleApprovalCopy.delete"
+        default: kindCopyKey = "scheduleApprovalCopy.kind"
+        }
+
         var fields: [ApprovalContractField] = [
             ApprovalContractField(
-                copyKey: "scheduleApprovalCopy.\(kind)",
+                copyKey: kindCopyKey,
                 value: task["display"]?["label"] ?? .string(""),
                 emptyCopyKey: nil,
                 valueCopyKey: nil,
@@ -1210,8 +1218,10 @@ public enum ApprovalCardContract {
         let canReject = pending && !recovering
         let busy = ui.busy == true
         let disabled = busy || blocked || policyLocked
-        let approveKey = busy ? "submitting" : recovering ? "resume" : "approve"
-        let rejectKey = stale ? "clear" : "reject"
+        let approveCopyKey = busy
+            ? "domainApprovalCopy.submitting"
+            : recovering ? "domainApprovalCopy.resume" : "domainApprovalCopy.approve"
+        let rejectCopyKey = stale ? "domainApprovalCopy.clear" : "domainApprovalCopy.reject"
 
         var actions: [ApprovalContractAction] = []
         if canApprove {
@@ -1219,7 +1229,7 @@ public enum ApprovalCardContract {
             actions.append(ApprovalContractAction(
                 id: "approve",
                 enabled: !disabled,
-                copyKey: "domainApprovalCopy.\(approveKey)",
+                copyKey: approveCopyKey,
                 request: ApprovalContractRequest(
                     method: "POST",
                     path: "/api/taste-proposals/\(item.proposalId)/approve",
@@ -1231,7 +1241,7 @@ public enum ApprovalCardContract {
             actions.append(ApprovalContractAction(
                 id: "reject",
                 enabled: !disabled,
-                copyKey: "domainApprovalCopy.\(rejectKey)",
+                copyKey: rejectCopyKey,
                 request: ApprovalContractRequest(
                     method: "POST",
                     path: "/api/taste-proposals/\(item.proposalId)/reject",
@@ -1246,6 +1256,9 @@ public enum ApprovalCardContract {
         let tags = stringArray(item.detail["tags"])
         let rawPrivacy = item.detail["privacy"]?.stringValue
         let privacy = rawPrivacy == "sensitive" ? "sensitive" : rawPrivacy == "public" ? "public" : "privacyUnknown"
+        let privacyCopyKey = rawPrivacy == "sensitive"
+            ? "domainApprovalCopy.sensitive"
+            : rawPrivacy == "public" ? "domainApprovalCopy.public" : "domainApprovalCopy.privacyUnknown"
         let originalOpen = rawPrivacy == "public"
         let quotes: [String]
         if let arr = item.detail["quotes"]?.arrayValue {
@@ -1280,20 +1293,19 @@ public enum ApprovalCardContract {
             ApprovalContractField(copyKey: "domainApprovalCopy.scene", value: .string(scene), emptyCopyKey: nil, valueCopyKey: nil, kind: "text"),
             ApprovalContractField(copyKey: "domainApprovalCopy.dimension", value: .string(dimValue), emptyCopyKey: nil, valueCopyKey: nil, kind: "copy"),
             ApprovalContractField(copyKey: "domainApprovalCopy.tags", value: .string(tags.joined(separator: " · ")), emptyCopyKey: nil, valueCopyKey: nil, kind: "text"),
-            ApprovalContractField(copyKey: "domainApprovalCopy.privacy", value: .string("domainApprovalCopy.\(privacy)"), emptyCopyKey: nil, valueCopyKey: nil, kind: "copy"),
+            ApprovalContractField(copyKey: "domainApprovalCopy.privacy", value: .string(privacyCopyKey), emptyCopyKey: nil, valueCopyKey: nil, kind: "copy"),
         ]
 
-        let receiptLeaf: String?
+        let receiptKeys: [String]
         if item.resolution == "open" {
-            receiptLeaf = nil
+            receiptKeys = []
         } else if item.resolution == "accepted" {
-            receiptLeaf = "accepted.\(item.materialization.state)"
+            receiptKeys = ["domainApprovalCopy.accepted.\(item.materialization.state)"]
         } else if item.resolution == "rejected" {
-            receiptLeaf = "rejectedResult"
+            receiptKeys = ["domainApprovalCopy.rejectedResult"]
         } else {
-            receiptLeaf = "closedResult"
+            receiptKeys = ["domainApprovalCopy.closedResult"]
         }
-        let receiptKeys = receiptLeaf.map { ["domainApprovalCopy.\($0)"] } ?? []
 
         return ApprovalCardDerivation(
             producerId: "F221",

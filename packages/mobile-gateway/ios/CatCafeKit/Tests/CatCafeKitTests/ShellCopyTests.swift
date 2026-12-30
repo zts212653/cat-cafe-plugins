@@ -22,7 +22,14 @@ final class ShellCopyTests: XCTestCase {
         XCTAssertTrue(restEn.contains("3"), "Expected count in en copy, got: \(restEn)")
         XCTAssertNotEqual(restZh, restEn)
 
-        XCTAssertEqual(store.currentVersion, "f28e5bfcc77c8cc302b42d8008635a441beabbc77ecc2375521b81544f8d8765")
+        XCTAssertEqual(store.currentVersion, "1d9b6299dd63ca205db90514682db2b660fc7d4de305a986ce34cf7d9bc1d5c4")
+        XCTAssertEqual(store.text("mailboxV2Copy.groups.quiet", language: .zh), "你回过话的")
+        XCTAssertEqual(store.text("mailboxV2Copy.groups.quiet", language: .en), "You replied since")
+        XCTAssertEqual(store.text("homeConstellationCopy.peek.notNeededToast", language: .zh), "已移到「你回过话的」")
+        XCTAssertFalse(store.hasKey("workConversationCopy.sending"))
+        XCTAssertFalse(store.hasKey("threadProposalCopy.approved"))
+        XCTAssertFalse(store.hasKey("mailboxV2Copy.contextTitle"))
+        XCTAssertFalse(store.hasKey("mailboxV2Copy.contextAttribution"))
         // Dictation in the composer reuses these desktop strings.
         for key in ["connectionCopy.open", "microphoneCopy.noTranscript", "microphoneCopy.opening", "microphoneCopy.recording"] {
             XCTAssertTrue(store.hasKey(key), key)
@@ -113,6 +120,12 @@ final class ShellCopyTests: XCTestCase {
     func testMobileOnlyCopyRegistryCoversFallbackAndHasBilingualEntries() {
         XCTAssertEqual(MobileOnlyCopy.text("mobile.todo.unsupportedCardNotice", language: .zh), "这一类暂时到电脑上处理")
         XCTAssertEqual(MobileOnlyCopy.text("mobile.todo.unsupportedCardNotice", language: .en), "Handle this one on desktop for now")
+        XCTAssertEqual(MobileOnlyCopy.text("mobile.outbox.sending", language: .zh), "正在发送")
+        XCTAssertEqual(MobileOnlyCopy.text("mobile.outbox.sending", language: .en), "Sending")
+        XCTAssertEqual(MobileOnlyCopy.text("mobile.outbox.notDelivered", language: .zh), "没发出去")
+        XCTAssertEqual(MobileOnlyCopy.text("mobile.outbox.notDelivered", language: .en), "Not delivered")
+        XCTAssertEqual(MobileOnlyCopy.text("mobile.outbox.unknown", language: .zh), "还不确定发出去没有")
+        XCTAssertEqual(MobileOnlyCopy.text("mobile.outbox.unknown", language: .en), "Not sure it went out")
         for entry in MobileOnlyCopy.allEntries {
             XCTAssertFalse(entry.scene.isEmpty, "Scene required for \(entry.key)")
             XCTAssertFalse(entry.reason.isEmpty, "Reason required for \(entry.key)")

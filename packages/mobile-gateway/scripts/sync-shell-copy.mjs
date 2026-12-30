@@ -14,8 +14,8 @@ export const namespaces = new Set([
   'headerCountsCopy', 'homeConstellationCopy', 'humanDispositionCopy', 'listenModeCopy', 'mailboxEntryCopy', 'memoryGroupCopy',
   'mailboxRuntimeCopy', 'mailboxV2Copy', 'mailboxV2RoundCopy', 'messageActionsCopy', 'messageReadingCopy',
   'newConversationCopy', 'originalApprovalCopy', 'processTalkCopy', 'proposalCardCopy', 'proposalResultCopy',
-  'quotaCardCopy', 'quotaPinCopy', 'replyBodyCopy', 'replyLayersCopy', 'scheduleApprovalCopy', 'subexecutionCopy', 'threadActionsCopy', 'threadProposalCopy',
-  'workConversationCopy', 'worksPanelCopy', 'workspaceToolsCopy',
+  'quotaCardCopy', 'quotaPinCopy', 'replyBodyCopy', 'replyLayersCopy', 'scheduleApprovalCopy', 'subexecutionCopy', 'threadActionsCopy',
+  'worksPanelCopy', 'workspaceToolsCopy',
 ]);
 export const individualKeys = new Set([
   // A task's state and whether it waits on him, as the desktop's schedule words them.
@@ -197,9 +197,6 @@ export const droppedByDesktop = new Set([
   'mailboxEntryCopy.accountabilityHint', 'mailboxEntryCopy.accountabilityProject', 'mailboxEntryCopy.accountabilityRequester',
   'mailboxEntryCopy.collectiveResultReady', 'mailboxV2Copy.nonApprovalKinds.collective',
   'mailboxV2Copy.nonApprovalKinds.content_review',
-  // Peek words only the interpolated key in AppModel+Asks `say(_:)` could still reach.
-  'homeConstellationCopy.peek.ignoreCancel', 'homeConstellationCopy.peek.ignoreConfirm',
-  'homeConstellationCopy.peek.ignoreReasonLabel', 'homeConstellationCopy.peek.ignoreReasonPlaceholder',
 ]);
 
 /**

@@ -101,9 +101,9 @@ final class PhoneTodoBilingualUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["@你"].exists, "Chinese @you group")
         XCTAssertTrue(app.staticTexts["放了一周以上"].exists, "Chinese week-old fold header")
         XCTAssertTrue(app.staticTexts["草稿"].exists, "Chinese Drafts header")
-        scrollTo(app.staticTexts["猫说不用你做的"], maxSwipes: 6)
+        scrollTo(app.staticTexts["你回过话的"], maxSwipes: 6)
         XCTAssertTrue(app.staticTexts["提醒"].exists, "Chinese Reminders header")
-        XCTAssertTrue(app.staticTexts["猫说不用你做的"].exists, "Chinese Quiet header")
+        XCTAssertTrue(app.staticTexts["你回过话的"].exists, "Chinese Quiet header")
         shot("todo-03-zh-mentions-drafts-reminders")
 
         // Switch to Handled tab in zh: verify settled approvals + real userMention.content + 21-item pagination!
@@ -158,9 +158,9 @@ final class PhoneTodoBilingualUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["@you"].exists, "English @you group")
         XCTAssertTrue(app.staticTexts["Waiting over a week"].exists, "English week-old fold header")
         XCTAssertTrue(app.staticTexts["Drafts"].exists, "English Drafts header")
-        scrollTo(app.staticTexts["Cat says not needed"], maxSwipes: 6)
+        scrollTo(app.staticTexts["You replied since"], maxSwipes: 6)
         XCTAssertTrue(app.staticTexts["Reminders"].exists, "English Reminders header")
-        XCTAssertTrue(app.staticTexts["Cat says not needed"].exists, "English Quiet header")
+        XCTAssertTrue(app.staticTexts["You replied since"].exists, "English Quiet header")
         shot("todo-07-en-mentions-drafts-reminders")
 
         // Switch to Handled tab in en.

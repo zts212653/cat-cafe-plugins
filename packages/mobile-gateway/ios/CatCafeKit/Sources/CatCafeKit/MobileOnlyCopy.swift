@@ -217,6 +217,27 @@ public enum MobileOnlyCopy {
             zh: "连上家里才能发送", en: "Reconnect to your Mac to send."
         ),
         MobileCopyEntry(
+            key: "mobile.outbox.sending", platform: .ios,
+            scene: "Status line under an outgoing phone message bubble or composer while the local outbox is delivering",
+            reason: "The phone keeps a weak-network local outbox with per-bubble delivery states; the desktop removed its old work right-rail status labels.",
+            zh: "正在发送",
+            en: "Sending"
+        ),
+        MobileCopyEntry(
+            key: "mobile.outbox.notDelivered", platform: .ios,
+            scene: "Failed outgoing bubble and refusal toast when the gateway confirmed a phone message was not delivered",
+            reason: "The phone distinguishes confirmed non-delivery from uncertain delivery in its local outbox; the desktop has no equivalent per-bubble outbox.",
+            zh: "没发出去",
+            en: "Not delivered"
+        ),
+        MobileCopyEntry(
+            key: "mobile.outbox.unknown", platform: .ios,
+            scene: "Uncertain outgoing bubble after a network drop when the phone cannot confirm whether the gateway delivered the message",
+            reason: "The phone distinguishes uncertain weak-network delivery from confirmed non-delivery in its local outbox; the desktop has no equivalent per-bubble outbox.",
+            zh: "还不确定发出去没有",
+            en: "Not sure it went out"
+        ),
+        MobileCopyEntry(
             key: "mobile.outbox.recipientsChanged", platform: .ios,
             scene: "The gateway refused the phone's expected recipients after a routing change",
             reason: "The gateway checks the preview again before forwarding the phone's outbox entry.",

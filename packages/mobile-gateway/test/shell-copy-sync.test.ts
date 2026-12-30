@@ -23,6 +23,16 @@ test('the app reaches a key by naming it in full or by building it on a prefix',
   // "listenModeCopy." + name
   assert.equal(drawnBy('listenModeCopy.annotate'), 'listenModeCopy.');
   assert.equal(drawnBy('newConversationCopy.directoryBrowser.retry'), undefined);
+  // Explicit switches / full keys must not re-introduce broad namespace prefixes that keep retired desktop keys alive.
+  for (const retired of [
+    'proposalCardCopy.approve',
+    'scheduleApprovalCopy.reread',
+    'domainApprovalCopy.reread',
+    'homeConstellationCopy.peek.ignoreCancel',
+    'replyLayersCopy.status.rerouted',
+  ]) {
+    assert.equal(drawnBy(retired), undefined, retired);
+  }
 });
 
 test('a key the desktop dropped stays as bundled while the app draws it, and goes once nothing does', () => {

@@ -1,6 +1,6 @@
 {
   "v": 1,
-  "version": "f28e5bfcc77c8cc302b42d8008635a441beabbc77ecc2375521b81544f8d8765",
+  "version": "1d9b6299dd63ca205db90514682db2b660fc7d4de305a986ce34cf7d9bc1d5c4",
   "entries": {
     "approvalEffectCopy.effects.entity-written": {
       "parameters": [],
@@ -112,403 +112,6 @@
         "value": "conversation opened"
       }
     },
-    "approvalEffectCopy.rejected.F225": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "当前会话继续"
-      },
-      "en": {
-        "op": "literal",
-        "value": "the current session continues"
-      }
-    },
-    "approvalHistoryCopy.accepted": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "接受"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Accepted"
-      }
-    },
-    "approvalHistoryCopy.agreeBatch": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "批量同意"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Agree to selected"
-      }
-    },
-    "approvalHistoryCopy.allTypes": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "全部类型"
-      },
-      "en": {
-        "op": "literal",
-        "value": "All types"
-      }
-    },
-    "approvalHistoryCopy.approvalCard": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "查看审批卡"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Open approval card"
-      }
-    },
-    "approvalHistoryCopy.approveBatch": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "批量批准"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Approve selected"
-      }
-    },
-    "approvalHistoryCopy.cached": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "暂时无法刷新，正在显示最近一次成功读取的内容。"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Refresh failed. Showing the last successful read."
-      }
-    },
-    "approvalHistoryCopy.clear": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "清除"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Clear"
-      }
-    },
-    "approvalHistoryCopy.collapseDetails": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "收起技术详情"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Hide technical details"
-      }
-    },
-    "approvalHistoryCopy.decidedAt": {
-      "parameters": [
-        "time"
-      ],
-      "zh": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": "处理于 "
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": ""
-          }
-        ]
-      },
-      "en": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": "Decided "
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": ""
-          }
-        ]
-      }
-    },
-    "approvalHistoryCopy.decider": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "决定人"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Decided by"
-      }
-    },
-    "approvalHistoryCopy.details": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "查看技术详情"
-      },
-      "en": {
-        "op": "literal",
-        "value": "View technical details"
-      }
-    },
-    "approvalHistoryCopy.earlier": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "更早"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Earlier"
-      }
-    },
-    "approvalHistoryCopy.empty": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "还没有审批记录"
-      },
-      "en": {
-        "op": "literal",
-        "value": "No approval records yet"
-      }
-    },
-    "approvalHistoryCopy.errorDetails": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "错误详情"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Error details"
-      }
-    },
-    "approvalHistoryCopy.event": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "来源事件"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Source event"
-      }
-    },
-    "approvalHistoryCopy.failedCount": {
-      "parameters": [
-        "count"
-      ],
-      "zh": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": ""
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": " 项操作失败"
-          }
-        ]
-      },
-      "en": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": ""
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": " actions failed"
-          }
-        ]
-      }
-    },
-    "approvalHistoryCopy.failureDetails": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "失败详情"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Failure details"
-      }
-    },
-    "approvalHistoryCopy.filterType": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "筛选类型"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Filter types"
-      }
-    },
-    "approvalHistoryCopy.filteredEmpty": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "没有符合筛选条件的记录"
-      },
-      "en": {
-        "op": "literal",
-        "value": "No records match these filters"
-      }
-    },
-    "approvalHistoryCopy.history": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "审批历史"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Approval history"
-      }
-    },
-    "approvalHistoryCopy.legacy": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "历史记录未建立可靠锚点，无法精确跳转"
-      },
-      "en": {
-        "op": "literal",
-        "value": "This legacy record has no reliable anchor for an exact jump."
-      }
-    },
-    "approvalHistoryCopy.legacyThread": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "查看历史 Thread（非精确）"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Open legacy conversation (not exact)"
-      }
-    },
-    "approvalHistoryCopy.lifecycle.closed_without_decision": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "未决定已关闭"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Closed without a decision"
-      }
-    },
-    "approvalHistoryCopy.lifecycle.failed": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "已批准 · 执行失败"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Approved · execution failed"
-      }
-    },
-    "approvalHistoryCopy.lifecycle.in_progress": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "已批准 · 执行中"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Approved · in progress"
-      }
-    },
-    "approvalHistoryCopy.lifecycle.not_started": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "已批准"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Approved"
-      }
-    },
-    "approvalHistoryCopy.lifecycle.open": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "待决定"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Awaiting decision"
-      }
-    },
-    "approvalHistoryCopy.lifecycle.outcome_unknown": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "已批准 · 结果待确认"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Approved · outcome unconfirmed"
-      }
-    },
-    "approvalHistoryCopy.lifecycle.rejected": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "已拒绝"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Rejected"
-      }
-    },
-    "approvalHistoryCopy.lifecycle.succeeded": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "已批准 · 已执行"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Approved · completed"
-      }
-    },
     "approvalHistoryCopy.loading": {
       "parameters": [],
       "zh": {
@@ -557,282 +160,6 @@
             "value": " remaining)"
           }
         ]
-      }
-    },
-    "approvalHistoryCopy.origin": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "查看触发原文"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Open original request"
-      }
-    },
-    "approvalHistoryCopy.pending": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "待我处理"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Pending approvals"
-      }
-    },
-    "approvalHistoryCopy.pendingEmpty": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "没有待审批的项目"
-      },
-      "en": {
-        "op": "literal",
-        "value": "No pending approvals"
-      }
-    },
-    "approvalHistoryCopy.pendingFilteredEmpty": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "没有符合筛选条件的项目"
-      },
-      "en": {
-        "op": "literal",
-        "value": "No items match these filters"
-      }
-    },
-    "approvalHistoryCopy.pendingUnreadable": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "暂时无法读取待审批列表。"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Pending approvals could not be read."
-      }
-    },
-    "approvalHistoryCopy.refresh": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "刷新"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Refresh"
-      }
-    },
-    "approvalHistoryCopy.rejectBatch": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "批量拒绝"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Reject selected"
-      }
-    },
-    "approvalHistoryCopy.rejected": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "拒绝"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Rejected"
-      }
-    },
-    "approvalHistoryCopy.removeFilter": {
-      "parameters": [
-        "label"
-      ],
-      "zh": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": "移除"
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": "筛选"
-          }
-        ]
-      },
-      "en": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": "Remove "
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": " filter"
-          }
-        ]
-      }
-    },
-    "approvalHistoryCopy.requester": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "发起人"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Requested by"
-      }
-    },
-    "approvalHistoryCopy.retry": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "重试"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Retry"
-      }
-    },
-    "approvalHistoryCopy.selectAll": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "全选可操作"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Select all actionable"
-      }
-    },
-    "approvalHistoryCopy.stale": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "已过期"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Expired"
-      }
-    },
-    "approvalHistoryCopy.thread": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "对话…"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Conversation…"
-      }
-    },
-    "approvalHistoryCopy.today": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "今天"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Today"
-      }
-    },
-    "approvalHistoryCopy.type": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "类型"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Type"
-      }
-    },
-    "approvalHistoryCopy.unknownError": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "未知错误"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Unknown error"
-      }
-    },
-    "approvalHistoryCopy.unreadable": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "暂时无法读取审批记录。"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Approval records could not be read."
-      }
-    },
-    "approvalHistoryCopy.unselect": {
-      "parameters": [
-        "count"
-      ],
-      "zh": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": "取消选择 ("
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": ")"
-          }
-        ]
-      },
-      "en": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": "Clear selection ("
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": ")"
-          }
-        ]
-      }
-    },
-    "approvalHistoryCopy.week": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "本周"
-      },
-      "en": {
-        "op": "literal",
-        "value": "This week"
       }
     },
     "approvalMemberCopy.unavailable": {
@@ -1031,6 +358,347 @@
       "en": {
         "op": "literal",
         "value": "You"
+      }
+    },
+    "backgroundCopy.back": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "返回对话设置"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Back to conversation settings"
+      }
+    },
+    "backgroundCopy.cafe": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "Café 夜晚"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Café at night"
+      }
+    },
+    "backgroundCopy.center": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "居中"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Center"
+      }
+    },
+    "backgroundCopy.familyCloud": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "云上歇班"
+      },
+      "en": {
+        "op": "literal",
+        "value": "A day off in the clouds"
+      }
+    },
+    "backgroundCopy.familyHome": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "Welcome home"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Welcome home"
+      }
+    },
+    "backgroundCopy.familyNap": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "围着你打盹"
+      },
+      "en": {
+        "op": "literal",
+        "value": "A circle of sleepy cats"
+      }
+    },
+    "backgroundCopy.familyWindow": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "窗边陪你"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Window companions"
+      }
+    },
+    "backgroundCopy.fill": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "铺满"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Fill"
+      }
+    },
+    "backgroundCopy.global": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "所有对话的默认背景"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Default for all chats"
+      }
+    },
+    "backgroundCopy.imageFailed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "图片读取失败，请换一张 PNG、JPEG 或 WebP 图片"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Could not read the image. Choose a PNG, JPEG or WebP image."
+      }
+    },
+    "backgroundCopy.inherit": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "使用默认背景"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Use default background"
+      }
+    },
+    "backgroundCopy.loadFailed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "背景加载失败"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Could not load the background"
+      }
+    },
+    "backgroundCopy.none": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "无"
+      },
+      "en": {
+        "op": "literal",
+        "value": "None"
+      }
+    },
+    "backgroundCopy.opacity": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "浓淡"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Opacity"
+      }
+    },
+    "backgroundCopy.pin": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "置顶"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Pin"
+      }
+    },
+    "backgroundCopy.pinFailed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "没能置顶，请重试"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Couldn’t pin. Please retry."
+      }
+    },
+    "backgroundCopy.pinned": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "已置顶"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Pinned"
+      }
+    },
+    "backgroundCopy.placement": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "摆放"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Placement"
+      }
+    },
+    "backgroundCopy.readable": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "这张图在这个浓淡下，字都读得清"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Text stays readable at this opacity"
+      }
+    },
+    "backgroundCopy.retry": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "重试"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Retry"
+      }
+    },
+    "backgroundCopy.saveFailed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "背景未保存，请重试"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Background was not saved. Please retry."
+      }
+    },
+    "backgroundCopy.saving": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "保存中…"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Saving…"
+      }
+    },
+    "backgroundCopy.separate": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "某条对话想用别的图，到那条对话的「⋯ 对话设置 › 对话背景」里换，只用于那条对话。"
+      },
+      "en": {
+        "op": "literal",
+        "value": "For a different image in one chat, open its “… Conversation settings › Chat background”."
+      }
+    },
+    "backgroundCopy.study": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "主星书房"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Main planet study"
+      }
+    },
+    "backgroundCopy.sunset": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "黄昏的云"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Sunset clouds"
+      }
+    },
+    "backgroundCopy.thread": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "只用于这条对话"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Only for this chat"
+      }
+    },
+    "backgroundCopy.tile": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "平铺"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Tile"
+      }
+    },
+    "backgroundCopy.title": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "对话背景"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Chat background"
+      }
+    },
+    "backgroundCopy.upload": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "上传图片"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Upload image"
+      }
+    },
+    "backgroundCopy.uploading": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "准备图片…"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Preparing image…"
+      }
+    },
+    "backgroundCopy.warning": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "再往右，有些灰字会看不清"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Further right, some muted text may become hard to read"
       }
     },
     "catProfileCardCopy.activity": {
@@ -1944,6 +1612,17 @@
       "en": {
         "op": "literal",
         "value": "Stopping"
+      }
+    },
+    "chatComposerCopy.toEveryone": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "对大家说…（找家里的猫就 @ 他）"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Message everyone… (@ a cat at home to talk to him instead)"
       }
     },
     "chatComposerCopy.transcribing": {
@@ -4958,17 +4637,6 @@
         "value": "Rejected"
       }
     },
-    "domainApprovalCopy.reread": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "重新读取"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Read again"
-      }
-    },
     "domainApprovalCopy.resume": {
       "parameters": [],
       "zh": {
@@ -5066,17 +4734,6 @@
       "en": {
         "op": "literal",
         "value": "Unavailable"
-      }
-    },
-    "domainApprovalCopy.unverified": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "当前状态尚未核实，请重新读取。"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Current status is unverified. Read it again."
       }
     },
     "domainApprovalCopy.writeFailed.not_saved": {
@@ -8396,6 +8053,183 @@
         ]
       }
     },
+    "headerCountsCopy.allSubThreads": {
+      "parameters": [
+        "total"
+      ],
+      "zh": {
+        "op": "if",
+        "test": {
+          "op": "binary",
+          "kind": "===",
+          "left": {
+            "op": "arg",
+            "index": 0
+          },
+          "right": {
+            "op": "literal",
+            "value": 1
+          }
+        },
+        "yes": {
+          "op": "literal",
+          "value": "1 sub-thread"
+        },
+        "no": {
+          "op": "concat",
+          "args": [
+            {
+              "op": "literal",
+              "value": "All "
+            },
+            {
+              "op": "arg",
+              "index": 0
+            },
+            {
+              "op": "literal",
+              "value": " sub-threads"
+            }
+          ]
+        }
+      },
+      "en": {
+        "op": "if",
+        "test": {
+          "op": "binary",
+          "kind": "===",
+          "left": {
+            "op": "arg",
+            "index": 0
+          },
+          "right": {
+            "op": "literal",
+            "value": 1
+          }
+        },
+        "yes": {
+          "op": "literal",
+          "value": "1 sub-thread"
+        },
+        "no": {
+          "op": "concat",
+          "args": [
+            {
+              "op": "literal",
+              "value": "All "
+            },
+            {
+              "op": "arg",
+              "index": 0
+            },
+            {
+              "op": "literal",
+              "value": " sub-threads"
+            }
+          ]
+        }
+      }
+    },
+    "headerCountsCopy.backTo": {
+      "parameters": [
+        "name"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Back to "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Back to "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      }
+    },
+    "headerCountsCopy.backToMap": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "Back to the map"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Back to the map"
+      }
+    },
+    "headerCountsCopy.familyMap": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "This conversation and the ones around it"
+      },
+      "en": {
+        "op": "literal",
+        "value": "This conversation and the ones around it"
+      }
+    },
+    "headerCountsCopy.openedFrom": {
+      "parameters": [
+        "name"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Opened from "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Opened from "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      }
+    },
     "headerCountsCopy.subThreads": {
       "parameters": [],
       "zh": {
@@ -8405,17 +8239,6 @@
       "en": {
         "op": "literal",
         "value": "Sub-threads"
-      }
-    },
-    "headerCountsCopy.subThreadsClose": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "关闭子对话列表"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Close sub-threads"
       }
     },
     "headerCountsCopy.subThreadsLoadError": {
@@ -8571,6 +8394,68 @@
       "en": {
         "op": "literal",
         "value": "Works in this conversation"
+      }
+    },
+    "homeConstellationCopy.allOutside": {
+      "parameters": [
+        "count",
+        "label"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "全部 "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " 个"
+          },
+          {
+            "op": "arg",
+            "index": 1
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "All "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " "
+          },
+          {
+            "op": "call",
+            "name": "toLowerCase",
+            "args": [
+              {
+                "op": "arg",
+                "index": 1
+              }
+            ]
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
       }
     },
     "homeConstellationCopy.allTab": {
@@ -8744,17 +8629,6 @@
         "value": "Home"
       }
     },
-    "homeConstellationCopy.latestPrefix": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "最新 · "
-      },
-      "en": {
-        "op": "literal",
-        "value": "Latest · "
-      }
-    },
     "homeConstellationCopy.loadingHome": {
       "parameters": [],
       "zh": {
@@ -8825,17 +8699,6 @@
       "en": {
         "op": "literal",
         "value": "Needs you"
-      }
-    },
-    "homeConstellationCopy.noUpdateYet": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "还没有近况"
-      },
-      "en": {
-        "op": "literal",
-        "value": "No update yet"
       }
     },
     "homeConstellationCopy.peek.afterSummary": {
@@ -9454,11 +9317,11 @@
       "parameters": [],
       "zh": {
         "op": "literal",
-        "value": "已移到「猫说不用你做的」"
+        "value": "已移到「你回过话的」"
       },
       "en": {
         "op": "literal",
-        "value": "Moved to \"Nothing needed\""
+        "value": "Moved to \"You replied since\""
       }
     },
     "homeConstellationCopy.peek.notNow": {
@@ -9649,17 +9512,6 @@
           "op": "literal",
           "value": "Not now · back in 3 days"
         }
-      }
-    },
-    "homeConstellationCopy.peek.statusLabel": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "近况 · "
-      },
-      "en": {
-        "op": "literal",
-        "value": "Now · "
       }
     },
     "homeConstellationCopy.peek.undo": {
@@ -12239,6 +12091,17 @@
       "en": {
         "op": "literal",
         "value": "More detail"
+      }
+    },
+    "humanDispositionCopy.failed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "拒绝失败，请检查提案状态后重试。"
+      },
+      "en": {
+        "op": "literal",
+        "value": "It was not rejected. Check where it stands, then try again."
       }
     },
     "humanDispositionCopy.locked": {
@@ -16087,28 +15950,6 @@
         "value": "Confirming the result…"
       }
     },
-    "mailboxV2Copy.contextAttribution": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "小猫读了这条线写的"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Written by status cat from this thread"
-      }
-    },
-    "mailboxV2Copy.contextTitle": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "背景"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Context"
-      }
-    },
     "mailboxV2Copy.decidedElsewhere": {
       "parameters": [],
       "zh": {
@@ -16504,11 +16345,11 @@
       "parameters": [],
       "zh": {
         "op": "literal",
-        "value": "猫说不用你做的"
+        "value": "你回过话的"
       },
       "en": {
         "op": "literal",
-        "value": "Cat says not needed"
+        "value": "You replied since"
       }
     },
     "mailboxV2Copy.groups.reminders": {
@@ -21292,193 +21133,6 @@
         "value": "Creating the conversation…"
       }
     },
-    "newConversationCopy.directoryBrowser.browseFailed": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "无法浏览这个文件夹"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Unable to browse this folder"
-      }
-    },
-    "newConversationCopy.directoryBrowser.cancel": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "取消"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Cancel"
-      }
-    },
-    "newConversationCopy.directoryBrowser.collapseBrowser": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "收起浏览"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Hide browser"
-      }
-    },
-    "newConversationCopy.directoryBrowser.configuredPathUnavailable": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "配置路径不可用，已切换到主目录"
-      },
-      "en": {
-        "op": "literal",
-        "value": "That folder is unavailable. Showing your home folder."
-      }
-    },
-    "newConversationCopy.directoryBrowser.connectFailed": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "无法连接到服务器"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Unable to connect to the server"
-      }
-    },
-    "newConversationCopy.directoryBrowser.create": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "创建"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Create"
-      }
-    },
-    "newConversationCopy.directoryBrowser.createFailed": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "创建文件夹失败"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Unable to create the folder"
-      }
-    },
-    "newConversationCopy.directoryBrowser.currentProject": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "当前项目"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Current project"
-      }
-    },
-    "newConversationCopy.directoryBrowser.folderNamePlaceholder": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "文件夹名称…"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Folder name…"
-      }
-    },
-    "newConversationCopy.directoryBrowser.goToPath": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "前往路径"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Go to path"
-      }
-    },
-    "newConversationCopy.directoryBrowser.loading": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "正在读取…"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Loading…"
-      }
-    },
-    "newConversationCopy.directoryBrowser.newFolder": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "新建"
-      },
-      "en": {
-        "op": "literal",
-        "value": "New folder"
-      }
-    },
-    "newConversationCopy.directoryBrowser.newFolderTitle": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "新建文件夹"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Create folder"
-      }
-    },
-    "newConversationCopy.directoryBrowser.noSubdirectories": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "没有子文件夹"
-      },
-      "en": {
-        "op": "literal",
-        "value": "No subfolders"
-      }
-    },
-    "newConversationCopy.directoryBrowser.pathPlaceholder": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "输入路径…"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Enter a path…"
-      }
-    },
-    "newConversationCopy.directoryBrowser.projectRestrictions.configuration_unknown": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "仍可浏览此目录。运行目录或工作区配置异常，暂时无法选择项目或创建文件夹。"
-      },
-      "en": {
-        "op": "literal",
-        "value": "You can browse this folder. Project selection and folder creation are unavailable because the runtime or workspace folder configuration is invalid."
-      }
-    },
-    "newConversationCopy.directoryBrowser.projectRestrictions.runtime_read_only": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "运行目录仅供只读浏览。绑定项目或创建文件夹时，请选择其他目录，以免影响重启或更新。"
-      },
-      "en": {
-        "op": "literal",
-        "value": "The runtime folder is read-only here. Choose another folder for the project or to create a folder. Runtime changes can disrupt restarts or updates."
-      }
-    },
     "newConversationCopy.discussionDraftFailed": {
       "parameters": [],
       "zh": {
@@ -22256,17 +21910,6 @@
       "en": {
         "op": "literal",
         "value": "Cat"
-      }
-    },
-    "newConversationCopy.useFolder": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "使用这个文件夹"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Use this folder"
       }
     },
     "newConversationCopy.workConversation": {
@@ -23250,72 +22893,6 @@
         "value": "Approve"
       }
     },
-    "proposalCardCopy.approvalGroupReadback": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "审批已批准。若侧栏分组未更新，可重新核对。"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Approval confirmed. If the sidebar Group has not updated, check it again."
-      }
-    },
-    "proposalCardCopy.approvalRetryAvailable": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "当前仍未批准，可重新提交。"
-      },
-      "en": {
-        "op": "literal",
-        "value": "The proposal is still pending. You can submit again."
-      }
-    },
-    "proposalCardCopy.approvalUnconfirmed": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "审批结果尚未确认。请先核对状态，避免重复提交。"
-      },
-      "en": {
-        "op": "literal",
-        "value": "The approval result is unconfirmed. Check its status before submitting again."
-      }
-    },
-    "proposalCardCopy.approve": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "同意并创建"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Approve and create"
-      }
-    },
-    "proposalCardCopy.approveEdited": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "按修改后的同意并创建"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Approve with changes"
-      }
-    },
-    "proposalCardCopy.approved": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "已同意 · 对话已创建"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Approved · conversation created"
-      }
-    },
     "proposalCardCopy.approvedWithWarnings": {
       "parameters": [],
       "zh": {
@@ -23360,48 +22937,15 @@
         "value": "Assigned to"
       }
     },
-    "proposalCardCopy.cancel": {
+    "proposalCardCopy.checking": {
       "parameters": [],
       "zh": {
         "op": "literal",
-        "value": "取消修改"
+        "value": "正在核对原提议…"
       },
       "en": {
         "op": "literal",
-        "value": "Cancel changes"
-      }
-    },
-    "proposalCardCopy.checkApproval": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "重新核对状态"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Check status again"
-      }
-    },
-    "proposalCardCopy.checkGroup": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "重新核对分组"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Check Group again"
-      }
-    },
-    "proposalCardCopy.checkingApproval": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "正在核对…"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Checking…"
+        "value": "Checking the original proposal…"
       }
     },
     "proposalCardCopy.clearAsk": {
@@ -23413,50 +22957,6 @@
       "en": {
         "op": "literal",
         "value": "Cancel"
-      }
-    },
-    "proposalCardCopy.collaboration": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "协作方式"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Collaboration"
-      }
-    },
-    "proposalCardCopy.continuationRefused": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "对话已创建；当前身份或读取已变化，请重新确认后打开。"
-      },
-      "en": {
-        "op": "literal",
-        "value": "The conversation was created. Your identity or the current read changed; verify again before opening it."
-      }
-    },
-    "proposalCardCopy.edit": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "编辑"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Edit"
-      }
-    },
-    "proposalCardCopy.editInitialSource": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "修改消息原文（Markdown）"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Edit message source (Markdown)"
       }
     },
     "proposalCardCopy.executor": {
@@ -23580,28 +23080,6 @@
         "value": "First message to this conversation"
       }
     },
-    "proposalCardCopy.initialSource": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "消息原文"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Message source"
-      }
-    },
-    "proposalCardCopy.members": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "谁来做（逗号分隔）"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Assigned cats (comma separated)"
-      }
-    },
     "proposalCardCopy.noGroup": {
       "parameters": [],
       "zh": {
@@ -23611,17 +23089,6 @@
       "en": {
         "op": "literal",
         "value": "No group"
-      }
-    },
-    "proposalCardCopy.open": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "打开新对话"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Open new conversation"
       }
     },
     "proposalCardCopy.parent": {
@@ -23635,28 +23102,6 @@
         "value": "Under"
       }
     },
-    "proposalCardCopy.parentAddress": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "父对话地址（高级）"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Parent conversation address (advanced)"
-      }
-    },
-    "proposalCardCopy.parentEdit": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "父对话"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Parent conversation"
-      }
-    },
     "proposalCardCopy.parentUnavailable": {
       "parameters": [],
       "zh": {
@@ -23666,17 +23111,6 @@
       "en": {
         "op": "literal",
         "value": "Parent conversation name is unavailable"
-      }
-    },
-    "proposalCardCopy.pin": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "建好后置顶"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Pin after creating"
       }
     },
     "proposalCardCopy.pinned": {
@@ -23701,50 +23135,6 @@
         "value": "Project"
       }
     },
-    "proposalCardCopy.projectChoice": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "从已有项目选择"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Choose an existing project"
-      }
-    },
-    "proposalCardCopy.projectEdit": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "项目（绝对路径；留空保留原归属）"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Project (absolute path; leave blank to keep its current project)"
-      }
-    },
-    "proposalCardCopy.projectManual": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "手动输入 / 保留原归属"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Enter manually / keep current project"
-      }
-    },
-    "proposalCardCopy.projectWarning": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "当前提议属于未分类。可选择项目，或保留原归属。"
-      },
-      "en": {
-        "op": "literal",
-        "value": "This proposal is unclassified. Choose a project or keep its current location."
-      }
-    },
     "proposalCardCopy.reject": {
       "parameters": [],
       "zh": {
@@ -23756,33 +23146,11 @@
         "value": "Reject"
       }
     },
-    "proposalCardCopy.rejected": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "已拒绝"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Rejected"
-      }
-    },
     "proposalCardCopy.report": {
       "parameters": [],
       "zh": {
         "op": "literal",
         "value": "回报"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Reporting"
-      }
-    },
-    "proposalCardCopy.reporting": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "回报方式"
       },
       "en": {
         "op": "literal",
@@ -23910,15 +23278,15 @@
         "value": "Technical details"
       }
     },
-    "proposalCardCopy.title": {
+    "proposalCardCopy.unavailable": {
       "parameters": [],
       "zh": {
         "op": "literal",
-        "value": "对话名"
+        "value": "无法核实这条提议，重新读取后再试。"
       },
       "en": {
         "op": "literal",
-        "value": "Conversation name"
+        "value": "Could not verify this proposal. Read again before deciding."
       }
     },
     "proposalCardCopy.unclassified": {
@@ -23952,17 +23320,6 @@
       "en": {
         "op": "literal",
         "value": "Not assigned yet"
-      }
-    },
-    "proposalCardCopy.untitled": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "未命名对话"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Untitled conversation"
       }
     },
     "proposalCardCopy.why": {
@@ -29099,17 +28456,6 @@
         "value": "Reading files"
       }
     },
-    "replyLayersCopy.status.rerouted": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "上游换模"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Model rerouted"
-      }
-    },
     "replyLayersCopy.status.run": {
       "parameters": [],
       "zh": {
@@ -29130,6 +28476,17 @@
       "en": {
         "op": "literal",
         "value": "Searching"
+      }
+    },
+    "replyLayersCopy.status.standIn": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "小灰在顶班"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Stand-in on duty"
       }
     },
     "replyLayersCopy.status.stopped": {
@@ -29603,17 +28960,6 @@
       "en": {
         "op": "literal",
         "value": "Rejected"
-      }
-    },
-    "scheduleApprovalCopy.reread": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "重新读取"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Read again"
       }
     },
     "scheduleApprovalCopy.resume": {
@@ -30772,364 +30118,6 @@
         "value": "To do"
       }
     },
-    "threadProposalCopy.approved": {
-      "parameters": [
-        "title"
-      ],
-      "zh": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": "同意后：创建「"
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": "」对话"
-          }
-        ]
-      },
-      "en": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": "If approved: create the conversation “"
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": "”"
-          }
-        ]
-      }
-    },
-    "threadProposalCopy.checking": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "正在核对原提议…"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Checking the original proposal…"
-      }
-    },
-    "threadProposalCopy.collaboration": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "协作："
-      },
-      "en": {
-        "op": "literal",
-        "value": "Collaboration: "
-      }
-    },
-    "threadProposalCopy.executor": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "执行者："
-      },
-      "en": {
-        "op": "literal",
-        "value": "Assigned to: "
-      }
-    },
-    "threadProposalCopy.initial": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "，在对话中发送下面这条任务；是否开工以执行回执为准。"
-      },
-      "en": {
-        "op": "literal",
-        "value": " and send the task below. Execution depends on the actual delivery receipt."
-      }
-    },
-    "threadProposalCopy.noInitial": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "；原提议没有附带启动任务。"
-      },
-      "en": {
-        "op": "literal",
-        "value": ". No initial task was included."
-      }
-    },
-    "threadProposalCopy.parent": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "父对话："
-      },
-      "en": {
-        "op": "literal",
-        "value": "Parent conversation: "
-      }
-    },
-    "threadProposalCopy.phase": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "功能与阶段："
-      },
-      "en": {
-        "op": "literal",
-        "value": "Feature and phase: "
-      }
-    },
-    "threadProposalCopy.project": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "项目："
-      },
-      "en": {
-        "op": "literal",
-        "value": "Project: "
-      }
-    },
-    "threadProposalCopy.proposer": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "提议者："
-      },
-      "en": {
-        "op": "literal",
-        "value": "Proposed by: "
-      }
-    },
-    "threadProposalCopy.reporting": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "回报："
-      },
-      "en": {
-        "op": "literal",
-        "value": "Reporting: "
-      }
-    },
-    "threadProposalCopy.reportingMode.blocking-ack": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "阻塞时确认"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Acknowledge blockers"
-      }
-    },
-    "threadProposalCopy.reportingMode.final-only": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "只回最终结果"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Final result only"
-      }
-    },
-    "threadProposalCopy.reportingMode.none": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "不回报"
-      },
-      "en": {
-        "op": "literal",
-        "value": "No report"
-      }
-    },
-    "threadProposalCopy.reportingMode.state-transitions": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "状态变化时回报"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Report state changes"
-      }
-    },
-    "threadProposalCopy.reread": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "重新读取"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Read again"
-      }
-    },
-    "threadProposalCopy.revision": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "来源版本："
-      },
-      "en": {
-        "op": "literal",
-        "value": "Source version: "
-      }
-    },
-    "threadProposalCopy.scope": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "执行范围："
-      },
-      "en": {
-        "op": "literal",
-        "value": "Execution scope: "
-      }
-    },
-    "threadProposalCopy.source": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "授权来源："
-      },
-      "en": {
-        "op": "literal",
-        "value": "Authorization source: "
-      }
-    },
-    "threadProposalCopy.submitting": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "正在提交…"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Submitting…"
-      }
-    },
-    "threadProposalCopy.task": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "关联任务："
-      },
-      "en": {
-        "op": "literal",
-        "value": "Linked task: "
-      }
-    },
-    "threadProposalCopy.unavailable": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "无法核实这条提议，重新读取后再试。"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Could not verify this proposal. Read again before deciding."
-      }
-    },
-    "threadProposalCopy.unclassified": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "未分类；同意即保留未分类"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Unclassified; approval keeps it unclassified"
-      }
-    },
-    "threadProposalCopy.unknown": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "尚未声明"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Not declared"
-      }
-    },
-    "threadProposalCopy.unspecified": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "原提议未指定"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Not specified in the proposal"
-      }
-    },
-    "threadProposalCopy.why": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "为什么"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Why"
-      }
-    },
-    "threadProposalCopy.workMode.investigation": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "调查"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Investigation"
-      }
-    },
-    "threadProposalCopy.workMode.parallel": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "并行"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Parallel"
-      }
-    },
-    "threadProposalCopy.workMode.standalone": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "独立任务"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Standalone"
-      }
-    },
-    "threadProposalCopy.workMode.subtask": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "子任务"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Subtask"
-      }
-    },
     "threadSignalsCopy.activity.days": {
       "parameters": [
         "count"
@@ -31604,239 +30592,6 @@
       "en": {
         "op": "literal",
         "value": "Result unknown"
-      }
-    },
-    "workConversationCopy.annotation": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "批注"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Note"
-      }
-    },
-    "workConversationCopy.draft": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "草稿"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Draft"
-      }
-    },
-    "workConversationCopy.notDelivered": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "没发出去"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Not delivered"
-      }
-    },
-    "workConversationCopy.notSent": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "还没发 · 跟下一次发送一起走"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Not sent · goes with the next send"
-      }
-    },
-    "workConversationCopy.replied": {
-      "parameters": [
-        "cat"
-      ],
-      "zh": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": ""
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": " 已回复"
-          }
-        ]
-      },
-      "en": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": ""
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": " replied"
-          }
-        ]
-      }
-    },
-    "workConversationCopy.repliedTo": {
-      "parameters": [
-        "to",
-        "cat"
-      ],
-      "zh": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": "已发给 "
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": " · "
-          },
-          {
-            "op": "arg",
-            "index": 1
-          },
-          {
-            "op": "literal",
-            "value": " 已回复"
-          }
-        ]
-      },
-      "en": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": "Sent to "
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": " · "
-          },
-          {
-            "op": "arg",
-            "index": 1
-          },
-          {
-            "op": "literal",
-            "value": " replied"
-          }
-        ]
-      }
-    },
-    "workConversationCopy.seeInChat": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "在聊天里看 ↗"
-      },
-      "en": {
-        "op": "literal",
-        "value": "See in chat ↗"
-      }
-    },
-    "workConversationCopy.sending": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "正在发送"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Sending"
-      }
-    },
-    "workConversationCopy.unknown": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "还不确定发出去没有"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Not sure it went out"
-      }
-    },
-    "workConversationCopy.waiting": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "已发出 · 等回复"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Sent · waiting for a reply"
-      }
-    },
-    "workConversationCopy.waitingFor": {
-      "parameters": [
-        "to"
-      ],
-      "zh": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": "已发给 "
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": " · 等回复"
-          }
-        ]
-      },
-      "en": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": "Sent to "
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": " · waiting for a reply"
-          }
-        ]
-      }
-    },
-    "workConversationCopy.you": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "你"
-      },
-      "en": {
-        "op": "literal",
-        "value": "You"
       }
     },
     "worksPanelCopy.allAuthors": {
@@ -33240,391 +31995,6 @@
       "en": {
         "op": "literal",
         "value": "Artifact review"
-      }
-    },
-    "homeConstellationCopy.peek.ignoreCancel": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "取消"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Cancel"
-      }
-    },
-    "homeConstellationCopy.peek.ignoreConfirm": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "确认忽略"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Confirm ignore"
-      }
-    },
-    "homeConstellationCopy.peek.ignoreReasonLabel": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "理由（可选）"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Optional reason"
-      }
-    },
-    "homeConstellationCopy.peek.ignoreReasonPlaceholder": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "附一句理由（可不填，忽略后不再提醒）"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Optional note — leave blank to ignore without waking any cat"
-      }
-    },
-    "backgroundCopy.back": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "返回对话设置"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Back to conversation settings"
-      }
-    },
-    "backgroundCopy.cafe": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "Café 夜晚"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Café at night"
-      }
-    },
-    "backgroundCopy.center": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "居中"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Center"
-      }
-    },
-    "backgroundCopy.familyCloud": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "云上歇班"
-      },
-      "en": {
-        "op": "literal",
-        "value": "A day off in the clouds"
-      }
-    },
-    "backgroundCopy.familyNap": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "围着你打盹"
-      },
-      "en": {
-        "op": "literal",
-        "value": "A circle of sleepy cats"
-      }
-    },
-    "backgroundCopy.familyWindow": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "窗边陪你"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Window companions"
-      }
-    },
-    "backgroundCopy.fill": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "铺满"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Fill"
-      }
-    },
-    "backgroundCopy.global": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "所有对话的默认背景"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Default for all chats"
-      }
-    },
-    "backgroundCopy.imageFailed": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "图片读取失败，请换一张 PNG、JPEG 或 WebP 图片"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Could not read the image. Choose a PNG, JPEG or WebP image."
-      }
-    },
-    "backgroundCopy.inherit": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "使用默认背景"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Use default background"
-      }
-    },
-    "backgroundCopy.loadFailed": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "背景加载失败"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Could not load the background"
-      }
-    },
-    "backgroundCopy.none": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "无"
-      },
-      "en": {
-        "op": "literal",
-        "value": "None"
-      }
-    },
-    "backgroundCopy.opacity": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "浓淡"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Opacity"
-      }
-    },
-    "backgroundCopy.pin": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "置顶"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Pin"
-      }
-    },
-    "backgroundCopy.pinFailed": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "没能置顶，请重试"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Couldn’t pin. Please retry."
-      }
-    },
-    "backgroundCopy.pinned": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "已置顶"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Pinned"
-      }
-    },
-    "backgroundCopy.placement": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "摆放"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Placement"
-      }
-    },
-    "backgroundCopy.readable": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "这张图在这个浓淡下，字都读得清"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Text stays readable at this opacity"
-      }
-    },
-    "backgroundCopy.retry": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "重试"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Retry"
-      }
-    },
-    "backgroundCopy.saveFailed": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "背景未保存，请重试"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Background was not saved. Please retry."
-      }
-    },
-    "backgroundCopy.saving": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "保存中…"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Saving…"
-      }
-    },
-    "backgroundCopy.separate": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "某条对话想用别的图，到那条对话的「⋯ 对话设置 › 对话背景」里换，只用于那条对话。"
-      },
-      "en": {
-        "op": "literal",
-        "value": "For a different image in one chat, open its “… Conversation settings › Chat background”."
-      }
-    },
-    "backgroundCopy.study": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "主星书房"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Main planet study"
-      }
-    },
-    "backgroundCopy.sunset": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "黄昏的云"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Sunset clouds"
-      }
-    },
-    "backgroundCopy.thread": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "只用于这条对话"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Only for this chat"
-      }
-    },
-    "backgroundCopy.tile": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "平铺"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Tile"
-      }
-    },
-    "backgroundCopy.title": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "对话背景"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Chat background"
-      }
-    },
-    "backgroundCopy.upload": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "上传图片"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Upload image"
-      }
-    },
-    "backgroundCopy.uploading": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "准备图片…"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Preparing image…"
-      }
-    },
-    "backgroundCopy.warning": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "再往右，有些灰字会看不清"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Further right, some muted text may become hard to read"
-      }
-    },
-    "backgroundCopy.familyHome": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "Welcome home"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Welcome home"
       }
     }
   }

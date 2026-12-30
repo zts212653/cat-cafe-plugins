@@ -949,7 +949,7 @@ final class ConversationStore: TodoMentionReplySender {
                 giveBack(message)
                 if let todo = app?.todo {
                     let reason = code == "recipients_changed" ? "mobile.outbox.recipientsChanged" : "mobile.outbox.targetUnavailable"
-                    toast = todo.t("workConversationCopy.notDelivered") + " · " + todo.mobileText(reason)
+                    toast = todo.mobileText("mobile.outbox.notDelivered") + " · " + todo.mobileText(reason)
                 }
             } else {
                 dropPending(clientId)

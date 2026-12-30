@@ -64,7 +64,7 @@ final class PhoneHomeAsksUITests: XCTestCase {
         // 不用我做 corrects the cat's reading of its @.
         peek(launchCheck)
         app.buttons["peekNotForMe"].tap()
-        says("已移到「猫说不用你做的」")
+        says("已移到「你回过话的」")
         asks(launchCheck, false)
         XCTAssertEqual(actions(), ["set_verdict wait_demo_launch"])
 
