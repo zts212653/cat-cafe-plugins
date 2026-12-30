@@ -76,6 +76,7 @@ final class PhoneWorkPictureAnnotationsUITests: XCTestCase {
         pStart.press(forDuration: 0.08, thenDragTo: pEnd)
 
         must(element("workNotePaper"), 8, tag: "paper-select")
+        XCTAssertFalse(app.buttons["workNotePaperUndo"].exists, "Select box paper must not display Brush Undo button")
         let input = element("workNotePaperInput").firstMatch
         must(input, 6)
         input.tap()
@@ -151,17 +152,30 @@ final class PhoneWorkPictureAnnotationsUITests: XCTestCase {
         app.buttons["workNotePaperClose"].firstMatch.tap()
         app.buttons["workPictureClose"].firstMatch.tap()
 
-        // 6. Open seeded annotation (#1 on Feature Preview) -> verify cat reply, send human reply, resolve & reopen!
+        // 6. Open seeded annotation (#1 on Feature Preview — dense diagram when CATCAFE_DENSE_PICTURE_PATH is set)
+        //    -> verify cat reply, recipient row on replies, unsent draft preservation across close/reopen, send reply, resolve & cross-version switch!
         app.buttons["workPinsBadge"].firstMatch.tap()
         must(element("annotationRow-1"), 8)
         element("annotationRow-1").tap()
         must(element("workNotePaper"), 8, tag: "seeded-paper")
+        must(element("workNotePaperRecipient"), 6, tag: "reply-recipient-row")
         must(app.staticTexts["Got it, I will adjust the card padding in v2."], 8, tag: "cat-reply-visible")
         shot("f342-08-note-paper-replies-zh")
 
+        // Verify unsent reply draft survives closing & reopening the same pin.
         let replyInput = element("workNotePaperInput").firstMatch
         replyInput.tap()
         replyInput.typeText("Looks great, ship it")
+        app.buttons["workNotePaperClose"].firstMatch.tap()
+        sleep(1)
+        shot("f342-08b-dense-viewer-pins-zh")
+        let pin1 = app.buttons["workPicturePin-1"].firstMatch
+        must(pin1, 8, tag: "reopen-pin-1")
+        pin1.tap()
+        must(element("workNotePaper"), 8, tag: "reopened-paper-1")
+        let preserved = (element("workNotePaperInput").firstMatch.value as? String) ?? ""
+        XCTAssertTrue(preserved.contains("Looks great"), "unsent reply draft must be preserved when reopening pin; saw '\(preserved)'")
+
         let seqBeforeReply = mock.requests().last?.seq ?? 0
         app.buttons["workNotePaperSend"].firstMatch.tap()
         sleep(1)
@@ -210,6 +224,73 @@ final class PhoneWorkPictureAnnotationsUITests: XCTestCase {
         try launch(language: "zh", phoneSize: "UICTContentSizeCategoryAccessibilityXXXL")
         mock.call("POST", "dev/picture-annotations")
         openSeededPictureViewerAndPaper(prefix: "f342-ax5")
+    }
+
+    /// Run with Simulator toggled to dark appearance (`xcrun simctl ui <udid> appearance dark`) to capture dark-mode screenshots.
+    func testPictureViewerDarkAppearance() throws {
+        try launch(language: "zh", phoneSize: nil)
+        mock.call("POST", "dev/picture-annotations")
+        openSeededPictureViewerAndPaper(prefix: "f342-dark")
+    }
+
+    /// Focused gesture sequence for Simulator screen recording (`CATCAFE_RECORD_GESTURES=1`):
+    /// interactive tap vs long-press -> 2-finger pinch zoom while Select active (no accidental draw) -> 1-finger box -> Brush + Undo.
+    func testPictureViewerGesturesForVideo() throws {
+        guard ProcessInfo.processInfo.environment["CATCAFE_RECORD_GESTURES"] == "1" else {
+            throw XCTSkip("Set TEST_RUNNER_CATCAFE_RECORD_GESTURES=1 when recording gesture verification video.")
+        }
+        try launch(language: "zh", phoneSize: nil)
+        mock.call("POST", "dev/picture-annotations")
+
+        app.buttons["tabWorks"].tap()
+        must(element("workRow-\(picWorkRef)"), 10)
+        element("workRow-\(picWorkRef)").tap()
+        must(element("workViewer"), 10)
+
+        // Tap Feature Preview (dense picture) -> Picture Viewer opens in browse mode.
+        let web = app.webViews.firstMatch
+        must(web, 8)
+        let preview = web.images["Feature Preview"].firstMatch
+        if preview.waitForExistence(timeout: 6) {
+            preview.tap()
+        } else {
+            app.buttons["workPinsBadge"].firstMatch.tap()
+            must(element("annotationRow-1"), 8)
+            element("annotationRow-1").tap()
+            app.buttons["workNotePaperClose"].firstMatch.tap()
+        }
+        must(element("workPictureViewer"), 10)
+        sleep(1)
+
+        // Activate Select tool -> 2-finger pinch zoom MUST zoom without opening Note Paper!
+        app.buttons["workPictureToolSelect"].firstMatch.tap()
+        let viewer = element("workPictureViewer")
+        viewer.pinch(withScale: 2.0, velocity: 1.0)
+        sleep(1)
+        XCTAssertFalse(element("workNotePaper").exists, "2-finger pinch while Select is active must zoom without accidentally circling")
+
+        // 1-finger drag circles a spot cleanly -> Note Paper opens & auto-reveals spot!
+        let pStart = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.36))
+        let pEnd = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.68, dy: 0.54))
+        pStart.press(forDuration: 0.08, thenDragTo: pEnd)
+        must(element("workNotePaper"), 8)
+        let input = element("workNotePaperInput").firstMatch
+        input.tap()
+        input.typeText("Zoomed spot circled cleanly")
+        sleep(1)
+        app.buttons["workNotePaperStage"].firstMatch.tap()
+        sleep(1)
+
+        // Brush 2 strokes + Undo
+        app.buttons["workPictureToolBrush"].firstMatch.tap()
+        viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.30, dy: 0.58))
+            .press(forDuration: 0.08, thenDragTo: viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.62, dy: 0.64)))
+        must(element("workNotePaper"), 8)
+        viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.30))
+            .press(forDuration: 0.08, thenDragTo: viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.40, dy: 0.34)))
+        sleep(1)
+        app.buttons["workNotePaperUndo"].firstMatch.tap()
+        sleep(1)
     }
 
     // MARK: - Helpers
