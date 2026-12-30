@@ -277,6 +277,7 @@ struct WorkNotePaperView: View {
             .accessibilityLabel(app.todo.t("workNotePaperCopy.close"))
             .accessibilityIdentifier("workNotePaperClose")
         }
+        .barTextSize()
         .frame(minHeight: 40)
     }
 
@@ -616,6 +617,7 @@ struct WorkNotePaperView: View {
             .frame(minHeight: 42)
             .contentShape(Rectangle())
         }
+        .barTextSize()
         .disabled(busy || recipientChoices.isEmpty)
         .accessibilityLabel(app.todo.t("noteDestinationCopy.recipient"))
         .accessibilityIdentifier("workNotePaperRecipient")

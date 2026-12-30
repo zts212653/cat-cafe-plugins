@@ -27,12 +27,13 @@ final class PhoneWorkPictureAnnotationsUITests: XCTestCase {
         row.tap()
         must(element("workViewer"), 10, tag: "workViewer")
         must(element("workBottomChatBar"), 6)
+        let web = app.webViews.firstMatch
+        must(web, 8)
+        must(web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Picture Review Draft")).firstMatch, 10, tag: "work-page-loaded")
         sleep(1)
         shot("f342-01-work-page-zh")
 
         // 1. Tap interactive SVG -> single tap MUST stay with the web page (Clicks: 1) and NOT open Picture Viewer.
-        let web = app.webViews.firstMatch
-        must(web, 8)
         web.swipeUp()
         sleep(1)
         let interactiveLabel = web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Interactive taps: 0")).firstMatch
@@ -44,7 +45,9 @@ final class PhoneWorkPictureAnnotationsUITests: XCTestCase {
         must(clickedLabel, 6, tag: "interactive-svg-clicked")
 
         // Long-press interactive SVG -> dark floating 「批注」 popover -> opens Picture Viewer with Select active!
-        interactiveLabel.press(forDuration: 0.75)
+        let interactiveAfterTap = web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Interactive taps: 1")).firstMatch
+        must(interactiveAfterTap, 6, tag: "interactive-svg-after-tap")
+        interactiveAfterTap.press(forDuration: 0.75)
         let lpComment = app.buttons["pictureLongPressComment"].firstMatch
         must(lpComment, 6, tag: "pictureLongPressComment")
         shot("f342-02-longpress-menu-zh")

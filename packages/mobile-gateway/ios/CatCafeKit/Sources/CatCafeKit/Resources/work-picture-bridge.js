@@ -649,6 +649,9 @@
 
   var touchState = null;
   var suppressNextClickUntil = 0;
+  var touchStartAttached = false;
+  var activeTouchTrackersAttached = false;
+  var PASSIVE_CAPTURE = { capture: true, passive: true };
 
   function clearTouchTimer() {
     if (touchState && touchState.timer) {
@@ -657,95 +660,106 @@
     }
   }
 
-  origAddEventListener.call(
-    document,
-    'touchstart',
-    function (ev) {
-      if (ev.touches.length !== 1) {
-        clearTouchTimer();
-        touchState = null;
-        return;
-      }
-      var t = ev.touches[0];
-      var pic = findLongPressPicture(ev.target, t.clientX, t.clientY);
-      if (!pic) {
-        clearTouchTimer();
-        touchState = null;
-        return;
-      }
-      clearTouchTimer();
-      var state = {
-        pic: pic,
-        startX: t.clientX,
-        startY: t.clientY,
-        moved: false,
-        longPressed: false,
-        timer: 0,
-      };
-      state.timer = setTimeout(function () {
-        if (touchState !== state || state.moved) return;
-        state.longPressed = true;
-        suppressNextClickUntil = Date.now() + 800;
-        var sel = window.getSelection && window.getSelection();
-        if (sel && sel.removeAllRanges) {
-          try { sel.removeAllRanges(); } catch (_) {}
-        }
-        var rect = state.pic.el.getBoundingClientRect();
-        buildPicturePayload(state.pic).then(function (payload) {
-          postMessage({
-            type: 'pictureLongPress',
-            clientX: state.startX,
-            clientY: state.startY,
-            rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
-            picture: payload,
-          });
-        });
-      }, 430);
-      touchState = state;
-    },
-    true
-  );
+  function detachActiveTouchTrackers() {
+    if (!activeTouchTrackersAttached) return;
+    activeTouchTrackersAttached = false;
+    document.removeEventListener('touchmove', onTouchMove, PASSIVE_CAPTURE);
+    document.removeEventListener('touchend', onTouchEnd, PASSIVE_CAPTURE);
+    document.removeEventListener('touchcancel', onTouchCancel, PASSIVE_CAPTURE);
+  }
 
-  origAddEventListener.call(
-    document,
-    'touchmove',
-    function (ev) {
-      if (!touchState || ev.touches.length !== 1) {
-        clearTouchTimer();
-        touchState = null;
-        return;
-      }
-      var t = ev.touches[0];
-      if (Math.hypot(t.clientX - touchState.startX, t.clientY - touchState.startY) > 10) {
-        touchState.moved = true;
-        clearTouchTimer();
-      }
-    },
-    true
-  );
+  function attachActiveTouchTrackers() {
+    if (activeTouchTrackersAttached) return;
+    activeTouchTrackersAttached = true;
+    origAddEventListener.call(document, 'touchmove', onTouchMove, PASSIVE_CAPTURE);
+    origAddEventListener.call(document, 'touchend', onTouchEnd, PASSIVE_CAPTURE);
+    origAddEventListener.call(document, 'touchcancel', onTouchCancel, PASSIVE_CAPTURE);
+  }
 
-  origAddEventListener.call(
-    document,
-    'touchend',
-    function () {
-      clearTouchTimer();
-      if (touchState && touchState.longPressed) {
-        suppressNextClickUntil = Date.now() + 600;
-        touchState = null;
-      }
-    },
-    true
-  );
-
-  origAddEventListener.call(
-    document,
-    'touchcancel',
-    function () {
+  function onTouchMove(ev) {
+    if (!touchState || ev.touches.length !== 1) {
       clearTouchTimer();
       touchState = null;
-    },
-    true
-  );
+      detachActiveTouchTrackers();
+      return;
+    }
+    var t = ev.touches[0];
+    if (Math.hypot(t.clientX - touchState.startX, t.clientY - touchState.startY) > 10) {
+      touchState.moved = true;
+      clearTouchTimer();
+      touchState = null;
+      detachActiveTouchTrackers();
+    }
+  }
+
+  function onTouchEnd() {
+    clearTouchTimer();
+    if (touchState && touchState.longPressed) {
+      suppressNextClickUntil = Date.now() + 600;
+    }
+    touchState = null;
+    detachActiveTouchTrackers();
+  }
+
+  function onTouchCancel() {
+    clearTouchTimer();
+    touchState = null;
+    detachActiveTouchTrackers();
+  }
+
+  function onTouchStart(ev) {
+    if (ev.touches.length !== 1) {
+      clearTouchTimer();
+      touchState = null;
+      detachActiveTouchTrackers();
+      return;
+    }
+    var t = ev.touches[0];
+    var pic = findLongPressPicture(ev.target, t.clientX, t.clientY);
+    if (!pic) {
+      clearTouchTimer();
+      touchState = null;
+      detachActiveTouchTrackers();
+      return;
+    }
+    clearTouchTimer();
+    var state = {
+      pic: pic,
+      startX: t.clientX,
+      startY: t.clientY,
+      moved: false,
+      longPressed: false,
+      timer: 0,
+    };
+    state.timer = setTimeout(function () {
+      if (touchState !== state || state.moved) return;
+      state.longPressed = true;
+      suppressNextClickUntil = Date.now() + 800;
+      var sel = window.getSelection && window.getSelection();
+      if (sel && sel.removeAllRanges) {
+        try { sel.removeAllRanges(); } catch (_) {}
+      }
+      var rect = state.pic.el.getBoundingClientRect();
+      buildPicturePayload(state.pic).then(function (payload) {
+        postMessage({
+          type: 'pictureLongPress',
+          clientX: state.startX,
+          clientY: state.startY,
+          rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+          picture: payload,
+        });
+      });
+    }, 430);
+    touchState = state;
+    attachActiveTouchTrackers();
+  }
+
+  function ensureTouchStartAttached() {
+    if (touchStartAttached) return;
+    if (!document.body || !document.body.querySelector('img, svg, canvas, video')) return;
+    touchStartAttached = true;
+    origAddEventListener.call(document, 'touchstart', onTouchStart, PASSIVE_CAPTURE);
+  }
 
   origAddEventListener.call(
     document,
@@ -776,6 +790,7 @@
 
   // Wire initial pictures on load so iOS WebKit synthesizes click events for plain images/SVGs/canvases.
   try {
+    ensureTouchStartAttached();
     scanPictures();
   } catch (_) {}
 
@@ -827,10 +842,15 @@
   }
 
   function paintRings() {
+    ensureTouchStartAttached();
+    var pictures = scanPictures();
+    if (!paintedNotes.length || !pictures.length) {
+      if (layer && layer.isConnected) layer.remove();
+      layer = null;
+      return;
+    }
     var hostLayer = ensureLayer();
     hostLayer.replaceChildren();
-    var pictures = scanPictures();
-    if (!paintedNotes.length || !pictures.length) return;
     var candidates = pictures.map(function (p) {
       return {
         pic: p,
@@ -935,13 +955,16 @@
     });
   }
 
-  origAddEventListener.call(window, 'scroll', scheduleRelayout, true);
+  origAddEventListener.call(window, 'scroll', scheduleRelayout, PASSIVE_CAPTURE);
   origAddEventListener.call(window, 'resize', scheduleRelayout, false);
   origAddEventListener.call(
     document,
     'load',
     function (ev) {
-      if (ev.target && ev.target.tagName === 'IMG') scheduleRelayout();
+      if (ev.target && ev.target.tagName === 'IMG') {
+        ensureTouchStartAttached();
+        scheduleRelayout();
+      }
     },
     true
   );
@@ -949,6 +972,7 @@
     var mo = new MutationObserver(function (mutations) {
       for (var i = 0; i < mutations.length; i++) {
         if (!isBridgeElement(mutations[i].target)) {
+          ensureTouchStartAttached();
           scheduleRelayout();
           return;
         }

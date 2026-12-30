@@ -485,100 +485,102 @@ struct WorkViewerScreen: View {
     @ViewBuilder
     private var htmlStage: some View {
         if let html = textContent {
-            GeometryReader { geo in
-                ZStack(alignment: .topTrailing) {
-                    HTMLWorkWebView(
-                        html: html,
-                        revisionKey: "\(work.contentRef)#\(activeRevision)",
-                        activeRevision: activeRevision,
-                        annotations: annotations,
-                        heldAnnotationIds: heldAnnotationIds,
-                        annotateMenuTitle: app.todo.t("workNotePaperCopy.note"),
-                        quoteMenuTitle: app.todo.mobileText("mobile.picture.quoteToChat"),
-                        pinLabel: { idx in app.todo.t("workNotePaperCopy.place", args: [.int(idx)]) },
-                        bridge: webBridge,
-                        scrollToPinId: $scrollToPinId,
-                        onReady: {
-                            webViewReady = true
-                            Task {
-                                pagePictures = await webBridge.inspectPictures()
-                                await fulfillPendingFocusIfReady()
-                            }
-                        },
-                        onAnnotate: { selection in
-                            longPressMenu = nil
-                            openPaperForNewText(selection)
-                        },
-                        onQuoteToChat: { selection in
-                            longPressMenu = nil
-                            quoteIntoConversation(excerpt: selection.quote)
-                        },
-                        onPinTap: { annId in
-                            longPressMenu = nil
-                            if let match = annotations.first(where: { $0.id == annId }) {
-                                openPaper(for: match, localImage: nil, changedOnCurrent: false)
-                            }
-                        },
-                        onPictureTap: { picture in
-                            longPressMenu = nil
-                            openPictureViewer(picture, initialTool: nil, focusAnnotationId: nil)
-                        },
-                        onPictureLongPress: { anchor in
-                            longPressMenu = anchor
+            ZStack(alignment: .topTrailing) {
+                HTMLWorkWebView(
+                    html: html,
+                    revisionKey: "\(work.contentRef)#\(activeRevision)",
+                    activeRevision: activeRevision,
+                    annotations: annotations,
+                    heldAnnotationIds: heldAnnotationIds,
+                    annotateMenuTitle: app.todo.t("workNotePaperCopy.note"),
+                    quoteMenuTitle: app.todo.mobileText("mobile.picture.quoteToChat"),
+                    pinLabel: { idx in app.todo.t("workNotePaperCopy.place", args: [.int(idx)]) },
+                    bridge: webBridge,
+                    scrollToPinId: $scrollToPinId,
+                    onReady: {
+                        webViewReady = true
+                        Task {
+                            pagePictures = await webBridge.inspectPictures()
+                            await fulfillPendingFocusIfReady()
                         }
-                    )
-                    .background(Color.white)
-
-                    if let menu = longPressMenu {
-                        Color.black.opacity(0.001)
-                            .contentShape(Rectangle())
-                            .onTapGesture { longPressMenu = nil }
-
-                        let clampedX = min(max(72, menu.clientX), max(72, geo.size.width - 72))
-                        let clampedY = max(44, min(geo.size.height - 44, menu.clientY - 34))
-                        Button {
-                            let pic = menu.picture
-                            longPressMenu = nil
-                            openPictureViewer(pic, initialTool: .select, focusAnnotationId: nil)
-                        } label: {
-                            Text(app.todo.t("workNotePaperCopy.note"))
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 18)
-                                .padding(.vertical, 10)
-                                .background(Color(hex: 0x1E1D1B).opacity(0.95), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                                .shadow(color: Color.black.opacity(0.28), radius: 14, y: 6)
+                    },
+                    onAnnotate: { selection in
+                        longPressMenu = nil
+                        openPaperForNewText(selection)
+                    },
+                    onQuoteToChat: { selection in
+                        longPressMenu = nil
+                        quoteIntoConversation(excerpt: selection.quote)
+                    },
+                    onPinTap: { annId in
+                        longPressMenu = nil
+                        if let match = annotations.first(where: { $0.id == annId }) {
+                            openPaper(for: match, localImage: nil, changedOnCurrent: false)
                         }
-                        .buttonStyle(.plain)
-                        .barTextSize()
-                        .position(x: clampedX, y: clampedY)
-                        .accessibilityIdentifier("pictureLongPressComment")
-                        .transition(.opacity)
+                    },
+                    onPictureTap: { picture in
+                        longPressMenu = nil
+                        openPictureViewer(picture, initialTool: nil, focusAnnotationId: nil)
+                    },
+                    onPictureLongPress: { anchor in
+                        longPressMenu = anchor
                     }
+                )
+                .background(Color.white)
 
-                    if !annotations.isEmpty {
-                        Button {
-                            showAnnotationsList = true
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "pin.fill")
-                                    .font(.footnote.weight(.semibold)).imageScale(.small)
-                                Text("\(annotations.count)")
-                                    .font(.footnote.weight(.bold).monospacedDigit())
+                if let menu = longPressMenu {
+                    GeometryReader { geo in
+                        ZStack {
+                            Color.black.opacity(0.001)
+                                .contentShape(Rectangle())
+                                .onTapGesture { longPressMenu = nil }
+
+                            let clampedX = min(max(72, menu.clientX), max(72, geo.size.width - 72))
+                            let clampedY = max(44, min(geo.size.height - 44, menu.clientY - 34))
+                            Button {
+                                let pic = menu.picture
+                                longPressMenu = nil
+                                openPictureViewer(pic, initialTool: .select, focusAnnotationId: nil)
+                            } label: {
+                                Text(app.todo.t("workNotePaperCopy.note"))
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 18)
+                                    .padding(.vertical, 10)
+                                    .background(Color(hex: 0x1E1D1B).opacity(0.95), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                                    .shadow(color: Color.black.opacity(0.28), radius: 14, y: 6)
                             }
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(Palette.primary, in: Capsule())
-                            .shadow(color: Color.black.opacity(0.18), radius: 4, y: 2)
+                            .buttonStyle(.plain)
+                            .barTextSize()
+                            .position(x: clampedX, y: clampedY)
+                            .accessibilityIdentifier("pictureLongPressComment")
+                            .transition(.opacity)
                         }
-                        .buttonStyle(.plain)
-                        .barTextSize()
-                        .padding(.top, 12)
-                        .padding(.trailing, 12)
-                        .accessibilityLabel(String(format: app.todo.mobileText("mobile.picture.allComments"), annotations.count))
-                        .accessibilityIdentifier("workPinsBadge")
                     }
+                }
+
+                if !annotations.isEmpty {
+                    Button {
+                        showAnnotationsList = true
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "pin.fill")
+                                .font(.footnote.weight(.semibold)).imageScale(.small)
+                            Text("\(annotations.count)")
+                                .font(.footnote.weight(.bold).monospacedDigit())
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Palette.primary, in: Capsule())
+                        .shadow(color: Color.black.opacity(0.18), radius: 4, y: 2)
+                    }
+                    .buttonStyle(.plain)
+                    .barTextSize()
+                    .padding(.top, 12)
+                    .padding(.trailing, 12)
+                    .accessibilityLabel(String(format: app.todo.mobileText("mobile.picture.allComments"), annotations.count))
+                    .accessibilityIdentifier("workPinsBadge")
                 }
             }
         } else if contentLoading {
