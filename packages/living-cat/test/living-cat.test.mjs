@@ -462,7 +462,7 @@ test('handoff carpet landings keep all four cats at least 185 room px apart and 
 });
 
 test('createHold plays held-up -> held-still -> held-fuss, guards missing/unloaded clips, and stays still under reduced motion', async () => {
-  assert.deepEqual(HELD_CLIPS, ['held-up', 'held-still', 'held-fuss', 'held-hug']);
+  assert.deepEqual(HELD_CLIPS, ['held-up', 'held-still', 'held-fuss', 'held-scoop', 'held-cradle']);
 
   function makeHeldPack({ withStill = true, loaded = new Set(['held-up', 'held-still', 'held-fuss']) } = {}) {
     const frames = [];
@@ -496,7 +496,7 @@ test('createHold plays held-up -> held-still -> held-fuss, guards missing/unload
     };
   }
 
-  // 1) Missing held-hug normalizes to scruff; unloaded held-up stays at frame 0 while still swinging
+  // 1) Missing held-scoop and held-cradle normalizes to scruff; unloaded held-up stays at frame 0 while still swinging
   const loaded = new Set();
   const pack = makeHeldPack({ loaded });
   const h = createHold(pack, { how: 'hug', tall: 120 });
@@ -544,27 +544,72 @@ test('createHold plays held-up -> held-still -> held-fuss, guards missing/unload
   assert.equal(still.frame, pack.clips['held-up'].frames.at(-1));
 
   // 4) Low-grab feet guard: paws never dip below initial feet line on frame 0, then relax down to floor over 400 ms;
-  //    holdKey reflects the clamped handY so canvas redraws stay in sync as handY relaxes.
+  //    holdKey reflects the clamped hand so canvas redraws stay in sync as it relaxes.
   const k = 120 / pack.standH;
   const botRel = frameBottomRel(pack, pack.clips['held-up'].frames[0], k);
   assert.ok(botRel > 0, `expected positive bottom offset, got ${botRel}`);
   const floorHold = createHold(pack, { tall: 120, feet: 500, floor: 500 });
   const lowHandY = 485; // grabbed near his rear/paws -> raw hand + botRel would sink below 500
-  assert.equal(floorHold.handY(lowHandY) + botRel, 500, 'frame 0 keeps feet on initial floor line');
-  assert.equal(floorHold.handY(250), 250, 'once hand rises above floor clearance, cat follows hand directly');
+  assert.equal(floorHold.hand(200, lowHandY).y + botRel, 500, 'frame 0 keeps feet on initial floor line');
+  assert.equal(floorHold.hand(200, 250).y, 250, 'once hand rises above floor clearance, cat follows hand directly');
   const keyClampedA = holdKey(floorHold, 200, 485);
   const keyClampedB = holdKey(floorHold, 200, 495);
-  assert.equal(keyClampedA, keyClampedB, 'holdKey uses clamped handY');
+  assert.equal(keyClampedA, keyClampedB, 'holdKey uses the clamped hand');
 
   // Elevated shelf (feet=360, floor=500) starts at 360 and relaxes linearly down to 500 over 400 ms
   const shelfHold = createHold(pack, { tall: 120, feet: 360, floor: 500, relaxMs: 400 });
-  assert.equal(shelfHold.handY(490) + botRel, 360);
+  assert.equal(shelfHold.hand(200, 490).y + botRel, 360);
   const shelfKey0 = holdKey(shelfHold, 200, 490);
   shelfHold.step(200, 200);
   const botMid = frameBottomRel(pack, shelfHold.frame, k);
-  assert.ok(Math.abs(shelfHold.handY(490) + botMid - 430) < 1, 'halfway through relaxMs limit is halfway to floor');
-  assert.notEqual(holdKey(shelfHold, 200, 490), shelfKey0, 'holdKey updates as clamped handY relaxes');
+  assert.ok(Math.abs(shelfHold.hand(200, 490).y + botMid - 430) < 1, 'halfway through relaxMs limit is halfway to floor');
+  assert.notEqual(holdKey(shelfHold, 200, 490), shelfKey0, 'holdKey updates as clamped hand relaxes');
   shelfHold.step(250, 200);
   const botEnd = frameBottomRel(pack, shelfHold.frame, k);
-  assert.ok(Math.abs(shelfHold.handY(490) + botEnd - 500) < 1, 'after relaxMs limit reaches floor and never dips past it');
+  assert.ok(Math.abs(shelfHold.hand(200, 490).y + botEnd - 500) < 1, 'after relaxMs limit reaches floor and never dips past it');
+});
+
+test('createHold takes him where he is, scoops him up from under his rump and settles into the cradle', () => {
+  const frame = (h, oy) => [0, 0, 200, h, 140, oy, 1];
+  // One sitting frame, ten scoop frames whose front paws leave the floor last, four cradle frames whose tail hangs below the hand.
+  const pack = {
+    scale: 1, refx: 240, ground: 404, standH: 300,
+    held: { hang: 340, over: 120, head: 70, nape: [60, -210] },
+    frames: [frame(260, 144), ...Array.from({ length: 10 }, (_, i) => frame(270 + i * 6, 144)), ...Array.from({ length: 4 }, () => frame(330, 144))],
+    clips: {
+      'held-up': { frames: [0], fps: 22 },
+      'held-scoop': { frames: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], fps: 20, push: 3, paws: [0, 0, 0, 20, 30, 20, 0, 0, 0, 0] },
+      'held-cradle': { frames: [11, 12, 13, 14], fps: 16 },
+    },
+  };
+  const k = 120 / pack.standH;
+  const sat = { x: 500, y: 700, facing: -1 };
+
+  // Scruff: the hand starts at his nape where he sits, not under the pointer, and has caught up a third of a second later.
+  const scruff = createHold(pack, { how: 'scruff', tall: 120, sat });
+  assert.deepEqual(scruff.hand(560, 500), { x: 500 - 60 * k, y: 700 - 210 * k });
+  for (let i = 0; i < 20; i++) scruff.step(17, 560);
+  assert.deepEqual(scruff.hand(560, 500), { x: 560, y: 500 });
+
+  // Rump: the hand waits under him for the push, then rises; the pointer never yanks him up sitting.
+  const hug = createHold(pack, { how: 'hug', tall: 120, feet: 700, floor: 700, sat });
+  assert.equal(hug.how, 'hug');
+  assert.equal(hug.clip, 'held-scoop');
+  assert.deepEqual(hug.hand(560, 500), { x: 500, y: 700 });
+  let last = 700;
+  const clips = new Set();
+  for (let i = 0; i < 90; i++) {
+    hug.step(16, 560);
+    const { y } = hug.hand(560, 500);
+    assert.ok(y <= last + 1e-6 && last - y < 25, `step ${i}: hand jumped from ${last} to ${y}`);
+    last = y;
+    clips.add(hug.clip);
+  }
+  assert.deepEqual(hug.hand(560, 500), { x: 560, y: 500 });
+  assert.deepEqual([...clips], ['held-scoop', 'held-cradle']);
+
+  // Held low, his rump stops at the floor though his tail hangs past it; let go, he falls from his feet, not from his tail.
+  assert.equal(hug.hand(560, 760).y, 700);
+  assert.equal(hug.feetY(760), 700);
+  assert.ok(frameBottomRel(pack, hug.frame, k) > 0);
 });

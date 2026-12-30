@@ -14,6 +14,6 @@ def add(T, H):
     for a in h['atlases'][1:]: shutil.copyfile(f'{H}/{a}', f'{T}/{a}'); w['atlases'].append(a)
     w['frames'] += [f[:6] + [f[6] - 1 + A] for f in h['frames']]
     for n, c in h['clips'].items(): w['clips'][n] = dict(c, frames=[i + F for i in c['frames']])
-    w['held'] = {k: h[k] for k in ('hang', 'over', 'head')}
+    w['held'] = {k: h[k] for k in ('hang', 'over', 'head', 'nape')}
     json.dump(w, open(T + '/world.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':')); print(T, F, '->', len(w['frames']), 'frames', A, '->', len(w['atlases']), 'sheets')
 if __name__ == '__main__': add(*sys.argv[1:3])
