@@ -742,7 +742,7 @@ desktop's choice. Same paired-device Bearer authentication as `/v1/home`.
 ## Household cat emotes
 
 A message's `[捂脸]` is one of the household cat emotes, drawn as a small cat on desktop. The phone knows the codes from
-the table bundled in the App (`ios/CatCafe/Resources/home-emotes.json`, synced from the host's
+the table bundled in the App (`ios/CatCafeKit/Sources/CatCafeKit/Resources/home-emotes.json`, synced from the host's
 `packages/shared/src/types/home-emotes.ts`); the pictures stay on the Mac.
 
 - `GET /v1/emotes/<id>`: the picture the Mac's web serves at `/emotes/home-cats/<id>.webp`.
