@@ -7,6 +7,7 @@ import {
   createAtlasPool,
   createHold,
   createSheetCache,
+  frameBottomRel,
   holdKey,
   pickJumpClip,
 } from '../src/index.mjs';
@@ -541,4 +542,29 @@ test('createHold plays held-up -> held-still -> held-fuss, guards missing/unload
   still.step(32, 300);
   assert.equal(still.angle, 0);
   assert.equal(still.frame, pack.clips['held-up'].frames.at(-1));
+
+  // 4) Low-grab feet guard: paws never dip below initial feet line on frame 0, then relax down to floor over 400 ms;
+  //    holdKey reflects the clamped handY so canvas redraws stay in sync as handY relaxes.
+  const k = 120 / pack.standH;
+  const botRel = frameBottomRel(pack, pack.clips['held-up'].frames[0], k);
+  assert.ok(botRel > 0, `expected positive bottom offset, got ${botRel}`);
+  const floorHold = createHold(pack, { tall: 120, feet: 500, floor: 500 });
+  const lowHandY = 485; // grabbed near his rear/paws -> raw hand + botRel would sink below 500
+  assert.equal(floorHold.handY(lowHandY) + botRel, 500, 'frame 0 keeps feet on initial floor line');
+  assert.equal(floorHold.handY(250), 250, 'once hand rises above floor clearance, cat follows hand directly');
+  const keyClampedA = holdKey(floorHold, 200, 485);
+  const keyClampedB = holdKey(floorHold, 200, 495);
+  assert.equal(keyClampedA, keyClampedB, 'holdKey uses clamped handY');
+
+  // Elevated shelf (feet=360, floor=500) starts at 360 and relaxes linearly down to 500 over 400 ms
+  const shelfHold = createHold(pack, { tall: 120, feet: 360, floor: 500, relaxMs: 400 });
+  assert.equal(shelfHold.handY(490) + botRel, 360);
+  const shelfKey0 = holdKey(shelfHold, 200, 490);
+  shelfHold.step(200, 200);
+  const botMid = frameBottomRel(pack, shelfHold.frame, k);
+  assert.ok(Math.abs(shelfHold.handY(490) + botMid - 430) < 1, 'halfway through relaxMs limit is halfway to floor');
+  assert.notEqual(holdKey(shelfHold, 200, 490), shelfKey0, 'holdKey updates as clamped handY relaxes');
+  shelfHold.step(250, 200);
+  const botEnd = frameBottomRel(pack, shelfHold.frame, k);
+  assert.ok(Math.abs(shelfHold.handY(490) + botEnd - 500) < 1, 'after relaxMs limit reaches floor and never dips past it');
 });

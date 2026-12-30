@@ -2,7 +2,7 @@
 // 或者是拖着你的大屁股把你抱起来，这样子让我把你给拖走」). Drawing and swing live in @clowder-ai/living-cat's createHold (shared with
 // the browser living room). Let go, he falls onto the board under him or the floor. Where he was in your way nobody sits for a while.
 // The room keeps time and your hand; 小导演 is carried the same way, and falls by himself (brain.mjs) using the last frame of held-up.
-import { HELD_CLIPS, clamp, createHold, drawCatFrame, holdKey } from '@clowder-ai/living-cat';
+import { HELD_CLIPS, clamp, createHold, drawCatFrame, frameBottomRel, holdKey } from '@clowder-ai/living-cat';
 
 export const LONG = 280; // a press that lasts so long lifts him; one that moves, at once
 const AWAY = 600000; // so long nobody goes back to where he was in your way
@@ -21,13 +21,6 @@ function frameRect(W, frameIndex, x, y, k, facing) {
   const rx = facing > 0 ? x + (ox - refx) * k : x - (ox + w / s - refx) * k;
   const ry = y + (oy - ground) * k;
   return { x: rx, y: ry, w: rw, h: rh };
-}
-
-function frameBottomRel(W, frameIndex, k) {
-  const f = W?.frames?.[frameIndex];
-  if (!f) return 0;
-  const [, , , h, , oy] = f;
-  return (oy - (W.ground ?? DEFAULT_GROUND) + h / W.scale) * k;
 }
 
 function resolveFallbackFrame(c, W, preFrame) {
@@ -93,7 +86,7 @@ export function createHeld(R) {
       }
       const fallbackClip = !c.guest && c.clip ? c.clip : null;
       const fallbackUnpin = fallbackClip && W.sheets?.pinClip ? W.sheets.pinClip(fallbackClip) : null;
-      const hold = createHold(W, { how, tall: c.tall, still: R.still });
+      const hold = createHold(W, { how, tall: c.tall, still: R.still, feet: cy, floor: R.B });
       now = {
         c,
         W,
@@ -128,7 +121,7 @@ export function createHeld(R) {
     /** where he is drawn, upright */
     get rect() {
       if (now.hold.ready) {
-        return frameRect(now.W, now.hold.frame, now.x, now.y, now.k, now.facing);
+        return frameRect(now.W, now.hold.frame, now.x, now.hold.handY(now.y), now.k, now.facing);
       }
       return frameRect(now.W, now.fallbackFrame, now.x + now.fallbackDx, now.y + now.fallbackDy, now.k, now.facing);
     },

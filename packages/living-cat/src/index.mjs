@@ -42,5 +42,6 @@ export {
 export {
   HELD_CLIPS,
   createHold,
+  frameBottomRel,
   holdKey,
 } from './hold.mjs';

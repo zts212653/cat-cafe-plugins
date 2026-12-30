@@ -7,10 +7,26 @@ export const HELD_CLIPS = Object.freeze(['held-up', 'held-still', 'held-fuss', '
 
 const POUR = 14, // held-up: so many drawings go fast, then he comes to rest
   SWING = { scruff: 0.24, hug: 0.2 },
-  SHAKEN = 4; // rad/s: to and fro faster than that, you are shaking him
+  SHAKEN = 4, // rad/s: to and fro faster than that, you are shaking him
+  DEFAULT_GROUND = 404;
 
-/** W: his pack. how: 'scruff' or 'hug'. tall: his standing height on the screen, px. still: reduced motion */
-export function createHold(W, { how = 'scruff', tall = 120, still = false, ready } = {}) {
+/** Vertical offset (px) from the hand anchor `(refx, ground)` down to the bottom of `frameIndex`. */
+export function frameBottomRel(W, frameIndex, k) {
+  const f = W?.frames?.[frameIndex];
+  if (!f) return 0;
+  const [, , , h, , oy] = f;
+  return (oy - (W.ground ?? DEFAULT_GROUND) + h / W.scale) * k;
+}
+
+/**
+ * W: his pack. how: 'scruff' or 'hug'. tall: his standing height on the screen, px. still: reduced motion.
+ * feet: y where his paws stood before lift (keeps low grabs from dipping below his perch/floor on lift frame 1).
+ * floor: room/screen floor y that the feet limit relaxes down to over `relaxMs` (400 ms) so shelf cats can descend.
+ */
+export function createHold(
+  W,
+  { how = 'scruff', tall = 120, still = false, ready, feet = null, floor = null, relaxMs = 400 } = {},
+) {
   const C = W.clips;
   const isReady = ready ?? (W.sheets ? name => W.sheets.hasClip(name) : () => true);
   // Until a pack includes held-hug, every grab lifts by the scruff.
@@ -23,12 +39,19 @@ export function createHold(W, { how = 'scruff', tall = 120, still = false, ready
     last = null,
     side = 0,
     calm = 0,
+    age = 0,
     patience = rr(3, 7);
   const to = (name, at = 0) => {
     clip = name;
     f = at;
   };
   const clipReady = name => Boolean(C[name]?.frames?.length) && isReady(name);
+  const k = tall / W.standH;
+  const resolvedHandY = y => {
+    if (feet == null) return y;
+    const limit = floor == null ? feet : feet + (floor - feet) * (relaxMs > 0 ? Math.min(1, age / relaxMs) : 1);
+    return Math.min(y, limit - frameBottomRel(W, C[clip].frames[Math.min(C[clip].frames.length - 1, Math.floor(f))], k));
+  };
   return {
     how,
     get frame() {
@@ -44,8 +67,13 @@ export function createHold(W, { how = 'scruff', tall = 120, still = false, ready
     get angle() {
       return a;
     },
+    /** Effective hand y after keeping paws above his pre-lift floor line. */
+    handY(y) {
+      return resolvedHandY(y);
+    },
     /** ms since the last step; x: your hand */
     step(ms, x) {
+      age += Math.max(0, ms);
       const s = Math.min(ms, 50) / 1000,
         len = Math.max(60, 0.9 * tall),
         d = last == null ? 0 : (x - last) / len;
@@ -91,15 +119,14 @@ export function createHold(W, { how = 'scruff', tall = 120, still = false, ready
     /** g in css px, your hand at x, y */
     draw(g, x, y, facing = 1) {
       g.save();
-      g.translate(x, y);
+      g.translate(x, resolvedHandY(y));
       g.rotate(a);
-      const drew = drawCatFrame(g, W, this.frame, { x: 0, y: 0, k: tall / W.standH, facing });
+      const drew = drawCatFrame(g, W, this.frame, { x: 0, y: 0, k, facing });
       g.restore();
       return drew;
     },
     /** from your hand down to his toes, and up to his ears */
     get reach() {
-      const k = tall / W.standH;
       return {
         down: how === 'hug' ? 0 : (W.held?.hang ?? W.standH) * k,
         up: (how === 'hug' ? W.standH : (W.held?.over ?? W.standH * 0.4)) * k,
@@ -107,4 +134,7 @@ export function createHold(W, { how = 'scruff', tall = 120, still = false, ready
     },
   };
 }
-export const holdKey = (h, x, y) => [h.clip, h.frame, h.ready ? 1 : 0, Math.round(x * 2), Math.round(y * 2), Math.round(h.angle * 200)].join();
+export const holdKey = (h, x, y) => {
+  const hy = typeof h.handY === 'function' ? h.handY(y) : y;
+  return [h.clip, h.frame, h.ready ? 1 : 0, Math.round(x * 2), Math.round(hy * 2), Math.round(h.angle * 200)].join();
+};
