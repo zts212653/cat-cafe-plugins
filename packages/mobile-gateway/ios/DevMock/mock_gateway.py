@@ -140,6 +140,7 @@ import hashlib
 import json
 import mimetypes
 import os
+import random
 import re
 import secrets
 import signal
@@ -237,6 +238,36 @@ DEMO_DOC_REF = "entry:" + "dd44" * 16
 DEMO_HTML_REF = "work:" + "aa11" * 16
 DEMO_IMG_REF = "work:" + "bb22" * 16
 DEMO_VID_REF = "work:" + "cc33" * 16
+DEMO_PIC_WORK_REF = "work:" + "dd44" * 16
+DEMO_LARGE_PIC_WORK_REF = "work:" + "ff66" * 16
+
+
+def demo_large_incompressible_png(width=1400, height=1000):
+    """Deterministic incompressible RGB PNG (>3.8 MB) so canvas capture stays >3 MB (>4M base64 chars)."""
+    rng = random.Random(342)
+    pixels = rng.randbytes(width * height * 3)
+    stride = width * 3
+    rows = bytearray()
+    for y in range(height):
+        rows.append(0)
+        rows += pixels[y * stride : (y + 1) * stride]
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(bytes(rows), 1))
+        + chunk(b"IEND", b"")
+    )
+
+def png_dimensions(data):
+    if len(data) >= 24 and data[:8] == b"\x89PNG\r\n\x1a\n":
+        w, h = struct.unpack(">II", data[16:24])
+        if w > 0 and h > 0:
+            return w, h
+    return 1, 1
 DEMO_PAGE_VID_REF = "work:" + "ee55" * 16
 # Colour bars, 320x180 H.264, so the players have something real to play and take full screen:
 #   ffmpeg -f lavfi -i "smptehdbars=size=320x180:rate=2" -t 40 -c:v libx264 -profile:v main -pix_fmt yuv420p \
@@ -1187,6 +1218,182 @@ v.addEventListener('webkitbeginfullscreen', function () {
                 message(cid, "msg_card_neon", author(NAIGAI), "奶盖汇报：猫卡和单猫筛选都接好了，头像点一下就能弹出来。", now - 60_000),
             ]
         return {"conversationId": cid, "count": 4}
+
+    def seed_picture_annotations_work(self):
+        """Seeds a two-version HTML work containing SVG, inline PNG, canvas, and an interactive clickable SVG,
+        plus one pre-existing picture annotation with a cat reply so UI tests can exercise all F342 flows."""
+        t = now_ms()
+        dense_path = os.environ.get("CATCAFE_DENSE_PICTURE_PATH", "").strip()
+        if dense_path and os.path.isfile(dense_path):
+            with open(dense_path, "rb") as f:
+                img_v1_png = f.read()
+        else:
+            img_v1_png = demo_png(320, 200, (245, 226, 206), (176, 95, 69))
+        img_v1_w, img_v1_h = png_dimensions(img_v1_png)
+        img_v2_png = demo_png(320, 200, (212, 232, 245), (77, 127, 163))
+        img_v1_b64 = base64.b64encode(img_v1_png).decode("ascii")
+        img_v2_b64 = base64.b64encode(img_v2_png).decode("ascii")
+
+        svg_arch = (
+            '<svg id="svg-arch" width="320" height="160" viewBox="0 0 320 160">'
+            '<title>Architecture Diagram</title>'
+            '<rect x="4" y="4" width="312" height="152" rx="12" fill="#FFFBF6" stroke="#D8D1C6" stroke-width="2"/>'
+            '<rect x="20" y="28" width="110" height="44" rx="8" fill="#F3E3DA" stroke="#B05F45"/>'
+            '<text x="36" y="55" font-size="14" fill="#141413">Phone App</text>'
+            '<rect x="190" y="28" width="110" height="44" rx="8" fill="#E3F0FA" stroke="#4D7FA3"/>'
+            '<text x="210" y="55" font-size="14" fill="#141413">Gateway</text>'
+            '<line x1="130" y1="50" x2="190" y2="50" stroke="#5F5D57" stroke-width="2"/>'
+            '<text x="24" y="122" font-size="13" fill="#5F5D57">Shared picture coordinates across devices</text>'
+            '</svg>'
+        )
+
+        def make_html(rev, img_b64, note_line):
+            return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{{font-family:-apple-system,sans-serif;background:#FCF7F0;color:#141413;margin:0;padding:18px;line-height:1.6}}
+h1{{font-size:20px;margin:0 0 8px}}figure{{margin:14px 0;background:#FFFBF6;border:1px solid #E5DFD5;border-radius:12px;padding:10px}}
+figcaption{{font-size:13px;color:#5F5D57;margin-top:6px}}svg,img,canvas{{display:block;max-width:100%;height:auto}}
+.badge{{display:inline-block;padding:3px 10px;border-radius:999px;background:#F3E3DA;color:#8F4730;font-size:13px}}</style></head>
+<body>
+<h1>Picture Review Draft v{rev}</h1>
+<p>{note_line}</p>
+<figure>{svg_arch}<figcaption>Architecture Diagram</figcaption></figure>
+<figure><img id="img-preview" alt="Feature Preview" width="320" height="200" src="data:image/png;base64,{img_b64}" /><figcaption>Feature Preview</figcaption></figure>
+<figure><canvas id="canvas-metric" width="280" height="120" aria-label="Metric Chart"></canvas><figcaption>Metric Chart</figcaption></figure>
+<figure>
+  <svg id="svg-interactive" width="280" height="90" viewBox="0 0 280 90" aria-label="Interactive Counter">
+    <rect x="2" y="2" width="276" height="86" rx="10" fill="#EEF4F8" stroke="#4D7FA3" stroke-width="2"/>
+    <text id="counter-label" x="24" y="52" font-size="16" fill="#141413">Interactive taps: 0</text>
+  </svg>
+  <figcaption id="counter-out">Clicks: 0</figcaption>
+</figure>
+<script>
+(function(){{
+  var c = document.getElementById('canvas-metric');
+  if (c && c.getContext) {{
+    var ctx = c.getContext('2d');
+    ctx.fillStyle = '#F7F2EA'; ctx.fillRect(0, 0, 280, 120);
+    ctx.fillStyle = '#B05F45'; ctx.fillRect(24, 50, 48, 56); ctx.fillRect(96, 26, 48, 80); ctx.fillRect(168, 38, 48, 68);
+  }}
+  var n = 0;
+  var el = document.getElementById('svg-interactive');
+  el.addEventListener('click', function() {{
+    n += 1;
+    document.getElementById('counter-label').textContent = 'Interactive taps: ' + n;
+    document.getElementById('counter-out').textContent = 'Clicks: ' + n;
+  }});
+}})();
+</script>
+</body></html>"""
+
+        html_v1 = make_html(1, img_v1_b64, "Version 1 with original Feature Preview swatch.")
+        html_v2 = make_html(2, img_v2_b64, "Version 2 keeps Architecture Diagram identical while replacing Feature Preview.")
+
+        review_id = "rev_demo_pic"
+        snap_id = hashlib.sha256(img_v1_png).hexdigest()
+        snap_path = f"/api/content-reviews/{review_id}/snapshots/{snap_id}"
+
+        with self.lock:
+            self.media[snap_path] = ("image/png", img_v1_png)
+            self.works[DEMO_PIC_WORK_REF] = {
+                "contentRef": DEMO_PIC_WORK_REF,
+                "title": "Picture Review Draft",
+                "kind": "html",
+                "mime": "text/html",
+                "currentOwnerRevision": 1,
+                "revisions": [1, 2],
+                "threadId": "thread_demo_main",
+                "threadTitle": "家里的大事",
+                "cat": XIANXIAN,
+                "updatedAt": t,
+                "placed": True,
+                "contents": {
+                    1: ("text/html; charset=utf-8", html_v1.encode("utf-8")),
+                    2: ("text/html; charset=utf-8", html_v2.encode("utf-8")),
+                },
+            }
+            seeded_ann = {
+                "id": "ann_pic_seeded_1",
+                "index": 1,
+                "body": "Tighten the spacing inside this preview card.",
+                "quote": 'Noted picture "Feature Preview" in this document.',
+                "ownerRevision": 1,
+                "authorName": "我",
+                "authorKind": "human",
+                "createdAt": t - 90_000,
+                "resolved": False,
+                "picture": {
+                    "name": "Feature Preview",
+                    "index": 1,
+                    "tag": "img",
+                    "fingerprint": "fp_v1_preview_fixed",
+                    "snapshotId": snap_id,
+                    "snapshotSrc": media_src(snap_path),
+                    "width": img_v1_w,
+                    "height": img_v1_h,
+                    "region": {
+                        "kind": "image-region",
+                        "x": int(img_v1_w * 0.14),
+                        "y": int(img_v1_h * 0.16),
+                        "width": max(40, int(img_v1_w * 0.42)),
+                        "height": max(30, int(img_v1_h * 0.34)),
+                    },
+                },
+                "replies": [
+                    {
+                        "id": "rep_pic_seeded_1",
+                        "body": "Got it, I will adjust the card padding in v2.",
+                        "authorName": XIANXIAN["name"],
+                        "authorKind": "cat",
+                        "authorCatId": XIANXIAN["id"],
+                        "createdAt": t - 45_000,
+                    }
+                ],
+                "dispatch": {
+                    "state": "sent",
+                    "catId": XIANXIAN["id"],
+                    "threadId": "thread_demo_main",
+                    "messageId": "msg_demo_pic_seed",
+                    "at": t - 85_000,
+                },
+            }
+            # Both revisions share the same review ledger (just like real host `html-work` reviews).
+            self.work_annotations[(DEMO_PIC_WORK_REF, 1)] = [seeded_ann]
+            self.work_annotations[(DEMO_PIC_WORK_REF, 2)] = [seeded_ann]
+        return {"contentRef": DEMO_PIC_WORK_REF, "reviewId": review_id, "annotationId": "ann_pic_seeded_1"}
+
+    def seed_large_picture_annotations_work(self):
+        """Seeds an HTML work with a >3 MB real PNG (1400x1000 incompressible pixels) for large-image Send verification."""
+        t = now_ms()
+        large_png = demo_large_incompressible_png(1400, 1000)
+        large_b64 = base64.b64encode(large_png).decode("ascii")
+        html_large = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{{font-family:-apple-system,sans-serif;background:#FCF7F0;color:#141413;margin:0;padding:18px;line-height:1.6}}
+h1{{font-size:20px;margin:0 0 8px}}figure{{margin:14px 0;background:#FFFBF6;border:1px solid #E5DFD5;border-radius:12px;padding:10px}}
+figcaption{{font-size:13px;color:#5F5D57;margin-top:6px}}img{{display:block;width:100%;height:auto}}</style></head>
+<body>
+<h1>Large 3MB Picture Draft</h1>
+<p>High-entropy 1400x1000 PNG over 3 MB for end-to-end circle and Send verification.</p>
+<figure><img id="img-large-3mb" alt="Large 3MB Photo" width="1400" height="1000" src="data:image/png;base64,{large_b64}" /><figcaption>Large 3MB Photo</figcaption></figure>
+</body></html>"""
+        with self.lock:
+            self.works[DEMO_LARGE_PIC_WORK_REF] = {
+                "contentRef": DEMO_LARGE_PIC_WORK_REF,
+                "title": "Large 3MB Picture Draft",
+                "kind": "html",
+                "mime": "text/html",
+                "currentOwnerRevision": 1,
+                "revisions": [1],
+                "threadId": "thread_demo_main",
+                "threadTitle": "家里的大事",
+                "cat": XIANXIAN,
+                "updatedAt": t + 1_000,
+                "placed": True,
+                "contents": {
+                    1: ("text/html; charset=utf-8", html_large.encode("utf-8")),
+                },
+            }
+            self.work_annotations[(DEMO_LARGE_PIC_WORK_REF, 1)] = []
+        return {"contentRef": DEMO_LARGE_PIC_WORK_REF, "sourcePngBytes": len(large_png)}
 
     def seed_guest_letter(self, cid="thread_demo_main"):
         """Words from outside this home, as the gateway passes them on (all made up)."""
@@ -3291,6 +3498,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, STATE.seed_todo_fixtures(int(body.get("roundCards", 2))))
         if parts == ["dev", "cat-card-conversation"]:
             return self.send_json(200, STATE.seed_cat_card_conversation(body.get("conversationId", "thread_demo_main")))
+        if parts == ["dev", "picture-annotations"]:
+            return self.send_json(200, STATE.seed_picture_annotations_work())
+        if parts == ["dev", "picture-annotations-large"]:
+            return self.send_json(200, STATE.seed_large_picture_annotations_work())
         if parts == ["dev", "taste-write-failure"]:
             return self.send_json(200, STATE.seed_taste_write_failure_fixtures())
         if parts == ["dev", "todo-partial-mentions"]:
@@ -3514,6 +3725,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.stop(parts[2], body)
         if len(parts) == 4 and parts[:2] == ["v1", "works"] and parts[3] == "annotations":
             return self.create_work_annotation(parts[2], body)
+        if len(parts) == 6 and parts[:2] == ["v1", "works"] and parts[3] == "annotations" and parts[5] == "replies":
+            return self.reply_work_annotation(parts[2], parts[4], body)
         if len(parts) == 4 and parts[:2] == ["v1", "tasks"] and parts[3] == "accept":
             return self.accept_task(parts[2], body)
         if len(parts) == 4 and parts[:2] == ["v1", "tasks"] and parts[3] == "stop":
@@ -3612,6 +3825,8 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     return self.error(400, "bad_request", "Invalid Home setting")
                 return self.send_json(200, receipt)
+        if len(parts) == 5 and parts[:2] == ["v1", "works"] and parts[3] == "annotations":
+            return self.patch_work_annotation(parts[2], parts[4], body)
         if len(parts) == 3 and parts[:2] == ["v1", "conversations"]:
             return self.rename_conversation(parts[2], body)
         if len(parts) == 3 and parts[:2] == ["v1", "tasks"]:
@@ -3712,10 +3927,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json(200, {"group": info, "conversations": [STATE.conversations[m] for m in members]})
 
     def media(self, host_path):
-        # Like the gateway: host uploads by name (kept a day), work covers, and work media (never kept: a work can be withdrawn).
+        # Like the gateway: host uploads by name (kept a day), work covers, work media, and picture annotation snapshots.
         work = re.fullmatch(r"/api/content-publications/work%3A[0-9a-f]{64}/media/[1-9][0-9]*", host_path)
+        snapshot = re.fullmatch(r"/api/content-reviews/[A-Za-z0-9_-]+/snapshots/[0-9a-f]{64}", host_path)
         cover = host_path.startswith("/api/works/cover/image?")
-        if not work and not cover and not re.fullmatch(r"/uploads/[A-Za-z0-9._-]+", host_path):
+        if not work and not snapshot and not cover and not re.fullmatch(r"/uploads/[A-Za-z0-9._-]+", host_path):
             return self.error(400, "bad_media_path", "不是能取的图")
         with STATE.lock:
             found = STATE.media.get(host_path)
@@ -3729,7 +3945,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "private, no-store" if (work or cover) else "private, max-age=86400")
+        self.send_header("Cache-Control", "private, no-store" if (work or cover or snapshot) else "private, max-age=86400")
         self.end_headers()
         self.wfile.write(data)
 
@@ -3875,28 +4091,102 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _work_review_key(self, ref, rev):
+        if ref == DEMO_PIC_WORK_REF:
+            return (ref, 1)
+        return (ref, rev)
+
+    def _work_review_id(self, ref, rev):
+        if ref == DEMO_PIC_WORK_REF:
+            return "rev_demo_pic"
+        return f"rev_demo_{rev}"
+
+    def _work_author_info(self, ref):
+        w = STATE.works.get(ref)
+        if not w or not w.get("cat"):
+            return None
+        info = {"cat": copy.deepcopy(w["cat"])}
+        if w.get("threadId"):
+            info["thread"] = {"id": w["threadId"], "title": w.get("threadTitle")}
+        return info
+
     def get_work_annotations(self, ref, query):
         rev = int(query.get("revision") or 1)
+        key = self._work_review_key(ref, rev)
+        review_id = self._work_review_id(ref, rev)
         with STATE.lock:
-            anns = copy.deepcopy(STATE.work_annotations.get((ref, rev), []))
-        self.send_json(200, {"reviewId": f"rev_demo_{rev}" if anns else None, "revision": len(anns) if anns else None,
-                             "authorCatId": None, "annotations": anns})
+            anns = copy.deepcopy(STATE.work_annotations.get(key, []))
+            auth = self._work_author_info(ref)
+        out = {
+            "reviewId": review_id if anns else None,
+            "revision": len(anns) if anns else None,
+            "authorCatId": auth["cat"]["id"] if auth else None,
+            "annotations": anns,
+        }
+        if auth:
+            out["author"] = auth
+        self.send_json(200, out)
 
     def create_work_annotation(self, ref, body):
         rev = int(body.get("revision") or 1)
+        key = self._work_review_key(ref, rev)
+        review_id = self._work_review_id(ref, rev)
         note_body = (body.get("body") or "").strip()
-        quote_text = re.sub(r"\s+", " ", (body.get("quote") or "")).strip()
         op_id = (body.get("operationId") or "").strip() or None
-        if not note_body or not quote_text:
+        picture_in = body.get("picture")
+        quote_text = re.sub(r"\s+", " ", (body.get("quote") or "")).strip()
+        picture_out = None
+
+        if picture_in is not None:
+            if not note_body or not isinstance(picture_in, dict):
+                return self.error(400, "bad_request", "缺 picture 或 body")
+            pic_name = (picture_in.get("name") or "").strip()
+            snap_raw = (picture_in.get("snapshotData") or "").strip()
+            if snap_raw.startswith("data:"):
+                snap_raw = snap_raw.split(",", 1)[1] if "," in snap_raw else ""
+            try:
+                snap_bytes = base64.b64decode(snap_raw, validate=True)
+            except Exception:
+                return self.error(400, "bad_picture", "快照数据不对")
+            if not pic_name or not snap_bytes:
+                return self.error(400, "bad_picture", "缺图名或快照")
+            w, h = png_dimensions(snap_bytes)
+            snap_id = hashlib.sha256(snap_bytes).hexdigest()
+            snap_path = f"/api/content-reviews/{review_id}/snapshots/{snap_id}"
+            with STATE.lock:
+                STATE.media[snap_path] = ("image/png", snap_bytes)
+            picture_out = {
+                "name": pic_name,
+                "index": int(picture_in.get("index") or 0),
+                "tag": picture_in.get("tag") or "img",
+                "snapshotId": snap_id,
+                "snapshotSrc": media_src(snap_path),
+                "width": w,
+                "height": h,
+            }
+            if picture_in.get("fingerprint"):
+                picture_out["fingerprint"] = picture_in["fingerprint"]
+            if picture_in.get("region") is not None:
+                picture_out["region"] = picture_in["region"]
+            quote_text = f'Noted picture "{pic_name}" in this document.'
+        elif not note_body or not quote_text:
             return self.error(400, "bad_request", "缺 quote 或 body")
+
         with STATE.lock:
-            anns = STATE.work_annotations.setdefault((ref, rev), [])
+            anns = STATE.work_annotations.setdefault(key, [])
             if op_id:
                 existing = next((a for a in anns if a.get("operationId") == op_id), None)
                 if existing:
-                    if existing.get("body") == note_body and existing.get("quote") == quote_text:
+                    same_pic = (existing.get("picture") is None and picture_out is None) or (
+                        existing.get("picture") is not None
+                        and picture_out is not None
+                        and existing["picture"].get("name") == picture_out.get("name")
+                        and existing["picture"].get("index") == picture_out.get("index")
+                        and existing["picture"].get("region") == picture_out.get("region")
+                    )
+                    if existing.get("body") == note_body and existing.get("quote") == quote_text and same_pic:
                         all_anns = copy.deepcopy(anns)
-                        return self.send_json(200, {"reviewId": f"rev_demo_{rev}", "revision": len(all_anns),
+                        return self.send_json(200, {"reviewId": review_id, "revision": len(all_anns),
                                                     "annotation": copy.deepcopy(existing), "annotations": all_anns,
                                                     "replayed": True})
                     return self.error(409, "operation_reused", "同一提交编号对应的批注内容已变更")
@@ -3913,10 +4203,79 @@ class Handler(BaseHTTPRequestHandler):
                 "authorKind": "human",
                 "createdAt": now_ms(),
                 "resolved": False,
+                "replies": [],
             }
+            if picture_out is not None:
+                ann["picture"] = picture_out
             anns.append(ann)
             all_anns = copy.deepcopy(anns)
-        self.send_json(201, {"reviewId": f"rev_demo_{rev}", "revision": len(all_anns), "annotation": ann, "annotations": all_anns})
+        self.send_json(201, {"reviewId": review_id, "revision": len(all_anns), "annotation": ann, "annotations": all_anns})
+
+    def reply_work_annotation(self, ref, ann_id, body):
+        rev = int(body.get("revision") or 1)
+        key = self._work_review_key(ref, rev)
+        review_id = body.get("reviewId") or self._work_review_id(ref, rev)
+        reply_body = (body.get("body") or "").strip()
+        op_id = (body.get("operationId") or "").strip() or None
+        if not reply_body:
+            return self.error(400, "bad_request", "缺回复内容")
+        with STATE.lock:
+            anns = STATE.work_annotations.get(key, [])
+            target = next((a for a in anns if a["id"] == ann_id), None)
+            if not target:
+                return self.error(404, "not_found", "没有这条批注")
+            replies = target.setdefault("replies", [])
+            if op_id:
+                existing = next((r for r in replies if r.get("operationId") == op_id), None)
+                if existing:
+                    return self.send_json(200, {
+                        "reviewId": review_id,
+                        "revision": len(anns),
+                        "annotation": copy.deepcopy(target),
+                        "reply": copy.deepcopy(existing),
+                        "annotations": copy.deepcopy(anns),
+                        "replayed": True,
+                    })
+            reply = {
+                "id": (body.get("replyId") or f"rep_demo_{len(replies) + 1}_{now_ms()}"),
+                "operationId": op_id,
+                "body": reply_body,
+                "authorName": "我",
+                "authorKind": "human",
+                "createdAt": now_ms(),
+            }
+            replies.append(reply)
+            out = {
+                "reviewId": review_id,
+                "revision": len(anns),
+                "annotation": copy.deepcopy(target),
+                "reply": copy.deepcopy(reply),
+                "annotations": copy.deepcopy(anns),
+                "replayed": False,
+            }
+        self.send_json(201, out)
+
+    def patch_work_annotation(self, ref, ann_id, body):
+        rev = int(body.get("revision") or 1)
+        key = self._work_review_key(ref, rev)
+        review_id = body.get("reviewId") or self._work_review_id(ref, rev)
+        state = body.get("state")
+        if state not in ("open", "resolved"):
+            return self.error(400, "bad_request", "state 必须是 open 或 resolved")
+        with STATE.lock:
+            anns = STATE.work_annotations.get(key, [])
+            target = next((a for a in anns if a["id"] == ann_id), None)
+            if not target:
+                return self.error(404, "not_found", "没有这条批注")
+            target["resolved"] = (state == "resolved")
+            out = {
+                "reviewId": review_id,
+                "revision": len(anns),
+                "annotation": copy.deepcopy(target),
+                "annotations": copy.deepcopy(anns),
+                "replayed": False,
+            }
+        self.send_json(200, out)
 
     def rename_conversation(self, cid, body):
         title = (body.get("title") or "").strip()
@@ -4216,7 +4575,58 @@ class Handler(BaseHTTPRequestHandler):
             if len(q_text.encode("utf-16-le")) // 2 > 20000:
                 return self.error(400, "bad_quote", "引用超过 20000 字符上限")
             quote_obj = {"text": q_text, "sourceMessageId": quote_raw["messageId"]}
-        if not client_id or not (text or images or files or quote_obj):
+        notes_raw = body.get("notes")
+        resolved_notes = []
+        if notes_raw is not None:
+            if not isinstance(notes_raw, list) or not 1 <= len(notes_raw) <= 50:
+                return self.error(400, "bad_notes", "notes must be 1 to 50 items")
+            with STATE.lock:
+                for n in notes_raw:
+                    if not isinstance(n, dict) or not n.get("reviewId") or not n.get("annotationId"):
+                        return self.error(400, "bad_notes", "each note needs reviewId and annotationId")
+                    found_ref = None
+                    found_ann = None
+                    for (w_ref, _), ann_list in STATE.work_annotations.items():
+                        hit = next((a for a in ann_list if a["id"] == n["annotationId"]), None)
+                        if hit is not None:
+                            found_ref = w_ref
+                            found_ann = hit
+                            break
+                    if not found_ann:
+                        return self.error(404, "note_not_found", "No such annotation")
+                    work_info = STATE.works.get(found_ref, {})
+                    comment_text = (n.get("body") or "").strip()
+                    if not comment_text and n.get("replyId"):
+                        rep = next((r for r in found_ann.get("replies", []) if r["id"] == n["replyId"]), None)
+                        if rep:
+                            comment_text = rep.get("body", "")
+                    if not comment_text:
+                        comment_text = found_ann.get("body", "")
+                    note_item = {
+                        "reviewId": n["reviewId"],
+                        "annotationId": found_ann["id"],
+                        "annotationNumber": found_ann.get("index"),
+                        "contentRef": found_ref,
+                        "ownerRevision": found_ann.get("ownerRevision", 1),
+                        "title": work_info.get("title", "作品"),
+                        "quote": found_ann.get("quote", ""),
+                        "comment": comment_text,
+                    }
+                    if n.get("replyId"):
+                        note_item["replyId"] = n["replyId"]
+                    if found_ann.get("picture"):
+                        p = found_ann["picture"]
+                        note_item["picture"] = {
+                            "name": p["name"],
+                            "index": p["index"],
+                            "snapshotId": p["snapshotId"],
+                            "snapshotSrc": p["snapshotSrc"],
+                            "width": p["width"],
+                            "height": p["height"],
+                            **({"region": p["region"]} if p.get("region") is not None else {}),
+                        }
+                    resolved_notes.append((found_ann, n.get("catId"), note_item))
+        if not client_id or not (text or images or files or quote_obj or resolved_notes):
             return self.error(400, "bad_request", "缺 clientId 或 text")
         # Like the gateway: client ids compare and come back in lowercase.
         client_id = client_id.lower()
@@ -4283,7 +4693,29 @@ class Handler(BaseHTTPRequestHandler):
             blocks.append({"kind": "images", "items": items})
         if files:
             blocks.append({"kind": "files", "items": [{"name": n, "mimeType": t, "size": len(d)} for n, t, d in files]})
-        msg = message(cid, f"msg_demo_owner_{client_id[:8].lower()}", OWNER, text, now_ms(), blocks, quote=quote_obj, client_id=client_id)
+        fallback_text = text
+        if not fallback_text and resolved_notes:
+            fallback_text = "\n".join(
+                f"「{item['title']}」{item.get('comment') or item.get('quote') or ''}"
+                for _, _, item in resolved_notes
+            )
+        msg_id = f"msg_demo_owner_{client_id[:8].lower()}"
+        msg_at = now_ms()
+        msg = message(cid, msg_id, OWNER, fallback_text, msg_at, blocks, quote=quote_obj, client_id=client_id)
+        if resolved_notes:
+            msg["notes"] = [item for _, _, item in resolved_notes]
+            if not text:
+                msg["notesOnly"] = True
+            default_cat = (mentions[0] if mentions else None) or ((STATE.conversations[cid].get("cat") or {}).get("id")) or "opus55"
+            with STATE.lock:
+                for ann_ref, note_cat, _ in resolved_notes:
+                    ann_ref["dispatch"] = {
+                        "state": "sent",
+                        "catId": note_cat or default_cat,
+                        "threadId": cid,
+                        "messageId": msg_id,
+                        "at": msg_at,
+                    }
         cleared = None
         with STATE.lock:
             # Sent from the composer showing this draft: the draft is done (a draft typed since stays).

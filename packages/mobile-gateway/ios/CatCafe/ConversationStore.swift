@@ -47,6 +47,10 @@ struct PendingMessage: Codable, Hashable, Identifiable {
     var files: [OutgoingFile]? = nil
     /// Quoted message excerpt sent with it (host v1 `contextAttachments` quote).
     var quote: OutgoingQuote? = nil
+    /// Saved work annotations/replies attached to this message (`POST …/messages` `notes`).
+    var notes: [OutgoingNote]? = nil
+    /// Display snapshot of attached notes while pending or if returned to the composer on refusal.
+    var noteSnapshots: [DraftNote]? = nil
 
     var id: String { clientId }
 }
@@ -173,6 +177,8 @@ final class ConversationStore: TodoMentionReplySender {
     var draft: String { composerDraft.text }
     /// Optional quoted message excerpt waiting above the composer.
     var draftQuote: DraftQuote? { composerDraft.quote }
+    /// Held work annotations staged in the composer (`Add to message`), persisted across restarts.
+    var draftNotes: [DraftNote] { composerDraft.notes }
     /// The 「本对话」 cats of the `@` panel, as the desktop reads them: who is writing now, then who wrote in the loaded
     /// messages, newest first, each once.
     var inThreadCatIds: [String] {
@@ -201,6 +207,7 @@ final class ConversationStore: TodoMentionReplySender {
             || !pictures.isEmpty
             || !files.isEmpty
             || composerDraft.quote != nil
+            || !composerDraft.notes.isEmpty
     }
 
     @ObservationIgnored private weak var app: AppModel?
@@ -557,9 +564,9 @@ final class ConversationStore: TodoMentionReplySender {
             // retry below writes it. Taking only the words would let the next save write over the quote.
             let restored = ComposerDraft(restoring: copies.screenDraft)
             if restored.text != composerDraft.text { replacedDraft = nil }
-            let quoteChanged = restored.quote != composerDraft.quote
+            let metaChanged = restored.quote != composerDraft.quote || restored.notes != composerDraft.notes
             composerDraft = restored
-            if quoteChanged { refreshRouting(after: .zero) }
+            if metaChanged { refreshRouting(after: .zero) }
         }
         save { $0.retry() }
     }
@@ -662,6 +669,8 @@ final class ConversationStore: TodoMentionReplySender {
         let outgoingImages = pictures.map(\.image)
         let outgoingFiles = files.map(\.file)
         let outgoingQuote = composerDraft.quote?.outgoing
+        let stagedNotes = composerDraft.notes
+        let outgoingNotes = stagedNotes.map(\.outgoing)
         guard composerHasContent,
               pictures.count <= ComposerPicture.maxCount,
               files.count <= ComposerFile.maxCount,
@@ -669,7 +678,17 @@ final class ConversationStore: TodoMentionReplySender {
               routingSettled
         else { return false }
         var expectTo: [String]?
-        if case .ready(let preview)? = routing, routedText == text, !preview.targets.isEmpty {
+        var mentions: [String]?
+        let noteCats = Self.distinctCatIds(from: stagedNotes)
+        if !noteCats.isEmpty {
+            var targets = noteCats
+            if text.contains("@"), case .ready(let preview)? = routing, routedText == text {
+                for catId in preview.targets.map(\.catId) where !targets.contains(catId) {
+                    targets.append(catId)
+                }
+            }
+            mentions = targets
+        } else if case .ready(let preview)? = routing, routedText == text, !preview.targets.isEmpty {
             expectTo = preview.targets.map(\.catId)
         }
         guard !SendLimits.exactEncodedRequestExceedsLimit(
@@ -677,6 +696,7 @@ final class ConversationStore: TodoMentionReplySender {
             images: outgoingImages,
             files: outgoingFiles,
             quote: outgoingQuote,
+            notes: outgoingNotes.isEmpty ? nil : outgoingNotes,
             expectTo: expectTo
         ) else {
             toast = String(ui: "这条附件总大小超过单次发送上限（60 MB），先去掉部分附件再发")
@@ -684,7 +704,9 @@ final class ConversationStore: TodoMentionReplySender {
         }
         // Into the outbox (on disk) first, then out of the composer: never without a copy kept. When the outbox
         // cannot be written nothing is sent, and the composer keeps it all.
-        guard send(text, images: outgoingImages, files: outgoingFiles, quote: outgoingQuote, expectTo: expectTo)
+        guard send(text, images: outgoingImages, files: outgoingFiles, quote: outgoingQuote,
+                   notes: outgoingNotes, noteSnapshots: stagedNotes,
+                   expectTo: expectTo, mentions: mentions)
         else { return false }
         replacedDraft = nil
         composerDraft.sent()
@@ -696,6 +718,37 @@ final class ConversationStore: TodoMentionReplySender {
         // Pictures/files/quote alone leave the text as it was, so nothing else clears the line above an empty composer.
         refreshRouting(after: .zero)
         return true
+    }
+
+    /// Sends all currently staged work notes from the work viewer's bottom strip without disturbing typed composer text.
+    @discardableResult
+    func sendStagedNotes() -> Bool {
+        let staged = composerDraft.notes
+        guard !staged.isEmpty else { return false }
+        let noteCats = Self.distinctCatIds(from: staged)
+        guard send(
+            "",
+            notes: staged.map(\.outgoing),
+            noteSnapshots: staged,
+            mentions: noteCats.isEmpty ? nil : noteCats
+        ) else { return false }
+        composerDraft.clearNotes()
+        persistPendingDraft()
+        refreshRouting(after: .zero)
+        return true
+    }
+
+    private static func distinctCatIds(from notes: [DraftNote]) -> [String] {
+        var out: [String] = []
+        var seen = Set<String>()
+        for note in notes {
+            if let catId = note.catId?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !catId.isEmpty,
+               seen.insert(catId).inserted {
+                out.append(catId)
+            }
+        }
+        return out
     }
 
     /// Adopts follow-up draft text and attachments typed while a brand-new conversation was being created,
@@ -739,10 +792,11 @@ final class ConversationStore: TodoMentionReplySender {
     /// in the outbox or confirmed timeline, returns true idempotently without sending a second time.
     @discardableResult
     func send(_ raw: String, images: [OutgoingImage] = [], files: [OutgoingFile] = [], quote: OutgoingQuote? = nil,
+              notes: [OutgoingNote] = [], noteSnapshots: [DraftNote] = [],
               expectTo: [String]? = nil, replyTo: String? = nil, mentions: [String]? = nil,
               clientId explicitClientId: String? = nil) -> Bool {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty || !images.isEmpty || !files.isEmpty || quote != nil else { return false }
+        guard !text.isEmpty || !images.isEmpty || !files.isEmpty || quote != nil || !notes.isEmpty else { return false }
         // Lowercase, as the gateway returns client ids.
         let clientId = Timeline.normalizedClientId(explicitClientId ?? UUID().uuidString.lowercased())
         if pending.contains(where: { $0.clientId == clientId })
@@ -754,7 +808,9 @@ final class ConversationStore: TodoMentionReplySender {
                                      replyTo: replyTo, mentions: mentions, transmitted: false,
                                      images: images.isEmpty ? nil : images,
                                      files: files.isEmpty ? nil : files,
-                                     quote: quote)
+                                     quote: quote,
+                                     notes: notes.isEmpty ? nil : notes,
+                                     noteSnapshots: noteSnapshots.isEmpty ? nil : noteSnapshots)
         guard app != nil, copies?.add(toOutbox: pending + [message]) == true else {
             toast = String(ui: "手机存储写不进去，这条没发：原话还在输入框里。空出一些空间后再发")
             return false
@@ -798,11 +854,12 @@ final class ConversationStore: TodoMentionReplySender {
     /// When `returnToComposerOnRefusal` is false (e.g. To-do inline reply), an explicit refusal drops the outbox
     /// entry without touching this conversation's composer draft or toast, letting the caller keep its own draft.
     func sendAndAwait(_ raw: String, images: [OutgoingImage] = [], files: [OutgoingFile] = [], quote: OutgoingQuote? = nil,
+                      notes: [OutgoingNote] = [], noteSnapshots: [DraftNote] = [],
                       expectTo: [String]? = nil, replyTo: String? = nil, mentions: [String]? = nil,
                       whisperTo: [String]? = nil, clientId explicitClientId: String? = nil,
                       returnToComposerOnRefusal: Bool = false) async -> SendDeliveryOutcome {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty || !images.isEmpty || !files.isEmpty || quote != nil else {
+        guard !text.isEmpty || !images.isEmpty || !files.isEmpty || quote != nil || !notes.isEmpty else {
             return .refused("")
         }
         let clientId = Timeline.normalizedClientId(explicitClientId ?? UUID().uuidString.lowercased())
@@ -824,6 +881,8 @@ final class ConversationStore: TodoMentionReplySender {
                     pending[index].replyTo = replyTo
                     pending[index].mentions = mentions
                     pending[index].whisperTo = whisperTo
+                    pending[index].notes = notes.isEmpty ? nil : notes
+                    pending[index].noteSnapshots = noteSnapshots.isEmpty ? nil : noteSnapshots
                 } else {
                     persistOutbox()
                 }
@@ -836,7 +895,9 @@ final class ConversationStore: TodoMentionReplySender {
                                      replyTo: replyTo, mentions: mentions, whisperTo: whisperTo, transmitted: false,
                                      images: images.isEmpty ? nil : images,
                                      files: files.isEmpty ? nil : files,
-                                     quote: quote)
+                                     quote: quote,
+                                     notes: notes.isEmpty ? nil : notes,
+                                     noteSnapshots: noteSnapshots.isEmpty ? nil : noteSnapshots)
         guard app != nil, copies?.add(toOutbox: pending + [message]) == true else {
             let reason = String(ui: "手机存储写不进去，这条没发：原话还在输入框里。空出一些空间后再发")
             if returnToComposerOnRefusal {
@@ -908,6 +969,7 @@ final class ConversationStore: TodoMentionReplySender {
         do {
             let response = try await client.send(id, clientId: clientId, text: message.text, images: message.images,
                                                  files: message.files, quote: message.quote,
+                                                 notes: message.notes,
                                                  expectTo: message.expectTo,
                                                  replyTo: message.replyTo, mentions: message.mentions,
                                                  whisperTo: message.whisperTo, retry: retry)
@@ -1005,6 +1067,12 @@ final class ConversationStore: TodoMentionReplySender {
             composerDraft.setQuote(DraftQuote(messageId: returnedQuote.messageId, text: returnedQuote.text, senderCatId: returnedQuote.senderCatId, range: returnedQuote.range))
             persistPendingDraft()
         }
+        if let returnedNotes = message.noteSnapshots, !returnedNotes.isEmpty {
+            for note in returnedNotes {
+                composerDraft.upsertNote(note)
+            }
+            persistPendingDraft()
+        }
         if message.text.isEmpty {
             refreshRouting(after: .zero)
         } else {
@@ -1021,6 +1089,31 @@ final class ConversationStore: TodoMentionReplySender {
     /// Attaches or clears a quoted excerpt above the composer (persisted locally alongside the draft).
     func setQuote(_ quote: DraftQuote?) {
         composerDraft.setQuote(quote)
+        persistPendingDraft()
+        refreshRouting(after: .zero)
+    }
+
+    /// Stages or updates a saved work annotation in the composer (`Add to message`), persisted across restarts.
+    func stageNote(_ note: DraftNote) {
+        composerDraft.upsertNote(note)
+        persistPendingDraft()
+        refreshRouting(after: .zero)
+    }
+
+    /// Removes one held work annotation chip from the composer without deleting the ledger annotation on the host.
+    func removeDraftNote(id: String) {
+        composerDraft.removeNote(id: id)
+        persistPendingDraft()
+        refreshRouting(after: .zero)
+    }
+
+    /// Removes any held chips matching `annotationId` (e.g. after sending that held note straight from the Note Paper).
+    func removeDraftNotes(annotationId: String) {
+        let matching = composerDraft.notes.filter { $0.annotationId == annotationId }
+        guard !matching.isEmpty else { return }
+        for item in matching {
+            composerDraft.removeNote(id: item.id)
+        }
         persistPendingDraft()
         refreshRouting(after: .zero)
     }

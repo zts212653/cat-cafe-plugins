@@ -25,8 +25,7 @@ export const MAX_INK_POINTS = 600;
 
 const PICTURE_TAGS: ReadonlySet<string> = new Set(['img', 'svg', 'canvas', 'video']);
 const SNAPSHOT_ID = /^[a-f0-9]{64}$/;
-const PNG_DATA_URL_PREFIX = /^data:image\/png;base64,/i;
-const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+const PNG_DATA_URL_PREFIX = 'data:image/png;base64,';
 const PNG_MAGIC = Buffer.from('89504e470d0a1a0a', 'hex');
 
 export interface UpstreamReviewActor {
@@ -258,14 +257,21 @@ export function parsePictureSubmission(raw: unknown): ParsedPictureSubmission {
   if (!trimmedData || trimmedData.length > MAX_PICTURE_SNAPSHOT_BASE64) {
     throw bad('picture.snapshotData is empty or exceeds the 10 MB snapshot limit');
   }
-  if (trimmedData.startsWith('data:') && !PNG_DATA_URL_PREFIX.test(trimmedData)) {
-    throw bad('picture.snapshotData data URL must be image/png');
+  let rawBase64 = trimmedData;
+  if (trimmedData.slice(0, 5).toLowerCase() === 'data:') {
+    if (trimmedData.slice(0, PNG_DATA_URL_PREFIX.length).toLowerCase() !== PNG_DATA_URL_PREFIX) {
+      throw bad('picture.snapshotData data URL must be image/png');
+    }
+    rawBase64 = trimmedData.slice(PNG_DATA_URL_PREFIX.length);
   }
-  const rawBase64 = trimmedData.replace(PNG_DATA_URL_PREFIX, '').replace(/\s+/g, '');
-  if (!rawBase64 || rawBase64.length % 4 !== 0 || !BASE64.test(rawBase64)) {
+  // Never match a regex across the whole base64 payload: under V8 unoptimized RegExp mode multi-MB scans can blow the stack.
+  if (!rawBase64 || rawBase64.length % 4 !== 0) {
     throw bad('picture.snapshotData must be valid base64');
   }
   const bytes = Buffer.from(rawBase64, 'base64');
+  if (bytes.toString('base64') !== rawBase64) {
+    throw bad('picture.snapshotData must be valid base64');
+  }
   if (bytes.length === 0 || bytes.length > MAX_PICTURE_SNAPSHOT_BYTES) {
     throw bad('picture snapshot must be 1 byte to 10 MB');
   }

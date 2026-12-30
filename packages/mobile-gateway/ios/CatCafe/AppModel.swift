@@ -28,6 +28,10 @@ struct PresentedWork: Identifiable, Hashable {
     var threadId: String?
     var threadTitle: String?
     var cat: CatRef?
+    /// Optional annotation id to focus immediately on open (jumping back from chat note cards or held chips).
+    var focusAnnotationId: String? = nil
+    /// Nonce bumped when re-focusing an annotation on an already-open work.
+    var focusToken: UUID = UUID()
 
     var id: String { "\(contentRef)#\(ownerRevision)" }
 }
@@ -935,6 +939,33 @@ final class AppModel {
             threadId: threadId,
             threadTitle: threadTitle,
             cat: cat
+        )
+    }
+
+    /// Jumps from a chat note card or held composer chip directly back to that work revision and circled spot.
+    func openWork(
+        contentRef: String,
+        ownerRevision: Int,
+        title: String,
+        focusAnnotationId: String,
+        threadId: String?,
+        threadTitle: String?,
+        cat: CatRef?
+    ) {
+        drawerOpen = false
+        workChatConversationId = nil
+        presentedWork = PresentedWork(
+            contentRef: contentRef,
+            ownerRevision: max(1, ownerRevision),
+            title: title,
+            kind: .html,
+            mime: "text/html",
+            coverSrc: nil,
+            threadId: threadId,
+            threadTitle: threadTitle,
+            cat: cat,
+            focusAnnotationId: focusAnnotationId,
+            focusToken: UUID()
         )
     }
 

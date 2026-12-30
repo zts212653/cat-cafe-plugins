@@ -288,6 +288,48 @@ public enum MobileOnlyCopy {
             reason: "The desktop is where the background is first chosen; the phone shows its picture or one of its own.",
             en: "Same as desktop"
         ),
+        MobileCopyEntry(
+            key: "mobile.picture.touchHint",
+            platform: .ios,
+            scene: "Picture viewer first-time hint when Select or Brush is chosen on touch screen",
+            reason: "One-finger circling vs two-finger pan/zoom is specific to the touch picture viewer on iPhone.",
+            en: "One finger circles, two fingers move"
+        ),
+        MobileCopyEntry(
+            key: "mobile.picture.writeSpot",
+            platform: .ios,
+            scene: "Placeholder in the mobile note paper when commenting on a circled spot of a picture",
+            reason: "Guides commenting on a picture region on phone without desktop's passage-only wording.",
+            en: "Write what you think of this spot…"
+        ),
+        MobileCopyEntry(
+            key: "mobile.picture.writeWhole",
+            platform: .ios,
+            scene: "Placeholder in the mobile note paper when commenting on an entire picture",
+            reason: "Guides commenting on a whole picture on phone.",
+            en: "Write what you think of this picture…"
+        ),
+        MobileCopyEntry(
+            key: "mobile.picture.quoteToChat",
+            platform: .ios,
+            scene: "Native iOS WebView selection edit menu item beside Comment",
+            reason: "iOS WKWebView edit menu shows Comment and Quote to chat.",
+            en: "Quote to chat"
+        ),
+        MobileCopyEntry(
+            key: "mobile.picture.allComments",
+            platform: .ios,
+            scene: "Header title for the mobile work annotations sheet showing total comment count",
+            reason: "Mobile displays the work's comment list in a bottom sheet.",
+            en: "All comments (%d)"
+        ),
+        MobileCopyEntry(
+            key: "mobile.picture.openVersion",
+            platform: .ios,
+            scene: "Button on a cross-version picture note to switch back to the version where it was written",
+            reason: "Mobile switches work revisions directly from the note paper when a picture changed.",
+            en: "Open version %d"
+        ),
     ]
 
     public static let entriesByKey: [String: MobileCopyEntry] = Dictionary(

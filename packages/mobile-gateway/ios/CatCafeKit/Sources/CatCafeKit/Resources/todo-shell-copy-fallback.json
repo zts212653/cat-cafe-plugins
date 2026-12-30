@@ -360,6 +360,17 @@
         "value": "You"
       }
     },
+    "artifactReviewCopy.canvas.undo": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "撤销"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Undo"
+      }
+    },
     "backgroundCopy.back": {
       "parameters": [],
       "zh": {
@@ -12060,6 +12071,728 @@
         "value": "Waiting for live update"
       }
     },
+    "htmlWorkAnnotationsCopy.addAllToInput": {
+      "parameters": [
+        "count"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "添加 "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " 条批注到消息"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Add "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " comments to message"
+          }
+        ]
+      }
+    },
+    "htmlWorkAnnotationsCopy.addToInput": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "添加到消息"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Add to message"
+      }
+    },
+    "htmlWorkAnnotationsCopy.annotate": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "批注"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Comment"
+      }
+    },
+    "htmlWorkAnnotationsCopy.annotateMode": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "批注"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Comment"
+      }
+    },
+    "htmlWorkAnnotationsCopy.annotateModeHint": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "批注模式 — 点选整块或拖选文字，不会误触页面按钮（C）"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Comment mode — click a block or drag text to comment without triggering buttons (C)"
+      }
+    },
+    "htmlWorkAnnotationsCopy.browse": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "浏览"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Browse"
+      }
+    },
+    "htmlWorkAnnotationsCopy.browseHint": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "浏览模式 — 正常点击和交互（Esc）"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Browse mode — interact with the page normally (Esc)"
+      }
+    },
+    "htmlWorkAnnotationsCopy.cancel": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "取消"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Cancel"
+      }
+    },
+    "htmlWorkAnnotationsCopy.changed": {
+      "parameters": [
+        "version"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "原句已改 · 留在第 "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " 版"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Text changed · stays on version "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      }
+    },
+    "htmlWorkAnnotationsCopy.close": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "收起批注"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Hide comments"
+      }
+    },
+    "htmlWorkAnnotationsCopy.comment": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "批注"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Comment"
+      }
+    },
+    "htmlWorkAnnotationsCopy.conflict": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "批注刚在别处更新过，已重新读取，请再存一次。"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Comments were just updated elsewhere and have been reloaded. Please save again."
+      }
+    },
+    "htmlWorkAnnotationsCopy.followed": {
+      "parameters": [
+        "version"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "写在第 "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " 版 · 原句还在"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Written on version "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " · still here"
+          }
+        ]
+      }
+    },
+    "htmlWorkAnnotationsCopy.here": {
+      "parameters": [
+        "version"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "第 "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " 版"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Version "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      }
+    },
+    "htmlWorkAnnotationsCopy.inInput": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "还没发 · 跟下一次发送一起走"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Not sent yet · goes with your next send"
+      }
+    },
+    "htmlWorkAnnotationsCopy.later": {
+      "parameters": [
+        "version"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "写在第 "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " 版"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Written on version "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      }
+    },
+    "htmlWorkAnnotationsCopy.missingHere": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "这一版里没找到原句"
+      },
+      "en": {
+        "op": "literal",
+        "value": "The quoted text is not on this version"
+      }
+    },
+    "htmlWorkAnnotationsCopy.modeGroup": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "操作模式"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Interaction mode"
+      }
+    },
+    "htmlWorkAnnotationsCopy.notSent": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "没发出去"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Not sent"
+      }
+    },
+    "htmlWorkAnnotationsCopy.onlyHere": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "只留在作品上"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Only on the work"
+      }
+    },
+    "htmlWorkAnnotationsCopy.panel": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "这份作品的批注"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Comments on this work"
+      }
+    },
+    "htmlWorkAnnotationsCopy.placeholder": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "想让这里怎么改，或者想留一句什么…"
+      },
+      "en": {
+        "op": "literal",
+        "value": "What should change here, or what you want to note…"
+      }
+    },
+    "htmlWorkAnnotationsCopy.readFailed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "批注暂时读不到，稍后会再试。"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Comments cannot be read right now. Trying again shortly."
+      }
+    },
+    "htmlWorkAnnotationsCopy.replied": {
+      "parameters": [
+        "name"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " 已回复"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " replied"
+          }
+        ]
+      }
+    },
+    "htmlWorkAnnotationsCopy.resolved": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "已解决"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Resolved"
+      }
+    },
+    "htmlWorkAnnotationsCopy.save": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "添加到消息"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Add to message"
+      }
+    },
+    "htmlWorkAnnotationsCopy.saving": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "正在存…"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Saving…"
+      }
+    },
+    "htmlWorkAnnotationsCopy.selected": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "选中的文字"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Selected text"
+      }
+    },
+    "htmlWorkAnnotationsCopy.toggle": {
+      "parameters": [
+        "count"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " 条批注"
+          }
+        ]
+      },
+      "en": {
+        "op": "if",
+        "test": {
+          "op": "binary",
+          "kind": "===",
+          "left": {
+            "op": "arg",
+            "index": 0
+          },
+          "right": {
+            "op": "literal",
+            "value": 1
+          }
+        },
+        "yes": {
+          "op": "literal",
+          "value": "1 comment"
+        },
+        "no": {
+          "op": "concat",
+          "args": [
+            {
+              "op": "literal",
+              "value": ""
+            },
+            {
+              "op": "arg",
+              "index": 0
+            },
+            {
+              "op": "literal",
+              "value": " comments"
+            }
+          ]
+        }
+      }
+    },
+    "htmlWorkAnnotationsCopy.tooLong": {
+      "parameters": [
+        "max"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "选得太长了，一条批注最多对着 "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " 个字。"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "That selection is too long. A comment can point at up to "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " characters."
+          }
+        ]
+      }
+    },
+    "htmlWorkAnnotationsCopy.waiting": {
+      "parameters": [
+        "name"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "已发给 "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " · 等回复"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Sent to "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " · waiting for a reply"
+          }
+        ]
+      }
+    },
+    "htmlWorkAnnotationsCopy.writeFailed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "没存上，写的字还在，可以再存一次。"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Not saved. Your words are still here; save again."
+      }
+    },
+    "htmlWorkPictureCopy.brush": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "Brush"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Brush"
+      }
+    },
+    "htmlWorkPictureCopy.captureFailed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "This picture cannot be captured for commenting."
+      },
+      "en": {
+        "op": "literal",
+        "value": "This picture cannot be captured for commenting."
+      }
+    },
+    "htmlWorkPictureCopy.closeEnlarge": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "Close enlarged picture"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Close enlarged picture"
+      }
+    },
+    "htmlWorkPictureCopy.enlarge": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "Enlarge"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Enlarge"
+      }
+    },
+    "htmlWorkPictureCopy.pictureChanged": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "Picture changed"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Picture changed"
+      }
+    },
+    "htmlWorkPictureCopy.select": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "Select"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Select"
+      }
+    },
+    "htmlWorkPictureCopy.toolbarLabel": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "Picture annotation tools"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Picture annotation tools"
+      }
+    },
+    "htmlWorkPictureCopy.touchHint": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "Pinch to zoom, drag to circle"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Pinch to zoom, drag to circle"
+      }
+    },
+    "htmlWorkPictureCopy.wholePicture": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "Whole picture"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Whole picture"
+      }
+    },
     "humanDispositionCopy.cancel": {
       "parameters": [],
       "zh": {
@@ -21995,6 +22728,542 @@
         "value": "Yesterday"
       }
     },
+    "noteDestinationCopy.at": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "在"
+      },
+      "en": {
+        "op": "literal",
+        "value": "in"
+      }
+    },
+    "noteDestinationCopy.back": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "返回"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Back"
+      }
+    },
+    "noteDestinationCopy.cat": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "猫"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Cat"
+      }
+    },
+    "noteDestinationCopy.conversationDefault": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "对话默认"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Conversation default"
+      }
+    },
+    "noteDestinationCopy.findFailed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "没能找全，改一下字再试"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Could not search them all. Change a letter to try again."
+      }
+    },
+    "noteDestinationCopy.findThread": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "按名字找对话"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Find a conversation by name"
+      }
+    },
+    "noteDestinationCopy.finding": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "正在找…"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Searching…"
+      }
+    },
+    "noteDestinationCopy.goesTo": {
+      "parameters": [
+        "name",
+        "thread"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "发给 "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": "，在「"
+          },
+          {
+            "op": "arg",
+            "index": 1
+          },
+          {
+            "op": "literal",
+            "value": "」"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Send to "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " in “"
+          },
+          {
+            "op": "arg",
+            "index": 1
+          },
+          {
+            "op": "literal",
+            "value": "”"
+          }
+        ]
+      }
+    },
+    "noteDestinationCopy.headedFor": {
+      "parameters": [
+        "thread"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "发往「"
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": "」"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "For “"
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": "”"
+          }
+        ]
+      }
+    },
+    "noteDestinationCopy.here": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "你现在这条"
+      },
+      "en": {
+        "op": "literal",
+        "value": "this one"
+      }
+    },
+    "noteDestinationCopy.inThread": {
+      "parameters": [
+        "thread"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "在「"
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": "」"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "in “"
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": "”"
+          }
+        ]
+      }
+    },
+    "noteDestinationCopy.madeHere": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "做这一版的对话"
+      },
+      "en": {
+        "op": "literal",
+        "value": "where it was made"
+      }
+    },
+    "noteDestinationCopy.madeThis": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "做这一版的"
+      },
+      "en": {
+        "op": "literal",
+        "value": "made this version"
+      }
+    },
+    "noteDestinationCopy.nextCat": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "，"
+      },
+      "en": {
+        "op": "literal",
+        "value": ","
+      }
+    },
+    "noteDestinationCopy.noThread": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "没有叫这个名字的对话"
+      },
+      "en": {
+        "op": "literal",
+        "value": "No conversation with this name"
+      }
+    },
+    "noteDestinationCopy.notSent": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "批注没有发出去"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Comments not sent"
+      }
+    },
+    "noteDestinationCopy.notSentBody": {
+      "parameters": [
+        "thread"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "发往「"
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": "」的批注还在输入框里，可以再发一次。"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "The comments for “"
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": "” are still in the input. You can send them again."
+          }
+        ]
+      }
+    },
+    "noteDestinationCopy.otherThread": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "选别的对话"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Choose another conversation"
+      }
+    },
+    "noteDestinationCopy.pictureNeedsWords.message": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "批注要发去别的对话，图片留在这条。给图片配一句话，或者先把它拿掉，再发。"
+      },
+      "en": {
+        "op": "literal",
+        "value": "The comments go to another conversation and the picture stays in this one. Add a few words to it, or take it out, then send."
+      }
+    },
+    "noteDestinationCopy.pictureNeedsWords.title": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "图片还没配字"
+      },
+      "en": {
+        "op": "literal",
+        "value": "The picture has no words yet"
+      }
+    },
+    "noteDestinationCopy.putBack": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "放回输入框"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Put back in the input"
+      }
+    },
+    "noteDestinationCopy.recipient": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "批注发给谁"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Who this comment is for"
+      }
+    },
+    "noteDestinationCopy.saysElse.message": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "输入框里这处批注已经有新的写法。先把它发出去或拿掉，再放回这条。"
+      },
+      "en": {
+        "op": "literal",
+        "value": "The input already has newer words for this place. Send them or take them out first."
+      }
+    },
+    "noteDestinationCopy.saysElse.title": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "先不放回"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Not put back yet"
+      }
+    },
+    "noteDestinationCopy.sendAgain": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "重新发送"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Send again"
+      }
+    },
+    "noteDestinationCopy.sentCount": {
+      "parameters": [
+        "count"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " 条批注已发给"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " "
+          },
+          {
+            "op": "if",
+            "test": {
+              "op": "binary",
+              "kind": "===",
+              "left": {
+                "op": "arg",
+                "index": 0
+              },
+              "right": {
+                "op": "literal",
+                "value": 1
+              }
+            },
+            "yes": {
+              "op": "literal",
+              "value": "comment"
+            },
+            "no": {
+              "op": "literal",
+              "value": "comments"
+            }
+          },
+          {
+            "op": "literal",
+            "value": " sent to"
+          }
+        ]
+      }
+    },
+    "noteDestinationCopy.sentThis": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "发来这份的"
+      },
+      "en": {
+        "op": "literal",
+        "value": "sent this"
+      }
+    },
+    "noteDestinationCopy.sentTo": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "发给"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Sent to"
+      }
+    },
+    "noteDestinationCopy.thread": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "对话"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Conversation"
+      }
+    },
+    "noteDestinationCopy.to": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "发给"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Send to"
+      }
+    },
+    "noteDestinationCopy.unconfirmed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "还不确定是否发出"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Delivery is unconfirmed"
+      }
+    },
+    "noteDestinationCopy.waitsBelow": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "它在这条对话的最下面，可以从那里接着处理。"
+      },
+      "en": {
+        "op": "literal",
+        "value": "They are at the end of this conversation. Decide there what to do with them."
+      }
+    },
     "originalApprovalCopy.after": {
       "parameters": [],
       "zh": {
@@ -30592,6 +31861,574 @@
       "en": {
         "op": "literal",
         "value": "Result unknown"
+      }
+    },
+    "workNotePaperCopy.answeredInChat": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "在聊天里回了"
+      },
+      "en": {
+        "op": "literal",
+        "value": "answered in chat"
+      }
+    },
+    "workNotePaperCopy.checkDelivery": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "检查状态"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Check delivery"
+      }
+    },
+    "workNotePaperCopy.close": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "收起批注"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Close comment"
+      }
+    },
+    "workNotePaperCopy.commentUnit": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "第"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Comment"
+      }
+    },
+    "workNotePaperCopy.draftFailed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "草稿没存上，先别关。"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Draft could not be saved. Keep this open."
+      }
+    },
+    "workNotePaperCopy.edit": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "编辑"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Edit"
+      }
+    },
+    "workNotePaperCopy.failed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "没有发出去，写的字还在。"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Not sent. Your words are still here."
+      }
+    },
+    "workNotePaperCopy.goToChat": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "去聊天看 ›"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Go to chat ›"
+      }
+    },
+    "workNotePaperCopy.notInVersion": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "不在此版本"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Not in this version"
+      }
+    },
+    "workNotePaperCopy.note": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "批注"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Comment"
+      }
+    },
+    "workNotePaperCopy.number": {
+      "parameters": [
+        "n"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": "处"
+          }
+        ]
+      },
+      "en": {
+        "op": "call",
+        "name": "String",
+        "args": [
+          {
+            "op": "arg",
+            "index": 0
+          }
+        ]
+      }
+    },
+    "workNotePaperCopy.pending": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "待发送"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Pending"
+      }
+    },
+    "workNotePaperCopy.place": {
+      "parameters": [
+        "n"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "第 "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " 处"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Comment "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      }
+    },
+    "workNotePaperCopy.placeholder": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "在这里接着说…"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Reply here…"
+      }
+    },
+    "workNotePaperCopy.referenceWork": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "引用整件作品"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Quote entire work"
+      }
+    },
+    "workNotePaperCopy.reopen": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "重新打开"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Reopen"
+      }
+    },
+    "workNotePaperCopy.replaced": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "已由批注中的新发送替代"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Replaced by the updated comment send"
+      }
+    },
+    "workNotePaperCopy.resolve": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "解决"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Resolve"
+      }
+    },
+    "workNotePaperCopy.resolved": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "已解决"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Resolved"
+      }
+    },
+    "workNotePaperCopy.resolvedBy": {
+      "parameters": [
+        "name"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " 已解决"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Resolved by "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      }
+    },
+    "workNotePaperCopy.resolvedCount": {
+      "parameters": [
+        "n"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "已解决（"
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": "）"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Resolved ("
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ")"
+          }
+        ]
+      }
+    },
+    "workNotePaperCopy.seeChat": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "看对话 ›"
+      },
+      "en": {
+        "op": "literal",
+        "value": "View chat"
+      }
+    },
+    "workNotePaperCopy.seeNote": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "在批注底下看 ↗"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Back to comment ↗"
+      }
+    },
+    "workNotePaperCopy.send": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "发送"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Send"
+      }
+    },
+    "workNotePaperCopy.sendPlaces": {
+      "parameters": [
+        "n"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "发送 "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " 条批注"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Send "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " "
+          },
+          {
+            "op": "if",
+            "test": {
+              "op": "binary",
+              "kind": "===",
+              "left": {
+                "op": "arg",
+                "index": 0
+              },
+              "right": {
+                "op": "literal",
+                "value": 1
+              }
+            },
+            "yes": {
+              "op": "literal",
+              "value": "comment"
+            },
+            "no": {
+              "op": "literal",
+              "value": "comments"
+            }
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      }
+    },
+    "workNotePaperCopy.sending": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "正在发送…"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Sending…"
+      }
+    },
+    "workNotePaperCopy.source": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "原文"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Original text"
+      }
+    },
+    "workNotePaperCopy.stage": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "添加到消息"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Add to message"
+      }
+    },
+    "workNotePaperCopy.textChanged": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "原句已改"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Original text changed"
+      }
+    },
+    "workNotePaperCopy.unavailable": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "作品暂时打不开"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Work is unavailable"
+      }
+    },
+    "workNotePaperCopy.uncertain": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "还不确定是否发出，先核对这次发送。"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Delivery is unconfirmed. Check this send before trying again."
+      }
+    },
+    "workNotePaperCopy.workName": {
+      "parameters": [
+        "title",
+        "version"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "《"
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": "》第 "
+          },
+          {
+            "op": "arg",
+            "index": 1
+          },
+          {
+            "op": "literal",
+            "value": " 版"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " v"
+          },
+          {
+            "op": "arg",
+            "index": 1
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      }
+    },
+    "workNotePaperCopy.write": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "写下你对这段的想法…"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Write what you think of this passage…"
       }
     },
     "worksPanelCopy.allAuthors": {
