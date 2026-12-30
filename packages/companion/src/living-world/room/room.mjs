@@ -682,9 +682,10 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
   }
   /** up he goes, whatever he was at */
   function lift(c, x, y) {
+    setDown(); // the one you have just let go of, if he is still on his way
     const pre = { frame: c.frame, x: c.x, y: c.y, rect: c.rect() };
     if (c.guest ? !c.lift() : c.fly || c.home) return;
-    R.held.lift(c, x, y, pre);
+    R.held.lift(c, x, y, pre, { x: grab.x0, y: grab.y0 });
     R.over = null;
     if (c.guest) return;
     const fallClip = pickJumpClip(c.C, false);
@@ -695,11 +696,24 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
     c.show('hub-SS', 0);
     c.life = c.mind.life(0);
   }
-  /** and down again, where you let go of him */
+  const TUCK = 0.45; // of R.S: he draws his hanging feet up so far onto a board
+  const inHand = () => !!R.held.cat && !R.held.loose;
+  /** the board that catches the cat you carry: his own, if you never took him off it, else the highest one under his feet */
+  function catching() {
+    const c = R.held.cat,
+      { x, y } = R.held.feet;
+    if (c.guest) return null;
+    const taken = R.taken(c),
+      L = R.shelves.filter(q => !q.hand && !q.leaving && !taken.includes(q));
+    if (L.includes(R.held.back)) return R.held.back;
+    return L.filter(q => Math.abs(q.x - x) < q.w / 2 + 0.2 * R.S && q.y >= y - TUCK * R.S).sort((a, b) => a.y - b.y)[0] ?? null;
+  }
+  /** and down again, where he is now */
   function setDown() {
-    const at = R.held.drop();
-    if (!at) return;
-    const { c, was } = at;
+    if (!R.held.cat) return;
+    const { cat: c, feet: at, was } = R.held,
+      s = catching();
+    R.held.drop();
     if (c.guest) {
       const x = clamp(at.x, R.L, R.R);
       c.setDown(x, at.y);
@@ -707,15 +721,11 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
       return onSave();
     }
     const m = c.mind,
-      taken = R.taken(c),
-      s = R.shelves
-        .filter(q => !q.hand && !q.leaving && !taken.includes(q) && Math.abs(q.x - at.x) < q.w / 2 + 0.2 * R.S && q.y >= at.y - 0.45 * R.S)
-        .sort((a, b) => a.y - b.y)[0],
       want = { x: clamp(at.x, m.L, m.R), y: R.T + 0.5 * (R.B - R.T) },
       near = m.place(want.x, want.y),
       to = s ? { x: m.perch(s), y: s.y } : near && Math.abs(near.x - want.x) < 1.2 * R.S ? near : want;
-    Object.assign(c, { x: at.x, y: Math.min(at.y, to.y), air: 0 });
-    R.held.free(was, to.x, s ?? null);
+    Object.assign(c, { x: at.x, y: Math.min(at.y, s ? s.y - 0.09 * R.S : to.y), air: 0 });
+    R.held.free(was, to.x, s);
     if (R.still) return Object.assign(c, { x: clamp(at.x, R.L, R.R), y: want.y });
     c.next = { name: 'drop', go: () => m.dropped(to.x, to.y, s), jolt: true };
   }
@@ -740,7 +750,7 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
       else if (R.basket.open) R.basket.open = R.t + 6000;
       return o ? (o.kind || o.pick ? 'grab' : 'pointer') : '';
     }
-    if (R.held.cat) {
+    if (inHand()) {
       R.held.move(x, y);
       return 'grabbing';
     }
@@ -750,7 +760,7 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
     if (o?.kind === 'lost') return 'pointer';
     if (o && !o.kind && !o.pick) {
       lift(o, x, y);
-      return R.held.cat ? 'grabbing' : '';
+      return inHand() ? 'grabbing' : '';
     }
     if (o?.pick === 'home' || o?.pick === 'tidy' || o?.pick === 'none') return 'pointer';
     if (o?.pick === 'dot' || o?.pick === 'can') return 'pointer';
@@ -799,8 +809,9 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
   function pointerUp() {
     const Q = grab;
     grab = null;
-    if (R.held.cat) {
-      setDown();
+    if (inHand()) {
+      if (R.still) setDown();
+      else R.held.letGo();
       return 'carried';
     }
     if (!Q || !Q.o || Q.o.guest) return null;
@@ -1012,13 +1023,17 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
   // ---------------------------------------------------------------- time
   function step(dt) {
     R.t += dt;
-    if (grab?.o && !R.held.cat && !grab.moved && !grab.o.kind && !grab.o.pick && R.t - grab.t > LONG) lift(grab.o, R.ptr.x, R.ptr.y);
+    if (grab?.o && !inHand() && !grab.moved && !grab.o.kind && !grab.o.pick && R.t - grab.t > LONG) lift(grab.o, R.ptr.x, R.ptr.y);
     R.held.step(dt);
     if (R.held.cat && !R.held.cat.guest) {
       const c = R.held.cat,
         r = R.held.rect;
       Object.assign(c, { x: r.x + r.w / 2, y: R.T + 0.5 * R.lane });
       c.air = Math.max(0, c.y - r.y - r.h); // for the shadow under him
+    }
+    if (R.held.loose) {
+      const s = catching();
+      if (R.held.settled(dt, s ? s.y + TUCK * R.S : undefined)) setDown();
     }
     R.mail.step(dt);
     if (R.dot) {
@@ -1208,7 +1223,7 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
         py = R.ptr.y >= 0 ? R.ptr.y : (grab?.y ?? -1e4);
       if (w?.ptr) L.push({ x: w.ptr.x - 40, y: w.ptr.y - 40, w: 80, h: 80 });
       else if (grab?.o?.kind) L.push({ x: px - 40, y: py - 40, w: 80, h: 80 });
-      if (R.held.cat) L.push({ x: px - 40, y: py - 40, w: 80, h: 80 });
+      if (inHand()) L.push({ x: px - 40, y: py - 40, w: 80, h: 80 });
       return L.filter(Boolean)
         .map(win)
         .filter(Boolean)
@@ -1222,7 +1237,7 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
       if (w.ptr) L.unshift({ x: w.ptr.x - 40, y: w.ptr.y - 40, w: 80, h: 80 });
       else L.push(feather());
     } else if (grab?.o?.kind) L.unshift({ x: R.ptr.x - 40, y: R.ptr.y - 40, w: 80, h: 80 });
-    if (R.held.cat) L.unshift({ x: R.ptr.x - 40, y: R.ptr.y - 40, w: 80, h: 80 });
+    if (inHand()) L.unshift({ x: R.ptr.x - 40, y: R.ptr.y - 40, w: 80, h: 80 });
     L.push(...R.mail.rects());
     for (const f of R.fish) if (!f.held) L.push(fishRect(f));
     for (const o of R.cups) if (!o.hand) L.push(cupRect(o));

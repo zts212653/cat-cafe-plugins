@@ -7,6 +7,8 @@ import { clamp, createHold, drawCatFrame, frameBottomRel, holdKey } from '@clowd
 
 export const LONG = 280; // a press that lasts so long lifts him; one that moves, at once
 const AWAY = 600000; // so long nobody goes back to where he was in your way
+const SAME_PLACE = 0.25; // of his height: your hand has hardly moved, so you did not take him anywhere
+const LIFT = 0.7; // px a ms he is brought up to his board, when he hangs too far below it
 const CLIPS = { scruff: ['held-up', 'held-still', 'held-fuss'], hug: ['held-scoop', 'held-cradle'] };
 // 小导演 on his way down: as he hung, or sitting as he does at the start of the scoop (out of the cradle he would fall on his back)
 const FALL = { scruff: { clip: 'held-up', at: -1 }, hug: { clip: 'held-scoop', at: 0 } };
@@ -34,6 +36,9 @@ function resolveFallbackFrame(c, W, preFrame) {
   }
   return W.clips?.['hub-SS']?.frames?.[0] ?? W.clips?.['hub-ST']?.frames?.[0] ?? 0;
 }
+
+/** he has come up to the pointer, and follows it from here on (living-cat brings him there from where he sat) */
+const isUp = hold => hold.hand(1e6, 0).x === 1e6;
 
 function releasePins(list) {
   if (!list) return;
@@ -69,8 +74,8 @@ export function createHeld(R) {
       if (!W?.sheets) return;
       for (const [name] of Object.values(CLIPS)) if (W.clips?.[name]) void W.sheets.needClip(name);
     },
-    /** x, y: your hand; pre: him as he was drawn just before lift (before director's offFeet resets his pose) */
-    lift(c, x, y, pre = null) {
+    /** x, y: your hand; pre: him as he was drawn just before lift (before director's offFeet resets his pose); from: where you pressed */
+    lift(c, x, y, pre = null, from = { x, y }) {
       releaseLastFallPin();
       const r = pre?.rect ?? c.rect();
       const W = c.W;
@@ -79,7 +84,7 @@ export function createHeld(R) {
       const cy = pre?.y ?? c.y;
       const fallbackFrame = resolveFallbackFrame(c, W, pre?.frame);
       const hold = createHold(W, {
-        how: y < r.y + 0.52 * r.h ? 'scruff' : 'hug',
+        how: from.y < r.y + 0.52 * r.h ? 'scruff' : 'hug',
         tall: c.tall,
         still: R.still,
         feet: cy,
@@ -96,6 +101,7 @@ export function createHeld(R) {
       }
       const fallbackClip = !c.guest && c.clip ? c.clip : null;
       const fallbackUnpin = fallbackClip && W.sheets?.pinClip ? W.sheets.pinClip(fallbackClip) : null;
+      const at = hold.hand(x, y);
       now = {
         c,
         W,
@@ -103,10 +109,13 @@ export function createHeld(R) {
         hold,
         x,
         y,
+        from,
+        loose: false,
+        back: null,
         facing: c.facing,
         fallbackFrame,
-        fallbackDx: cx - x,
-        fallbackDy: cy - y,
+        fallbackDx: cx - at.x,
+        fallbackDy: cy - at.y,
         unpins,
         fallbackUnpin,
         was: { x0: r.x, x1: r.x + r.w, on: c.on || null },
@@ -126,14 +135,44 @@ export function createHeld(R) {
         now.fallbackUnpin = null;
       }
       now.hold.step(dt, now.x);
+      if (now.loose && !isUp(now.hold)) now.hold.step(dt, now.x); // the rest of the way up goes twice as fast
+    },
+    /** you have let go of him; he still goes where your hand had him going, and falls from there (settled) */
+    get loose() {
+      return !!now?.loose;
+    },
+    letGo() {
+      now.loose = true;
+      if (Math.hypot(now.x - now.from.x, now.y - now.from.y) < SAME_PLACE * now.c.tall) now.back = now.was.on;
+    },
+    /** the board he sat on, when you let go in the place you took him from */
+    get back() {
+      return now.back;
+    },
+    /** let go of, he is where he falls from. lowest: as far down as his feet may hang there */
+    settled(dt, lowest = Infinity) {
+      if (!isUp(now.hold)) return false;
+      const below = held.feet.y - lowest;
+      if (below <= 0) return true;
+      now.y -= Math.min(LIFT * dt, below);
+      return false;
+    },
+    /** where his feet are */
+    get feet() {
+      // Not the lowest thing drawn: on your hand that is the tip of his tail, and he would drop by its length.
+      const r = held.rect,
+        y = now.hold.ready ? now.hold.feetY(now.y) : r.y + r.h;
+      return { x: clamp(now.hold.hand(now.x, now.y).x, 0, R.W), y: Math.min(y, R.B) };
+    },
+    /** where he sat when you took him: the stretch of the floor, or the board */
+    get was() {
+      return now.was;
     },
     /** where he is drawn, upright */
     get rect() {
-      if (now.hold.ready) {
-        const at = now.hold.hand(now.x, now.y);
-        return frameRect(now.W, now.hold.frame, at.x, at.y, now.k, now.facing);
-      }
-      return frameRect(now.W, now.fallbackFrame, now.x + now.fallbackDx, now.y + now.fallbackDy, now.k, now.facing);
+      const at = now.hold.hand(now.x, now.y);
+      if (now.hold.ready) return frameRect(now.W, now.hold.frame, at.x, at.y, now.k, now.facing);
+      return frameRect(now.W, now.fallbackFrame, at.x + now.fallbackDx, at.y + now.fallbackDy, now.k, now.facing);
     },
     /** the x of his head */
     get head() {
@@ -148,9 +187,10 @@ export function createHeld(R) {
     draw(g) {
       if (!now) return;
       if (now.hold.draw(g, now.x, now.y, now.facing)) return;
-      // Sheet still decoding: keep showing his pre-lift pose rotated under your hand so he never blinks out.
+      // Sheet still decoding: keep showing his pre-lift pose rotated under your hand so he never blinks out, on the same way up to it.
+      const at = now.hold.hand(now.x, now.y);
       g.save();
-      g.translate(now.x, now.y);
+      g.translate(at.x, at.y);
       g.rotate(now.hold.angle);
       drawCatFrame(g, now.W, now.fallbackFrame, {
         x: now.fallbackDx,
@@ -173,15 +213,10 @@ export function createHeld(R) {
       const botRel = frameBottomRel(last.W, frame, last.k);
       drawCatFrame(g, last.W, frame, { x, y: y - botRel, k: last.k, facing: last.facing });
     },
-    /** out of your hand: where his feet are, and whom you had */
+    /** out of your hand */
     drop() {
-      if (!now) return null;
-      const { c, was, W, k, facing, fallbackFrame, unpins, fallbackUnpin, hold } = now;
+      const { c, W, k, facing, fallbackFrame, unpins, fallbackUnpin, hold } = now;
       const { how } = hold;
-      const r = held.rect;
-      // His feet, not the lowest thing drawn: on your hand that is the tip of his tail, and he would drop by its length.
-      const [x, y] = hold.ready ? [hold.hand(now.x, now.y).x, hold.feetY(now.y)] : [now.x, r.y + r.h];
-      const at = { c, x: clamp(x, 0, R.W), y: Math.min(y, R.B), was };
       c.held = null;
       fallbackUnpin?.();
       // Keep the sheet 小导演 falls by pinned, so LRU cannot evict it mid-air.
@@ -190,7 +225,6 @@ export function createHeld(R) {
       releasePins(unpins);
       last = { W, k, how, facing, fallbackFrame, fallUnpin };
       now = null;
-      return at;
     },
     /** he was carried off from there: it stays free, unless he has been put down in it again */
     free({ x0, x1, on }, x, shelf) {

@@ -391,6 +391,14 @@
         "sha256": "c2aa575b04bfa32a23e1b02ddaa5fc1d8b8a00364ee3c3a6651a5c08162717cf"
       },
       {
+        "destination": "assets/skins/xianxian-base/c-held-cradle.webp",
+        "sha256": "b11508db0b477786c85a70629dfe000b4316ee8c5ca0d257b81092e107deba01"
+      },
+      {
+        "destination": "assets/skins/xianxian-base/c-held-scoop.webp",
+        "sha256": "4d51afdf5c6aea9b15aa853168c96b7227ff4069a29a0843dfe256709eaccf3b"
+      },
+      {
         "destination": "assets/skins/xianxian-base/c-held-fuss.webp",
         "sha256": "23dd776b1fb56e6f47f13752ca71790c37d14c3734b74fc32dfdaafef2d86891"
       },
@@ -496,7 +504,7 @@
       },
       {
         "destination": "assets/skins/xianxian-base/world.json",
-        "sha256": "d2b4f2dd7aee56702ae5af2c6b87a51ca3b61438d030cd40713912881a3cbdcf"
+        "sha256": "a4c7b928a9024ddfdc91af8bed1042ba0f79bedc08b3461b371299e85cba807e"
       },
       {
         "destination": "assets/skins/yanyan/c-FS_IDLE_V1.webp",

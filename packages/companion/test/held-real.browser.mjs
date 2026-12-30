@@ -283,7 +283,9 @@ async function writeContactSheet(page, tiles, filename) {
   writeFileSync(path.join(OUT, filename), Buffer.from(b64, 'base64'));
 }
 
+const SCOOPED = new Set(['xianxian']);
 const CASES = [
+  ['xianxian', 'sit', 'low', true],
   ['xianxian', 'sit', 'high', true],
   ['xianxian', 'lie', 'low', true],
   ['yanyan', 'lie', 'low', true],
@@ -407,7 +409,8 @@ for (const [who, pose, zone, expectsStill] of CASES) {
         samples.push({ tag: `step-${step}`, ...s });
         assert.equal(s.held, true, `${who}(${pose},${zone}) stayed held on step ${step}`);
         seenClips.add(s.clip);
-        if (prevHeld && prevHeld.cx != null && s.cx != null) {
+        // The first of it he comes up to your hand from where he sat, and only then goes with it.
+        if (step >= 20 && prevHeld.cx != null && s.cx != null) {
           const dxHand = sx - prevHandX;
           const dyHand = anchorY - prevHandY;
           const netJump = Math.hypot(s.cx - prevHeld.cx - dxHand, s.cy - prevHeld.cy - dyHand);
@@ -430,14 +433,13 @@ for (const [who, pose, zone, expectsStill] of CASES) {
             tiles.push(await captureStripTile(g.page, id, `10-fuss ${s.clip} px=${s.opaque}`));
           }
         }
-        if (seenClips.has('held-fuss') && step > 170) break;
+        if ((seenClips.has('held-fuss') || seenClips.has('held-cradle')) && step > 170) break;
       }
 
-      assert.ok(seenClips.has('held-up'), `${who}(${pose},${zone}) played held-up (${[...seenClips]})`);
-      if (expectsStill) {
-        assert.ok(seenClips.has('held-still'), `${who}(${pose},${zone}) played held-still (${[...seenClips]})`);
-      }
-      assert.ok(seenClips.has('held-fuss'), `${who}(${pose},${zone}) played held-fuss (${[...seenClips]})`);
+      // Got under, he sits up on your hand and makes himself comfortable there; whose pack has no such drawings hangs by the scruff.
+      const scooped = zone === 'low' && SCOOPED.has(who);
+      const plays = scooped ? ['held-scoop', 'held-cradle'] : ['held-up', ...(expectsStill ? ['held-still'] : []), 'held-fuss'];
+      assert.deepEqual([...seenClips].sort(), [...plays].sort(), `${who}(${pose},${zone}) plays these and no others`);
       assert.ok(
         maxSameClipJump < 45,
         `${who}(${pose},${zone}) same-clip net centroid jump too large (${maxSameClipJump.toFixed(1)}px)`,
@@ -496,14 +498,16 @@ test('real held sheets: delayed held-*.webp decoding stepped synchronously with 
     }, id);
 
     const pt = await hoverUntilYours(g, id, 'low');
+    const pre = await sampleCatFrame(g.page, id);
 
     await g.page.mouse.down();
-    await g.page.mouse.move(pt[0], pt[1] - 48);
+    const off = pt[0] < SCREEN.width / 2 ? 45 : -45; // your hand is off with him, some way with every frame
 
     // Step synchronously via window.__run (does NOT await sheet decode!) while the 260 ms fetch is in flight.
     let sawUnreadyFallback = false;
     const syncSamples = [];
     for (let i = 0; i < 6; i++) {
+      await g.page.mouse.move(pt[0] + off * (i + 1), pt[1] - 45 * (i + 1));
       await g.page.evaluate(() => window.__run(16));
       const s = await sampleCatFrame(g.page, id);
       syncSamples.push(s);
@@ -533,14 +537,18 @@ test('real held sheets: delayed held-*.webp decoding stepped synchronously with 
     assert.equal(sawUnreadyFallback, true, 'must actually observe held.ready===false during delayed sheet fetch');
     assert.ok(delayedCount > 0, 'delayed held-*.webp route must have been hit');
 
-    // Wait for the delayed sheet to finish decoding and verify smooth transition into held-up with zero blank frames.
+    // Wait for the delayed sheet to finish decoding and verify smooth transition into held-scoop with zero blank frames.
     await g.page.waitForTimeout(380);
-    await g.page.evaluate(() => window.__run(32));
+    await g.page.evaluate(() => window.__run(16));
     const afterReady = await sampleCatFrame(g.page, id);
     assert.equal(afterReady.held, true);
-    assert.equal(afterReady.ready, true, 'held-up sheet should now be decoded and ready');
-    assert.equal(afterReady.clip, 'held-up');
-    assert.ok(afterReady.opaque > 0, 'first ready held-up frame must render >0 opaque pixels');
+    assert.equal(afterReady.ready, true, 'held-scoop sheet should now be decoded and ready');
+    assert.equal(afterReady.clip, 'held-scoop');
+    assert.ok(afterReady.opaque > 0, 'first ready held-scoop frame must render >0 opaque pixels');
+    // On his way up to a hand that is far off already, he neither leaps to it nor back when his drawings are in.
+    const way = [...syncSamples, afterReady], leap = Math.max(...way.slice(1).map((q, i) => Math.hypot(q.cx - way[i].cx, q.cy - way[i].cy)));
+    assert.ok(leap < 40, `he comes up in one go (${Math.round(leap)} px from one frame to the next)`);
+    assert.ok(Math.hypot(way[0].cx - pre.cx, way[0].cy - pre.cy) < 40, 'and from where he sat');
 
     await g.page.mouse.up();
     await g.run(600);
@@ -550,7 +558,7 @@ test('real held sheets: delayed held-*.webp decoding stepped synchronously with 
   }
 });
 
-test('real held sheets: prefers-reduced-motion locks onto last frame of held-up with zero swing and zero blank frames', async () => {
+test('real held sheets: prefers-reduced-motion locks onto the last frame of the way up with zero swing and zero blank frames', async () => {
   const g = await openGang(ALL);
   try {
     await g.page.emulateMedia({ reducedMotion: 'reduce' });
@@ -565,13 +573,13 @@ test('real held sheets: prefers-reduced-motion locks onto last frame of held-up 
       await g.run(288);
       const liftStill = await sampleCatFrame(g.page, id);
       assert.equal(liftStill.held, true, `${who} reduced-motion lifted on long press`);
-      assert.ok(
-        liftStill.rect.y + liftStill.rect.h <= groundBottom + 3,
-        `${who} reduced-motion low grab keeps feet on floor (${liftStill.rect.y + liftStill.rect.h} vs ${groundBottom})`,
-      );
+      // On your hand his tail may hang past the floor line; what he sits on may not.
+      const lowest = SCOOPED.has(who) ? await g.page.evaluate(() => window.__xxRoom().held.feet.y) : liftStill.rect.y + liftStill.rect.h;
+      assert.ok(lowest <= groundBottom + 3, `${who} reduced-motion low grab keeps feet on floor (${lowest} vs ${groundBottom})`);
       await g.page.mouse.move(pt[0] + 120, Math.max(280, pt[1] - 120), { steps: 6 });
       await g.run(64);
-      const state = await g.page.evaluate(cid => {
+      const clip = SCOOPED.has(who) ? 'held-scoop' : 'held-up';
+      const state = await g.page.evaluate(([cid, name]) => {
         const R = window.__xxRoom(), c = R.all.find(q => q.id === cid) ?? R.guests[0];
         const parts = R.held.key().split(',');
         return {
@@ -579,13 +587,13 @@ test('real held sheets: prefers-reduced-motion locks onto last frame of held-up 
           clip: parts[1],
           frame: Number(parts[2]),
           angle: Number(parts[6]),
-          lastUpFrame: c.W.clips['held-up'].frames.at(-1),
+          lastFrame: c.W.clips[name].frames.at(-1),
         };
-      }, id);
+      }, [id, clip]);
       const pix = await sampleCatFrame(g.page, id);
       assert.equal(state.heldId, id);
-      assert.equal(state.clip, 'held-up');
-      assert.equal(state.frame, state.lastUpFrame, `${who} reduced-motion uses last frame of held-up`);
+      assert.equal(state.clip, clip);
+      assert.equal(state.frame, state.lastFrame, `${who} reduced-motion uses the last frame of ${clip}`);
       assert.equal(state.angle, 0, `${who} reduced-motion has zero swing angle`);
       assert.ok(pix.opaque > 0, `${who} reduced-motion has non-empty pixels`);
       await g.page.mouse.up();
