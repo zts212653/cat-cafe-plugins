@@ -213,6 +213,8 @@ final class PhoneWorkPictureAnnotationsUITests: XCTestCase {
         element("annotationRow-1").tap()
         must(element("workNotePaper"), 8, tag: "v2-changed-paper")
         must(element("workNotePaperSwitchVersion"), 8, tag: "open-v1-button")
+        sleep(1)
+        assertRevealedRegionAndPinBetweenTopBarAndPaper(checkPinNumber: 1, tag: "v2-changed")
         shot("f342-09-version-changed-zh")
         app.buttons["workNotePaperSwitchVersion"].firstMatch.tap()
         sleep(1)
@@ -331,8 +333,93 @@ final class PhoneWorkPictureAnnotationsUITests: XCTestCase {
         shot("f342-10b-large-3mb-chat-zh")
     }
 
+    /// Verifies that after circling a spot on the dense article picture (Feature Preview / raw-v5-0.png)
+    /// and opening the keyboard, waiting 1 full second leaves the circle's top AND bottom strictly between
+    /// the viewer top bar and the Note Paper — both unzoomed (1x) and zoomed (2x) — AND that v2's version-changed
+    /// Note Paper leaves pin #1 and its circle strictly between the top bar and the paper after 1 second.
+    func testKeyboardRevealUnzoomedZoomedAndV2Pin() throws {
+        try launch(language: "zh", phoneSize: nil)
+        mock.call("POST", "dev/picture-annotations")
+
+        app.buttons["tabWorks"].tap()
+        must(element("workRow-\(picWorkRef)"), 10)
+        element("workRow-\(picWorkRef)").tap()
+        must(element("workViewer"), 10)
+
+        let web = app.webViews.firstMatch
+        must(web, 8)
+        let preview = web.images["Feature Preview"].firstMatch
+        if preview.waitForExistence(timeout: 6) {
+            preview.tap()
+        } else {
+            app.buttons["workPinsBadge"].firstMatch.tap()
+            must(element("annotationRow-1"), 8)
+            element("annotationRow-1").tap()
+            app.buttons["workNotePaperClose"].firstMatch.tap()
+        }
+        must(element("workPictureViewer"), 10)
+        let viewer = element("workPictureViewer")
+
+        // 1. Unzoomed (1x): circle lower-middle spot on the article picture -> keyboard appears -> wait 1s -> assert visible.
+        app.buttons["workPictureToolSelect"].firstMatch.tap()
+        viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.45))
+            .press(forDuration: 0.08, thenDragTo: viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.68, dy: 0.56)))
+        must(element("workNotePaper"), 8, tag: "reveal-unzoomed-paper")
+        let input1 = element("workNotePaperInput").firstMatch
+        must(input1, 6)
+        input1.tap()
+        input1.typeText("Unzoomed keyboard check")
+        sleep(1)
+        XCTAssertGreaterThan(app.keyboards.count, 0, "keyboard must be open for unzoomed reveal check")
+        assertRevealedRegionAndPinBetweenTopBarAndPaper(checkPinNumber: nil, tag: "keyboard-unzoomed")
+        shot("f342-11a-keyboard-unzoomed-zh")
+        app.buttons["workNotePaperClose"].firstMatch.tap()
+        sleep(1)
+
+        // 2. Zoomed (2x): 2-finger pinch while Select is active -> circle -> keyboard appears -> wait 1s -> assert visible.
+        if !app.buttons["workPictureToolSelect"].firstMatch.isSelected {
+            app.buttons["workPictureToolSelect"].firstMatch.tap()
+        }
+        viewer.pinch(withScale: 2.0, velocity: 1.0)
+        sleep(1)
+        XCTAssertFalse(element("workNotePaper").exists, "2-finger pinch while Select is active must zoom without opening paper")
+
+        viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.24, dy: 0.40))
+            .press(forDuration: 0.08, thenDragTo: viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.68, dy: 0.52)))
+        must(element("workNotePaper"), 8, tag: "reveal-zoomed-paper")
+        let input2 = element("workNotePaperInput").firstMatch
+        must(input2, 6)
+        input2.tap()
+        input2.typeText("Zoomed keyboard check")
+        sleep(1)
+        XCTAssertGreaterThan(app.keyboards.count, 0, "keyboard must be open for zoomed reveal check")
+        assertRevealedRegionAndPinBetweenTopBarAndPaper(checkPinNumber: nil, tag: "keyboard-zoomed")
+        shot("f342-11b-keyboard-zoomed-zh")
+
+        // Stage so we can also confirm closing viewer & switching to v2 shows pin #1 cleanly above the tall v2 paper.
+        app.buttons["workNotePaperClose"].firstMatch.tap()
+        app.buttons["workPictureClose"].firstMatch.tap()
+        must(element("workViewer"), 8)
+        app.buttons["workRevisionMenu"].firstMatch.tap()
+        let v2Btn = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "2 版", "Version 2")).firstMatch
+        must(v2Btn, 6, tag: "reveal-switch-v2")
+        v2Btn.tap()
+        sleep(1)
+
+        app.buttons["workPinsBadge"].firstMatch.tap()
+        must(element("annotationRow-1"), 8)
+        element("annotationRow-1").tap()
+        must(element("workPictureViewer"), 10)
+        must(element("workNotePaper"), 8, tag: "reveal-v2-paper")
+        must(element("workNotePaperSwitchVersion"), 8)
+        sleep(1)
+        assertRevealedRegionAndPinBetweenTopBarAndPaper(checkPinNumber: 1, tag: "v2-changed-1s")
+        shot("f342-09-version-changed-zh")
+    }
+
     /// Focused gesture sequence for Simulator screen recording (`CATCAFE_RECORD_GESTURES=1`):
-    /// interactive tap vs long-press -> 2-finger pinch zoom while Select active (no accidental draw) -> 1-finger box -> Brush + Undo.
+    /// unzoomed circle + keyboard (1s settle) -> 2-finger pinch zoom while Select active (no accidental draw)
+    /// -> zoomed 1-finger box + keyboard (1s settle) -> Brush + Undo.
     func testPictureViewerGesturesForVideo() throws {
         guard ProcessInfo.processInfo.environment["CATCAFE_RECORD_GESTURES"] == "1" else {
             throw XCTSkip("Set TEST_RUNNER_CATCAFE_RECORD_GESTURES=1 when recording gesture verification video.")
@@ -345,7 +432,7 @@ final class PhoneWorkPictureAnnotationsUITests: XCTestCase {
         element("workRow-\(picWorkRef)").tap()
         must(element("workViewer"), 10)
 
-        // Tap Feature Preview (dense picture) -> Picture Viewer opens in browse mode.
+        // Tap Feature Preview (dense article picture) -> Picture Viewer opens in browse mode.
         let web = app.webViews.firstMatch
         must(web, 8)
         let preview = web.images["Feature Preview"].firstMatch
@@ -360,38 +447,121 @@ final class PhoneWorkPictureAnnotationsUITests: XCTestCase {
         must(element("workPictureViewer"), 10)
         sleep(1)
 
-        // Activate Select tool -> 2-finger pinch zoom MUST zoom without opening Note Paper!
+        // 1. Unzoomed circle + keyboard open -> wait 1s -> circle stays strictly between top bar and Note Paper.
         app.buttons["workPictureToolSelect"].firstMatch.tap()
         let viewer = element("workPictureViewer")
+        viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.45))
+            .press(forDuration: 0.08, thenDragTo: viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.68, dy: 0.56)))
+        must(element("workNotePaper"), 8)
+        let input0 = element("workNotePaperInput").firstMatch
+        input0.tap()
+        input0.typeText("Unzoomed spot visible")
+        sleep(1)
+        assertRevealedRegionAndPinBetweenTopBarAndPaper(checkPinNumber: nil, tag: "video-unzoomed")
+        app.buttons["workNotePaperClose"].firstMatch.tap()
+        sleep(1)
+
+        // 2. Activate Select tool -> 2-finger pinch zoom MUST zoom without opening Note Paper!
+        if !app.buttons["workPictureToolSelect"].firstMatch.isSelected {
+            app.buttons["workPictureToolSelect"].firstMatch.tap()
+        }
         viewer.pinch(withScale: 2.0, velocity: 1.0)
         sleep(1)
         XCTAssertFalse(element("workNotePaper").exists, "2-finger pinch while Select is active must zoom without accidentally circling")
 
-        // 1-finger drag circles a spot cleanly -> Note Paper opens & auto-reveals spot!
-        let pStart = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.36))
-        let pEnd = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.68, dy: 0.54))
+        // 3. 1-finger drag circles a zoomed spot -> Note Paper + keyboard open -> wait 1s -> assert strictly visible!
+        let pStart = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.40))
+        let pEnd = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.68, dy: 0.52))
         pStart.press(forDuration: 0.08, thenDragTo: pEnd)
         must(element("workNotePaper"), 8)
         let input = element("workNotePaperInput").firstMatch
         input.tap()
         input.typeText("Zoomed spot circled cleanly")
         sleep(1)
+        assertRevealedRegionAndPinBetweenTopBarAndPaper(checkPinNumber: nil, tag: "video-zoomed")
         app.buttons["workNotePaperStage"].firstMatch.tap()
         sleep(1)
 
-        // Brush 2 strokes + Undo
+        // 4. Brush 2 strokes + Undo
         app.buttons["workPictureToolBrush"].firstMatch.tap()
         viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.30, dy: 0.58))
             .press(forDuration: 0.08, thenDragTo: viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.62, dy: 0.64)))
         must(element("workNotePaper"), 8)
-        viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.30))
-            .press(forDuration: 0.08, thenDragTo: viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.40, dy: 0.34)))
+        let b2a = app.coordinate(withNormalizedOffset: CGVector(dx: 0.20, dy: 0.19))
+        let b2b = app.coordinate(withNormalizedOffset: CGVector(dx: 0.42, dy: 0.23))
+        b2a.press(forDuration: 0.08, thenDragTo: b2b)
         sleep(1)
         app.buttons["workNotePaperUndo"].firstMatch.tap()
         sleep(1)
     }
 
     // MARK: - Helpers
+
+    private func assertRevealedRegionAndPinBetweenTopBarAndPaper(
+        checkPinNumber: Int?,
+        tag: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let topBar = element("workPictureTopBar")
+        let paper = element("workNotePaper")
+        let circle = element("workPictureRevealedRegion")
+        must(topBar, 6, tag: "\(tag)-topBar", file: file, line: line)
+        must(paper, 6, tag: "\(tag)-paper", file: file, line: line)
+        must(circle, 6, tag: "\(tag)-circle", file: file, line: line)
+
+        let topBarFrame = topBar.frame
+        let paperFrame = paper.frame
+        let circleFrame = circle.frame
+        let exposedHeight = paperFrame.minY - topBarFrame.maxY
+        XCTAssertGreaterThan(exposedHeight, 40, "[\(tag)] exposed strip too small: topBar=\(topBarFrame) paper=\(paperFrame)", file: file, line: line)
+        XCTAssertGreaterThan(circleFrame.height, 8, "[\(tag)] circle frame empty: \(circleFrame)", file: file, line: line)
+        XCTAssertGreaterThanOrEqual(
+            circleFrame.minY,
+            topBarFrame.maxY - 1,
+            "[\(tag)] circle top clipped above topBar: circle=\(circleFrame) topBar=\(topBarFrame) paper=\(paperFrame)",
+            file: file,
+            line: line
+        )
+        if circleFrame.height <= exposedHeight - 4 {
+            XCTAssertLessThanOrEqual(
+                circleFrame.maxY,
+                paperFrame.minY + 1,
+                "[\(tag)] circle bottom covered by Note Paper: circle=\(circleFrame) topBar=\(topBarFrame) paper=\(paperFrame)",
+                file: file,
+                line: line
+            )
+        } else {
+            // Oversized circle must align cleanly to the top bar rather than pushing off the top edge.
+            XCTAssertLessThanOrEqual(
+                circleFrame.minY,
+                topBarFrame.maxY + 24,
+                "[\(tag)] oversized circle top not aligned near topBar: circle=\(circleFrame) topBar=\(topBarFrame)",
+                file: file,
+                line: line
+            )
+        }
+
+        if let pinNum = checkPinNumber {
+            let pin = app.buttons["workPicturePin-\(pinNum)"].firstMatch
+            must(pin, 6, tag: "\(tag)-pin-\(pinNum)", file: file, line: line)
+            let pinFrame = pin.frame
+            XCTAssertGreaterThanOrEqual(
+                pinFrame.minY,
+                topBarFrame.maxY - 1,
+                "[\(tag)] pin #\(pinNum) top clipped above topBar: pin=\(pinFrame) topBar=\(topBarFrame)",
+                file: file,
+                line: line
+            )
+            XCTAssertLessThanOrEqual(
+                pinFrame.maxY,
+                paperFrame.minY + 1,
+                "[\(tag)] pin #\(pinNum) bottom covered by Note Paper: pin=\(pinFrame) paper=\(paperFrame)",
+                file: file,
+                line: line
+            )
+        }
+    }
 
     private func openSeededPictureViewerAndPaper(prefix: String) {
         app.buttons["tabWorks"].tap()

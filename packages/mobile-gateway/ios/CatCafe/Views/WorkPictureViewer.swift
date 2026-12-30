@@ -56,7 +56,9 @@ struct WorkPictureViewer: View {
     /// Active unsent draft region (box, brushed strokes, or whole-picture flag) drawn live on the picture.
     let draftRegion: WorkPictureRegion?
     let draftIsWhole: Bool
-    /// Bottom height occupied by the open Note Paper + keyboard so the marked spot shifts cleanly above it.
+    /// Whether the floating Note Paper is open (hides the bottom tool pill and disables pull-to-dismiss).
+    let isPaperOpen: Bool
+    /// Exact bottom overlap of the open Note Paper over this canvas (already excluding `bottomChatBar` height).
     let paperOcclusionHeight: CGFloat
     /// Annotation id to zoom/focus when first opening from chat or All Comments.
     let initialFocusAnnotationId: String?
@@ -109,6 +111,23 @@ struct WorkPictureViewer: View {
         return name.isEmpty ? "M" : String(name.prefix(1))
     }
 
+    private var revealedScreenRect: CGRect? {
+        guard imageFrame.width > 1, imageFrame.height > 1 else { return nil }
+        if let reg = revealedRegion {
+            let b = reg.boundingRect
+            let sx = imageFrame.width / CGFloat(max(1, picture.width))
+            let sy = imageFrame.height / CGFloat(max(1, picture.height))
+            return CGRect(
+                x: imageFrame.minX + CGFloat(b.x) * sx,
+                y: imageFrame.minY + CGFloat(b.y) * sy,
+                width: max(12, CGFloat(b.width) * sx),
+                height: max(12, CGFloat(b.height) * sy)
+            )
+        }
+        if shouldRevealWhole { return imageFrame }
+        return nil
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             topBar
@@ -125,6 +144,7 @@ struct WorkPictureViewer: View {
                         draftRegion: draftRegion,
                         draftIsWhole: draftIsWhole,
                         activeTool: canAnnotate ? activeTool : nil,
+                        isPaperOpen: isPaperOpen,
                         paperOcclusionHeight: paperOcclusionHeight,
                         revealedRegion: revealedRegion,
                         shouldRevealWhole: shouldRevealWhole,
@@ -152,6 +172,15 @@ struct WorkPictureViewer: View {
                     if pullDragY == 0 {
                         pinOverlayLayer
                     }
+                    if pullDragY == 0, let spot = revealedScreenRect {
+                        Color.black.opacity(0.001)
+                            .frame(width: spot.width, height: spot.height)
+                            .position(x: spot.midX, y: spot.midY)
+                            .allowsHitTesting(false)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(app.todo.t("workNotePaperCopy.note"))
+                            .accessibilityIdentifier("workPictureRevealedRegion")
+                    }
                 } else if picture.captureFailed {
                     captureFailedPlaceholder
                 } else {
@@ -170,7 +199,7 @@ struct WorkPictureViewer: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
 
-            if canAnnotate && paperOcclusionHeight == 0 {
+            if canAnnotate && !isPaperOpen {
                 toolBar
             }
         }
@@ -244,6 +273,8 @@ struct WorkPictureViewer: View {
         .padding(.vertical, 8)
         .background(Palette.surface1)
         .overlay(alignment: .bottom) { Rectangle().fill(Palette.hairline).frame(height: 1) }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("workPictureTopBar")
     }
 
     // MARK: Tool Bar
@@ -310,6 +341,7 @@ struct WorkPictureViewer: View {
             selectedId: selectedAnnotationId,
             imageFrame: imageFrame,
             canvasSize: canvasSize,
+            visibleBottom: max(40, canvasSize.height - paperOcclusionHeight),
             snapshotWidth: CGFloat(max(1, picture.width)),
             snapshotHeight: CGFloat(max(1, picture.height))
         )
@@ -349,12 +381,14 @@ struct WorkPictureViewer: View {
         selectedId: String?,
         imageFrame: CGRect,
         canvasSize: CGSize,
+        visibleBottom: CGFloat? = nil,
         snapshotWidth: CGFloat,
         snapshotHeight: CGFloat
     ) -> [PicturePinPlacement] {
         guard imageFrame.width > 1, imageFrame.height > 1, canvasSize.width > 1, canvasSize.height > 1 else {
             return []
         }
+        let maxVisibleY = min(canvasSize.height, max(40, visibleBottom ?? canvasSize.height))
         let sx = imageFrame.width / max(1, snapshotWidth)
         let sy = imageFrame.height / max(1, snapshotHeight)
         let pinW: CGFloat = 44
@@ -401,7 +435,7 @@ struct WorkPictureViewer: View {
             func fits(_ pt: CGPoint) -> Bool {
                 let candidate = CGRect(x: pt.x, y: pt.y, width: pinW, height: pinH)
                 guard candidate.minX > 2, candidate.maxX < canvasSize.width - 2,
-                      candidate.minY > 2, candidate.maxY < canvasSize.height - 2 else { return false }
+                      candidate.minY > 2, candidate.maxY < maxVisibleY - 2 else { return false }
                 if usedPins.contains(where: { $0.intersects(candidate) }) { return false }
                 if nonWholeBoxes.contains(where: { $0.id != ann.id && $0.rect.intersects(candidate) }) { return false }
                 return true
@@ -409,7 +443,7 @@ struct WorkPictureViewer: View {
 
             let chosen = candidates.first(where: fits) ?? CGPoint(
                 x: min(max(4, candidates[0].x), max(4, canvasSize.width - pinW - 4)),
-                y: min(max(4, candidates[0].y), max(4, canvasSize.height - pinH - 4))
+                y: min(max(4, candidates[0].y), max(4, maxVisibleY - pinH - 4))
             )
             usedPins.append(CGRect(x: chosen.x, y: chosen.y, width: pinW, height: pinH))
             out.append(PicturePinPlacement(
@@ -468,6 +502,7 @@ private struct PictureAnnotationCanvas: UIViewRepresentable {
     let draftRegion: WorkPictureRegion?
     let draftIsWhole: Bool
     let activeTool: WorkPictureTool?
+    let isPaperOpen: Bool
     let paperOcclusionHeight: CGFloat
     let revealedRegion: WorkPictureRegion?
     let shouldRevealWhole: Bool
@@ -519,11 +554,13 @@ private struct PictureAnnotationCanvas: UIViewRepresentable {
         container.addGestureRecognizer(draw)
         c.drawRecognizer = draw
 
-        container.onLayout = { [weak c] in
-            c?.syncOverlayAndReportFrame()
-            c?.applyInitialFocusIfNeeded()
-            if let c, c.parent.paperOcclusionHeight > 0 {
-                c.adjustForPaperOcclusion()
+        container.onLayout = { [weak c] sizeChanged in
+            guard let c else { return }
+            c.applyInitialFocusIfNeeded()
+            if sizeChanged && (c.parent.paperOcclusionHeight > 0 || c.parent.isPaperOpen) {
+                c.adjustForPaperOcclusion(animated: false)
+            } else {
+                c.syncOverlayAndReportFrame()
             }
         }
         c.applyToolState()
@@ -532,6 +569,7 @@ private struct PictureAnnotationCanvas: UIViewRepresentable {
 
     func updateUIView(_ container: CanvasContainerView, context: Context) {
         let c = context.coordinator
+        let prevPaperOpen = c.parent.isPaperOpen
         let prevOcclusion = c.parent.paperOcclusionHeight
         let prevRevealed = c.parent.revealedRegion
         let prevRevealWhole = c.parent.shouldRevealWhole
@@ -542,18 +580,23 @@ private struct PictureAnnotationCanvas: UIViewRepresentable {
             container.scrollView.refit()
         }
         c.applyToolState()
-        c.syncOverlayAndReportFrame()
 
-        if prevOcclusion != paperOcclusionHeight || prevRevealed != revealedRegion || prevRevealWhole != shouldRevealWhole {
-            c.adjustForPaperOcclusion()
+        if prevPaperOpen != isPaperOpen
+            || abs(prevOcclusion - paperOcclusionHeight) > 0.5
+            || prevRevealed != revealedRegion
+            || prevRevealWhole != shouldRevealWhole {
+            c.adjustForPaperOcclusion(animated: true)
+        } else {
+            c.syncOverlayAndReportFrame()
         }
     }
 
-    /// Dedicated scroll view for the Picture Viewer: preserves `extraBottomInset` when the Note Paper is open
+    /// Dedicated scroll view for the Picture Viewer: computes insets against the exposed strip above the Note Paper
     /// and never resets user zoom when the keyboard temporarily shrinks viewport height.
     final class PictureCanvasScrollView: UIScrollView {
         let imageView = UIImageView()
-        var extraBottomInset: CGFloat = 0
+        var paperOcclusion: CGFloat = 0
+        var containerSize: CGSize = .zero
         private var fittedWidth: CGFloat = 0
         private var hasFitted = false
 
@@ -580,10 +623,26 @@ private struct PictureAnnotationCanvas: UIViewRepresentable {
         }
 
         func centre() {
-            let horizontal = max(0, (bounds.width - contentSize.width) / 2)
-            let vertical = max(0, (bounds.height - contentSize.height) / 2)
-            let bottom = max(vertical, extraBottomInset)
-            let target = UIEdgeInsets(top: vertical, left: horizontal, bottom: bottom, right: horizontal)
+            let cw = containerSize.width > 1 ? containerSize.width : bounds.width + 20
+            let ch = containerSize.height > 1 ? containerSize.height : bounds.height + 20
+            let layout = WorkPictureRevealLayout.compute(
+                containerWidth: Double(cw),
+                containerHeight: Double(ch),
+                scrollPadding: 10,
+                contentWidth: Double(contentSize.width),
+                contentHeight: Double(contentSize.height),
+                snapshotWidth: max(1, Double(imageView.bounds.width)),
+                snapshotHeight: max(1, Double(imageView.bounds.height)),
+                paperOcclusion: Double(paperOcclusion),
+                revealedRegion: nil,
+                shouldRevealWhole: false
+            )
+            let target = UIEdgeInsets(
+                top: CGFloat(layout.insets.top),
+                left: CGFloat(layout.insets.left),
+                bottom: CGFloat(layout.insets.bottom),
+                right: CGFloat(layout.insets.right)
+            )
             if abs(contentInset.top - target.top) > 0.5
                 || abs(contentInset.left - target.left) > 0.5
                 || abs(contentInset.bottom - target.bottom) > 0.5
@@ -596,7 +655,7 @@ private struct PictureAnnotationCanvas: UIViewRepresentable {
     final class CanvasContainerView: UIView {
         let scrollView = PictureCanvasScrollView()
         let overlayView = MarksOverlayView()
-        var onLayout: (() -> Void)?
+        var onLayout: ((Bool) -> Void)?
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -613,11 +672,15 @@ private struct PictureAnnotationCanvas: UIViewRepresentable {
         override func layoutSubviews() {
             super.layoutSubviews()
             let inset = CGRect(x: 10, y: 10, width: max(1, bounds.width - 20), height: max(1, bounds.height - 20))
+            let sizeChanged = abs(scrollView.containerSize.width - bounds.width) > 0.5
+                || abs(scrollView.containerSize.height - bounds.height) > 0.5
+            scrollView.containerSize = bounds.size
             if scrollView.frame != inset {
                 scrollView.frame = inset
             }
+            scrollView.layoutIfNeeded()
             overlayView.frame = bounds
-            onLayout?()
+            onLayout?(sizeChanged)
         }
     }
 
@@ -784,6 +847,39 @@ private struct PictureAnnotationCanvas: UIViewRepresentable {
 
         init(_ parent: PictureAnnotationCanvas) {
             self.parent = parent
+            super.init()
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(handleKeyboardFrameSettled(_:)),
+                name: UIResponder.keyboardDidShowNotification,
+                object: nil
+            )
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(handleKeyboardFrameSettled(_:)),
+                name: UIResponder.keyboardDidChangeFrameNotification,
+                object: nil
+            )
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(handleKeyboardFrameSettled(_:)),
+                name: UIResponder.keyboardDidHideNotification,
+                object: nil
+            )
+        }
+
+        deinit {
+            NotificationCenter.default.removeObserver(self)
+        }
+
+        @objc private func handleKeyboardFrameSettled(_ notification: Notification) {
+            Task { @MainActor [weak self] in
+                guard let self, let container = self.container else { return }
+                let scroll = container.scrollView
+                guard self.parent.paperOcclusionHeight > 0,
+                      !scroll.isTracking, !scroll.isDragging, !scroll.isZooming else { return }
+                self.adjustForPaperOcclusion(animated: false)
+            }
         }
 
         func applyToolState() {
@@ -793,7 +889,7 @@ private struct PictureAnnotationCanvas: UIViewRepresentable {
             container.scrollView.panGestureRecognizer.minimumNumberOfTouches = hasTool ? 2 : 1
             drawRecognizer?.isEnabled = hasTool
             doubleTapRecognizer?.isEnabled = !hasTool
-            pullRecognizer?.isEnabled = !hasTool && parent.paperOcclusionHeight == 0
+            pullRecognizer?.isEnabled = !hasTool && !parent.isPaperOpen
         }
 
         func viewForZooming(in scrollView: UIScrollView) -> UIView? {
@@ -824,7 +920,7 @@ private struct PictureAnnotationCanvas: UIViewRepresentable {
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             if gestureRecognizer === pullRecognizer, let pan = gestureRecognizer as? UIPanGestureRecognizer,
                let scroll = container?.scrollView {
-                guard scroll.zoomScale <= scroll.minimumZoomScale + 0.01, parent.paperOcclusionHeight == 0 else { return false }
+                guard scroll.zoomScale <= scroll.minimumZoomScale + 0.01, !parent.isPaperOpen else { return false }
                 let v = pan.velocity(in: scroll)
                 return v.y > 0 && abs(v.y) > abs(v.x)
             }
@@ -1042,7 +1138,8 @@ private struct PictureAnnotationCanvas: UIViewRepresentable {
             let b = reg.boundingRect
             let rw = CGFloat(b.width) / max(1, parent.snapshotWidth) * baseSize.width
             let rh = CGFloat(b.height) / max(1, parent.snapshotHeight) * baseSize.height
-            let k = max(1, min(3.2, min((scroll.bounds.width * 0.62) / max(1, rw), (scroll.bounds.height * 0.30) / max(1, rh))))
+            let exposedHeight = max(80, container.bounds.height - max(0, parent.paperOcclusionHeight))
+            let k = max(1, min(3.2, min((scroll.bounds.width * 0.62) / max(1, rw), (exposedHeight * 0.52) / max(1, rh))))
             if k > 1.05 {
                 let cx = (CGFloat(b.x) + CGFloat(b.width) / 2) / max(1, parent.snapshotWidth) * baseSize.width
                 let cy = (CGFloat(b.y) + CGFloat(b.height) / 2) / max(1, parent.snapshotHeight) * baseSize.height
@@ -1050,56 +1147,72 @@ private struct PictureAnnotationCanvas: UIViewRepresentable {
                 let zoomH = scroll.bounds.height / k
                 scroll.zoom(to: CGRect(x: cx - zoomW / 2, y: cy - zoomH / 2, width: zoomW, height: zoomH), animated: false)
             }
-            adjustForPaperOcclusion()
+            adjustForPaperOcclusion(animated: false)
         }
 
-        /// Automatically reveals the circled/selected spot above the open Note Paper and keyboard.
-        func adjustForPaperOcclusion() {
+        /// Deterministically positions the circled/selected spot strictly between the viewer top bar and the open
+        /// Note Paper (and keyboard). Computes the final `contentOffset` directly from region/zoom/exposed height
+        /// rather than adding incremental deltas, so overlapping keyboard animations cannot push the circle off-screen.
+        func adjustForPaperOcclusion(animated: Bool) {
             guard let container else { return }
             let scroll = container.scrollView
+            guard container.bounds.width > 1, container.bounds.height > 1 else { return }
             let occlusion = max(0, parent.paperOcclusionHeight)
-            if abs(scroll.extraBottomInset - occlusion) > 1 {
-                scroll.extraBottomInset = occlusion
-                scroll.centre()
-            }
-            guard occlusion > 0 else {
-                scroll.centre()
-                syncOverlayAndReportFrame()
-                return
-            }
-            let imgFrame = currentImageFrame()
-            guard imgFrame.width > 1, imgFrame.height > 1 else { return }
-            let visibleBottom = container.bounds.height - occlusion - 14
-            guard visibleBottom > 40 else { return }
+            scroll.containerSize = container.bounds.size
+            scroll.paperOcclusion = occlusion
 
-            let targetRect: CGRect
-            if let reg = parent.revealedRegion {
-                let b = reg.boundingRect
-                let sx = imgFrame.width / max(1, parent.snapshotWidth)
-                let sy = imgFrame.height / max(1, parent.snapshotHeight)
-                targetRect = CGRect(
-                    x: imgFrame.minX + CGFloat(b.x) * sx,
-                    y: imgFrame.minY + CGFloat(b.y) * sy,
-                    width: max(12, CGFloat(b.width) * sx),
-                    height: max(12, CGFloat(b.height) * sy)
+            let layout = WorkPictureRevealLayout.compute(
+                containerWidth: Double(container.bounds.width),
+                containerHeight: Double(container.bounds.height),
+                scrollPadding: 10,
+                contentWidth: Double(scroll.contentSize.width),
+                contentHeight: Double(scroll.contentSize.height),
+                snapshotWidth: Double(max(1, parent.snapshotWidth)),
+                snapshotHeight: Double(max(1, parent.snapshotHeight)),
+                paperOcclusion: Double(occlusion),
+                revealedRegion: parent.revealedRegion,
+                shouldRevealWhole: parent.shouldRevealWhole,
+                currentOffsetX: Double(scroll.contentOffset.x)
+            )
+            let targetInset = UIEdgeInsets(
+                top: CGFloat(layout.insets.top),
+                left: CGFloat(layout.insets.left),
+                bottom: CGFloat(layout.insets.bottom),
+                right: CGFloat(layout.insets.right)
+            )
+            if abs(scroll.contentInset.top - targetInset.top) > 0.5
+                || abs(scroll.contentInset.left - targetInset.left) > 0.5
+                || abs(scroll.contentInset.bottom - targetInset.bottom) > 0.5
+                || abs(scroll.contentInset.right - targetInset.right) > 0.5 {
+                scroll.contentInset = targetInset
+            }
+
+            let targetPoint: CGPoint?
+            if let tx = layout.targetOffsetX, let ty = layout.targetOffsetY {
+                targetPoint = CGPoint(x: CGFloat(tx), y: CGFloat(ty))
+            } else if !parent.isPaperOpen {
+                let clamped = WorkPictureRevealLayout.clampedOffset(
+                    x: Double(scroll.contentOffset.x),
+                    y: Double(scroll.contentOffset.y),
+                    insets: layout.insets,
+                    contentWidth: Double(scroll.contentSize.width),
+                    contentHeight: Double(scroll.contentSize.height),
+                    scrollWidth: Double(scroll.bounds.width),
+                    scrollHeight: Double(scroll.bounds.height)
                 )
-            } else if parent.shouldRevealWhole {
-                targetRect = CGRect(x: imgFrame.minX, y: imgFrame.minY, width: imgFrame.width, height: min(imgFrame.height, visibleBottom - 20))
+                targetPoint = CGPoint(x: CGFloat(clamped.x), y: CGFloat(clamped.y))
             } else {
-                return
+                targetPoint = nil
             }
 
-            if targetRect.maxY > visibleBottom {
-                let delta = targetRect.maxY - visibleBottom
-                let maxY = max(-scroll.contentInset.top, scroll.contentSize.height + scroll.contentInset.bottom - scroll.bounds.height)
-                let nextY = min(maxY, scroll.contentOffset.y + delta)
-                scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: nextY), animated: true)
-            } else if targetRect.minY < 10 {
-                let delta = 10 - targetRect.minY
-                let minY = -scroll.contentInset.top
-                let nextY = max(minY, scroll.contentOffset.y - delta)
-                scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: nextY), animated: true)
+            if let target = targetPoint,
+               abs(scroll.contentOffset.x - target.x) > 0.5 || abs(scroll.contentOffset.y - target.y) > 0.5 {
+                if !animated {
+                    scroll.layer.removeAnimation(forKey: "bounds")
+                }
+                scroll.setContentOffset(target, animated: animated)
             }
+            syncOverlayAndReportFrame()
         }
     }
 }

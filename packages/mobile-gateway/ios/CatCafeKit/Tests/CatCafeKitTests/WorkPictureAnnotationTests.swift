@@ -735,4 +735,141 @@ final class WorkPictureAnnotationTests: XCTestCase {
             XCTAssertTrue(MobileOnlyCopy.hasKey(mobileKey), "Missing mobile copy key: \(mobileKey)")
         }
     }
+
+    // MARK: - Deterministic Reveal Layout Above Paper & Keyboard
+
+    func testRevealLayoutUnzoomedAndZoomedWithKeyboardKeepsCircleStrictlyVisible() {
+        // iPhone 17 Pro canvas container shrunk by keyboard: 402x374, paperOverlap (paperHeight - bottomChatBar) = 163.
+        // Exposed strip above paper = 374 - 163 = 211pt ([10, 201]).
+        let containerW = 402.0
+        let containerH = 374.0
+        let occlusion = 163.0
+        let snapW = 1200.0
+        let snapH = 800.0
+
+        // Unzoomed 1200x800 fitted into 382w -> 382x254.67; zoomed 2x -> 764x509.33.
+        for scale in [1.0, 2.0] {
+            let contentW = 382.0 * scale
+            let contentH = (382.0 * 800.0 / 1200.0) * scale
+
+            let spots: [(label: String, region: WorkPictureRegion)] = [
+                ("top", .imageRegion(x: 120, y: 20, width: 320, height: 120, ink: nil)),
+                ("middle", .imageRegion(x: 340, y: 310, width: 360, height: 150, ink: nil)),
+                ("bottom", .imageRegion(x: 420, y: 640, width: 320, height: 130, ink: nil)),
+            ]
+            for spot in spots {
+                let res = WorkPictureRevealLayout.compute(
+                    containerWidth: containerW,
+                    containerHeight: containerH,
+                    scrollPadding: 10,
+                    contentWidth: contentW,
+                    contentHeight: contentH,
+                    snapshotWidth: snapW,
+                    snapshotHeight: snapH,
+                    paperOcclusion: occlusion,
+                    revealedRegion: spot.region,
+                    shouldRevealWhole: false,
+                    currentOffsetX: 0
+                )
+                guard let ty = res.targetOffsetY else {
+                    return XCTFail("Expected targetOffsetY for \(spot.label) at \(scale)x")
+                }
+                let b = spot.region.boundingRect
+                let sy = contentH / snapH
+                let span = WorkPictureRevealResult.screenYRange(
+                    contentMinY: b.y * sy,
+                    contentMaxY: (b.y + b.height) * sy,
+                    scrollPadding: 10,
+                    offsetY: ty
+                )
+                XCTAssertGreaterThanOrEqual(span.minY, res.visibleTop - 0.5, "\(spot.label) @ \(scale)x top clipped above topBar: \(span)")
+                XCTAssertLessThanOrEqual(span.maxY, res.visibleBottom + 0.5, "\(spot.label) @ \(scale)x bottom covered by paper: \(span)")
+                XCTAssertLessThanOrEqual(span.maxY, containerH - occlusion, "\(spot.label) @ \(scale)x overlaps paper")
+            }
+        }
+    }
+
+    func testRevealLayoutAlignsTopEdgeWhenCircledRegionExceedsExposedStrip() {
+        // Zoomed 2.5x on a 1200x800 photo -> contentH = 636.67; keyboard shrinks exposed strip to 191pt ([10, 201]).
+        // A tall region of 420px (267pt at 2.5x) exceeds the 191pt visible height -> MUST align top edge to visibleTop (10pt),
+        // NEVER push the top edge above the top bar to satisfy bottom visibility!
+        let containerH = 374.0
+        let occlusion = 163.0
+        let contentH = (382.0 * 800.0 / 1200.0) * 2.5
+        let tallRegion = WorkPictureRegion.imageRegion(x: 200, y: 240, width: 420, height: 420, ink: nil)
+
+        let res = WorkPictureRevealLayout.compute(
+            containerWidth: 402,
+            containerHeight: containerH,
+            scrollPadding: 10,
+            contentWidth: 382 * 2.5,
+            contentHeight: contentH,
+            snapshotWidth: 1200,
+            snapshotHeight: 800,
+            paperOcclusion: occlusion,
+            revealedRegion: tallRegion,
+            shouldRevealWhole: false
+        )
+        guard let ty = res.targetOffsetY else { return XCTFail("Expected targetOffsetY") }
+        let sy = contentH / 800.0
+        let span = WorkPictureRevealResult.screenYRange(
+            contentMinY: 240 * sy,
+            contentMaxY: 660 * sy,
+            scrollPadding: 10,
+            offsetY: ty
+        )
+        XCTAssertEqual(span.minY, res.visibleTop, accuracy: 0.5, "Oversized circle must align its top edge to visibleTop")
+    }
+
+    func testRevealLayoutTallPaperCentersShortImageAndClosesCleanly() {
+        // No keyboard, tall paper with version banner + replies (occlusion = 310pt on 674pt container -> exposed = 364pt).
+        // Short 320x160 Architecture Diagram fitted to 382w -> contentH = 191pt (< 344pt visibleHeight).
+        let res = WorkPictureRevealLayout.compute(
+            containerWidth: 402,
+            containerHeight: 674,
+            scrollPadding: 10,
+            contentWidth: 382,
+            contentHeight: 191,
+            snapshotWidth: 320,
+            snapshotHeight: 160,
+            paperOcclusion: 310,
+            revealedRegion: .imageRegion(x: 20, y: 20, width: 120, height: 120, ink: nil),
+            shouldRevealWhole: false
+        )
+        guard let ty = res.targetOffsetY else { return XCTFail("Expected targetOffsetY") }
+        let imgSpan = WorkPictureRevealResult.screenYRange(
+            contentMinY: 0,
+            contentMaxY: 191,
+            scrollPadding: 10,
+            offsetY: ty
+        )
+        XCTAssertGreaterThanOrEqual(imgSpan.minY, res.visibleTop - 0.5)
+        XCTAssertLessThanOrEqual(imgSpan.maxY, res.visibleBottom + 0.5)
+
+        // When paper closes (occlusion = 0), vertical centering returns and clampedOffset brings scroll back cleanly.
+        let closed = WorkPictureRevealLayout.compute(
+            containerWidth: 402,
+            containerHeight: 674,
+            scrollPadding: 10,
+            contentWidth: 382,
+            contentHeight: 191,
+            snapshotWidth: 320,
+            snapshotHeight: 160,
+            paperOcclusion: 0,
+            revealedRegion: nil,
+            shouldRevealWhole: false
+        )
+        XCTAssertNil(closed.targetOffsetY)
+        XCTAssertEqual(closed.insets.top, (654 - 191) / 2, accuracy: 0.5)
+        let clamped = WorkPictureRevealLayout.clampedOffset(
+            x: 0,
+            y: ty,
+            insets: closed.insets,
+            contentWidth: 382,
+            contentHeight: 191,
+            scrollWidth: 382,
+            scrollHeight: 654
+        )
+        XCTAssertEqual(clamped.y, -closed.insets.top, accuracy: 0.5)
+    }
 }

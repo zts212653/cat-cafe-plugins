@@ -56,6 +56,7 @@ struct WorkViewerScreen: View {
     @State private var paperBusy = false
     @State private var paperError: String?
     @State private var paperHeight: CGFloat = 0
+    @State private var bottomChatBarHeight: CGFloat = 0
     @State private var paperIsChangedOnCurrentVersion = false
 
     @State private var pendingFocusAnnotationId: String?
@@ -177,6 +178,12 @@ struct WorkViewerScreen: View {
         )
     }
 
+    /// Exact vertical overlap of the floating Note Paper over the viewer stage (`WorkPictureViewer` / web stage sits above `bottomChatBar`).
+    private var effectivePaperOcclusionHeight: CGFloat {
+        guard paperSubject != nil else { return 0 }
+        return max(0, paperHeight - bottomChatBarHeight)
+    }
+
     var body: some View {
         ZStack(alignment: .bottom) {
             VStack(spacing: 0) {
@@ -197,7 +204,8 @@ struct WorkViewerScreen: View {
                             selectedAnnotationId: selectedAnnotationIdInPaper,
                             draftRegion: draftPictureRegion,
                             draftIsWhole: draftPictureIsWhole,
-                            paperOcclusionHeight: paperSubject != nil ? paperHeight : 0,
+                            isPaperOpen: paperSubject != nil,
+                            paperOcclusionHeight: effectivePaperOcclusionHeight,
                             initialFocusAnnotationId: initialFocusPictureAnnotationId,
                             activeTool: $activePictureTool,
                             hasShownTouchHint: $hasShownTouchHint,
@@ -214,6 +222,12 @@ struct WorkViewerScreen: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 bottomChatBar
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                        bottomChatBarHeight = height
+                        if openedPicture == nil && paperSubject != nil {
+                            webBridge.setBottomOcclusion(max(0, paperHeight - height))
+                        }
+                    }
             }
 
             if let subject = paperSubject {
@@ -238,7 +252,7 @@ struct WorkViewerScreen: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                     paperHeight = height
                     if openedPicture == nil {
-                        webBridge.setBottomOcclusion(height)
+                        webBridge.setBottomOcclusion(max(0, height - bottomChatBarHeight))
                     }
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
