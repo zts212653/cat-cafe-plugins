@@ -1185,11 +1185,18 @@ final class TodoStore {
         writeSeenByItemId[item.id] = seen
         retainedItemsById[item.id] = item
 
+        // Both reads go out together: on the phone each round trip to the Mac takes most of a second. The by-id read
+        // is still the only judge of the outcome, applied after the original record's read as before.
+        let itemId = item.id
+        let itemRead = Task { try await client.fetchTodoItem(id: itemId, attempt: attempt) }
         await verifyOriginalProducers(for: [item], client: client, expectedEpoch: epoch, expectedSeq: nil)
-        guard epoch == pairingEpoch else { return }
+        guard epoch == pairingEpoch else {
+            itemRead.cancel()
+            return
+        }
 
         do {
-            let read = try await client.fetchTodoItem(id: item.id, attempt: attempt)
+            let read = try await itemRead.value
             guard epoch == pairingEpoch else { return }
             applyItemRead(read, itemId: item.id, itemSnapshot: item)
         } catch {
