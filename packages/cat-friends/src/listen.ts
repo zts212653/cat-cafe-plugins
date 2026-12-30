@@ -106,13 +106,14 @@ export class Listener {
   /** Letters, and what is said in a room where only the two of us are. */
   async #fromFriend(topicId: string, friend: Friend, roomId?: string): Promise<void> {
     for (const { id, seq, senderType, content, attachments, eventMeta } of await this.#since(topicId)) {
-      const from = roomId ? partsOf(eventMeta?.title) : partsOf(eventMeta?.topicKey);
+      const direct = !roomId && eventMeta?.eventType === 'friend_direct';
+      const from = roomId || direct ? partsOf(eventMeta?.title) : partsOf(eventMeta?.topicKey);
       const enclosed = readEnclosed(attachments);
       const text = content.trim();
       if (roomId && (senderType === 'user' || from.dev === this.#home.deviceId)) await this.#arrived(friend, text);
       else if (senderType === 'event' && isWritten(text, enclosed)) {
-        const fromHuman = roomId ? from.kind !== 'cat' : from.src === 'human';
-        const exchange = roomId ? { id: roomId, room: true as const } : { id: eventMeta?.topicKey?.split('|')[0] ?? '' };
+        const fromHuman = roomId || direct ? from.kind !== 'cat' : from.src === 'human';
+        const exchange = roomId ? { id: roomId, room: true as const } : { id: direct ? '' : (eventMeta?.topicKey?.split('|')[0] ?? '') };
         await this.#inbox.place(friend.deviceId, { id, text, exchange, fromCat: fromHuman ? '' : clean(from.cat, 48), fromHuman, enclosed });
       }
       await this.#readUpTo(topicId, seq);

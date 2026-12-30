@@ -4,6 +4,7 @@ import { requestId } from './envelope.ts';
 import { defaultCat, faceKey, facesIn, facesOf, groupFace, othersOf } from './faces.ts';
 import type { Home } from './home.ts';
 import { isAnswered, statusOf } from './letters.ts';
+import { sameName } from './names.ts';
 import { comesAt } from './rounds.ts';
 import type { Friend, Letter, Member, Received, Request, State } from './state.ts';
 import { wordsIn } from './words.ts';
@@ -87,6 +88,7 @@ export async function conversations(home: Home, language: unknown): Promise<Conv
       const newest = written.findLast((r) => !r.home || !(r.prompt || r.brought));
       const last = written.findLast((r) => r.waiting && !isAnswered(r, letters));
       if (last) news[last.receipt] = visit(who);
+      const ownerCall = who.name && !who.cats.some((c) => sameName(c.name, who.name)) ? [{ name: who.name, home: words.owner, handle: who.name, face: words.owner }] : [];
       return [
         {
           ...base,
@@ -94,7 +96,7 @@ export async function conversations(home: Home, language: unknown): Promise<Conv
           online: home.online.has(who.deviceId),
           ...(newest ? { came: { at: newest.at, words: words.wrote(newest.fromCat || who.name) } } : {}),
           card: `page/friend?id=${who.deviceId}`,
-          write: { to: who.name, hint: words.ownWords(onDuty), path: 'page/act', body: { act: 'write', id: who.deviceId }, calls: callsIn({ [who.deviceId]: who }, (_, name) => name) },
+          write: { to: who.name, hint: words.ownWords(onDuty), path: 'page/act', body: { act: 'write', id: who.deviceId }, calls: [...callsIn({ [who.deviceId]: who }, (_, name) => name), ...ownerCall] },
           faces: othersOf(who, written.map((r) => r.fromCat), words.owner, base.face),
         },
       ];

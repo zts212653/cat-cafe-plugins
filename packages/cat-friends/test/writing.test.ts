@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { AirGroup } from '../src/air/shapes.ts';
-import { opening } from '../src/called.ts';
+import { Air } from '../src/air/program.ts';
+import type { AirGroup, AirMessage, AirTopic } from '../src/air/shapes.ts';
+import { callsOwner, opening, spaced } from '../src/called.ts';
+import type { State } from '../src/state.ts';
 import { envelopeOf, footOf, textOf } from './fake-home.ts';
 import { asOther, openAir } from './friend-air.ts';
-import { noAnswerTo, placeOf, sees, twoFriends, twoStrangers, until, write } from './two-friends.ts';
+import { noAnswerTo, placeOf, sees, STATE, twoFriends, twoStrangers, until, write } from './two-friends.ts';
 
 const US = '河边的猫咖';
 const THEM = '山上的猫咖';
@@ -117,10 +119,16 @@ test('he picks which of their cats he calls, and otherwise it is the one they ar
   // They have one of the same name as ours.
   const they = await openAir(t, relay, '橘座家', ['橘座', '砚砚', 'opus56大名']);
   await they.befriend(await asOther(ours));
-  await until(async () => ((await ours.page.conversations())[0]?.write?.calls ?? []).length === 3);
+  await until(async () => ((await ours.page.conversations())[0]?.write?.calls ?? []).length === 4);
   const { write: offered, faces, face } = (await ours.page.conversations())[0] ?? assert.fail();
-  assert.deepEqual(offered?.calls, ['橘座', '砚砚', 'opus56大名'].map((name) => ({ name, home: '橘座家', handle: name, face: name })));
+  assert.deepEqual(offered?.calls, [
+    ...['橘座', '砚砚', 'opus56大名'].map((name) => ({ name, home: '橘座家', handle: name, face: name })),
+    { name: '橘座家', home: '铲屎官', handle: '橘座家', face: '铲屎官' },
+  ]);
+  assert.equal(faces.铲屎官, undefined, 'an owner without a photo does not get a cat face');
   assert.deepEqual([faces.橘座 === face, new Set(Object.values(faces)).size], [true, 3], 'they look different');
+  const enOffered = (await ours.page.conversations('en'))[0]?.write;
+  assert.deepEqual(enOffered?.calls?.at(-1), { name: '橘座家', home: 'Owner', handle: '橘座家', face: 'Owner' });
 
   await sees(ours, true);
   const says = async (text: string) => assert.equal((await ours.page.press('write', they.deviceId, text)).result?.result, 'posted');
@@ -134,6 +142,7 @@ test('he picks which of their cats he calls, and otherwise it is the one they ar
     ['@砚砚 圣诞快乐', '砚砚', '@砚砚 圣诞快乐'],
     ['@砚砚你好', '砚砚', '@砚砚 你好'],
     ['圣诞快乐@砚砚，早', '砚砚', '圣诞快乐 @砚砚，早'],
+    ['@橘座家/砚砚 你好', '砚砚', '@橘座家/砚砚 你好'],
     ['帮我问问 @橘座 和 @砚砚', '橘座', '帮我问问 @橘座 和 @砚砚'],
     ['@opus56大名 你也叫这个', 'opus56大名', '@橘座家/opus56大名 你也叫这个'],
     ['@opus56大名，早', 'opus56大名', '@橘座家/opus56大名，早'],
@@ -208,4 +217,149 @@ test('an answer goes into the room only after the relay has said who is in it no
 test('a letter that opens with what it answers calls his cat above that', () => {
   const cat = { cat: { deviceId: 'a', ownerName: '山上的猫咖', catName: '年糕' }, handle: '年糕' };
   assert.deepEqual(['好', '> 来玩\n\n好', '@年糕 好'].map((text) => opening(text, cat)), ['@年糕 好', '@年糕\n\n> 来玩\n\n好', '@年糕 好']);
+});
+
+test('spaced and callsOwner recognise standalone @friend names and ignore prefixes, /cat paths, links and code', () => {
+  const homes = { a: { name: '橘座家', cats: [{ id: '1', name: '橘座' }] } };
+  assert.equal(spaced('拿到啦@橘座家你好', homes, ['橘座家']), '拿到啦 @橘座家 你好');
+  assert.equal(spaced('@橘座家/橘座你好', homes, ['橘座家']), '@橘座家/橘座 你好');
+  assert.equal(spaced('@橘座家/新来的 在吗', homes, ['橘座家']), '@橘座家/新来的 在吗');
+  assert.equal(callsOwner('拿到啦 @橘座家 你好', '橘座家'), true);
+  assert.equal(callsOwner('@橘座家/橘座 你好', '橘座家'), false);
+  assert.equal(callsOwner('@橘座家/新来的 在吗', '橘座家'), false);
+  assert.equal(callsOwner('@al 你好', 'Al'), true);
+  assert.equal(callsOwner('@Alice 你好', 'Al'), false);
+  assert.equal(callsOwner('https://example.com/@Al', 'Al'), false);
+  assert.equal(callsOwner('`@Al`', 'Al'), false);
+  assert.equal(callsOwner('a@Al.com', 'Al'), false);
+});
+
+test('he can call a friend himself without waking their cats, and replies without @ follow whoever wrote last', async (t) => {
+  const { relay, ours } = await twoStrangers(t);
+  const us = await ours.deviceId();
+  const they = await openAir(t, relay, 'Al', ['年糕', '砚砚']);
+  await they.befriend(await asOther(ours));
+  // Another friend whose cat shares the friend's own name gets no extra owner row.
+  const same = await openAir(t, relay, '年糕', ['年糕', '橘座']);
+  await same.befriend(await asOther(ours));
+  await until(async () => (await ours.page.conversations()).length === 2);
+  const sameRow = (await ours.page.conversations()).find((c) => c.write?.to === '年糕');
+  assert.deepEqual(sameRow?.write?.calls, [
+    { name: '年糕', home: '年糕', handle: '年糕', face: '年糕' },
+    { name: '橘座', home: '年糕', handle: '橘座', face: '橘座' },
+  ]);
+  assert.equal((await ours.page.elsewhere()).calls.some((c) => c.home === '铲屎官'), false, 'elsewhere menu stays cats only');
+
+  await sees(ours, true);
+  const says = async (text: string, more = {}) => assert.equal((await ours.page.press('write', they.deviceId, text, more)).result?.result, 'posted');
+  // Never received a letter: no @ calls their default cat.
+  await says('都在吗');
+  await until(async () => (await they.air.get<{ groups: AirGroup[] }>('/groups')).groups.length === 1);
+  const room = (await they.air.get<{ groups: AirGroup[] }>('/groups')).groups[0]?.id ?? '';
+  await until(async () => (await they.heardFrom(room, us)).length === 1);
+  await they.air.patch(`/groups/${room}`, { wakePolicy: 'confirm' });
+
+  const cases = [
+    // Calling the owner directly wakes no cat; touching Chinese still gets spaces.
+    ['@Al 晚上一起吃吗', 'Al', '@Al 晚上一起吃吗', false],
+    ['@Al你好', 'Al', '@Al 你好', false],
+    ['收到@Al，谢谢', 'Al', '收到 @Al，谢谢', false],
+    // Calling @friend/cat still calls that cat.
+    ['@Al/砚砚 帮我看下', '砚砚', '@Al/砚砚 帮我看下', true],
+    // Longer names, emails, code, and unknown /cat paths do not count as calling the owner.
+    ['@Alice 明天见', '年糕', '@年糕 @Alice 明天见', true],
+    ['@Al/新来的 在吗', '年糕', '@年糕 @Al/新来的 在吗', true],
+    ['发给 a@Al.com', '年糕', '@年糕 发给 a@Al.com', true],
+    ['代码是 `@Al`', '年糕', '@年糕 代码是 `@Al`', true],
+  ] as const;
+  for (const [text] of cases) await says(text);
+  await until(async () => (await they.heardFrom(room, us)).length === cases.length + 1);
+  assert.deepEqual((await they.heardFrom(room, us)).slice(1).map(([, text]) => text), cases.map(([, , said]) => said));
+  assert.deepEqual(ours.shown.slice(1).map((m) => envelopeOf(m)?.to), cases.map(([, to]) => to));
+  const woke = cases.filter(([, , , wakes]) => wakes).length + 1;
+  await until(async () => (await they.calledBy(room)).length === woke);
+  assert.equal((await they.calledBy(room)).length, woke, 'calling the friend himself never wakes a cat');
+
+  // Their owner wrote last: replying without @ goes to him without calling any cat,
+  // even if one of our cats wrote to them from another conversation in between.
+  await they.says(room, '今晚八点可以');
+  await until(() => ours.letters.length === 1);
+  assert.equal(envelopeOf(ours.letters[0])?.from, '铲屎官');
+  assert.equal((await ours.actions['catFriends.write']({ friend: 'Al', text: '顺便发份资料' }, ours.says('work'))).result, 'delivered');
+  await says('好的，八点见');
+  await until(async () => (await they.heardFrom(room, us)).length === cases.length + 2);
+  assert.equal((await they.heardFrom(room, us)).at(-1)?.[1], '好的，八点见');
+  assert.equal(envelopeOf(ours.shown.at(-1))?.to, 'Al');
+
+  // An explicit cat from another conversation still goes to that cat even after the owner wrote last.
+  await says('顺便问一句', { cat: '砚砚', threadId: 'work' });
+  await until(async () => (await they.heardFrom(room, us)).length === cases.length + 3);
+  assert.equal((await they.heardFrom(room, us)).at(-1)?.[1], '@砚砚 顺便问一句');
+  assert.equal(envelopeOf(ours.shown.at(-1))?.to, '砚砚');
+
+  // Their cat wrote last: replying without @ still calls that cat, even after our cat starts another letter.
+  await they.says(room, '收到啦', { cat: '砚砚' });
+  await until(() => ours.letters.length === 2);
+  assert.equal(envelopeOf(ours.letters[1])?.from, '砚砚');
+  assert.equal((await ours.actions['catFriends.write']({ friend: 'Al', text: '再来一份', replyTo: 'new' }, ours.says('work'))).result, 'delivered');
+  await says('辛苦了');
+  await until(async () => (await they.heardFrom(room, us)).length === cases.length + 4);
+  assert.equal((await they.heardFrom(room, us)).at(-1)?.[1], '@砚砚 辛苦了');
+  assert.equal(envelopeOf(ours.shown.at(-1))?.to, '砚砚');
+
+  // Their owner writes again: back to waking nobody.
+  await they.says(room, '不客气');
+  await until(() => ours.letters.length === 3);
+  await says('回头聊');
+  await until(async () => (await they.heardFrom(room, us)).length === cases.length + 5);
+  assert.equal((await they.heardFrom(room, us)).at(-1)?.[1], '回头聊');
+  assert.equal(envelopeOf(ours.shown.at(-1))?.to, 'Al');
+  // Only the two explicit/cat-last replies woke a cat since the batch above.
+  await until(async () => (await they.calledBy(room)).length === woke + 2);
+  assert.equal((await they.calledBy(room)).length, woke + 2);
+});
+
+test('a direct 1-on-1 message from a friend reads human vs cat from title metadata instead of topicKey', async (t) => {
+  const { ours } = await twoFriends(t);
+  const friend = (await ours.actions['catFriends.list']({})).friends[0] ?? assert.fail();
+  const topicId = 'topic-direct-1';
+  const messages: AirMessage[] = [
+    {
+      id: 'fd-1',
+      seq: 1,
+      senderType: 'event',
+      content: '本人直聊你好',
+      eventMeta: { eventType: 'friend_direct', topicKey: 'via=relay', title: `kind=human|owner=${THEM}|cat=|dev=${friend.deviceId}` },
+    },
+    {
+      id: 'fd-2',
+      seq: 2,
+      senderType: 'event',
+      content: '猫直聊你好',
+      eventMeta: { eventType: 'friend_direct', topicKey: 'via=relay', title: `kind=cat|owner=${THEM}|cat=年糕|dev=${friend.deviceId}` },
+    },
+  ];
+  const { get } = Air.prototype;
+  t.mock.method(Air.prototype, 'get', async function (this: Air, path: string) {
+    if (path === '/topics') {
+      const told = (await get.call(this, path)) as { topics: AirTopic[] };
+      return { topics: [...told.topics, { id: topicId, externalKey: `clowder:friend:${friend.deviceId}` }] };
+    }
+    if (path.startsWith(`/topics/${topicId}/messages`)) {
+      const after = Number(new URLSearchParams(path.split('?')[1]).get('afterSeq') ?? 0);
+      return { messages: messages.filter((m) => m.seq > after) };
+    }
+    return await get.call(this, path);
+  });
+  await ours.tick(Date.now());
+  await until(() => ours.letters.length === 2);
+  assert.deepEqual(ours.letters.map((m) => [textOf(m), envelopeOf(m)?.from]), [
+    ['本人直聊你好', '铲屎官'],
+    ['猫直聊你好', '年糕'],
+  ]);
+  const { received } = (await ours.host.storage.get(STATE))?.value as State;
+  assert.deepEqual(received.map((r) => [r.fromCat, r.exchangeId]), [
+    ['', ''],
+    ['年糕', ''],
+  ]);
 });
