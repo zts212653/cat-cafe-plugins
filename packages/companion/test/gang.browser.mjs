@@ -170,18 +170,29 @@ test('what one of them says stands over his head until it is pressed away', asyn
     assert.ok((middle || edge) && open.y + open.h <= at.y + 4, `over his head (${JSON.stringify([open, at])})`);
     assert.ok((await g.state()).hits.some(r => Math.abs(r.x - open.x) <= 1 && Math.abs(r.y - open.y) <= 1), 'a place to press');
     await shot(g.page, '3-says');
-    // you are typing: a mark; pressed, it opens all the same
+    // you are typing: words never fold into a mark; they slide to the nearer side and stay there until pressed
     await g.emit({ kind: 'body-surroundings', dock: 0, typing: true });
-    await g.run(600);
+    await g.run(1500);
+    await g.page.waitForTimeout(260);
     [open] = await g.line();
-    assert.deepEqual([open.mark, open.text], [true, '宪宪 replied']);
+    assert.deepEqual([open.mark, open.text], [false, `宪宪${say}`]);
+    const parked = await g.page.evaluate(() => {
+      const b = document.querySelector('#lines > button.line');
+      const tail = b?.querySelector(':scope > .tail');
+      return { aside: b?.hasAttribute('data-aside'), tailOpacity: tail ? getComputedStyle(tail).opacity : null };
+    });
+    assert.equal(parked.aside, true, 'slides aside while typing');
+    assert.equal(parked.tailOpacity, '0', 'tail hides when parked aside');
+    assert.ok(open.x <= 60 || open.x + open.w >= SCREEN.width - 24, `parked at screen side (${JSON.stringify(open)})`);
     await shot(g.page, '4-while-typing');
     const click = async l => { await g.page.mouse.click(l.x + l.w / 2, l.y + l.h / 2); await g.run(100); };
-    await click(open);
-    [open] = await g.line();
-    assert.equal(open.mark, false);
-    // another one speaks, a third answers without words: what was said before still stands there
+    // typing stops: stays parked aside, does not jump back over his head
+    const beforeStop = { x: open.x, y: open.y };
     await g.emit({ kind: 'body-surroundings', dock: 0, typing: false });
+    await g.run(6000);
+    [open] = await g.line();
+    assert.ok(Math.abs(open.x - beforeStop.x) <= 2 && Math.abs(open.y - beforeStop.y) <= 2, 'stays parked aside after typing stops');
+    // another one speaks, a third answers without words: what was said before still stands there
     await g.emit({ kind: 'body-line', who: 'naigai', name: '奶盖', text: '收到，这就去瞄一眼。' });
     await g.emit({ kind: 'body-line', who: 'director', name: '宪宪', text: null });
     await g.run(600);
@@ -355,8 +366,20 @@ test('each has his own frame, on his card and round what he says', async () => {
     for (const who of ALL) assert.equal(await drawn(g.page, `.line[data-who="${who}"] > .edge`), who);
     assert.equal(await g.page.locator('.line > .tail').count(), 4);
     await g.emit({ kind: 'body-surroundings', dock: 0, typing: true });
-    await g.run(300);
-    assert.deepEqual([await g.page.locator('.edge').count(), await g.page.locator('.mark').count()], [0, 4], 'a mark is only a mark');
+    await g.run(1200);
+    assert.deepEqual(
+      [await g.page.locator('.edge').count(), await g.page.locator('.mark').count(), await g.page.locator('.line[data-aside]').count()],
+      [4, 0, 4],
+      'words keep their frames and slide aside instead of folding into marks while typing',
+    );
+    await g.emit({ kind: 'body-line', who: 'director', name: '小导演', text: null });
+    await g.run(200);
+    // a no-word line does not overwrite existing words, so only an idle cat gets a mark
+    await g.page.click('.line[data-who="director"]');
+    await g.run(100);
+    await g.emit({ kind: 'body-line', who: 'director', name: '小导演', text: null });
+    await g.run(200);
+    assert.deepEqual([await g.page.locator('.edge').count(), await g.page.locator('.mark').count()], [3, 1], 'no-word reply still renders as a mark');
     assert.deepEqual(g.errors, []);
   } finally { await g.page.close(); }
 });
@@ -608,6 +631,105 @@ test('home, the conversation, and a body nobody lives in', async () => {
     await page.waitForFunction(() => document.getElementById('gang-name').textContent === '云朵');
     assert.deepEqual(errors, []);
   } finally { await page.close(); }
+});
+
+test('typing slides words to screen sides across viewports without folding, stays parked after typing stops, and spawns new words directly aside', async () => {
+  const TINY_WEBP = 'UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=';
+  const viewports = [
+    { width: 1440, height: 860, dock: 60 },
+    { width: 1512, height: 982, dock: 60 },
+    { width: 1728, height: 1117, dock: 60 },
+  ];
+  for (const vp of viewports) {
+    const g = await openGang(ALL, { width: vp.width, height: vp.height });
+    try {
+      await g.emit({ kind: 'body-gang', here: ALL, names: {}, stickers: Object.fromEntries(ALL.map(who => [who, [TINY_WEBP]])) });
+      await g.emit({ kind: 'body-surroundings', dock: vp.dock, typing: false });
+      await g.emit({ kind: 'body-line', who: 'xianxian', name: '宪宪', text: '我先把截图和样式都放进桌边草稿里了，你随时瞄一眼。' });
+      await g.emit({ kind: 'body-line', who: 'naigai', name: '奶盖', text: '测试都跑绿啦，打字的时候我俩乖乖挪到屏幕边上不挡你。' });
+      await g.run(500);
+      const words = () => g.page.evaluate(() =>
+        [...document.querySelectorAll('#lines > button.line')].filter(b => !b.hidden).map(b => {
+          const r = b.getBoundingClientRect();
+          const tail = b.querySelector(':scope > .tail');
+          return {
+            who: b.dataset.who,
+            text: b.textContent,
+            mark: b.classList.contains('mark'),
+            aside: b.hasAttribute('data-aside'),
+            hasEdge: Boolean(b.querySelector(':scope > .edge')),
+            tailOpacity: tail ? getComputedStyle(tail).opacity : null,
+            x: r.x,
+            y: r.y,
+            w: r.width,
+            h: r.height,
+          };
+        }),
+      );
+      const before = await words();
+      assert.equal(before.length, 2);
+      assert.equal(await g.page.locator('#lines > button.sticker:not([hidden])').count(), 2, `${vp.width}: stickers visible before typing`);
+
+      await g.emit({ kind: 'body-surroundings', dock: vp.dock, typing: true });
+      await g.run(120);
+      const mid = await words();
+      assert.equal(mid.length, 2, `${vp.width}: words stay unfolded mid-slide`);
+      await g.run(1800);
+      await g.page.waitForTimeout(260);
+
+      const settled = await words();
+      assert.equal(settled.length, 2);
+      assert.equal(await g.page.locator('#lines > button.sticker:not([hidden])').count(), 0, `${vp.width}: stickers hide while typing/aside`);
+      for (const l of settled) {
+        assert.deepEqual([l.mark, l.aside, l.hasEdge, l.tailOpacity], [false, true, true, '0'], `${vp.width}/${l.who}: aside frame contract`);
+        const onLeft = l.x >= 8 && l.x <= 60;
+        const onRight = l.x + l.w >= vp.width - 24 && l.x + l.w <= vp.width - 8;
+        assert.ok(onLeft || onRight, `${vp.width}/${l.who}: must park on left or right edge (${JSON.stringify(l)})`);
+        assert.ok(l.y + l.h <= vp.height - vp.dock - 2 * STAND + 8, `${vp.width}/${l.who}: must stay above dock + cat heads (${JSON.stringify(l)})`);
+      }
+
+      // A new word arriving mid-typing spawns directly at the aside side without jumping from over his head.
+      await g.emit({ kind: 'body-line', who: 'yanyan', name: '砚砚', text: '打字时新来的话也直接落在边上。' });
+      await g.run(60);
+      const added = await g.page.evaluate(() => {
+        const b = document.querySelector('#lines > button.line[data-who="yanyan"]');
+        if (!b) return null;
+        const r = b.getBoundingClientRect();
+        return { aside: b.hasAttribute('data-aside'), mark: b.classList.contains('mark'), x: r.x, y: r.y, w: r.width, h: r.height };
+      });
+      assert.ok(added && added.aside && !added.mark, `${vp.width}: mid-typing line spawns directly aside`);
+      assert.ok(added.x <= 60 || added.x + added.w >= vp.width - 24, `${vp.width}: mid-typing line starts at edge (${JSON.stringify(added)})`);
+
+      await g.run(800);
+      const allThree = await words();
+      assert.equal(allThree.length, 3);
+      for (const a of allThree) {
+        for (const b of allThree) {
+          if (a !== b) {
+            assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `${vp.width}: stacked aside words must not overlap`);
+          }
+        }
+      }
+      await shot(g.page, `desk-typing-${vp.width}x${vp.height}`);
+
+      // Typing ends: words remain parked aside 6s later (never jump back over heads), stickers stay hidden.
+      const parkedPos = allThree.map(l => [Math.round(l.x), Math.round(l.y)]);
+      await g.emit({ kind: 'body-surroundings', dock: vp.dock, typing: false });
+      await g.run(6000);
+      const afterStop = await words();
+      assert.deepEqual(afterStop.map(l => [Math.round(l.x), Math.round(l.y)]), parkedPos, `${vp.width}: stays parked after typing stops`);
+      assert.equal(await g.page.locator('#lines > button.sticker:not([hidden])').count(), 0, `${vp.width}: stickers remain hidden while parked aside`);
+
+      // Clicking a parked word dismisses it directly without opening Café.
+      await g.page.mouse.click(afterStop[0].x + afterStop[0].w / 2, afterStop[0].y + afterStop[0].h / 2);
+      await g.run(100);
+      assert.equal((await words()).length, 2, `${vp.width}: click dismisses aside word`);
+      assert.deepEqual(await g.sent('body.gang.open'), []);
+      assert.deepEqual(g.errors, []);
+    } finally {
+      await g.page.close();
+    }
+  }
 });
 
 test('a Host without it: the one card there was', async () => {

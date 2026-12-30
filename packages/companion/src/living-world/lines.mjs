@@ -1,9 +1,10 @@
 // What the cats say over their heads (猫猫团伙; the owner 12-27: 「他们在群里回的也会有气泡给我」). What is said in words stands there
 // until it is pressed away (the owner 12-28: 「一直停留在那个地方，直到我把它点掉」), or he says something newer: no time runs, and having
 // the conversation open does not take it. A press on the cat takes it away too. Who answered without words has a small mark with his name; a press on it opens the
-// conversation, and it goes once that has been read. While the owner is typing everything is folded to a mark, and unfolds after.
+// conversation, and it goes once that has been read. While the owner is typing, words never fold into a mark: they slide to the nearer side
+// of the screen (out of the way of what he types) and stay there until dismissed or replaced.
 // With each answer he sticks a small picture of his beside his head (12-28: 「我们之前说要给你们做那些什么猫猫贴纸，我发现好像在这个地方还蛮合适让你们发贴纸的」): one
-// press takes it and his words. Folded, it is gone too.
+// press takes it and his words. While typing or parked aside, the sticker hides.
 // No two of them lie on each other, and none on the face of another cat: it goes higher.
 // Page elements over the canvas: the words are set by the page, and a press is theirs.
 import { CAT_FRAME_SPECS, buildFrameTailSvg, frameTailInsetPx } from '@clowder-ai/living-cat';
@@ -15,6 +16,7 @@ const GAP = 10,
   FACE = 0.6, // so far down from his top another cat is not to be covered
   TAIL = 14, // how near a corner its tail may stand
   TAIL_FRAMED = 36, // in a drawn frame the corner is that much wider
+  ASIDE = { left: 56, right: 20, above: 2, ms: 240 }, // out of the way of what he types: from the side of the screen, over the cats' heads (of a standing cat)
   STICKER = { size: 1, aside: 0.78, down: 0.3 }; // of a standing cat: how big, how far from the middle of his head, how far under its top
 
 /** the tail: paper over the line of the frame where it opens, then its two sides down to the tip. */
@@ -34,9 +36,10 @@ export function createLines({ doc, root, bodies, where, open }) {
   let typing = false,
     W = 0,
     H = 0,
-    S = 0;
+    S = 0,
+    dock = 0;
 
-  const unfolded = l => l.text !== null && (!typing || l.asked);
+  const unfolded = l => l.text !== null; // words he has not pressed away are never taken back into a mark
   function render(l) {
     const full = unfolded(l);
     if (l.full === full) return;
@@ -66,9 +69,7 @@ export function createLines({ doc, root, bodies, where, open }) {
   const read = () => [...lines.values()].filter(l => l.text === null).forEach(drop);
   async function press(l) {
     if (l.text === null) return (await open()) ? read() : undefined;
-    if (l.full) return drop(l);
-    l.asked = true; // he is typing, and wants to see this one all the same
-    render(l);
+    return drop(l);
   }
   const within = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
   const hit = (x, y, w, h, taken) => taken.find(q => x < q.x + q.w + CLEAR && x + w > q.x - CLEAR && y < q.y + q.h + CLEAR && y + h > q.y - CLEAR);
@@ -107,6 +108,7 @@ export function createLines({ doc, root, bodies, where, open }) {
       seen = `${x},${frame},${above},${tail}`;
     if (seen !== l.seen) {
       l.seen = seen;
+      l.at = { x, y: top };
       l.el.style.transform = `translate(${x}px, ${frame}px)`;
       l.el.style.setProperty('--tail', `${tail}px`);
       l.el.dataset.under = String(!above);
@@ -115,9 +117,26 @@ export function createLines({ doc, root, bodies, where, open }) {
     l.top = at.y;
     l.head = head;
   }
+  /** he types: the words go to the nearer side of the screen, one over the other, and stay there until they are pressed */
+  function placeAside(l, dt, taken) {
+    l.el.hidden = false;
+    l.size ??= { w: l.el.offsetWidth, h: l.el.offsetHeight + l.over };
+    const { w, h } = l.size,
+      leftInset = Math.min(ASIDE.left, Math.max(EDGE, Math.round(W * 0.04))),
+      x = Math.round(within(l.aside < 0 ? leftInset : W - ASIDE.right - w, EDGE, Math.max(EDGE, W - EDGE - w))),
+      y = Math.max(EDGE, free(x, Math.round(H - dock - ASIDE.above * S - h), w, h, taken, true)),
+      k = 1 - Math.exp(-dt / ASIDE.ms);
+    l.at = l.at ? { x: l.at.x + (x - l.at.x) * k, y: l.at.y + (y - l.at.y) * k } : { x, y };
+    if (Math.hypot(l.at.x - x, l.at.y - y) < 0.6) l.at = { x, y };
+    l.box = { x, y, w, h };
+    taken.push(l.box);
+    l.el.dataset.aside = '';
+    l.el.style.transform = `translate(${l.at.x.toFixed(1)}px, ${(l.at.y + l.over).toFixed(1)}px)`;
+    l.rect = { x: Math.round(l.at.x), y: Math.round(l.at.y) + l.over, width: Math.ceil(w), height: Math.ceil(h - l.over) };
+  }
   /** beside his head, on the side where it covers nobody; it stays on that side as long as it can */
   function stickOn(l, taken) {
-    const on = !!l.pic && !!l.rect && !typing;
+    const on = !!l.pic && !!l.rect && !typing && !l.aside;
     if (l.pic) l.pic.hidden = !on;
     l.spot = null;
     if (!on) return;
@@ -147,7 +166,7 @@ export function createLines({ doc, root, bodies, where, open }) {
       if (old) drop(old);
       const el = doc.createElement('button');
       el.type = 'button';
-      const l = { who, name, text, el, age: 0, asked: false };
+      const l = { who, name, text, el, age: 0 };
       el.addEventListener('click', () => void press(l));
       lines.set(who, l);
       root.append(el);
@@ -183,16 +202,20 @@ export function createLines({ doc, root, bodies, where, open }) {
     /** who went home says nothing any more */
     keep: here => [...lines.values()].filter(l => !here.includes(l.who)).forEach(drop),
     step(dt, now) {
-      ({ typing, W, H, S } = now);
+      ({ typing, W, H, S, dock = 0 } = now);
       const taken = [];
       // the ones with words lie nearest to their cats, the marks give way
       for (const l of [...lines.values()].sort((a, b) => b.full - a.full)) {
         l.age += dt;
-        if (!typing) l.asked = false;
         if (l.text === null && l.age > MARK_MS) drop(l);
         else {
           render(l);
-          place(l, dt, taken);
+          if (typing && l.text !== null && !l.aside) {
+            const at = where(l.who);
+            l.aside = (at?.head ?? 0) < W / 2 ? -1 : 1;
+          }
+          if (l.aside) placeAside(l, dt, taken);
+          else place(l, dt, taken);
         }
       }
       for (const l of lines.values()) stickOn(l, taken);
