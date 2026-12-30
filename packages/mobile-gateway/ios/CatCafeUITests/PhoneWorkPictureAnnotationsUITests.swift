@@ -74,8 +74,8 @@ final class PhoneWorkPictureAnnotationsUITests: XCTestCase {
         // 2. Select tool -> drag box -> Note Paper opens -> stage to composer (`Add to message`).
         app.buttons["workPictureToolSelect"].firstMatch.tap()
         let viewer = element("workPictureViewer")
-        let pStart = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.36))
-        let pEnd = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.70, dy: 0.56))
+        let pStart = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.16, dy: 0.42))
+        let pEnd = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.48, dy: 0.54))
         pStart.press(forDuration: 0.08, thenDragTo: pEnd)
 
         must(element("workNotePaper"), 8, tag: "paper-select")
@@ -98,12 +98,12 @@ final class PhoneWorkPictureAnnotationsUITests: XCTestCase {
 
         // 3. Brush tool -> draw 2 strokes -> tap Undo (keeps 1st stroke) -> stage 2nd note!
         app.buttons["workPictureToolBrush"].firstMatch.tap()
-        let b1a = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.58, dy: 0.38))
-        let b1b = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.80, dy: 0.48))
+        let b1a = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.56, dy: 0.43))
+        let b1b = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.52))
         b1a.press(forDuration: 0.08, thenDragTo: b1b)
         must(element("workNotePaper"), 8, tag: "paper-brush-1")
-        let b2a = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.26))
-        let b2b = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.38, dy: 0.30))
+        let b2a = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.20, dy: 0.44))
+        let b2b = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.36, dy: 0.49))
         b2a.press(forDuration: 0.08, thenDragTo: b2b)
         let undoBtn = app.buttons["workNotePaperUndo"].firstMatch
         must(undoBtn, 6, tag: "brush-undo")

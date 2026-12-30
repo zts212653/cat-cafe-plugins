@@ -888,17 +888,18 @@ private struct PictureAnnotationCanvas: UIViewRepresentable {
                 return [Double(nx * parent.snapshotWidth), Double(ny * parent.snapshotHeight)]
             }
 
-            let expandedBounds = imgFrame.insetBy(dx: -14, dy: -14)
+            let tapBounds = imgFrame.insetBy(dx: -14, dy: -14)
+            let dragBounds = imgFrame.insetBy(dx: -36, dy: -36)
 
             switch gesture.state {
             case .began:
                 didNotifyDrawStart = false
-                if !expandedBounds.contains(gesture.startLocation) {
+                if !dragBounds.contains(gesture.startLocation) {
                     clearGhost()
                     return
                 }
             case .changed:
-                guard expandedBounds.contains(gesture.startLocation) else { return }
+                guard dragBounds.contains(gesture.startLocation) else { return }
                 // Wait until a single finger genuinely drags (never on touch-down or a 2-finger pinch start) before dismissing an open paper.
                 if gesture.moved && !didNotifyDrawStart {
                     didNotifyDrawStart = true
@@ -919,9 +920,10 @@ private struct PictureAnnotationCanvas: UIViewRepresentable {
             case .ended:
                 didNotifyDrawStart = false
                 clearGhost()
-                guard expandedBounds.contains(gesture.startLocation) else { return }
+                guard dragBounds.contains(gesture.startLocation) else { return }
                 if tool == .select {
                     if !gesture.moved {
+                        guard tapBounds.contains(gesture.startLocation) else { return }
                         parent.onSelectWhole()
                         return
                     }

@@ -51,7 +51,7 @@
   var style = document.createElement('style');
   style.setAttribute('data-cat-cafe-work-annotation-bridge', '');
   style.textContent = [
-    'img,canvas,svg{-webkit-touch-callout:none;}',
+    'img,canvas,svg,svg *{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;}',
     '[data-cat-cafe-picture-layer]{position:fixed;inset:0;pointer-events:none;z-index:2147483645;overflow:hidden;}',
     '[data-cat-cafe-picture-clip]{position:fixed;overflow:hidden;pointer-events:none;}',
     '[data-cat-cafe-picture-ring]{position:absolute;box-sizing:border-box;border:2px solid ' + ACCENT + ';border-radius:6px;box-shadow:0 0 0 1.5px rgba(255,255,255,0.92),inset 0 0 0 1.5px rgba(255,255,255,0.85);pointer-events:none;}',
