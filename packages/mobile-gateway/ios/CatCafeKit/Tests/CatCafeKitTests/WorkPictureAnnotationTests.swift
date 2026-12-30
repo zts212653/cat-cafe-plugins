@@ -451,8 +451,12 @@ final class WorkPictureAnnotationTests: XCTestCase {
         // Region clamps out-of-bounds points and caps strokes at 40 & total points at 600.
         var manyStrokes: [[[Double]]] = []
         for s in 0..<50 {
-            let stroke = (0..<25).map { i -> [Double] in
-                [Double(i * 20 - 30), Double(s * 5 + (i % 2 == 0 ? 0 : 12))]
+            var stroke: [[Double]] = []
+            for i in 0..<25 {
+                let x = Double(i * 20 - 30)
+                let jitter = (i % 2 == 0) ? 0 : 12
+                let y = Double(s * 5 + jitter)
+                stroke.append([x, y])
             }
             manyStrokes.append(stroke)
         }
@@ -652,15 +656,9 @@ final class WorkPictureAnnotationTests: XCTestCase {
 
         WorkPictureStubProtocol.enqueue(status: 201, json: """
         {
-          "message": {
-            "id": "msg_notes_1",
-            "conversationId": "thread_demo_main",
-            "sender": { "kind": "human", "name": "Me" },
-            "text": "",
-            "createdAt": 1798500110000,
-            "notesOnly": true,
-            "notes": []
-          }
+          "clientId": "cid_notes_1",
+          "messageId": "msg_notes_1",
+          "status": "accepted"
         }
         """)
         let outgoingNote = OutgoingNote(reviewId: "rev_pic", annotationId: "ann_new", body: "Edited body", catId: "opus56")
@@ -671,7 +669,8 @@ final class WorkPictureAnnotationTests: XCTestCase {
             notes: [outgoingNote],
             mentions: ["opus56"]
         )
-        XCTAssertEqual(sentMsg.message.id, "msg_notes_1")
+        XCTAssertEqual(sentMsg.messageId, "msg_notes_1")
+        XCTAssertEqual(sentMsg.status, .accepted)
 
         let calls = WorkPictureStubProtocol.recorded
         XCTAssertEqual(calls.count, 4)
