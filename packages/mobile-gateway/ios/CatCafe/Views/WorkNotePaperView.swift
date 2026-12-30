@@ -377,31 +377,62 @@ struct WorkNotePaperView: View {
     }
 
     private func versionMismatchBanner(writtenOn rev: Int) -> some View {
-        HStack(spacing: 8) {
-            if isChangedOnCurrentVersion {
-                Text(app.todo.t("htmlWorkPictureCopy.pictureChanged"))
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Palette.warningText)
-                Text("·")
-                    .font(.footnote)
-                    .foregroundStyle(Palette.faint)
-            }
-            Text(app.todo.t("htmlWorkAnnotationsCopy.later", args: [.int(rev)]))
-                .font(.footnote)
-                .foregroundStyle(Palette.muted)
-            Spacer(minLength: 4)
-            if let onSwitchVersion {
-                Button(String(format: app.todo.mobileText("mobile.picture.openVersion"), rev)) {
-                    onSwitchVersion(rev)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                if isChangedOnCurrentVersion {
+                    Text(app.todo.t("htmlWorkPictureCopy.pictureChanged"))
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Palette.warningText)
+                        .fixedSize(horizontal: true, vertical: false)
+                    Text("·")
+                        .font(.footnote)
+                        .foregroundStyle(Palette.faint)
                 }
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Palette.primaryActive)
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("workNotePaperSwitchVersion")
+                Text(app.todo.t("htmlWorkAnnotationsCopy.later", args: [.int(rev)]))
+                    .font(.footnote)
+                    .foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 6)
+                if let onSwitchVersion {
+                    Button(String(format: app.todo.mobileText("mobile.picture.openVersion"), rev)) {
+                        onSwitchVersion(rev)
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Palette.primaryActive)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("workNotePaperSwitchVersion")
+                }
             }
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    if isChangedOnCurrentVersion {
+                        Text(app.todo.t("htmlWorkPictureCopy.pictureChanged"))
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Palette.warningText)
+                        Text("·")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.faint)
+                    }
+                    Text(app.todo.t("htmlWorkAnnotationsCopy.later", args: [.int(rev)]))
+                        .font(.footnote)
+                        .foregroundStyle(Palette.muted)
+                }
+                if let onSwitchVersion {
+                    Button(String(format: app.todo.mobileText("mobile.picture.openVersion"), rev)) {
+                        onSwitchVersion(rev)
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Palette.primaryActive)
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("workNotePaperSwitchVersion")
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .padding(.vertical, 7)
         .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 

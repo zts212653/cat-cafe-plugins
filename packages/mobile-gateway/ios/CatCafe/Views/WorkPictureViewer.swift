@@ -269,7 +269,7 @@ struct WorkPictureViewer: View {
                     .padding(.horizontal, 13)
                     .padding(.vertical, 5)
                     .background(Color.black.opacity(0.82), in: Capsule())
-                    .offset(y: -30)
+                    .offset(y: -36)
                     .transition(.opacity)
                     .allowsHitTesting(false)
                     .accessibilityIdentifier("workPictureTouchHint")

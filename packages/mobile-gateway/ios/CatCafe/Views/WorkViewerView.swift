@@ -720,10 +720,13 @@ struct WorkViewerScreen: View {
                     Text(app.todo.t("workNotePaperCopy.sendPlaces", args: [.int(heldNotes.count)]))
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                         .padding(.horizontal, 12)
                         .frame(minHeight: 32)
                         .background(Palette.primary, in: Capsule())
                 }
+                .layoutPriority(1)
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("workBottomSendComments")
             }
