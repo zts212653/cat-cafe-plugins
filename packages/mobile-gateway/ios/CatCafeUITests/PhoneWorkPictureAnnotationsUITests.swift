@@ -14,6 +14,7 @@ final class PhoneWorkPictureAnnotationsUITests: XCTestCase {
     private var mock: MockGateway!
     private var screenshotDir: String?
     private let picWorkRef = "work:" + String(repeating: "dd44", count: 16)
+    private let largePicWorkRef = "work:" + String(repeating: "ff66", count: 16)
 
     func testPictureAnnotationsFullFlowZh() throws {
         try launch(language: "zh", phoneSize: nil)
@@ -236,6 +237,98 @@ final class PhoneWorkPictureAnnotationsUITests: XCTestCase {
         try launch(language: "zh", phoneSize: nil)
         mock.call("POST", "dev/picture-annotations")
         openSeededPictureViewerAndPaper(prefix: "f342-dark")
+    }
+
+    /// Circles a real >3 MB PNG (1400x1000 high-entropy image) inside WKWebView and taps Send directly,
+    /// asserting that the captured PNG uploaded to POST /annotations exceeds 3 MB (>4M base64 chars)
+    /// and POST /messages delivers the picture note to the conversation.
+    func testLargePictureOver3MBCircleAndSend() throws {
+        try launch(language: "zh", phoneSize: nil)
+        let seed = mock.call("POST", "dev/picture-annotations-large") as? [String: Any]
+        let sourceBytes = seed?["sourcePngBytes"] as? Int ?? 0
+        XCTAssertGreaterThan(sourceBytes, 3 * 1024 * 1024, "seeded source PNG must exceed 3 MB; got \(sourceBytes)")
+
+        app.buttons["tabWorks"].tap()
+        must(element("worksTab"), 8)
+        let row = element("workRow-\(largePicWorkRef)")
+        must(row, 10, tag: "large-pic-work-row")
+        row.tap()
+        must(element("workViewer"), 10, tag: "large-work-viewer")
+        let web = app.webViews.firstMatch
+        must(web, 8)
+        must(web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Large 3MB Picture Draft")).firstMatch, 15, tag: "large-work-loaded")
+        sleep(1)
+
+        // Tap the >3 MB image to open native Picture Viewer.
+        let largeImg = web.images["Large 3MB Photo"].firstMatch
+        if largeImg.waitForExistence(timeout: 6) {
+            largeImg.tap()
+        } else {
+            web.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.44)).tap()
+        }
+        must(element("workPictureViewer"), 15, tag: "large-picture-viewer")
+
+        // Select tool -> drag a box on the >3 MB photo -> Note Paper opens.
+        app.buttons["workPictureToolSelect"].firstMatch.tap()
+        let viewer = element("workPictureViewer")
+        let pStart = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.20, dy: 0.38))
+        let pEnd = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.72, dy: 0.56))
+        pStart.press(forDuration: 0.08, thenDragTo: pEnd)
+        must(element("workNotePaper"), 8, tag: "large-note-paper")
+
+        let input = element("workNotePaperInput").firstMatch
+        must(input, 6)
+        input.tap()
+        input.typeText("Over 3MB photo: check exposure inside this box")
+
+        // Tap Send directly (not Stage) -> must upload >3 MB snapshot to POST /annotations AND send chat POST /messages!
+        let seqBeforeSend = mock.requests().last?.seq ?? 0
+        app.buttons["workNotePaperSend"].firstMatch.tap()
+        let paperGone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element("workNotePaper"))
+        XCTAssertEqual(XCTWaiter().wait(for: [paperGone], timeout: 25), .completed, "Note Paper must close after Send succeeds")
+        must(app.buttons["workPicturePin-1"].firstMatch, 10, tag: "large-pin-1")
+        sleep(1)
+        shot("f342-10-large-3mb-sent-zh")
+
+        let reqs = mock.requests(since: seqBeforeSend)
+        let annPost = reqs.first {
+            $0.method == "POST" && $0.path.contains(largePicWorkRef) && $0.path.hasSuffix("/annotations")
+        }
+        XCTAssertNotNil(annPost, "Send must POST /v1/works/:ref/annotations")
+        let picBody = annPost?.body?["picture"] as? [String: Any]
+        let snapRaw = (picBody?["snapshotData"] as? String) ?? ""
+        let rawB64: String
+        if let comma = snapRaw.firstIndex(of: ","), snapRaw.lowercased().hasPrefix("data:image/png;base64,") {
+            rawB64 = String(snapRaw[snapRaw.index(after: comma)...])
+        } else {
+            rawB64 = snapRaw
+        }
+        XCTAssertGreaterThan(rawB64.count, 4_000_000, "uploaded base64 snapshot must exceed 4M chars; got \(rawB64.count)")
+        let decodedPng = try XCTUnwrap(Data(base64Encoded: rawB64), "snapshotData must be valid base64")
+        XCTAssertGreaterThan(decodedPng.count, 3 * 1024 * 1024, "uploaded PNG snapshot must exceed 3 MB; got \(decodedPng.count)")
+        if let dir = screenshotDir, !dir.isEmpty {
+            try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            try? decodedPng.write(to: URL(fileURLWithPath: dir).appendingPathComponent("large-3mb-captured.png"))
+        }
+
+        let msgPost = reqs.first {
+            $0.method == "POST" && $0.path == "/v1/conversations/thread_demo_main/messages"
+        }
+        XCTAssertNotNil(msgPost, "Send must POST /v1/conversations/thread_demo_main/messages")
+        let sentNotes = msgPost?.body?["notes"] as? [[String: Any]]
+        XCTAssertEqual(sentNotes?.count, 1, "Send must attach the newly created >3 MB picture note")
+
+        // Navigate back to conversation and confirm the sent note card appears cleanly in chat.
+        app.buttons["workPictureClose"].firstMatch.tap()
+        must(element("workViewer"), 6)
+        app.buttons["workViewerClose"].firstMatch.tap()
+        must(element("worksTab"), 8)
+        app.buttons["tabHome"].tap()
+        must(element("star-thread_demo_main"), 10)
+        element("star-thread_demo_main").tap()
+        let noteCard = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'messageNoteCard-'")).firstMatch
+        must(noteCard, 10, tag: "large-chat-note-card")
+        shot("f342-10b-large-3mb-chat-zh")
     }
 
     /// Focused gesture sequence for Simulator screen recording (`CATCAFE_RECORD_GESTURES=1`):

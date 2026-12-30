@@ -140,6 +140,7 @@ import hashlib
 import json
 import mimetypes
 import os
+import random
 import re
 import secrets
 import signal
@@ -238,6 +239,28 @@ DEMO_HTML_REF = "work:" + "aa11" * 16
 DEMO_IMG_REF = "work:" + "bb22" * 16
 DEMO_VID_REF = "work:" + "cc33" * 16
 DEMO_PIC_WORK_REF = "work:" + "dd44" * 16
+DEMO_LARGE_PIC_WORK_REF = "work:" + "ff66" * 16
+
+
+def demo_large_incompressible_png(width=1400, height=1000):
+    """Deterministic incompressible RGB PNG (>3.8 MB) so canvas capture stays >3 MB (>4M base64 chars)."""
+    rng = random.Random(342)
+    pixels = rng.randbytes(width * height * 3)
+    stride = width * 3
+    rows = bytearray()
+    for y in range(height):
+        rows.append(0)
+        rows += pixels[y * stride : (y + 1) * stride]
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(bytes(rows), 1))
+        + chunk(b"IEND", b"")
+    )
 
 def png_dimensions(data):
     if len(data) >= 24 and data[:8] == b"\x89PNG\r\n\x1a\n":
@@ -1337,6 +1360,40 @@ figcaption{{font-size:13px;color:#5F5D57;margin-top:6px}}svg,img,canvas{{display
             self.work_annotations[(DEMO_PIC_WORK_REF, 1)] = [seeded_ann]
             self.work_annotations[(DEMO_PIC_WORK_REF, 2)] = [seeded_ann]
         return {"contentRef": DEMO_PIC_WORK_REF, "reviewId": review_id, "annotationId": "ann_pic_seeded_1"}
+
+    def seed_large_picture_annotations_work(self):
+        """Seeds an HTML work with a >3 MB real PNG (1400x1000 incompressible pixels) for large-image Send verification."""
+        t = now_ms()
+        large_png = demo_large_incompressible_png(1400, 1000)
+        large_b64 = base64.b64encode(large_png).decode("ascii")
+        html_large = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{{font-family:-apple-system,sans-serif;background:#FCF7F0;color:#141413;margin:0;padding:18px;line-height:1.6}}
+h1{{font-size:20px;margin:0 0 8px}}figure{{margin:14px 0;background:#FFFBF6;border:1px solid #E5DFD5;border-radius:12px;padding:10px}}
+figcaption{{font-size:13px;color:#5F5D57;margin-top:6px}}img{{display:block;width:100%;height:auto}}</style></head>
+<body>
+<h1>Large 3MB Picture Draft</h1>
+<p>High-entropy 1400x1000 PNG over 3 MB for end-to-end circle and Send verification.</p>
+<figure><img id="img-large-3mb" alt="Large 3MB Photo" width="1400" height="1000" src="data:image/png;base64,{large_b64}" /><figcaption>Large 3MB Photo</figcaption></figure>
+</body></html>"""
+        with self.lock:
+            self.works[DEMO_LARGE_PIC_WORK_REF] = {
+                "contentRef": DEMO_LARGE_PIC_WORK_REF,
+                "title": "Large 3MB Picture Draft",
+                "kind": "html",
+                "mime": "text/html",
+                "currentOwnerRevision": 1,
+                "revisions": [1],
+                "threadId": "thread_demo_main",
+                "threadTitle": "家里的大事",
+                "cat": XIANXIAN,
+                "updatedAt": t + 1_000,
+                "placed": True,
+                "contents": {
+                    1: ("text/html; charset=utf-8", html_large.encode("utf-8")),
+                },
+            }
+            self.work_annotations[(DEMO_LARGE_PIC_WORK_REF, 1)] = []
+        return {"contentRef": DEMO_LARGE_PIC_WORK_REF, "sourcePngBytes": len(large_png)}
 
     def seed_guest_letter(self, cid="thread_demo_main"):
         """Words from outside this home, as the gateway passes them on (all made up)."""
@@ -3443,6 +3500,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, STATE.seed_cat_card_conversation(body.get("conversationId", "thread_demo_main")))
         if parts == ["dev", "picture-annotations"]:
             return self.send_json(200, STATE.seed_picture_annotations_work())
+        if parts == ["dev", "picture-annotations-large"]:
+            return self.send_json(200, STATE.seed_large_picture_annotations_work())
         if parts == ["dev", "taste-write-failure"]:
             return self.send_json(200, STATE.seed_taste_write_failure_fixtures())
         if parts == ["dev", "todo-partial-mentions"]:

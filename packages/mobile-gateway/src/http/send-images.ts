@@ -75,9 +75,21 @@ const KINDS = {
   'image/jpeg': { magic: Buffer.from([0xff, 0xd8, 0xff]), ext: 'jpg' },
   'image/png': { magic: Buffer.from('89504e470d0a1a0a', 'hex'), ext: 'png' },
 } as const;
-/** Standard base64 with its padding (what the app's `Data` encodes to). */
-const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 const MAX_BASE64_CHARS = Math.ceil(SEND_IMAGE_MAX_BYTES / 3) * 4;
+
+/**
+ * Decode strict padded base64 (what the app's `Data` encodes to) up to 10 MB without matching a regex across
+ * the whole payload (a long-running host stops optimizing new RegExps and can blow the stack on multi-MB strings).
+ */
+function decodeStrictBase64(text: unknown, label: string, bad: (message: string) => HttpError): Buffer {
+  if (typeof text !== 'string' || !text) throw bad(`${label}.data must be base64`);
+  if (text.length > MAX_BASE64_CHARS) throw bad(`${label} is larger than 10 MB`);
+  if (text.length % 4 !== 0) throw bad(`${label}.data must be base64`);
+  const data = Buffer.from(text, 'base64');
+  if (data.toString('base64') !== text) throw bad(`${label}.data must be base64`);
+  if (!data.length || data.length > SEND_IMAGE_MAX_BYTES) throw bad(`${label} must be 1 byte to 10 MB`);
+  return data;
+}
 
 /**
  * `images` of a send body: null when left out (or null); else 1 to SEND_IMAGES_MAX pictures, each JPEG or PNG
@@ -91,11 +103,7 @@ export function sendImagesOf(value: unknown): SendImage[] | null {
     const picture = raw as { type?: unknown; data?: unknown } | null;
     const type = picture?.type;
     if (type !== 'image/jpeg' && type !== 'image/png') throw bad(`images[${i}].type must be image/jpeg or image/png`);
-    const text = picture!.data;
-    if (typeof text !== 'string' || !text || text.length % 4 !== 0 || !BASE64.test(text)) throw bad(`images[${i}].data must be base64`);
-    if (text.length > MAX_BASE64_CHARS) throw bad(`images[${i}] is larger than 10 MB`);
-    const data = Buffer.from(text, 'base64');
-    if (!data.length || data.length > SEND_IMAGE_MAX_BYTES) throw bad(`images[${i}] must be 1 byte to 10 MB`);
+    const data = decodeStrictBase64(picture!.data, `images[${i}]`, bad);
     if (!data.subarray(0, KINDS[type].magic.length).equals(KINDS[type].magic)) throw bad(`images[${i}] is not a ${type} file`);
     return { type, data };
   });
@@ -116,11 +124,7 @@ export function sendFilesOf(value: unknown): SendFile[] | null {
     if (!name) throw bad(`files[${i}].name is required`);
     const rawType = typeof file?.type === 'string' ? file.type.trim().toLowerCase() : '';
     const type = ALLOWED_FILE_MIMES.has(rawType) ? rawType : 'application/octet-stream';
-    const text = file?.data;
-    if (typeof text !== 'string' || !text || text.length % 4 !== 0 || !BASE64.test(text)) throw bad(`files[${i}].data must be base64`);
-    if (text.length > MAX_BASE64_CHARS) throw bad(`files[${i}] is larger than 10 MB`);
-    const data = Buffer.from(text, 'base64');
-    if (!data.length || data.length > SEND_IMAGE_MAX_BYTES) throw bad(`files[${i}] must be 1 byte to 10 MB`);
+    const data = decodeStrictBase64(file?.data, `files[${i}]`, bad);
     return { name, type, data };
   });
 }

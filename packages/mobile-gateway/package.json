@@ -1,6 +1,6 @@
 {
   "name": "@clowder-ai/mobile-gateway",
-  "version": "0.1.0-alpha.5",
+  "version": "0.1.0-alpha.6",
   "description": "LAN HTTPS gateway that lets the paired Cat Café phone and watch apps talk to the owner's Mac",
   "license": "MIT",
   "type": "module",
