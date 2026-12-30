@@ -135,7 +135,6 @@ export function createHeld(R) {
         now.fallbackUnpin = null;
       }
       now.hold.step(dt, now.x);
-      if (now.loose && !isUp(now.hold)) now.hold.step(dt, now.x); // the rest of the way up goes twice as fast
     },
     /** you have let go of him; he still goes where your hand had him going, and falls from there (settled) */
     get loose() {
