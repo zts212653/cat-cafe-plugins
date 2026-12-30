@@ -109,7 +109,8 @@ struct WorkNotePaperView: View {
     private var recipientChoices: [CatRef] {
         var out: [CatRef] = []
         var seen = Set<String>()
-        if let defaultCat, seen.insert(defaultCat.id).inserted {
+        let routableIds = Set(app.mentionCats.map(\.id))
+        if let defaultCat, routableIds.contains(defaultCat.id), seen.insert(defaultCat.id).inserted {
             out.append(defaultCat)
         }
         for mc in app.mentionCats where seen.insert(mc.id).inserted {
@@ -118,11 +119,11 @@ struct WorkNotePaperView: View {
         return out
     }
 
+    /// Always reflects the exact routable cat in `selectedCatId` — never invents `recipientChoices.first`
+    /// when `selectedCatId` is nil (so "Conversation default" on screen matches an unspecified send on the wire).
     private var effectiveCat: CatRef? {
-        if let selectedCatId, let match = recipientChoices.first(where: { $0.id == selectedCatId }) {
-            return match
-        }
-        return defaultCat ?? recipientChoices.first
+        guard let selectedCatId, !selectedCatId.isEmpty else { return nil }
+        return recipientChoices.first(where: { $0.id == selectedCatId })
     }
 
     private var placeholderText: String {
@@ -157,6 +158,8 @@ struct WorkNotePaperView: View {
                     versionMismatchBanner(writtenOn: rev)
                 }
                 if case .existing(let ann, _) = subject {
+                    postsList(for: ann)
+                } else if case .held(let draft, let ann?, _) = subject, draft.replyId != nil {
                     postsList(for: ann)
                 }
                 editorCard
@@ -524,9 +527,7 @@ struct WorkNotePaperView: View {
                 .disabled(busy || dictation.state == .recording || dictation.state == .finishing)
                 .accessibilityIdentifier("workNotePaperInput")
 
-            if !subject.isExistingSent {
-                recipientSelector
-            }
+            recipientSelector
 
             if let errorMessage, !errorMessage.isEmpty {
                 Text(errorMessage)
@@ -557,6 +558,15 @@ struct WorkNotePaperView: View {
 
     private var recipientSelector: some View {
         Menu {
+            Button {
+                selectedCatId = nil
+            } label: {
+                if effectiveCat == nil {
+                    Label(app.todo.t("noteDestinationCopy.conversationDefault"), systemImage: "checkmark")
+                } else {
+                    Text(app.todo.t("noteDestinationCopy.conversationDefault"))
+                }
+            }
             ForEach(recipientChoices, id: \.id) { cat in
                 Button {
                     selectedCatId = cat.id

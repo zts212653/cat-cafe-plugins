@@ -35,6 +35,7 @@ public struct DraftNote: Codable, Hashable, Sendable, Identifiable {
     public var body: String
     public var catId: String?
     public var catName: String?
+    public var targetThreadId: String?
     public var picture: MessageNotePicture?
 
     public var id: String { "\(reviewId):\(annotationId):\(replyId ?? "")" }
@@ -42,6 +43,7 @@ public struct DraftNote: Codable, Hashable, Sendable, Identifiable {
     public init(reviewId: String, annotationId: String, replyId: String? = nil, index: Int,
                 contentRef: String, ownerRevision: Int, workTitle: String, quote: String,
                 body: String, catId: String? = nil, catName: String? = nil,
+                targetThreadId: String? = nil,
                 picture: MessageNotePicture? = nil) {
         self.reviewId = reviewId
         self.annotationId = annotationId
@@ -54,6 +56,7 @@ public struct DraftNote: Codable, Hashable, Sendable, Identifiable {
         self.body = body
         self.catId = catId
         self.catName = catName
+        self.targetThreadId = targetThreadId
         self.picture = picture
     }
 

@@ -25,6 +25,22 @@
   var snapCache = new WeakMap();
   var seenCopy = new WeakMap();
   var watchedImages = new WeakSet();
+  var clickableWired = new WeakSet();
+  var origAddEventListener =
+    typeof window.__catcafeOrigAddEventListener === 'function'
+      ? window.__catcafeOrigAddEventListener
+      : EventTarget.prototype.addEventListener;
+  function noopClick() {}
+  function ensurePictureClickable(el) {
+    if (!el || clickableWired.has(el)) return;
+    clickableWired.add(el);
+    try {
+      // iOS WebKit does not synthesize click events on plain <img>/<svg>/<canvas> unless the node
+      // itself carries a click listener; bind via the un-wrapped addEventListener so the page
+      // interactive-listener recorder never mistakes our hook for page interactivity.
+      origAddEventListener.call(el, 'click', noopClick, false);
+    } catch (_) {}
+  }
 
   var layer = null;
   var paintedNotes = [];
@@ -289,6 +305,7 @@
       // never share pictureIndex 0. Display fallback names ("Picture N") still count only visible pictures.
       var index = domIndex++;
       if (!isEligiblePicture(el)) continue;
+      if (tag !== 'video') ensurePictureClickable(el);
       var visibleIndex = found.length;
       var rect = el.getBoundingClientRect();
       found.push({
@@ -487,62 +504,113 @@
 
   // ---- Interactive-picture detection (web clicks stay with the web page; long-press always circles) ----
 
-  function isWebInteractivePicture(el) {
-    var recorded = window.__catcafeInteractiveTargets;
-    var bodyCursor = '';
+  function getBodyCursor() {
     try {
-      if (document.body) bodyCursor = getComputedStyle(document.body).cursor;
+      if (document.body) return getComputedStyle(document.body).cursor || '';
     } catch (_) {}
+    return '';
+  }
+
+  function isNodeInteractive(cur, bodyCursor) {
+    if (!cur || cur.nodeType !== 1) return false;
+    var t = cur.tagName;
+    if (t === 'BODY' || t === 'HTML') return false;
+    if (t === 'A' && cur.hasAttribute('href')) return true;
+    if (t === 'BUTTON' || t === 'SUMMARY' || t === 'LABEL' || t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT') return true;
+    var role = cur.getAttribute && cur.getAttribute('role');
+    if (
+      role === 'button' ||
+      role === 'link' ||
+      role === 'tab' ||
+      role === 'menuitem' ||
+      role === 'checkbox' ||
+      role === 'radio' ||
+      role === 'switch' ||
+      role === 'option'
+    ) {
+      return true;
+    }
+    if (
+      cur.hasAttribute('onclick') ||
+      cur.hasAttribute('onpointerdown') ||
+      cur.hasAttribute('onmousedown') ||
+      cur.hasAttribute('ontouchstart') ||
+      typeof cur.onclick === 'function' ||
+      typeof cur.onpointerdown === 'function' ||
+      typeof cur.onmousedown === 'function' ||
+      typeof cur.ontouchstart === 'function'
+    ) {
+      return true;
+    }
+    var recorded = window.__catcafeInteractiveTargets;
+    if (recorded && recorded.has(cur)) return true;
+    try {
+      if (bodyCursor !== 'pointer' && getComputedStyle(cur).cursor === 'pointer') return true;
+    } catch (_) {}
+    return false;
+  }
+
+  function isWebInteractivePicture(el) {
+    var bodyCursor = getBodyCursor();
     for (var cur = el; cur && cur.nodeType === 1; cur = cur.parentElement) {
       var t = cur.tagName;
       if (t === 'BODY' || t === 'HTML') break;
-      if (t === 'A' && cur.hasAttribute('href')) return true;
-      if (t === 'BUTTON' || t === 'SUMMARY' || t === 'LABEL') return true;
-      var role = cur.getAttribute && cur.getAttribute('role');
-      if (role === 'button' || role === 'link' || role === 'tab' || role === 'menuitem') return true;
-      if (
-        cur.hasAttribute('onclick') ||
-        cur.hasAttribute('onpointerdown') ||
-        cur.hasAttribute('onmousedown') ||
-        cur.hasAttribute('ontouchstart') ||
-        typeof cur.onclick === 'function' ||
-        typeof cur.onpointerdown === 'function' ||
-        typeof cur.onmousedown === 'function' ||
-        typeof cur.ontouchstart === 'function'
-      ) {
-        return true;
-      }
-      if (recorded && recorded.has(cur)) return true;
-      try {
-        if (bodyCursor !== 'pointer' && getComputedStyle(cur).cursor === 'pointer') return true;
-      } catch (_) {}
+      if (isNodeInteractive(cur, bodyCursor)) return true;
     }
     return false;
   }
 
-  function findAnnotatablePictureAt(target, clientX, clientY) {
-    var pictures = scanPictures();
+  function findDirectPicture(target, pictures) {
     var startEl = target && target.nodeType === 1 ? target : target && target.parentElement;
-    if (startEl && !isBridgeElement(startEl)) {
-      var direct = startEl.closest('img, svg, canvas, video');
-      if (direct) {
-        for (var i = 0; i < pictures.length; i++) {
-          if (pictures[i].el === direct) {
-            return pictures[i].tag === 'video' ? null : pictures[i];
-          }
-        }
-      }
+    if (!startEl || isBridgeElement(startEl)) return null;
+    var direct = startEl.closest('img, svg, canvas, video');
+    if (!direct) return null;
+    var bodyCursor = getBodyCursor();
+    for (var cur = startEl; cur && cur !== direct && cur.nodeType === 1; cur = cur.parentElement) {
+      if (isNodeInteractive(cur, bodyCursor)) return null;
     }
-    if (typeof clientX === 'number' && typeof clientY === 'number') {
-      for (var j = 0; j < pictures.length; j++) {
-        var p = pictures[j];
-        if (p.tag === 'video') continue;
-        if (clientX >= p.rect.left && clientX <= p.rect.right && clientY >= p.rect.top && clientY <= p.rect.bottom) {
-          return p;
-        }
+    for (var i = 0; i < pictures.length; i++) {
+      if (pictures[i].el === direct) {
+        return pictures[i].tag === 'video' ? null : pictures[i];
       }
     }
     return null;
+  }
+
+  function findLongPressPicture(target, clientX, clientY) {
+    var pictures = scanPictures();
+    var direct = findDirectPicture(target, pictures);
+    if (direct) return direct;
+    if (typeof clientX !== 'number' || typeof clientY !== 'number') return null;
+    if (typeof document.elementsFromPoint !== 'function') return null;
+
+    var rawStack = document.elementsFromPoint(clientX, clientY);
+    var stack = [];
+    for (var i = 0; i < rawStack.length; i++) {
+      var node = rawStack[i];
+      if (!node || node.nodeType !== 1 || isBridgeElement(node)) continue;
+      stack.push(node);
+    }
+    if (stack.length < 2) return null;
+
+    var top = stack[0];
+    if (top.tagName === 'BODY' || top.tagName === 'HTML') return null;
+    if (((top.textContent || '').trim()).length > 0) return null;
+
+    var below = stack[1];
+    if (below.tagName === 'BODY' || below.tagName === 'HTML') return null;
+    var belowPic = findDirectPicture(below, pictures);
+    if (!belowPic) return null;
+
+    // Ensure neither the covering veil nor any wrapper strictly above the picture (not containing it) is interactive or has text.
+    var bodyCursor = getBodyCursor();
+    for (var cur = top; cur && cur.nodeType === 1; cur = cur.parentElement) {
+      if (cur.tagName === 'BODY' || cur.tagName === 'HTML') break;
+      if (cur.contains(belowPic.el)) break;
+      if (isNodeInteractive(cur, bodyCursor)) return null;
+      if (((cur.textContent || '').trim()).length > 0) return null;
+    }
+    return belowPic;
   }
 
   async function buildPicturePayload(pic) {
@@ -589,7 +657,8 @@
     }
   }
 
-  document.addEventListener(
+  origAddEventListener.call(
+    document,
     'touchstart',
     function (ev) {
       if (ev.touches.length !== 1) {
@@ -598,7 +667,7 @@
         return;
       }
       var t = ev.touches[0];
-      var pic = findAnnotatablePictureAt(ev.target, t.clientX, t.clientY);
+      var pic = findLongPressPicture(ev.target, t.clientX, t.clientY);
       if (!pic) {
         clearTouchTimer();
         touchState = null;
@@ -616,7 +685,7 @@
       state.timer = setTimeout(function () {
         if (touchState !== state || state.moved) return;
         state.longPressed = true;
-        suppressNextClickUntil = Date.now() + 600;
+        suppressNextClickUntil = Date.now() + 800;
         var sel = window.getSelection && window.getSelection();
         if (sel && sel.removeAllRanges) {
           try { sel.removeAllRanges(); } catch (_) {}
@@ -637,7 +706,8 @@
     true
   );
 
-  document.addEventListener(
+  origAddEventListener.call(
+    document,
     'touchmove',
     function (ev) {
       if (!touchState || ev.touches.length !== 1) {
@@ -654,18 +724,21 @@
     true
   );
 
-  document.addEventListener(
+  origAddEventListener.call(
+    document,
     'touchend',
     function () {
       clearTouchTimer();
       if (touchState && touchState.longPressed) {
+        suppressNextClickUntil = Date.now() + 600;
         touchState = null;
       }
     },
     true
   );
 
-  document.addEventListener(
+  origAddEventListener.call(
+    document,
     'touchcancel',
     function () {
       clearTouchTimer();
@@ -674,7 +747,8 @@
     true
   );
 
-  document.addEventListener(
+  origAddEventListener.call(
+    document,
     'click',
     function (ev) {
       if (Date.now() < suppressNextClickUntil) {
@@ -684,9 +758,10 @@
       }
       var sel = window.getSelection && window.getSelection();
       if (sel && !sel.isCollapsed) return;
-      var pic = findAnnotatablePictureAt(ev.target, ev.clientX, ev.clientY);
+      var pic = findDirectPicture(ev.target, scanPictures());
       if (!pic) return;
-      if (isWebInteractivePicture(pic.el)) {
+      var startEl = ev.target && ev.target.nodeType === 1 ? ev.target : ev.target && ev.target.parentElement;
+      if (isWebInteractivePicture(startEl || pic.el)) {
         // Click belongs to the web page; long-press opens Comment -> Select.
         return;
       }
@@ -698,6 +773,11 @@
     },
     true
   );
+
+  // Wire initial pictures on load so iOS WebKit synthesizes click events for plain images/SVGs/canvases.
+  try {
+    scanPictures();
+  } catch (_) {}
 
   // ---- Inline ring-only overlay layer (no numbers on the work page) ----
 
@@ -749,10 +829,8 @@
   function paintRings() {
     var hostLayer = ensureLayer();
     hostLayer.replaceChildren();
-    if (!paintedNotes.length) return;
-
     var pictures = scanPictures();
-    if (!pictures.length) return;
+    if (!paintedNotes.length || !pictures.length) return;
     var candidates = pictures.map(function (p) {
       return {
         pic: p,
@@ -857,8 +935,16 @@
     });
   }
 
-  window.addEventListener('scroll', scheduleRelayout, true);
-  window.addEventListener('resize', scheduleRelayout);
+  origAddEventListener.call(window, 'scroll', scheduleRelayout, true);
+  origAddEventListener.call(window, 'resize', scheduleRelayout, false);
+  origAddEventListener.call(
+    document,
+    'load',
+    function (ev) {
+      if (ev.target && ev.target.tagName === 'IMG') scheduleRelayout();
+    },
+    true
+  );
   if (typeof MutationObserver !== 'undefined' && document.body) {
     var mo = new MutationObserver(function (mutations) {
       for (var i = 0; i < mutations.length; i++) {

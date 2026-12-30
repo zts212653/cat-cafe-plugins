@@ -364,6 +364,80 @@ final class WorkPictureAnnotationTests: XCTestCase {
         XCTAssertNil(missing)
     }
 
+    // MARK: - Recipient Routing (HtmlWorkNotePaper.tsx paperRecipient parity)
+
+    func testWorkNoteRecipientResolverMirrorsDesktopRules() {
+        let routable: Set<String> = ["opus56", "gemini-neon", "codex63-astra"]
+        let maker = WorkAnnotationAuthor(
+            cat: CatRef(id: "opus56", name: "宪宪"),
+            thread: .init(id: "thread_maker", title: "Maker Thread")
+        )
+
+        // 1. Default new note uses gateway `author` cat + thread.
+        XCTAssertEqual(
+            WorkNoteRecipientResolver.resolve(workAuthor: maker, hereThreadId: "thread_here", routableCatIds: routable),
+            WorkNoteDestination(catId: "opus56", threadId: "thread_maker")
+        )
+
+        // 2. Missing gateway `author` -> nil catId (Conversation default), never invents another cat.
+        XCTAssertEqual(
+            WorkNoteRecipientResolver.resolve(workAuthor: nil, hereThreadId: "thread_here", routableCatIds: routable),
+            WorkNoteDestination(catId: nil, threadId: "thread_here")
+        )
+
+        // 3. Author cat not in `mentionCats` -> nil catId (Conversation default), still keeps author thread.
+        let unroutableMaker = WorkAnnotationAuthor(
+            cat: CatRef(id: "retired-cat", name: "Retired"),
+            thread: .init(id: "thread_maker", title: "Maker Thread")
+        )
+        XCTAssertEqual(
+            WorkNoteRecipientResolver.resolve(workAuthor: unroutableMaker, hereThreadId: "thread_here", routableCatIds: routable),
+            WorkNoteDestination(catId: nil, threadId: "thread_maker")
+        )
+
+        // 4. Dispatched existing annotation -> replies go back to dispatch.catId + dispatch.threadId.
+        let dispatchedAnn = WorkAnnotation(
+            id: "ann_sent", index: 1, body: "Fix spacing", quote: "q", ownerRevision: 1,
+            authorName: "Me", authorKind: .human, createdAt: 1, resolved: false,
+            dispatch: WorkAnnotationDispatch(state: .sent, catId: "gemini-neon", threadId: "thread_dispatch", messageId: "m1", at: 2)
+        )
+        XCTAssertEqual(
+            WorkNoteRecipientResolver.resolve(activeAnnotation: dispatchedAnn, workAuthor: maker, hereThreadId: "thread_here", routableCatIds: routable),
+            WorkNoteDestination(catId: "gemini-neon", threadId: "thread_dispatch")
+        )
+
+        // 5. Unsent cat-authored annotation -> replies go back to that cat in `hereThreadId`.
+        let catAnn = WorkAnnotation(
+            id: "ann_cat", index: 2, body: "I noticed a typo", quote: "q", ownerRevision: 1,
+            authorName: "Astra", authorKind: .cat, authorCatId: "codex63-astra", createdAt: 3, resolved: false
+        )
+        XCTAssertEqual(
+            WorkNoteRecipientResolver.resolve(activeAnnotation: catAnn, workAuthor: maker, hereThreadId: "thread_here", routableCatIds: routable),
+            WorkNoteDestination(catId: "codex63-astra", threadId: "thread_here")
+        )
+
+        // 6. Unsent cat-authored annotation by the maker himself -> stays with maker's thread.
+        let makerCatAnn = WorkAnnotation(
+            id: "ann_maker_cat", index: 3, body: "Self check", quote: "q", ownerRevision: 1,
+            authorName: "宪宪", authorKind: .cat, authorCatId: "opus56", createdAt: 4, resolved: false
+        )
+        XCTAssertEqual(
+            WorkNoteRecipientResolver.resolve(activeAnnotation: makerCatAnn, workAuthor: maker, hereThreadId: "thread_here", routableCatIds: routable),
+            WorkNoteDestination(catId: "opus56", threadId: "thread_maker")
+        )
+
+        // 7. Editing a held reply chip preserves its chosen catId + targetThreadId.
+        let heldReply = DraftNote(
+            reviewId: "rev_1", annotationId: "ann_sent", replyId: "rep_1", index: 1,
+            contentRef: workRef, ownerRevision: 1, workTitle: "W", quote: "q", body: "Retry reply",
+            catId: "gemini-neon", catName: "奶盖", targetThreadId: "thread_dispatch"
+        )
+        XCTAssertEqual(
+            WorkNoteRecipientResolver.resolve(editingDraft: heldReply, activeAnnotation: dispatchedAnn, workAuthor: maker, hereThreadId: "thread_here", routableCatIds: routable),
+            WorkNoteDestination(catId: "gemini-neon", threadId: "thread_dispatch")
+        )
+    }
+
     // MARK: - RDP Ink Thinning & Bounds
 
     func testWorkPictureInkThinsClampsAndCapsStrokes() {

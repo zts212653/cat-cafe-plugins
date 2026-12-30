@@ -1200,7 +1200,13 @@ v.addEventListener('webkitbeginfullscreen', function () {
         """Seeds a two-version HTML work containing SVG, inline PNG, canvas, and an interactive clickable SVG,
         plus one pre-existing picture annotation with a cat reply so UI tests can exercise all F342 flows."""
         t = now_ms()
-        img_v1_png = demo_png(320, 200, (245, 226, 206), (176, 95, 69))
+        dense_path = os.environ.get("CATCAFE_DENSE_PICTURE_PATH", "").strip()
+        if dense_path and os.path.isfile(dense_path):
+            with open(dense_path, "rb") as f:
+                img_v1_png = f.read()
+        else:
+            img_v1_png = demo_png(320, 200, (245, 226, 206), (176, 95, 69))
+        img_v1_w, img_v1_h = png_dimensions(img_v1_png)
         img_v2_png = demo_png(320, 200, (212, 232, 245), (77, 127, 163))
         img_v1_b64 = base64.b64encode(img_v1_png).decode("ascii")
         img_v2_b64 = base64.b64encode(img_v2_png).decode("ascii")
@@ -1299,9 +1305,15 @@ figcaption{{font-size:13px;color:#5F5D57;margin-top:6px}}svg,img,canvas{{display
                     "fingerprint": "fp_v1_preview_fixed",
                     "snapshotId": snap_id,
                     "snapshotSrc": media_src(snap_path),
-                    "width": 320,
-                    "height": 200,
-                    "region": {"kind": "image-region", "x": 40, "y": 30, "width": 140, "height": 90},
+                    "width": img_v1_w,
+                    "height": img_v1_h,
+                    "region": {
+                        "kind": "image-region",
+                        "x": int(img_v1_w * 0.14),
+                        "y": int(img_v1_h * 0.16),
+                        "width": max(40, int(img_v1_w * 0.42)),
+                        "height": max(30, int(img_v1_h * 0.34)),
+                    },
                 },
                 "replies": [
                     {

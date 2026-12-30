@@ -49,6 +49,8 @@ struct WorkViewerScreen: View {
     @State private var paperSubject: WorkNotePaperSubject?
     @State private var paperDraftText = ""
     @State private var paperSelectedCatId: String?
+    @State private var paperTargetThreadId: String?
+    @State private var unsentDraftByAnnotationId: [String: String] = [:]
     @State private var paperOperationId = UUID().uuidString.lowercased()
     @State private var paperAttemptedBody: String?
     @State private var paperBusy = false
@@ -82,24 +84,56 @@ struct WorkViewerScreen: View {
         return String(ui: "来源对话")
     }
     private var effectiveCat: CatRef? { detail?.cat ?? work.cat }
-    /// Default target thread & cat for annotations: follows the author of this work revision (host `html-work` rule).
+    private var routableCatIds: Set<String> { Set(app.mentionCats.map(\.id)) }
+    /// Default target thread for new annotations: follows the gateway `author.thread`, then work's thread.
     private var noteTargetThreadId: String? {
         if let tid = annotationsAuthor?.thread?.id, !tid.isEmpty { return tid }
         return effectiveThreadId
     }
-    private var noteTargetThreadTitle: String {
-        if let title = annotationsAuthor?.thread?.title, !title.isEmpty { return title }
-        if let tid = noteTargetThreadId, let known = app.knownConversation(tid) { return known.title }
-        return effectiveThreadTitle
+    private func threadTitle(for tid: String?) -> String {
+        guard let tid, !tid.isEmpty else { return effectiveThreadTitle }
+        if annotationsAuthor?.thread?.id == tid, let title = annotationsAuthor?.thread?.title, !title.isEmpty {
+            return title
+        }
+        if let known = app.knownConversation(tid), !known.title.isEmpty { return known.title }
+        if tid == effectiveThreadId { return effectiveThreadTitle }
+        return tid
     }
+    private var noteTargetThreadTitle: String {
+        threadTitle(for: noteTargetThreadId)
+    }
+    private var paperTargetThreadTitle: String {
+        threadTitle(for: paperTargetThreadId ?? noteTargetThreadId)
+    }
+    /// Default cat for annotations: ONLY trusts gateway `author.cat` AND requires it to be routable in `app.mentionCats`.
+    /// Never falls back to `effectiveCat` or an unrelated cat.
     private var defaultNoteCat: CatRef? {
-        annotationsAuthor?.cat ?? effectiveCat
+        guard let authorCat = annotationsAuthor?.cat, routableCatIds.contains(authorCat.id) else {
+            return nil
+        }
+        return authorCat
     }
     private var targetStore: ConversationStore? {
         noteTargetThreadId.map { app.store(for: $0) }
     }
     private var heldNotes: [DraftNote] {
-        targetStore?.draftNotes ?? []
+        var seen = Set<String>()
+        var out: [DraftNote] = []
+        var threadIds: [String] = []
+        if let t = noteTargetThreadId { threadIds.append(t) }
+        if let t = effectiveThreadId, !threadIds.contains(t) { threadIds.append(t) }
+        if let t = paperTargetThreadId, !threadIds.contains(t) { threadIds.append(t) }
+        for ann in annotations {
+            if let dt = ann.dispatch?.threadId, !dt.isEmpty, !threadIds.contains(dt) {
+                threadIds.append(dt)
+            }
+        }
+        for tid in threadIds {
+            for note in app.store(for: tid).draftNotes where seen.insert(note.id).inserted {
+                out.append(note)
+            }
+        }
+        return out
     }
     private var heldAnnotationIds: Set<String> {
         Set(heldNotes.map(\.annotationId))
@@ -127,6 +161,13 @@ struct WorkViewerScreen: View {
             set: { next in
                 guard !paperBusy else { return }
                 paperDraftText = next
+                if let annId = selectedAnnotationIdInPaper {
+                    if next.isEmpty {
+                        unsentDraftByAnnotationId.removeValue(forKey: annId)
+                    } else {
+                        unsentDraftByAnnotationId[annId] = next
+                    }
+                }
                 if let attempted = paperAttemptedBody,
                    next.trimmingCharacters(in: .whitespacesAndNewlines) != attempted {
                     paperOperationId = UUID().uuidString.lowercased()
@@ -180,7 +221,7 @@ struct WorkViewerScreen: View {
                     subject: subject,
                     activeRevision: activeRevision,
                     defaultCat: defaultNoteCat,
-                    threadTitle: noteTargetThreadTitle,
+                    threadTitle: paperTargetThreadTitle,
                     canUndoStroke: !draftBrushStrokes.isEmpty && isDraftPicturePaper(subject),
                     isChangedOnCurrentVersion: paperIsChangedOnCurrentVersion,
                     draftText: paperDraftBinding,
@@ -711,9 +752,22 @@ struct WorkViewerScreen: View {
             .buttonStyle(.plain)
             .disabled(!canOpenChat)
 
-            if !heldNotes.isEmpty, let store = targetStore {
+            if !heldNotes.isEmpty {
                 Button {
-                    if store.sendStagedNotes() {
+                    var sentAny = false
+                    var threadIds: [String] = []
+                    for note in heldNotes {
+                        let tid = note.targetThreadId ?? noteTargetThreadId ?? effectiveThreadId
+                        if let tid, !tid.isEmpty, !threadIds.contains(tid) {
+                            threadIds.append(tid)
+                        }
+                    }
+                    for tid in threadIds {
+                        if app.store(for: tid).sendStagedNotes() {
+                            sentAny = true
+                        }
+                    }
+                    if sentAny {
                         Task { await refreshAnnotationsOnly() }
                     }
                 } label: {
@@ -828,9 +882,25 @@ struct WorkViewerScreen: View {
         return false
     }
 
+    private func saveCurrentUnsentDraft() {
+        guard let annId = selectedAnnotationIdInPaper else { return }
+        if paperDraftText.isEmpty {
+            unsentDraftByAnnotationId.removeValue(forKey: annId)
+        } else {
+            unsentDraftByAnnotationId[annId] = paperDraftText
+        }
+    }
+
     private func openPaperForNewText(_ selection: WebSelectionPayload) {
+        saveCurrentUnsentDraft()
+        let dest = WorkNoteRecipientResolver.resolve(
+            workAuthor: annotationsAuthor,
+            hereThreadId: effectiveThreadId,
+            routableCatIds: routableCatIds
+        )
         paperDraftText = ""
-        paperSelectedCatId = defaultNoteCat?.id
+        paperSelectedCatId = dest.catId
+        paperTargetThreadId = dest.threadId
         paperOperationId = UUID().uuidString.lowercased()
         paperAttemptedBody = nil
         paperError = nil
@@ -839,12 +909,19 @@ struct WorkViewerScreen: View {
     }
 
     private func handleSelectWholePicture(_ picture: OpenedWorkPicture) {
+        saveCurrentUnsentDraft()
         draftBrushStrokes = []
         draftPictureRegion = nil
         draftPictureIsWhole = true
         if !isDraftPicturePaper(paperSubject ?? .newText(WebSelectionPayload(quote: "", prefix: "", suffix: ""))) {
+            let dest = WorkNoteRecipientResolver.resolve(
+                workAuthor: annotationsAuthor,
+                hereThreadId: effectiveThreadId,
+                routableCatIds: routableCatIds
+            )
             paperDraftText = ""
-            paperSelectedCatId = defaultNoteCat?.id
+            paperSelectedCatId = dest.catId
+            paperTargetThreadId = dest.threadId
             paperOperationId = UUID().uuidString.lowercased()
             paperAttemptedBody = nil
         }
@@ -863,14 +940,21 @@ struct WorkViewerScreen: View {
     }
 
     private func handleSelectPictureRegion(_ picture: OpenedWorkPicture, region: WorkPictureRegion) {
+        saveCurrentUnsentDraft()
         draftBrushStrokes = []
         draftPictureIsWhole = false
         draftPictureRegion = region
         if case .newPicture = paperSubject {
             // Keep existing draft words when adjusting the circle.
         } else {
+            let dest = WorkNoteRecipientResolver.resolve(
+                workAuthor: annotationsAuthor,
+                hereThreadId: effectiveThreadId,
+                routableCatIds: routableCatIds
+            )
             paperDraftText = ""
-            paperSelectedCatId = defaultNoteCat?.id
+            paperSelectedCatId = dest.catId
+            paperTargetThreadId = dest.threadId
             paperOperationId = UUID().uuidString.lowercased()
             paperAttemptedBody = nil
         }
@@ -889,6 +973,7 @@ struct WorkViewerScreen: View {
     }
 
     private func handleAddBrushStroke(_ picture: OpenedWorkPicture, stroke: [[Double]]) {
+        saveCurrentUnsentDraft()
         draftPictureIsWhole = false
         if draftBrushStrokes.count < WorkPictureInk.maxStrokes {
             draftBrushStrokes.append(stroke)
@@ -902,8 +987,14 @@ struct WorkViewerScreen: View {
         if case .newPicture = paperSubject {
             // Keep typing/draft words across multi-stroke brushing.
         } else {
+            let dest = WorkNoteRecipientResolver.resolve(
+                workAuthor: annotationsAuthor,
+                hereThreadId: effectiveThreadId,
+                routableCatIds: routableCatIds
+            )
             paperDraftText = ""
-            paperSelectedCatId = defaultNoteCat?.id
+            paperSelectedCatId = dest.catId
+            paperTargetThreadId = dest.threadId
             paperOperationId = UUID().uuidString.lowercased()
             paperAttemptedBody = nil
         }
@@ -922,9 +1013,10 @@ struct WorkViewerScreen: View {
     }
 
     private func handleBeginInteractiveDraw() {
-        // When a user starts drawing a new box while viewing an existing annotation's paper, dismiss that paper first.
+        // When a user genuinely drags a single finger to mark a new spot while viewing an existing/held paper,
+        // save any unsent draft words for that annotation first before dismissing the paper.
         if let subject = paperSubject, !isDraftPicturePaper(subject) {
-            closePaper()
+            closePaper(preserveDraft: true)
         }
     }
 
@@ -933,7 +1025,7 @@ struct WorkViewerScreen: View {
         draftBrushStrokes.removeLast()
         if draftBrushStrokes.isEmpty {
             draftPictureRegion = nil
-            closePaper()
+            closePaper(preserveDraft: false)
             return
         }
         if let region = WorkPictureInk.region(
@@ -956,6 +1048,7 @@ struct WorkViewerScreen: View {
     }
 
     private func openPaper(for annotation: WorkAnnotation, localImage: UIImage?, changedOnCurrent: Bool) {
+        saveCurrentUnsentDraft()
         draftPictureRegion = nil
         draftPictureIsWhole = false
         draftBrushStrokes = []
@@ -965,19 +1058,38 @@ struct WorkViewerScreen: View {
         paperIsChangedOnCurrentVersion = changedOnCurrent
         let resolvedLocal = localImage ?? annotation.picture.flatMap { pictureLocalImages[$0.snapshotId] }
         if let held = heldNotes.first(where: { $0.annotationId == annotation.id }) {
-            paperDraftText = held.body
-            paperSelectedCatId = held.catId ?? defaultNoteCat?.id
+            let dest = WorkNoteRecipientResolver.resolve(
+                editingDraft: held,
+                activeAnnotation: annotation,
+                workAuthor: annotationsAuthor,
+                hereThreadId: effectiveThreadId,
+                routableCatIds: routableCatIds
+            )
+            paperDraftText = unsentDraftByAnnotationId[annotation.id] ?? held.body
+            paperSelectedCatId = dest.catId
+            paperTargetThreadId = dest.threadId
             paperSubject = .held(held, annotation: annotation, localImage: resolvedLocal)
         } else {
-            paperDraftText = ""
-            paperSelectedCatId = annotation.dispatch?.catId ?? defaultNoteCat?.id
+            let dest = WorkNoteRecipientResolver.resolve(
+                activeAnnotation: annotation,
+                workAuthor: annotationsAuthor,
+                hereThreadId: effectiveThreadId,
+                routableCatIds: routableCatIds
+            )
+            paperDraftText = unsentDraftByAnnotationId[annotation.id] ?? ""
+            paperSelectedCatId = dest.catId
+            paperTargetThreadId = dest.threadId
             paperSubject = .existing(annotation, localImage: resolvedLocal)
         }
     }
 
-    private func closePaper() {
+    private func closePaper(preserveDraft: Bool = true) {
+        if preserveDraft {
+            saveCurrentUnsentDraft()
+        }
         paperSubject = nil
         paperDraftText = ""
+        paperTargetThreadId = nil
         paperError = nil
         paperBusy = false
         paperAttemptedBody = nil
@@ -988,18 +1100,22 @@ struct WorkViewerScreen: View {
         draftBrushStrokes = []
     }
 
+    /// Resolves the chosen recipient cat strictly from `paperSelectedCatId` within `app.mentionCats`.
+    /// Returns `nil` when "Conversation default" is active so the wire payload matches the UI exactly.
     private func resolvedChosenCat() -> CatRef? {
-        if let selected = paperSelectedCatId {
-            if defaultNoteCat?.id == selected { return defaultNoteCat }
-            if let mc = app.mentionCats.first(where: { $0.id == selected }) {
-                return CatRef(id: mc.id, name: mc.displayName ?? mc.name, model: mc.model, avatarUrl: mc.avatarUrl)
-            }
-            return CatRef(id: selected, name: selected, avatarUrl: "/v1/avatars/\(selected)")
-        }
-        return defaultNoteCat
+        guard let selected = paperSelectedCatId, !selected.isEmpty else { return nil }
+        guard let mc = app.mentionCats.first(where: { $0.id == selected }) else { return nil }
+        return CatRef(id: mc.id, name: mc.displayName ?? mc.name, model: mc.model, avatarUrl: mc.avatarUrl)
     }
 
-    private func makeDraftNote(reviewId: String, annotation: WorkAnnotation, body: String, chosenCat: CatRef?) -> DraftNote {
+    private func makeDraftNote(
+        reviewId: String,
+        annotation: WorkAnnotation,
+        replyId: String? = nil,
+        body: String,
+        chosenCat: CatRef?,
+        targetThreadId: String?
+    ) -> DraftNote {
         let pic: MessageNotePicture? = annotation.picture.map { p in
             MessageNotePicture(
                 name: p.name,
@@ -1014,7 +1130,7 @@ struct WorkViewerScreen: View {
         return DraftNote(
             reviewId: reviewId,
             annotationId: annotation.id,
-            replyId: nil,
+            replyId: replyId,
             index: annotation.index,
             contentRef: work.contentRef,
             ownerRevision: annotation.ownerRevision,
@@ -1023,18 +1139,19 @@ struct WorkViewerScreen: View {
             body: body,
             catId: chosenCat?.id,
             catName: chosenCat?.name,
+            targetThreadId: targetThreadId,
             picture: pic
         )
     }
 
-    private func ensureTargetStore() -> ConversationStore? {
-        guard let tid = noteTargetThreadId else { return nil }
+    private func ensureStore(for threadId: String?) -> ConversationStore? {
+        guard let tid = threadId, !tid.isEmpty else { return nil }
         let store = app.store(for: tid)
         if store.conversation == nil {
             if let known = app.knownConversation(tid) {
                 app.seed(known)
             } else {
-                app.seed(Conversation(id: tid, title: noteTargetThreadTitle, cat: defaultNoteCat, status: ConversationStatus(kind: .idle, text: "")))
+                app.seed(Conversation(id: tid, title: threadTitle(for: tid), cat: defaultNoteCat, status: ConversationStatus(kind: .idle, text: "")))
             }
         }
         return store
@@ -1044,7 +1161,8 @@ struct WorkViewerScreen: View {
         guard !paperBusy, let subject = paperSubject else { return }
         let trimmed = paperDraftText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        guard let store = ensureTargetStore() else {
+        let destThreadId = paperTargetThreadId ?? noteTargetThreadId
+        guard let store = ensureStore(for: destThreadId) else {
             paperError = String(ui: "这件作品没有关联的来源对话")
             return
         }
@@ -1054,8 +1172,10 @@ struct WorkViewerScreen: View {
             draft.body = trimmed
             draft.catId = chosenCat?.id
             draft.catName = chosenCat?.name
+            draft.targetThreadId = destThreadId
             store.stageNote(draft)
-            closePaper()
+            unsentDraftByAnnotationId.removeValue(forKey: draft.annotationId)
+            closePaper(preserveDraft: false)
             return
         }
 
@@ -1067,12 +1187,19 @@ struct WorkViewerScreen: View {
             defer { paperBusy = false }
             do {
                 let (savedReviewId, createdAnn, localImg) = try await saveNewAnnotationFromPaper(subject: subject, body: trimmed, operationId: opId)
-                let draft = makeDraftNote(reviewId: savedReviewId, annotation: createdAnn, body: trimmed, chosenCat: chosenCat)
+                let draft = makeDraftNote(
+                    reviewId: savedReviewId,
+                    annotation: createdAnn,
+                    body: trimmed,
+                    chosenCat: chosenCat,
+                    targetThreadId: destThreadId
+                )
                 if let localImg, let snapId = createdAnn.picture?.snapshotId {
                     pictureLocalImages[snapId] = localImg
                 }
                 store.stageNote(draft)
-                closePaper()
+                unsentDraftByAnnotationId.removeValue(forKey: createdAnn.id)
+                closePaper(preserveDraft: false)
             } catch GatewayError.http(409, "operation_reused", _) {
                 paperOperationId = UUID().uuidString.lowercased()
                 paperAttemptedBody = nil
@@ -1088,7 +1215,8 @@ struct WorkViewerScreen: View {
         guard !paperBusy, let subject = paperSubject else { return }
         let trimmed = paperDraftText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        guard let store = ensureTargetStore() else {
+        let destThreadId = paperTargetThreadId ?? noteTargetThreadId
+        guard let store = ensureStore(for: destThreadId) else {
             paperError = String(ui: "这件作品没有关联的来源对话")
             return
         }
@@ -1105,7 +1233,13 @@ struct WorkViewerScreen: View {
             case .newText, .newPicture:
                 do {
                     let (savedReviewId, createdAnn, localImg) = try await saveNewAnnotationFromPaper(subject: subject, body: trimmed, operationId: opId)
-                    let draft = makeDraftNote(reviewId: savedReviewId, annotation: createdAnn, body: trimmed, chosenCat: chosenCat)
+                    let draft = makeDraftNote(
+                        reviewId: savedReviewId,
+                        annotation: createdAnn,
+                        body: trimmed,
+                        chosenCat: chosenCat,
+                        targetThreadId: destThreadId
+                    )
                     if let localImg, let snapId = createdAnn.picture?.snapshotId {
                         pictureLocalImages[snapId] = localImg
                     }
@@ -1118,15 +1252,23 @@ struct WorkViewerScreen: View {
                     )
                     switch outcome {
                     case .admitted:
-                        closePaper()
+                        unsentDraftByAnnotationId.removeValue(forKey: createdAnn.id)
+                        closePaper(preserveDraft: false)
                         Task { await refreshAnnotationsOnly() }
-                    case .refused(let reason), .unsettled(let reason), .canceled(let reason), .localSaveFailed(let reason):
-                        // Annotation is already saved on the ledger; switch to `.held` so a retry sends without duplicating.
+                    case .unsettled(let reason):
+                        // Still in the conversation outbox waiting for retry; NEVER also stage a held chip (avoids double-send).
+                        unsentDraftByAnnotationId.removeValue(forKey: createdAnn.id)
+                        closePaper(preserveDraft: false)
+                        toast = reason.isEmpty ? app.todo.t("workNotePaperCopy.uncertain") : reason
+                    case .refused(let reason), .canceled(let reason), .localSaveFailed(let reason):
+                        // Definitely not sent, while the annotation is saved on the ledger; hold as a chip so retries do not duplicate.
                         store.stageNote(draft)
+                        unsentDraftByAnnotationId[createdAnn.id] = trimmed
                         paperSubject = .held(draft, annotation: createdAnn, localImage: localImg)
                         paperError = reason.isEmpty ? app.todo.t("noteDestinationCopy.notSent") : reason
                     case .removed:
-                        closePaper()
+                        unsentDraftByAnnotationId.removeValue(forKey: createdAnn.id)
+                        closePaper(preserveDraft: false)
                     }
                 } catch GatewayError.http(409, "operation_reused", _) {
                     paperOperationId = UUID().uuidString.lowercased()
@@ -1137,10 +1279,11 @@ struct WorkViewerScreen: View {
                     paperError = AppModel.describe(error)
                 }
 
-            case .held(var draft, let ann, _):
+            case .held(var draft, let ann, let localImg):
                 draft.body = trimmed
                 draft.catId = chosenCat?.id
                 draft.catName = chosenCat?.name
+                draft.targetThreadId = destThreadId
                 let outcome = await store.sendAndAwait(
                     "",
                     notes: [draft.outgoing],
@@ -1150,16 +1293,25 @@ struct WorkViewerScreen: View {
                 )
                 switch outcome {
                 case .admitted:
-                    store.removeDraftNotes(annotationId: draft.annotationId)
-                    closePaper()
+                    store.removeDraftNote(id: draft.id)
+                    unsentDraftByAnnotationId.removeValue(forKey: draft.annotationId)
+                    closePaper(preserveDraft: false)
                     Task { await refreshAnnotationsOnly() }
-                case .refused(let reason), .unsettled(let reason), .canceled(let reason), .localSaveFailed(let reason):
+                case .unsettled(let reason):
+                    // Moved into the conversation outbox for retry; drop the held chip so the user cannot double-send.
+                    store.removeDraftNote(id: draft.id)
+                    unsentDraftByAnnotationId.removeValue(forKey: draft.annotationId)
+                    closePaper(preserveDraft: false)
+                    toast = reason.isEmpty ? app.todo.t("workNotePaperCopy.uncertain") : reason
+                case .refused(let reason), .canceled(let reason), .localSaveFailed(let reason):
                     store.stageNote(draft)
-                    paperSubject = .held(draft, annotation: ann, localImage: draft.picture.flatMap { pictureLocalImages[$0.snapshotId] })
+                    unsentDraftByAnnotationId[draft.annotationId] = trimmed
+                    paperSubject = .held(draft, annotation: ann, localImage: localImg ?? draft.picture.flatMap { pictureLocalImages[$0.snapshotId] })
                     paperError = reason.isEmpty ? app.todo.t("noteDestinationCopy.notSent") : reason
                 case .removed:
-                    store.removeDraftNotes(annotationId: draft.annotationId)
-                    closePaper()
+                    store.removeDraftNote(id: draft.id)
+                    unsentDraftByAnnotationId.removeValue(forKey: draft.annotationId)
+                    closePaper(preserveDraft: false)
                 }
 
             case .existing(let ann, let localImg):
@@ -1174,7 +1326,7 @@ struct WorkViewerScreen: View {
                         body: trimmed,
                         reviewId: reviewId,
                         revision: activeRevision,
-                        threadId: noteTargetThreadId,
+                        threadId: destThreadId,
                         kind: effectiveKind,
                         operationId: opId
                     )
@@ -1182,30 +1334,47 @@ struct WorkViewerScreen: View {
                     reviewId = resp.reviewId
                     annotations = resp.annotations
                     let updatedAnn = resp.annotation ?? resp.annotations.first(where: { $0.id == ann.id }) ?? ann
-                    paperDraftText = ""
-                    paperOperationId = UUID().uuidString.lowercased()
-                    paperAttemptedBody = nil
-                    paperSubject = .existing(updatedAnn, localImage: localImg)
-
-                    let replyCatId = ann.dispatch?.catId ?? defaultNoteCat?.id
-                    let outgoing = OutgoingNote(
+                    let replyDraft = makeDraftNote(
                         reviewId: resp.reviewId,
-                        annotationId: ann.id,
+                        annotation: updatedAnn,
                         replyId: resp.reply?.id,
-                        catId: replyCatId
+                        body: trimmed,
+                        chosenCat: chosenCat,
+                        targetThreadId: destThreadId
                     )
+
                     let outcome = await store.sendAndAwait(
                         "",
-                        notes: [outgoing],
-                        mentions: replyCatId.map { [$0] },
+                        notes: [replyDraft.outgoing],
+                        noteSnapshots: [replyDraft],
+                        mentions: chosenCat.map { [$0.id] },
                         returnToComposerOnRefusal: false
                     )
-                    if case .admitted = outcome {
+                    switch outcome {
+                    case .admitted:
+                        unsentDraftByAnnotationId.removeValue(forKey: ann.id)
+                        paperDraftText = ""
+                        paperOperationId = UUID().uuidString.lowercased()
+                        paperAttemptedBody = nil
+                        paperSubject = .existing(updatedAnn, localImage: localImg)
                         Task { await refreshAnnotationsOnly() }
-                    } else if case .refused(let reason) = outcome, !reason.isEmpty {
-                        paperError = reason
-                    } else if case .unsettled(let reason) = outcome, !reason.isEmpty {
-                        paperError = reason
+                    case .unsettled(let reason):
+                        // Still in outbox waiting for retry; close paper without staging a duplicate chip.
+                        unsentDraftByAnnotationId.removeValue(forKey: ann.id)
+                        closePaper(preserveDraft: false)
+                        toast = reason.isEmpty ? app.todo.t("workNotePaperCopy.uncertain") : reason
+                    case .refused(let reason), .canceled(let reason), .localSaveFailed(let reason):
+                        // Reply is already saved on the ledger; hold it as a chip carrying `replyId` so the user can retry sending it.
+                        store.stageNote(replyDraft)
+                        unsentDraftByAnnotationId[ann.id] = trimmed
+                        paperDraftText = trimmed
+                        paperOperationId = UUID().uuidString.lowercased()
+                        paperAttemptedBody = nil
+                        paperSubject = .held(replyDraft, annotation: updatedAnn, localImage: localImg)
+                        paperError = reason.isEmpty ? app.todo.t("noteDestinationCopy.notSent") : reason
+                    case .removed:
+                        unsentDraftByAnnotationId.removeValue(forKey: ann.id)
+                        closePaper(preserveDraft: false)
                     }
                 } catch {
                     app.handle(error)
@@ -1383,7 +1552,11 @@ struct WorkViewerScreen: View {
             if gen == loadGeneration { contentLoading = false }
         }
 
-        // 1. Metadata & revisions list (passes threadId & kind so HTML works route via /api/works/command).
+        // 1. Ensure routable cats catalog is populated before the user opens any Note Paper,
+        //    and load metadata & revisions list (passing threadId & kind so HTML works route via /api/works/command).
+        if app.mentionCats.isEmpty {
+            Task { await app.refreshCats() }
+        }
         var loadedDetail: WorkDetail?
         do {
             let fetched = try await client.workDetail(
@@ -1465,7 +1638,7 @@ struct WorkViewerScreen: View {
     }
 
     private func quoteIntoConversation(excerpt: String) {
-        guard let store = ensureTargetStore() else {
+        guard let store = ensureStore(for: noteTargetThreadId) else {
             toast = String(ui: "这件作品没有关联的来源对话")
             return
         }

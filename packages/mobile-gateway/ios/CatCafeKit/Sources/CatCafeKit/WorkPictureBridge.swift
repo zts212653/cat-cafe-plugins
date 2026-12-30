@@ -11,6 +11,16 @@ public enum WorkPictureBridge {
       var targets = new WeakSet();
       var types = { click: 1, pointerdown: 1, mousedown: 1, touchstart: 1 };
       var orig = EventTarget.prototype.addEventListener;
+      try {
+        Object.defineProperty(window, '__catcafeOrigAddEventListener', {
+          value: orig,
+          configurable: false,
+          writable: false,
+          enumerable: false,
+        });
+      } catch (_) {
+        window.__catcafeOrigAddEventListener = orig;
+      }
       EventTarget.prototype.addEventListener = function(type, listener, options) {
         try {
           if (listener && types[type] && this && this.nodeType === 1) {

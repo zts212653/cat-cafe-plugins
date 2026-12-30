@@ -251,8 +251,8 @@ struct WorkPictureViewer: View {
     private var toolBar: some View {
         ZStack(alignment: .top) {
             HStack(spacing: 2) {
-                toolButton(.select, symbol: "rectangle.dashed", title: app.todo.t("htmlWorkPictureCopy.select"), id: "workPictureToolSelect")
-                toolButton(.brush, symbol: "pencil.tip", title: app.todo.t("htmlWorkPictureCopy.brush"), id: "workPictureToolBrush")
+                toolButton(.select, symbol: "rectangle", title: app.todo.t("htmlWorkPictureCopy.select"), id: "workPictureToolSelect")
+                toolButton(.brush, symbol: "paintbrush.pointed", title: app.todo.t("htmlWorkPictureCopy.brush"), id: "workPictureToolBrush")
             }
             .padding(3)
             .background(Palette.canvas, in: Capsule())
@@ -778,6 +778,7 @@ private struct PictureAnnotationCanvas: UIViewRepresentable {
         weak var drawRecognizer: SingleFingerDrawRecognizer?
 
         private var didApplyInitialFocus = false
+        private var didNotifyDrawStart = false
         private var lastReportedImageFrame: CGRect = .zero
         private var lastReportedBounds: CGSize = .zero
 
@@ -891,15 +892,18 @@ private struct PictureAnnotationCanvas: UIViewRepresentable {
 
             switch gesture.state {
             case .began:
+                didNotifyDrawStart = false
                 if !expandedBounds.contains(gesture.startLocation) {
                     clearGhost()
                     return
                 }
-                if tool == .select {
-                    parent.onBeginInteractiveDraw()
-                }
             case .changed:
                 guard expandedBounds.contains(gesture.startLocation) else { return }
+                // Wait until a single finger genuinely drags (never on touch-down or a 2-finger pinch start) before dismissing an open paper.
+                if gesture.moved && !didNotifyDrawStart {
+                    didNotifyDrawStart = true
+                    parent.onBeginInteractiveDraw()
+                }
                 if tool == .brush {
                     container.overlayView.ghostRect = nil
                     container.overlayView.ghostStroke = gesture.trail
@@ -913,6 +917,7 @@ private struct PictureAnnotationCanvas: UIViewRepresentable {
                 }
                 container.overlayView.setNeedsDisplay()
             case .ended:
+                didNotifyDrawStart = false
                 clearGhost()
                 guard expandedBounds.contains(gesture.startLocation) else { return }
                 if tool == .select {
@@ -941,6 +946,7 @@ private struct PictureAnnotationCanvas: UIViewRepresentable {
                     parent.onAddBrushStroke(pts)
                 }
             case .cancelled, .failed:
+                didNotifyDrawStart = false
                 clearGhost()
             default:
                 break

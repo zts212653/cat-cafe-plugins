@@ -504,3 +504,70 @@ public enum WorkPictureInk {
         return .imageRegion(x: xs.at, y: ys.at, width: xs.size, height: ys.size, ink: thinned)
     }
 }
+
+// MARK: - Note Recipient Routing (Mirrors Desktop HtmlWorkNotePaper.tsx `paperRecipient`)
+
+public struct WorkNoteDestination: Equatable, Sendable {
+    /// Routable cat ID to address, or `nil` for conversation default (never falls back to an unrelated cat).
+    public var catId: String?
+    /// Destination thread ID where the note or reply should be sent.
+    public var threadId: String?
+
+    public init(catId: String?, threadId: String?) {
+        self.catId = catId
+        self.threadId = threadId
+    }
+}
+
+public enum WorkNoteRecipientResolver {
+    /// Resolves where a note or reply goes by default, matching desktop `paperRecipient` (`HtmlWorkNotePaper.tsx`):
+    /// 1. Editing a held `DraftNote` -> its saved `catId` (if still routable) and `targetThreadId` (else maker/here thread).
+    /// 2. Existing annotation with `dispatch` -> `dispatch.catId` (if routable) and `dispatch.threadId` (unless gone).
+    /// 3. Existing unsent annotation authored by a cat -> that cat (if routable) in `hereThreadId` when different from maker.
+    /// 4. Otherwise -> gateway `workAuthor?.cat.id` (if routable; never falls back to work summary cat) and `workAuthor?.thread?.id ?? hereThreadId`.
+    public static func resolve(
+        editingDraft: DraftNote? = nil,
+        activeAnnotation: WorkAnnotation? = nil,
+        workAuthor: WorkAnnotationAuthor? = nil,
+        hereThreadId: String?,
+        routableCatIds: Set<String>,
+        dispatchThreadGone: Bool = false
+    ) -> WorkNoteDestination {
+        func routable(_ raw: String?) -> String? {
+            guard let id = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty else { return nil }
+            return routableCatIds.contains(id) ? id : nil
+        }
+        func nonEmpty(_ raw: String?) -> String? {
+            guard let id = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty else { return nil }
+            return id
+        }
+
+        let authorThread = nonEmpty(workAuthor?.thread?.id)
+        let here = nonEmpty(hereThreadId)
+        let makerThread = authorThread ?? here
+        let makerCat = routable(workAuthor?.cat.id)
+
+        if let editing = editingDraft {
+            return WorkNoteDestination(
+                catId: routable(editing.catId),
+                threadId: nonEmpty(editing.targetThreadId) ?? makerThread
+            )
+        }
+        if let dispatch = activeAnnotation?.dispatch {
+            let dispatchThread = (!dispatchThreadGone ? nonEmpty(dispatch.threadId) : nil) ?? here ?? authorThread
+            return WorkNoteDestination(
+                catId: routable(dispatch.catId),
+                threadId: dispatchThread
+            )
+        }
+        if let active = activeAnnotation, active.authorKind == .cat,
+           let noteCat = routable(active.authorCatId),
+           noteCat != makerCat {
+            return WorkNoteDestination(
+                catId: noteCat,
+                threadId: here ?? authorThread
+            )
+        }
+        return WorkNoteDestination(catId: makerCat, threadId: makerThread)
+    }
+}
