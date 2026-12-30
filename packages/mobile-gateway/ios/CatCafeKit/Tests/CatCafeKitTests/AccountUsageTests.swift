@@ -202,4 +202,63 @@ final class AccountUsageTests: XCTestCase {
         XCTAssertEqual(copy.text("quotaCardCopy.toSpare", args: [.int(23)], language: .en), "23% to spare")
         XCTAssertEqual(copy.text("quotaCopy.switchTo", args: [.string("主号")], language: .en), "Switch to 主号")
     }
+
+    private func decodeFamilies(_ items: [(id: String, left: Double?, inUse: Bool)]) throws -> [AccountUsage.Family] {
+        let rows = items.map { item -> String in
+            let left = item.left.map { "\($0)" } ?? "null"
+            return """
+            {"id":"\(item.id)","left":\(left),"low":false,"accounts":[
+              {"id":"\(item.id)-1","name":"\(item.id)","inUse":\(item.inUse),"usedBy":[],
+               "needsSignIn":false,"readFailed":false,"canRefresh":true,"canSwitch":false,"windows":[]}
+            ]}
+            """
+        }.joined(separator: ",")
+        let json = #"{"v":1,"now":1798200200000,"families":["# + rows + "]}"
+        return try JSONDecoder().decode(AccountUsage.self, from: Data(json.utf8)).families
+    }
+
+    func testDrawerBarsDrawOnlyFamiliesInUseAndScaleGeometry() throws {
+        // Kimi has a spare account but no cat in use; AGY is in use without a reading -> 3 wide bars, keeping AGY grey.
+        let three = AccountBarsSpec(families: try decodeFamilies([
+            ("claude", 80, true), ("codex", 35, true), ("agy", nil, true), ("kimi", 60, false),
+        ]))
+        XCTAssertEqual(three.families.map(\.id), ["claude", "codex", "agy"])
+        XCTAssertNil(three.families.last?.left)
+        XCTAssertFalse(three.isPlaceholder)
+        XCTAssertEqual(three.barCount, 3)
+        XCTAssertEqual(three.barWidth, 4.8)
+        XCTAssertEqual(three.barGap, 2.7)
+
+        // All four families in use -> original 3.6 / 1.8 geometry.
+        let four = AccountBarsSpec(families: try decodeFamilies([
+            ("claude", 80, true), ("codex", 35, true), ("agy", 50, true), ("kimi", 60, true),
+        ]))
+        XCTAssertEqual(four.families.map(\.id), ["claude", "codex", "agy", "kimi"])
+        XCTAssertFalse(four.isPlaceholder)
+        XCTAssertEqual(four.barCount, 4)
+        XCTAssertEqual(four.barWidth, 3.6)
+        XCTAssertEqual(four.barGap, 1.8)
+
+        // Two or one active families keep wide bars; an active family with no reading still counts as 1 bar.
+        let two = AccountBarsSpec(families: try decodeFamilies([("claude", 80, true), ("codex", 35, true)]))
+        XCTAssertEqual(two.barCount, 2)
+        XCTAssertEqual(two.barWidth, 4.8)
+        XCTAssertEqual(two.barGap, 2.7)
+
+        let oneUnread = AccountBarsSpec(families: try decodeFamilies([("agy", nil, true), ("kimi", 60, false)]))
+        XCTAssertEqual(oneUnread.families.map(\.id), ["agy"])
+        XCTAssertFalse(oneUnread.isPlaceholder)
+        XCTAssertEqual(oneUnread.barCount, 1)
+        XCTAssertEqual(oneUnread.barWidth, 4.8)
+        XCTAssertEqual(oneUnread.barGap, 2.7)
+
+        // Loading (empty) or no active family -> 3 grey placeholder bars.
+        for empty in [AccountBarsSpec(families: []), AccountBarsSpec(families: try decodeFamilies([("kimi", 60, false)]))] {
+            XCTAssertTrue(empty.families.isEmpty)
+            XCTAssertTrue(empty.isPlaceholder)
+            XCTAssertEqual(empty.barCount, 3)
+            XCTAssertEqual(empty.barWidth, 4.8)
+            XCTAssertEqual(empty.barGap, 2.7)
+        }
+    }
 }

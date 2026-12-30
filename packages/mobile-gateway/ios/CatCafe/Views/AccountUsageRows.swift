@@ -202,18 +202,27 @@ struct AccountBarsIcon: View {
     let families: [AccountUsage.Family]
 
     var body: some View {
-        HStack(spacing: 1.8) {
-            ForEach(["claude", "codex", "agy", "kimi"], id: \.self) { id in
-                let family = families.first { $0.id == id }
-                let color = family.map { $0.low ? Color(hex: 0xCD3C3D) : $0.color } ?? Palette.body
-                RoundedRectangle(cornerRadius: 1.2)
-                    .fill(family?.left == nil ? Palette.body.opacity(0.16) : color.opacity(0.24))
-                    .overlay(alignment: .bottom) {
-                        if let left = family?.left {
-                            RoundedRectangle(cornerRadius: 1.2).fill(color)
-                                .frame(height: max(family?.low == true ? 3 : 0, 16 * CGFloat(min(100, left)) / 100))
+        let spec = AccountBarsSpec(families: families)
+        HStack(spacing: CGFloat(spec.barGap)) {
+            if spec.isPlaceholder {
+                ForEach(0..<spec.barCount, id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: 1.2)
+                        .fill(Palette.body.opacity(0.16))
+                        .frame(width: CGFloat(spec.barWidth))
+                }
+            } else {
+                ForEach(spec.families) { family in
+                    let color = family.low ? Color(hex: 0xCD3C3D) : family.color
+                    RoundedRectangle(cornerRadius: 1.2)
+                        .fill(family.left == nil ? Palette.body.opacity(0.16) : color.opacity(0.24))
+                        .overlay(alignment: .bottom) {
+                            if let left = family.left {
+                                RoundedRectangle(cornerRadius: 1.2).fill(color)
+                                    .frame(height: max(family.low ? 3 : 0, 16 * CGFloat(max(0, min(100, left))) / 100))
+                            }
                         }
-                    }
+                        .frame(width: CGFloat(spec.barWidth))
+                }
             }
         }
         .frame(width: 20, height: 16)
