@@ -2,7 +2,7 @@ import { basename } from 'node:path';
 import { goAhead } from './air/go-ahead.ts';
 import { AirError } from './air/program.ts';
 import type { AirGroup, AirTopic } from './air/shapes.ts';
-import { callable, calledIn, opening, spaced } from './called.ts';
+import { callable, calledIn, callsOwner, opening, spaced } from './called.ts';
 import { settled, show } from './envelope.ts';
 import { defaultCat } from './faces.ts';
 import type { Caller } from './host.ts';
@@ -193,16 +193,20 @@ export class Post {
     };
   }
 
-  /** What he wrote to a friend himself, past the cats. It is for `cat`, or the one he calls in it, or else for the one who wrote last. */
+  /** What he wrote to a friend himself, past the cats. It is for `cat`, or the one he calls in it, or else whoever wrote last. */
   async writeOwn(deviceId: string, raw: string, threadId: string, cat?: string): Promise<Sent> {
     const state = await this.#state.read();
     const friend = state.friends.find((f) => f.deviceId === deviceId);
     if (!friend) throw new Refusal('这位好友刚被删掉了');
     const { writtenBy } = chooseExchange(state, friend, { threadId });
     const theirs = { [deviceId]: friend };
-    const text = spaced(readText(raw), theirs);
+    const text = spaced(readText(raw), theirs, [friend.name]);
     const [called] = calledIn(text, theirs);
-    const letter = await this.#keep(friend, { toCat: friend.cats.find((c) => c.name === cat)?.name || called?.catName || writtenBy || defaultCat(friend.cats), catId: '', text, exchange: null, threadId });
+    const toCat =
+      friend.cats.find((c) => c.name === cat)?.name ??
+      called?.catName ??
+      (callsOwner(text, friend.name) ? '' : (writtenBy ?? defaultCat(friend.cats)));
+    const letter = await this.#keep(friend, { toCat, catId: '', text, exchange: null, threadId });
     return await this.sendNow(letter.id);
   }
 
@@ -399,7 +403,7 @@ export class Post {
     await goAhead(air, [], [room]);
     const homes = Object.fromEntries(room.members.map((m) => [m.deviceId, { name: m.displayName, cats: readCats(m.cats) }]));
     const isFor = (cat: { deviceId: string; catName: string }) => cat.deviceId === friend.deviceId && cat.catName === letter.toCat;
-    const called = letter.catId || calledIn(letter.text, homes).some(isFor) ? undefined : callable(homes).find(({ cat }) => isFor(cat));
+    const called = !letter.toCat || letter.catId || calledIn(letter.text, homes).some(isFor) ? undefined : callable(homes).find(({ cat }) => isFor(cat));
     const agentId = letter.catId && (await this.#home.signedBy(letter.catId));
     const text = called ? opening(letter.text, called) : letter.text;
     const files = await this.#along(letter);

@@ -31,18 +31,29 @@ const spokenIn = (text: string) => text.replace(/```[^]*?```|`[^`\n]*`|https?:\/
  * The program behind this hears a name only where no letter touches it, and Chinese is written without spaces: they are
  * put in here, or the cat would sleep through it. Al is still not called when it is Alice.
  */
-export function spaced(text: string, homes: Record<string, Member>): string {
-  const names = namesOf(callable(homes));
+export function spaced(text: string, homes: Record<string, Member>, also: string[] = []): string {
+  const names = [...namesOf(callable(homes)).map(({ name }) => name), ...also.map((name) => lower(name.trim())).filter(Boolean)].sort((a, b) => b.length - a.length);
   const calls = [...spokenIn(text).matchAll(/(?<![A-Za-z0-9_.])@/g)].map(({ index }) => index);
   return calls.reduceRight((words, index) => {
     const rest = lower(words.slice(index + 1));
     // Nor is the cat whose name a home begins with, when it is a cat of that home.
-    const hit = names.find(({ name }) => rest.startsWith(name) && !/^(?:[\p{Script=Latin}\p{N}_\-·/]|[\p{L}\p{N}_\-·]+\/)/u.test(rest.slice(name.length)));
+    const hit = names.find((name) => rest.startsWith(name) && !/^(?:[\p{Script=Latin}\p{N}_\-·/]|[\p{L}\p{N}_\-·]+\/)/u.test(rest.slice(name.length)));
     if (!hit) return words;
-    const end = index + 1 + hit.name.length;
+    const end = index + 1 + hit.length;
     const [before, call, after] = [words.slice(0, index), words.slice(index, end), words.slice(end)];
     return `${before}${/\p{L}$/u.test(before) ? ' ' : ''}${call}${/^\p{L}/u.test(after) ? ' ' : ''}${after}`;
   }, text);
+}
+
+/** Whether a text calls the friend himself by `@name` (and not `@name/cat` or a longer name). */
+export function callsOwner(text: string, ownerName: string): boolean {
+  const name = lower(ownerName.trim());
+  if (!name) return false;
+  const spoken = spokenIn(text);
+  return [...spoken.matchAll(/(?<![\p{L}\p{N}_.])@/gu)].some(({ index }) => {
+    const rest = lower(spoken.slice(index + 1));
+    return rest.startsWith(name) && !GOES_ON.test(rest.slice(name.length));
+  });
 }
 
 /** What each @ in a text calls, as that program hears it: one cat, or all of that name where it does not say which. */
