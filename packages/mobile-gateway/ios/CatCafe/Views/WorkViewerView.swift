@@ -8,9 +8,9 @@ import UniformTypeIdentifiers
 import WebKit
 
 /// v6 Screen 8: full-screen work viewer for HTML pages, images, and videos.
-/// Supports revision switching, inline HTML selection annotations with red numbered pins,
-/// quoting selections into the work's conversation, on-demand video streaming (cover first,
-/// zero auto-download), and a bottom bar that raises the source conversation sheet.
+/// Supports revision switching, inline HTML text & picture annotations via the unified Note Paper,
+/// native Picture Viewer with Select/Brush circling, quoting selections into the conversation,
+/// on-demand video streaming (cover first, zero auto-download), and a persistent bottom chat strip.
 struct WorkViewerScreen: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -25,12 +25,38 @@ struct WorkViewerScreen: View {
     @State private var contentError: String?
     @State private var loadGeneration = 0
 
+    @State private var reviewId: String?
+    @State private var annotationsAuthor: WorkAnnotationAuthor?
     @State private var annotations: [WorkAnnotation] = []
     @State private var showAnnotationsList = false
-    @State private var focusedAnnotation: WorkAnnotation?
     @State private var scrollToPinId: String?
 
-    @State private var pendingSelection: WebSelectionPayload?
+    @State private var webBridge = HTMLWorkWebBridge()
+    @State private var webViewReady = false
+    @State private var pagePictures: [WorkPictureCandidate] = []
+    @State private var pictureLocalImages: [String: UIImage] = [:]
+
+    @State private var openedPicture: OpenedWorkPicture?
+    @State private var activePictureTool: WorkPictureTool?
+    @State private var hasShownTouchHint = false
+    @State private var longPressMenu: PictureLongPressAnchor?
+    @State private var initialFocusPictureAnnotationId: String?
+
+    @State private var draftPictureRegion: WorkPictureRegion?
+    @State private var draftPictureIsWhole = false
+    @State private var draftBrushStrokes: [[[Double]]] = []
+
+    @State private var paperSubject: WorkNotePaperSubject?
+    @State private var paperDraftText = ""
+    @State private var paperSelectedCatId: String?
+    @State private var paperOperationId = UUID().uuidString.lowercased()
+    @State private var paperAttemptedBody: String?
+    @State private var paperBusy = false
+    @State private var paperError: String?
+    @State private var paperHeight: CGFloat = 0
+    @State private var paperIsChangedOnCurrentVersion = false
+
+    @State private var pendingFocusAnnotationId: String?
     @State private var showChatSheet = false
     @State private var videoPlaying = false
     @State private var toast: String?
@@ -38,6 +64,7 @@ struct WorkViewerScreen: View {
     init(work: PresentedWork) {
         self.work = work
         _activeRevision = State(initialValue: max(1, work.ownerRevision))
+        _pendingFocusAnnotationId = State(initialValue: work.focusAnnotationId)
     }
 
     private var effectiveTitle: String { detail?.title ?? work.title }
@@ -55,35 +82,152 @@ struct WorkViewerScreen: View {
         return String(ui: "来源对话")
     }
     private var effectiveCat: CatRef? { detail?.cat ?? work.cat }
+    /// Default target thread & cat for annotations: follows the author of this work revision (host `html-work` rule).
+    private var noteTargetThreadId: String? {
+        if let tid = annotationsAuthor?.thread?.id, !tid.isEmpty { return tid }
+        return effectiveThreadId
+    }
+    private var noteTargetThreadTitle: String {
+        if let title = annotationsAuthor?.thread?.title, !title.isEmpty { return title }
+        if let tid = noteTargetThreadId, let known = app.knownConversation(tid) { return known.title }
+        return effectiveThreadTitle
+    }
+    private var defaultNoteCat: CatRef? {
+        annotationsAuthor?.cat ?? effectiveCat
+    }
+    private var targetStore: ConversationStore? {
+        noteTargetThreadId.map { app.store(for: $0) }
+    }
+    private var heldNotes: [DraftNote] {
+        targetStore?.draftNotes ?? []
+    }
+    private var heldAnnotationIds: Set<String> {
+        Set(heldNotes.map(\.annotationId))
+    }
+    private var ownerInitial: String {
+        let name = app.paired?.ownerName.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return name.isEmpty ? "M" : String(name.prefix(1))
+    }
     private var revisions: [Int] {
         if let list = detail?.revisions, !list.isEmpty { return list }
         return Array(1...max(1, activeRevision))
     }
 
-    var body: some View {
-        VStack(spacing: 0) {
-            topBar
-            ListenBar()
-            OfflineBar()
-            contentStage
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            bottomChatBar
+    private var selectedAnnotationIdInPaper: String? {
+        switch paperSubject {
+        case .existing(let ann, _): ann.id
+        case .held(let draft, _, _): draft.annotationId
+        case .newText, .newPicture, nil: nil
         }
+    }
+
+    private var paperDraftBinding: Binding<String> {
+        Binding(
+            get: { paperDraftText },
+            set: { next in
+                guard !paperBusy else { return }
+                paperDraftText = next
+                if let attempted = paperAttemptedBody,
+                   next.trimmingCharacters(in: .whitespacesAndNewlines) != attempted {
+                    paperOperationId = UUID().uuidString.lowercased()
+                    paperAttemptedBody = nil
+                }
+            }
+        )
+    }
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            VStack(spacing: 0) {
+                if openedPicture == nil {
+                    topBar
+                }
+                ListenBar()
+                OfflineBar()
+                ZStack {
+                    contentStage
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                    if let pic = openedPicture {
+                        WorkPictureViewer(
+                            picture: pic,
+                            matchedAnnotations: matchedAnnotations(for: pic),
+                            heldAnnotationIds: heldAnnotationIds,
+                            selectedAnnotationId: selectedAnnotationIdInPaper,
+                            draftRegion: draftPictureRegion,
+                            draftIsWhole: draftPictureIsWhole,
+                            paperOcclusionHeight: paperSubject != nil ? paperHeight : 0,
+                            initialFocusAnnotationId: initialFocusPictureAnnotationId,
+                            activeTool: $activePictureTool,
+                            hasShownTouchHint: $hasShownTouchHint,
+                            onClose: { closePictureViewer() },
+                            onTapAnnotation: { ann in openPaper(for: ann, localImage: pic.image, changedOnCurrent: pic.readOnly && ann.ownerRevision != activeRevision) },
+                            onSelectWholePicture: { handleSelectWholePicture(pic) },
+                            onSelectRegion: { reg in handleSelectPictureRegion(pic, region: reg) },
+                            onAddBrushStroke: { pts in handleAddBrushStroke(pic, stroke: pts) },
+                            onDismissPaperForGesture: { handleBeginInteractiveDraw() }
+                        )
+                        .transition(.opacity)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                bottomChatBar
+            }
+
+            if let subject = paperSubject {
+                WorkNotePaperView(
+                    subject: subject,
+                    activeRevision: activeRevision,
+                    defaultCat: defaultNoteCat,
+                    threadTitle: noteTargetThreadTitle,
+                    canUndoStroke: !draftBrushStrokes.isEmpty && isDraftPicturePaper(subject),
+                    isChangedOnCurrentVersion: paperIsChangedOnCurrentVersion,
+                    draftText: paperDraftBinding,
+                    selectedCatId: $paperSelectedCatId,
+                    busy: paperBusy,
+                    errorMessage: paperError,
+                    onUndoStroke: { undoLastBrushStroke() },
+                    onAddToMessage: { handlePaperAddToMessage() },
+                    onSend: { handlePaperSend() },
+                    onToggleResolve: { resolved in handlePaperToggleResolve(resolved) },
+                    onSwitchVersion: { rev in switchToRevision(rev, focusingAnnotationId: selectedAnnotationIdInPaper) },
+                    onClose: { closePaper() }
+                )
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                    paperHeight = height
+                    if openedPicture == nil {
+                        webBridge.setBottomOcclusion(height)
+                    }
+                }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .zIndex(20)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: openedPicture != nil)
+        .animation(.easeOut(duration: 0.2), value: paperSubject != nil)
         .background(Palette.surface1.ignoresSafeArea())
         .toast($toast)
         .task(id: activeRevision) {
             await loadAll(revision: activeRevision)
         }
-        .sheet(item: $pendingSelection) { selection in
-            AnnotationComposerSheet(
-                workTitle: effectiveTitle,
-                revision: activeRevision,
-                selection: selection
-            ) { bodyText, operationId in
-                try await submitAnnotation(selection: selection, body: bodyText, operationId: operationId)
+        .onChange(of: work.focusToken) { _, _ in
+            if let focusId = work.focusAnnotationId {
+                showChatSheet = false
+                if work.ownerRevision != activeRevision {
+                    pendingFocusAnnotationId = focusId
+                    activeRevision = max(1, work.ownerRevision)
+                } else {
+                    pendingFocusAnnotationId = focusId
+                    Task { await fulfillPendingFocusIfReady() }
+                }
             }
-            .presentationDetents([.medium])
-            .presentationDragIndicator(.visible)
+        }
+        .onChange(of: paperSubject == nil) { _, closed in
+            if closed {
+                paperHeight = 0
+                webBridge.setBottomOcclusion(0)
+            }
         }
         .onChange(of: app.workChatConversationId) { _, next in
             if next == nil && showChatSheet {
@@ -93,34 +237,23 @@ struct WorkViewerScreen: View {
         .sheet(isPresented: $showAnnotationsList) {
             AnnotationsListSheet(
                 annotations: annotations,
-                revision: activeRevision,
+                heldAnnotationIds: heldAnnotationIds,
+                activeRevision: activeRevision,
+                ownerInitial: ownerInitial,
+                localImages: pictureLocalImages,
                 canJumpToPin: effectiveKind == .html
             ) { ann in
                 showAnnotationsList = false
-                if effectiveKind == .html {
-                    scrollToPinId = ann.id
-                    focusedAnnotation = ann
-                } else {
-                    focusedAnnotation = ann
-                }
+                Task { await focusAnnotation(ann) }
             }
             .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
-        }
-        .sheet(item: $focusedAnnotation) { ann in
-            AnnotationDetailSheet(annotation: ann, canQuoteToChat: effectiveThreadId != nil) {
-                let quoteText = ann.quote.isEmpty ? ann.body : ann.quote
-                focusedAnnotation = nil
-                quoteIntoConversation(excerpt: quoteText)
-            }
-            .presentationDetents([.fraction(0.38), .medium])
             .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showChatSheet, onDismiss: {
             app.workChatConversationId = nil
         }) {
-            if let tid = effectiveThreadId {
-                WorkConversationSheet(conversationId: tid, title: effectiveThreadTitle) {
+            if let tid = noteTargetThreadId {
+                WorkConversationSheet(conversationId: tid, title: noteTargetThreadTitle) {
                     showChatSheet = false
                 }
                 .presentationDetents([.medium, .large])
@@ -175,8 +308,7 @@ struct WorkViewerScreen: View {
                         ForEach(revisions.reversed(), id: \.self) { rev in
                             Button {
                                 guard rev != activeRevision else { return }
-                                videoPlaying = false
-                                activeRevision = rev
+                                switchToRevision(rev, focusingAnnotationId: nil)
                             } label: {
                                 if rev == activeRevision {
                                     Label(revisionTitle(rev), systemImage: "checkmark")
@@ -209,10 +341,10 @@ struct WorkViewerScreen: View {
             .frame(maxWidth: 230)
 
             Spacer(minLength: 4)
-            if (effectiveKind == .html || effectiveKind == .document), let threadId = effectiveThreadId {
+            if (effectiveKind == .html || effectiveKind == .document), let threadId = noteTargetThreadId {
                 Button {
                     app.listening.open(thread: threadId, ref: work.contentRef, revision: activeRevision, title: effectiveTitle,
-                                       catId: effectiveCat?.id, via: app.client)
+                                       catId: defaultNoteCat?.id, via: app.client)
                 } label: {
                     Image(systemName: "headphones").frame(width: 34, height: 34)
                 }
@@ -222,14 +354,14 @@ struct WorkViewerScreen: View {
             InboxButton(inWorkViewer: true)
             Menu {
                 if work.contentRef.hasPrefix("work:") {
-                    Button("全部批注（\(annotations.count)）", systemImage: "pin") {
+                    Button(String(format: app.todo.mobileText("mobile.picture.allComments"), annotations.count), systemImage: "pin") {
                         showAnnotationsList = true
                     }
                 }
-                if let tid = effectiveThreadId {
+                if let tid = noteTargetThreadId {
                     Button("在对话中打开", systemImage: "bubble.left.and.bubble.right") {
                         videoPlaying = false
-                        let title = effectiveThreadTitle
+                        let title = noteTargetThreadTitle
                         app.presentedWork = nil
                         dismiss()
                         app.open(conversationId: tid, title: title)
@@ -312,48 +444,100 @@ struct WorkViewerScreen: View {
     @ViewBuilder
     private var htmlStage: some View {
         if let html = textContent {
-            ZStack(alignment: .topTrailing) {
-                HTMLWorkWebView(
-                    html: html,
-                    revisionKey: "\(work.contentRef)#\(activeRevision)",
-                    annotations: annotations,
-                    scrollToPinId: $scrollToPinId,
-                    onAnnotate: { selection in
-                        pendingSelection = selection
-                    },
-                    onQuoteToChat: { selection in
-                        quoteIntoConversation(excerpt: selection.quote)
-                    },
-                    onPinTap: { annId in
-                        if let match = annotations.first(where: { $0.id == annId }) {
-                            focusedAnnotation = match
+            GeometryReader { geo in
+                ZStack(alignment: .topTrailing) {
+                    HTMLWorkWebView(
+                        html: html,
+                        revisionKey: "\(work.contentRef)#\(activeRevision)",
+                        activeRevision: activeRevision,
+                        annotations: annotations,
+                        heldAnnotationIds: heldAnnotationIds,
+                        annotateMenuTitle: app.todo.t("workNotePaperCopy.note"),
+                        quoteMenuTitle: app.todo.mobileText("mobile.picture.quoteToChat"),
+                        pinLabel: { idx in app.todo.t("workNotePaperCopy.place", args: [.int(idx)]) },
+                        bridge: webBridge,
+                        scrollToPinId: $scrollToPinId,
+                        onReady: {
+                            webViewReady = true
+                            Task {
+                                pagePictures = await webBridge.inspectPictures()
+                                await fulfillPendingFocusIfReady()
+                            }
+                        },
+                        onAnnotate: { selection in
+                            longPressMenu = nil
+                            openPaperForNewText(selection)
+                        },
+                        onQuoteToChat: { selection in
+                            longPressMenu = nil
+                            quoteIntoConversation(excerpt: selection.quote)
+                        },
+                        onPinTap: { annId in
+                            longPressMenu = nil
+                            if let match = annotations.first(where: { $0.id == annId }) {
+                                openPaper(for: match, localImage: nil, changedOnCurrent: false)
+                            }
+                        },
+                        onPictureTap: { picture in
+                            longPressMenu = nil
+                            openPictureViewer(picture, initialTool: nil, focusAnnotationId: nil)
+                        },
+                        onPictureLongPress: { anchor in
+                            longPressMenu = anchor
                         }
-                    }
-                )
-                .background(Color.white)
+                    )
+                    .background(Color.white)
 
-                if !annotations.isEmpty {
-                    Button {
-                        showAnnotationsList = true
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "pin.fill")
-                                .font(.footnote.weight(.semibold)).imageScale(.small)
-                            Text("\(annotations.count)")
-                                .font(.footnote.weight(.bold).monospacedDigit())
+                    if let menu = longPressMenu {
+                        Color.black.opacity(0.001)
+                            .contentShape(Rectangle())
+                            .onTapGesture { longPressMenu = nil }
+
+                        let clampedX = min(max(72, menu.clientX), max(72, geo.size.width - 72))
+                        let clampedY = max(44, min(geo.size.height - 44, menu.clientY - 34))
+                        Button {
+                            let pic = menu.picture
+                            longPressMenu = nil
+                            openPictureViewer(pic, initialTool: .select, focusAnnotationId: nil)
+                        } label: {
+                            Text(app.todo.t("workNotePaperCopy.note"))
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 18)
+                                .padding(.vertical, 10)
+                                .background(Color(hex: 0x1E1D1B).opacity(0.95), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                                .shadow(color: Color.black.opacity(0.28), radius: 14, y: 6)
                         }
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Palette.critical, in: Capsule())
-                        .shadow(color: Color.black.opacity(0.18), radius: 4, y: 2)
+                        .buttonStyle(.plain)
+                        .barTextSize()
+                        .position(x: clampedX, y: clampedY)
+                        .accessibilityIdentifier("pictureLongPressComment")
+                        .transition(.opacity)
                     }
-                    .buttonStyle(.plain)
-                    .barTextSize()
-                    .padding(.top, 12)
-                    .padding(.trailing, 12)
-                    .accessibilityLabel("查看 \(annotations.count) 条批注")
-                    .accessibilityIdentifier("workPinsBadge")
+
+                    if !annotations.isEmpty {
+                        Button {
+                            showAnnotationsList = true
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "pin.fill")
+                                    .font(.footnote.weight(.semibold)).imageScale(.small)
+                                Text("\(annotations.count)")
+                                    .font(.footnote.weight(.bold).monospacedDigit())
+                            }
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Palette.primary, in: Capsule())
+                            .shadow(color: Color.black.opacity(0.18), radius: 4, y: 2)
+                        }
+                        .buttonStyle(.plain)
+                        .barTextSize()
+                        .padding(.top, 12)
+                        .padding(.trailing, 12)
+                        .accessibilityLabel(String(format: app.todo.mobileText("mobile.picture.allComments"), annotations.count))
+                        .accessibilityIdentifier("workPinsBadge")
+                    }
                 }
             }
         } else if contentLoading {
@@ -484,65 +668,84 @@ struct WorkViewerScreen: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    // MARK: Bottom Chat Strip
+    // MARK: Persistent Bottom Chat Strip (matches F342 prototype `.strip`)
 
     private var bottomChatBar: some View {
-        let canOpenChat = effectiveThreadId != nil
-        return Button {
-            guard canOpenChat else { return }
-            showChatSheet = true
-        } label: {
-            HStack(spacing: 10) {
-                if let cat = effectiveCat {
-                    AvatarView(cat: cat, size: 28, ring: false)
-                } else {
-                    Image(systemName: "bubble.left.and.bubble.right.fill")
-                        .font(.footnote)
-                        .foregroundStyle(Palette.primary)
-                        .frame(width: 28, height: 28)
-                        .background(Palette.primarySoft, in: Circle())
-                }
+        let canOpenChat = noteTargetThreadId != nil
+        let stripCat = defaultNoteCat ?? effectiveCat
+        let hasUnread = noteTargetThreadId.flatMap { app.knownConversation($0)?.unread }.map { $0 > 0 } ?? false
+        return HStack(spacing: 10) {
+            Button {
+                guard canOpenChat else { return }
+                showChatSheet = true
+            } label: {
+                HStack(spacing: 10) {
+                    ZStack(alignment: .topTrailing) {
+                        if let cat = stripCat {
+                            AvatarView(cat: cat, size: 28, ring: false)
+                        } else {
+                            Image(systemName: "bubble.left.and.bubble.right.fill")
+                                .font(.footnote)
+                                .foregroundStyle(Palette.primary)
+                                .frame(width: 28, height: 28)
+                                .background(Palette.primarySoft, in: Circle())
+                        }
+                        if hasUnread {
+                            Circle()
+                                .fill(Palette.primary)
+                                .frame(width: 8, height: 8)
+                                .overlay(Circle().stroke(Palette.canvas, lineWidth: 1.5))
+                                .offset(x: 1, y: -1)
+                        }
+                    }
 
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(canOpenChat ? "聊这件作品 · \(effectiveThreadTitle)" : "暂无来源对话")
+                    Text(canOpenChat ? noteTargetThreadTitle : "暂无来源对话")
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(canOpenChat ? Palette.ink : Palette.faint)
                         .lineLimit(1)
-                    if effectiveKind == .html {
-                        Text("长按选字可批注或引用到对话")
-                            .font(.footnote)
-                            .foregroundStyle(Palette.faint)
-                            .lineLimit(1)
+
+                    Spacer(minLength: 4)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!canOpenChat)
+
+            if !heldNotes.isEmpty, let store = targetStore {
+                Button {
+                    if store.sendStagedNotes() {
+                        Task { await refreshAnnotationsOnly() }
                     }
-                }
-
-                Spacer(minLength: 4)
-
-                if !annotations.isEmpty {
-                    Text("\(annotations.count) 条批注")
+                } label: {
+                    Text(app.todo.t("workNotePaperCopy.sendPlaces", args: [.int(heldNotes.count)]))
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Palette.criticalText)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Palette.criticalSoft, in: Capsule())
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 32)
+                        .background(Palette.primary, in: Capsule())
                 }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("workBottomSendComments")
+            }
 
-                if canOpenChat {
+            if canOpenChat {
+                Button {
+                    showChatSheet = true
+                } label: {
                     Image(systemName: "chevron.up")
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(Palette.muted)
                         .frame(width: 28, height: 28)
                         .background(Palette.surface2, in: Circle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(noteTargetThreadTitle)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(Palette.canvas)
-            .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .disabled(!canOpenChat)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(Palette.canvas)
+        .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
         .gesture(
             DragGesture(minimumDistance: 16).onEnded { value in
                 if canOpenChat && value.translation.height < -24 {
@@ -551,10 +754,615 @@ struct WorkViewerScreen: View {
             }
         )
         .barTextSize()
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("workBottomChatBar")
     }
 
+    // MARK: Picture Viewer & Note Paper Coordination
+
+    private func switchToRevision(_ revision: Int, focusingAnnotationId: String?) {
+        videoPlaying = false
+        longPressMenu = nil
+        closePaper()
+        closePictureViewer()
+        pendingFocusAnnotationId = focusingAnnotationId
+        activeRevision = max(1, revision)
+    }
+
+    private func openPictureViewer(_ picture: OpenedWorkPicture, initialTool: WorkPictureTool?, focusAnnotationId: String?) {
+        closePaper()
+        draftPictureRegion = nil
+        draftPictureIsWhole = false
+        draftBrushStrokes = []
+        initialFocusPictureAnnotationId = focusAnnotationId
+        openedPicture = picture
+        activePictureTool = picture.captureFailed || picture.readOnly ? nil : initialTool
+        Task {
+            let scanned = await webBridge.inspectPictures()
+            if !scanned.isEmpty { pagePictures = scanned }
+        }
+    }
+
+    private func closePictureViewer() {
+        closePaper()
+        openedPicture = nil
+        activePictureTool = nil
+        initialFocusPictureAnnotationId = nil
+        draftPictureRegion = nil
+        draftPictureIsWhole = false
+        draftBrushStrokes = []
+    }
+
+    private func matchedAnnotations(for picture: OpenedWorkPicture) -> [WorkAnnotation] {
+        if picture.readOnly {
+            if let focusId = initialFocusPictureAnnotationId ?? selectedAnnotationIdInPaper,
+               let target = annotations.first(where: { $0.id == focusId }) {
+                if let snapId = target.picture?.snapshotId {
+                    return annotations.filter { $0.picture?.snapshotId == snapId }
+                }
+                return [target]
+            }
+            return []
+        }
+        let candidates: [WorkPictureCandidate] = pagePictures.isEmpty
+            ? [WorkPictureCandidate(index: picture.index, name: picture.name, fingerprint: picture.fingerprint)]
+            : pagePictures
+        return annotations.filter { ann in
+            guard let p = ann.picture else { return false }
+            guard let matched = WorkPictureMatcher.match(
+                pictureIndex: p.index,
+                pictureName: p.name,
+                fingerprint: p.fingerprint,
+                otherVersion: ann.ownerRevision != activeRevision,
+                candidates: candidates
+            ) else { return false }
+            return matched.status == .here && matched.candidate.index == picture.index
+        }
+    }
+
+    private func isDraftPicturePaper(_ subject: WorkNotePaperSubject) -> Bool {
+        if case .newPicture = subject { return true }
+        return false
+    }
+
+    private func openPaperForNewText(_ selection: WebSelectionPayload) {
+        paperDraftText = ""
+        paperSelectedCatId = defaultNoteCat?.id
+        paperOperationId = UUID().uuidString.lowercased()
+        paperAttemptedBody = nil
+        paperError = nil
+        paperIsChangedOnCurrentVersion = false
+        paperSubject = .newText(selection)
+    }
+
+    private func handleSelectWholePicture(_ picture: OpenedWorkPicture) {
+        draftBrushStrokes = []
+        draftPictureRegion = nil
+        draftPictureIsWhole = true
+        if !isDraftPicturePaper(paperSubject ?? .newText(WebSelectionPayload(quote: "", prefix: "", suffix: ""))) {
+            paperDraftText = ""
+            paperSelectedCatId = defaultNoteCat?.id
+            paperOperationId = UUID().uuidString.lowercased()
+            paperAttemptedBody = nil
+        }
+        paperError = nil
+        paperIsChangedOnCurrentVersion = false
+        paperSubject = .newPicture(
+            name: picture.name,
+            index: picture.index,
+            tag: picture.tag,
+            fingerprint: picture.fingerprint,
+            width: picture.width,
+            height: picture.height,
+            region: nil,
+            localImage: picture.image
+        )
+    }
+
+    private func handleSelectPictureRegion(_ picture: OpenedWorkPicture, region: WorkPictureRegion) {
+        draftBrushStrokes = []
+        draftPictureIsWhole = false
+        draftPictureRegion = region
+        if case .newPicture = paperSubject {
+            // Keep existing draft words when adjusting the circle.
+        } else {
+            paperDraftText = ""
+            paperSelectedCatId = defaultNoteCat?.id
+            paperOperationId = UUID().uuidString.lowercased()
+            paperAttemptedBody = nil
+        }
+        paperError = nil
+        paperIsChangedOnCurrentVersion = false
+        paperSubject = .newPicture(
+            name: picture.name,
+            index: picture.index,
+            tag: picture.tag,
+            fingerprint: picture.fingerprint,
+            width: picture.width,
+            height: picture.height,
+            region: region,
+            localImage: picture.image
+        )
+    }
+
+    private func handleAddBrushStroke(_ picture: OpenedWorkPicture, stroke: [[Double]]) {
+        draftPictureIsWhole = false
+        if draftBrushStrokes.count < WorkPictureInk.maxStrokes {
+            draftBrushStrokes.append(stroke)
+        }
+        guard let region = WorkPictureInk.region(
+            strokes: draftBrushStrokes,
+            width: Double(max(1, picture.width)),
+            height: Double(max(1, picture.height))
+        ) else { return }
+        draftPictureRegion = region
+        if case .newPicture = paperSubject {
+            // Keep typing/draft words across multi-stroke brushing.
+        } else {
+            paperDraftText = ""
+            paperSelectedCatId = defaultNoteCat?.id
+            paperOperationId = UUID().uuidString.lowercased()
+            paperAttemptedBody = nil
+        }
+        paperError = nil
+        paperIsChangedOnCurrentVersion = false
+        paperSubject = .newPicture(
+            name: picture.name,
+            index: picture.index,
+            tag: picture.tag,
+            fingerprint: picture.fingerprint,
+            width: picture.width,
+            height: picture.height,
+            region: region,
+            localImage: picture.image
+        )
+    }
+
+    private func handleBeginInteractiveDraw() {
+        // When a user starts drawing a new box while viewing an existing annotation's paper, dismiss that paper first.
+        if let subject = paperSubject, !isDraftPicturePaper(subject) {
+            closePaper()
+        }
+    }
+
+    private func undoLastBrushStroke() {
+        guard !draftBrushStrokes.isEmpty, let picture = openedPicture else { return }
+        draftBrushStrokes.removeLast()
+        if draftBrushStrokes.isEmpty {
+            draftPictureRegion = nil
+            closePaper()
+            return
+        }
+        if let region = WorkPictureInk.region(
+            strokes: draftBrushStrokes,
+            width: Double(max(1, picture.width)),
+            height: Double(max(1, picture.height))
+        ) {
+            draftPictureRegion = region
+            paperSubject = .newPicture(
+                name: picture.name,
+                index: picture.index,
+                tag: picture.tag,
+                fingerprint: picture.fingerprint,
+                width: picture.width,
+                height: picture.height,
+                region: region,
+                localImage: picture.image
+            )
+        }
+    }
+
+    private func openPaper(for annotation: WorkAnnotation, localImage: UIImage?, changedOnCurrent: Bool) {
+        draftPictureRegion = nil
+        draftPictureIsWhole = false
+        draftBrushStrokes = []
+        paperError = nil
+        paperOperationId = UUID().uuidString.lowercased()
+        paperAttemptedBody = nil
+        paperIsChangedOnCurrentVersion = changedOnCurrent
+        let resolvedLocal = localImage ?? annotation.picture.flatMap { pictureLocalImages[$0.snapshotId] }
+        if let held = heldNotes.first(where: { $0.annotationId == annotation.id }) {
+            paperDraftText = held.body
+            paperSelectedCatId = held.catId ?? defaultNoteCat?.id
+            paperSubject = .held(held, annotation: annotation, localImage: resolvedLocal)
+        } else {
+            paperDraftText = ""
+            paperSelectedCatId = annotation.dispatch?.catId ?? defaultNoteCat?.id
+            paperSubject = .existing(annotation, localImage: resolvedLocal)
+        }
+    }
+
+    private func closePaper() {
+        paperSubject = nil
+        paperDraftText = ""
+        paperError = nil
+        paperBusy = false
+        paperAttemptedBody = nil
+        paperOperationId = UUID().uuidString.lowercased()
+        paperIsChangedOnCurrentVersion = false
+        draftPictureRegion = nil
+        draftPictureIsWhole = false
+        draftBrushStrokes = []
+    }
+
+    private func resolvedChosenCat() -> CatRef? {
+        if let selected = paperSelectedCatId {
+            if defaultNoteCat?.id == selected { return defaultNoteCat }
+            if let mc = app.mentionCats.first(where: { $0.id == selected }) {
+                return CatRef(id: mc.id, name: mc.displayName ?? mc.name, model: mc.model, avatarUrl: mc.avatarUrl)
+            }
+            return CatRef(id: selected, name: selected, avatarUrl: "/v1/avatars/\(selected)")
+        }
+        return defaultNoteCat
+    }
+
+    private func makeDraftNote(reviewId: String, annotation: WorkAnnotation, body: String, chosenCat: CatRef?) -> DraftNote {
+        let pic: MessageNotePicture? = annotation.picture.map { p in
+            MessageNotePicture(
+                name: p.name,
+                index: p.index,
+                snapshotId: p.snapshotId,
+                snapshotSrc: p.snapshotSrc,
+                width: p.width,
+                height: p.height,
+                region: p.region
+            )
+        }
+        return DraftNote(
+            reviewId: reviewId,
+            annotationId: annotation.id,
+            replyId: nil,
+            index: annotation.index,
+            contentRef: work.contentRef,
+            ownerRevision: annotation.ownerRevision,
+            workTitle: effectiveTitle,
+            quote: annotation.quote,
+            body: body,
+            catId: chosenCat?.id,
+            catName: chosenCat?.name,
+            picture: pic
+        )
+    }
+
+    private func ensureTargetStore() -> ConversationStore? {
+        guard let tid = noteTargetThreadId else { return nil }
+        let store = app.store(for: tid)
+        if store.conversation == nil {
+            if let known = app.knownConversation(tid) {
+                app.seed(known)
+            } else {
+                app.seed(Conversation(id: tid, title: noteTargetThreadTitle, cat: defaultNoteCat, status: ConversationStatus(kind: .idle, text: "")))
+            }
+        }
+        return store
+    }
+
+    private func handlePaperAddToMessage() {
+        guard !paperBusy, let subject = paperSubject else { return }
+        let trimmed = paperDraftText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        guard let store = ensureTargetStore() else {
+            paperError = String(ui: "这件作品没有关联的来源对话")
+            return
+        }
+        let chosenCat = resolvedChosenCat()
+
+        if case .held(var draft, _, _) = subject {
+            draft.body = trimmed
+            draft.catId = chosenCat?.id
+            draft.catName = chosenCat?.name
+            store.stageNote(draft)
+            closePaper()
+            return
+        }
+
+        paperBusy = true
+        paperError = nil
+        paperAttemptedBody = trimmed
+        let opId = paperOperationId
+        Task {
+            defer { paperBusy = false }
+            do {
+                let (savedReviewId, createdAnn, localImg) = try await saveNewAnnotationFromPaper(subject: subject, body: trimmed, operationId: opId)
+                let draft = makeDraftNote(reviewId: savedReviewId, annotation: createdAnn, body: trimmed, chosenCat: chosenCat)
+                if let localImg, let snapId = createdAnn.picture?.snapshotId {
+                    pictureLocalImages[snapId] = localImg
+                }
+                store.stageNote(draft)
+                closePaper()
+            } catch GatewayError.http(409, "operation_reused", _) {
+                paperOperationId = UUID().uuidString.lowercased()
+                paperAttemptedBody = nil
+                paperError = app.todo.t("htmlWorkAnnotationsCopy.conflict")
+            } catch {
+                app.handle(error)
+                paperError = AppModel.describe(error)
+            }
+        }
+    }
+
+    private func handlePaperSend() {
+        guard !paperBusy, let subject = paperSubject else { return }
+        let trimmed = paperDraftText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        guard let store = ensureTargetStore() else {
+            paperError = String(ui: "这件作品没有关联的来源对话")
+            return
+        }
+        let chosenCat = resolvedChosenCat()
+
+        paperBusy = true
+        paperError = nil
+        paperAttemptedBody = trimmed
+        let opId = paperOperationId
+
+        Task {
+            defer { paperBusy = false }
+            switch subject {
+            case .newText, .newPicture:
+                do {
+                    let (savedReviewId, createdAnn, localImg) = try await saveNewAnnotationFromPaper(subject: subject, body: trimmed, operationId: opId)
+                    let draft = makeDraftNote(reviewId: savedReviewId, annotation: createdAnn, body: trimmed, chosenCat: chosenCat)
+                    if let localImg, let snapId = createdAnn.picture?.snapshotId {
+                        pictureLocalImages[snapId] = localImg
+                    }
+                    let outcome = await store.sendAndAwait(
+                        "",
+                        notes: [draft.outgoing],
+                        noteSnapshots: [draft],
+                        mentions: chosenCat.map { [$0.id] },
+                        returnToComposerOnRefusal: false
+                    )
+                    switch outcome {
+                    case .admitted:
+                        closePaper()
+                        Task { await refreshAnnotationsOnly() }
+                    case .refused(let reason), .unsettled(let reason), .canceled(let reason), .localSaveFailed(let reason):
+                        // Annotation is already saved on the ledger; switch to `.held` so a retry sends without duplicating.
+                        store.stageNote(draft)
+                        paperSubject = .held(draft, annotation: createdAnn, localImage: localImg)
+                        paperError = reason.isEmpty ? app.todo.t("noteDestinationCopy.notSent") : reason
+                    case .removed:
+                        closePaper()
+                    }
+                } catch GatewayError.http(409, "operation_reused", _) {
+                    paperOperationId = UUID().uuidString.lowercased()
+                    paperAttemptedBody = nil
+                    paperError = app.todo.t("htmlWorkAnnotationsCopy.conflict")
+                } catch {
+                    app.handle(error)
+                    paperError = AppModel.describe(error)
+                }
+
+            case .held(var draft, let ann, _):
+                draft.body = trimmed
+                draft.catId = chosenCat?.id
+                draft.catName = chosenCat?.name
+                let outcome = await store.sendAndAwait(
+                    "",
+                    notes: [draft.outgoing],
+                    noteSnapshots: [draft],
+                    mentions: chosenCat.map { [$0.id] },
+                    returnToComposerOnRefusal: false
+                )
+                switch outcome {
+                case .admitted:
+                    store.removeDraftNotes(annotationId: draft.annotationId)
+                    closePaper()
+                    Task { await refreshAnnotationsOnly() }
+                case .refused(let reason), .unsettled(let reason), .canceled(let reason), .localSaveFailed(let reason):
+                    store.stageNote(draft)
+                    paperSubject = .held(draft, annotation: ann, localImage: draft.picture.flatMap { pictureLocalImages[$0.snapshotId] })
+                    paperError = reason.isEmpty ? app.todo.t("noteDestinationCopy.notSent") : reason
+                case .removed:
+                    store.removeDraftNotes(annotationId: draft.annotationId)
+                    closePaper()
+                }
+
+            case .existing(let ann, let localImg):
+                guard let client = app.client else {
+                    paperError = AppModel.describe(GatewayError.notPaired)
+                    return
+                }
+                do {
+                    let resp = try await client.replyWorkAnnotation(
+                        work.contentRef,
+                        annotationId: ann.id,
+                        body: trimmed,
+                        reviewId: reviewId,
+                        revision: activeRevision,
+                        threadId: noteTargetThreadId,
+                        kind: effectiveKind,
+                        operationId: opId
+                    )
+                    guard app.isCurrent(client) else { return }
+                    reviewId = resp.reviewId
+                    annotations = resp.annotations
+                    let updatedAnn = resp.annotation ?? resp.annotations.first(where: { $0.id == ann.id }) ?? ann
+                    paperDraftText = ""
+                    paperOperationId = UUID().uuidString.lowercased()
+                    paperAttemptedBody = nil
+                    paperSubject = .existing(updatedAnn, localImage: localImg)
+
+                    let replyCatId = ann.dispatch?.catId ?? defaultNoteCat?.id
+                    let outgoing = OutgoingNote(
+                        reviewId: resp.reviewId,
+                        annotationId: ann.id,
+                        replyId: resp.reply?.id,
+                        catId: replyCatId
+                    )
+                    let outcome = await store.sendAndAwait(
+                        "",
+                        notes: [outgoing],
+                        mentions: replyCatId.map { [$0] },
+                        returnToComposerOnRefusal: false
+                    )
+                    if case .admitted = outcome {
+                        Task { await refreshAnnotationsOnly() }
+                    } else if case .refused(let reason) = outcome, !reason.isEmpty {
+                        paperError = reason
+                    } else if case .unsettled(let reason) = outcome, !reason.isEmpty {
+                        paperError = reason
+                    }
+                } catch {
+                    app.handle(error)
+                    paperError = AppModel.describe(error)
+                }
+            }
+        }
+    }
+
+    private func handlePaperToggleResolve(_ resolved: Bool) {
+        guard !paperBusy, case .existing(let ann, let localImg) = paperSubject, let client = app.client else { return }
+        paperBusy = true
+        paperError = nil
+        Task {
+            defer { paperBusy = false }
+            do {
+                let resp = try await client.setWorkAnnotationState(
+                    work.contentRef,
+                    annotationId: ann.id,
+                    resolved: resolved,
+                    reviewId: reviewId,
+                    revision: activeRevision,
+                    threadId: noteTargetThreadId,
+                    kind: effectiveKind
+                )
+                guard app.isCurrent(client) else { return }
+                reviewId = resp.reviewId
+                annotations = resp.annotations
+                if let updated = resp.annotation ?? resp.annotations.first(where: { $0.id == ann.id }) {
+                    paperSubject = .existing(updated, localImage: localImg)
+                }
+            } catch {
+                app.handle(error)
+                paperError = AppModel.describe(error)
+            }
+        }
+    }
+
+    private func saveNewAnnotationFromPaper(
+        subject: WorkNotePaperSubject,
+        body: String,
+        operationId: String
+    ) async throws -> (reviewId: String, annotation: WorkAnnotation, localImage: UIImage?) {
+        guard let client = app.client else { throw GatewayError.notPaired }
+        switch subject {
+        case .newText(let sel):
+            let resp = try await client.createWorkAnnotation(
+                work.contentRef,
+                revision: activeRevision,
+                threadId: noteTargetThreadId,
+                kind: effectiveKind,
+                quote: sel.quote,
+                prefix: sel.prefix.isEmpty ? nil : sel.prefix,
+                suffix: sel.suffix.isEmpty ? nil : sel.suffix,
+                body: body,
+                operationId: operationId
+            )
+            guard app.isCurrent(client), let created = resp.annotation ?? resp.annotations.last else {
+                throw GatewayError.decoding("Missing created annotation")
+            }
+            reviewId = resp.reviewId
+            annotations = resp.annotations
+            return (resp.reviewId, created, nil)
+
+        case .newPicture(let name, let index, let tag, let fp, _, _, let region, let localImg):
+            guard let snapBase64 = openedPicture?.snapshotBase64, !snapBase64.isEmpty else {
+                throw GatewayError.http(status: 400, code: "bad_picture", message: app.todo.t("htmlWorkPictureCopy.captureFailed"))
+            }
+            let payload = CreateWorkPicturePayload(
+                name: name,
+                index: index,
+                tag: tag,
+                fingerprint: fp,
+                snapshotData: snapBase64,
+                region: region
+            )
+            let resp = try await client.createWorkPictureAnnotation(
+                work.contentRef,
+                revision: activeRevision,
+                threadId: noteTargetThreadId,
+                kind: effectiveKind,
+                picture: payload,
+                body: body,
+                operationId: operationId
+            )
+            guard app.isCurrent(client), let created = resp.annotation ?? resp.annotations.last else {
+                throw GatewayError.decoding("Missing created picture annotation")
+            }
+            reviewId = resp.reviewId
+            annotations = resp.annotations
+            return (resp.reviewId, created, localImg)
+
+        default:
+            throw GatewayError.decoding("Unexpected subject for new annotation")
+        }
+    }
+
+    private func fulfillPendingFocusIfReady() async {
+        guard let focusId = pendingFocusAnnotationId else { return }
+        guard !annotations.isEmpty else { return }
+        if effectiveKind == .html && !webViewReady { return }
+        pendingFocusAnnotationId = nil
+        if let target = annotations.first(where: { $0.id == focusId }) {
+            await focusAnnotation(target)
+        }
+    }
+
+    private func focusAnnotation(_ ann: WorkAnnotation) async {
+        if let pic = ann.picture {
+            if effectiveKind == .html, webViewReady {
+                let matched = await webBridge.matchPictureNote(
+                    pictureIndex: pic.index,
+                    pictureName: pic.name,
+                    fingerprint: pic.fingerprint,
+                    otherVersion: ann.ownerRevision != activeRevision
+                )
+                if let matched, matched.status == .here,
+                   let captured = await webBridge.capturePicture(domIndex: matched.index) {
+                    webBridge.scrollToPicture(domIndex: matched.index)
+                    openPictureViewer(captured, initialTool: nil, focusAnnotationId: ann.id)
+                    openPaper(for: ann, localImage: captured.image, changedOnCurrent: false)
+                    return
+                }
+            }
+            // Picture changed or absent on this revision: open its frozen snapshot read-only without stamping rings on the new picture.
+            let historical = OpenedWorkPicture(
+                index: pic.index,
+                name: pic.name,
+                tag: pic.tag,
+                fingerprint: pic.fingerprint,
+                width: pic.width,
+                height: pic.height,
+                snapshotBase64: nil,
+                snapshotSrc: pic.snapshotSrc,
+                image: pictureLocalImages[pic.snapshotId],
+                captureFailed: false,
+                readOnly: true
+            )
+            openPictureViewer(historical, initialTool: nil, focusAnnotationId: ann.id)
+            openPaper(for: ann, localImage: historical.image, changedOnCurrent: ann.ownerRevision != activeRevision)
+        } else {
+            closePictureViewer()
+            if effectiveKind == .html {
+                scrollToPinId = ann.id
+            }
+            openPaper(for: ann, localImage: nil, changedOnCurrent: false)
+        }
+    }
+
     // MARK: Data Loading & Actions
+
+    private func refreshAnnotationsOnly() async {
+        guard let client = app.client, work.contentRef.hasPrefix("work:") else { return }
+        if let annResp = try? await client.workAnnotations(work.contentRef, revision: activeRevision, threadId: effectiveThreadId, kind: effectiveKind),
+           app.isCurrent(client) {
+            reviewId = annResp.reviewId
+            annotationsAuthor = annResp.author
+            annotations = annResp.annotations
+        }
+    }
 
     private func loadAll(revision: Int) async {
         guard let client = app.client else { return }
@@ -565,6 +1373,8 @@ struct WorkViewerScreen: View {
         textContent = nil
         imageContent = nil
         annotations = []
+        webViewReady = false
+        pagePictures = []
 
         defer {
             if gen == loadGeneration { contentLoading = false }
@@ -644,47 +1454,24 @@ struct WorkViewerScreen: View {
         }
 
         if let annResp = await annotationsTask, gen == loadGeneration {
+            reviewId = annResp.reviewId
+            annotationsAuthor = annResp.author
             annotations = annResp.annotations
+            await fulfillPendingFocusIfReady()
         }
-    }
-
-    private func submitAnnotation(selection: WebSelectionPayload, body: String, operationId: String) async throws {
-        guard let client = app.client else { throw GatewayError.notPaired }
-        let resp = try await client.createWorkAnnotation(
-            work.contentRef,
-            revision: activeRevision,
-            threadId: effectiveThreadId,
-            kind: effectiveKind,
-            quote: selection.quote,
-            prefix: selection.prefix.isEmpty ? nil : selection.prefix,
-            suffix: selection.suffix.isEmpty ? nil : selection.suffix,
-            body: body,
-            operationId: operationId
-        )
-        guard app.isCurrent(client) else { return }
-        annotations = resp.annotations
-        toast = String(ui: "已记下第 \(resp.annotation?.index ?? resp.annotations.count) 条批注")
     }
 
     private func quoteIntoConversation(excerpt: String) {
-        guard let tid = effectiveThreadId else {
+        guard let store = ensureTargetStore() else {
             toast = String(ui: "这件作品没有关联的来源对话")
             return
-        }
-        let store = app.store(for: tid)
-        if store.conversation == nil {
-            if let known = app.knownConversation(tid) {
-                app.seed(known)
-            } else {
-                app.seed(Conversation(id: tid, title: effectiveThreadTitle, cat: effectiveCat, status: ConversationStatus(kind: .idle, text: "")))
-            }
         }
         store.insertWorkQuote(workTitle: effectiveTitle, revision: activeRevision, excerpt: excerpt)
         showChatSheet = true
     }
 }
 
-// MARK: - HTML Work WKWebView + Native Selection Menu + Red Numbered Pins
+// MARK: - HTML Work WKWebView + Native Selection Menu + Red Pins + Picture Bridge
 
 struct WebSelectionPayload: Identifiable, Equatable {
     let id = UUID()
@@ -693,8 +1480,83 @@ struct WebSelectionPayload: Identifiable, Equatable {
     let suffix: String
 }
 
-/// Subclass of `WKWebView` that inserts 「批注」 and 「引用到对话」 beside 「拷贝」 in the native iOS edit menu.
+struct PictureLongPressAnchor: Identifiable, Equatable {
+    let id = UUID()
+    let clientX: CGFloat
+    let clientY: CGFloat
+    let picture: OpenedWorkPicture
+}
+
+/// Bridge controller allowing `WorkViewerScreen` to invoke async picture inspection, matching, and capture in WKWebView.
+@MainActor
+final class HTMLWorkWebBridge {
+    weak var webView: WKWebView?
+
+    func inspectPictures() async -> [WorkPictureCandidate] {
+        guard let webView else { return [] }
+        guard let raw = try? await webView.evaluateJavaScript("window.__catcafeInspectPictures && window.__catcafeInspectPictures()"),
+              let list = raw as? [[String: Any]] else { return [] }
+        return list.compactMap { item in
+            guard let index = item["index"] as? Int, let name = item["name"] as? String else { return nil }
+            let fp = item["fingerprint"] as? String
+            return WorkPictureCandidate(index: index, name: name, fingerprint: fp)
+        }
+    }
+
+    func matchPictureNote(
+        pictureIndex: Int,
+        pictureName: String,
+        fingerprint: String?,
+        otherVersion: Bool
+    ) async -> (index: Int, status: WorkPictureMatchStatus)? {
+        guard let webView else { return nil }
+        struct Query: Encodable {
+            let pictureIndex: Int
+            let pictureName: String
+            let fingerprint: String?
+            let otherVersion: Bool
+        }
+        guard let data = try? JSONEncoder().encode(Query(
+            pictureIndex: pictureIndex,
+            pictureName: pictureName,
+            fingerprint: fingerprint,
+            otherVersion: otherVersion
+        )), let json = String(data: data, encoding: .utf8) else { return nil }
+        guard let raw = try? await webView.evaluateJavaScript("window.__catcafeMatchPictureNote && window.__catcafeMatchPictureNote(\(json))"),
+              let dict = raw as? [String: Any],
+              let idx = dict["index"] as? Int,
+              let statusStr = dict["status"] as? String else { return nil }
+        return (idx, statusStr == "changed" ? .changed : .here)
+    }
+
+    func capturePicture(domIndex: Int) async -> OpenedWorkPicture? {
+        guard let webView else { return nil }
+        guard let raw = try? await webView.callAsyncJavaScript(
+            "return window.__catcafeCapturePicture ? await window.__catcafeCapturePicture(idx) : null;",
+            arguments: ["idx": domIndex],
+            in: nil,
+            contentWorld: .page
+        ), let dict = raw as? [String: Any] else { return nil }
+        return HTMLWorkWebView.parsePicturePayload(dict)
+    }
+
+    func scrollToPicture(domIndex: Int) {
+        webView?.evaluateJavaScript("window.__catcafeScrollToPicture && window.__catcafeScrollToPicture(\(domIndex))", completionHandler: nil)
+    }
+
+    func setBottomOcclusion(_ height: CGFloat) {
+        guard let scrollView = webView?.scrollView else { return }
+        let target = max(0, height)
+        if abs(scrollView.contentInset.bottom - target) > 1 {
+            scrollView.contentInset.bottom = target
+        }
+    }
+}
+
+/// Subclass of `WKWebView` that inserts localized 「Comment」 and 「Quote to chat」 beside 「Copy」 in the native iOS edit menu.
 final class AnnotatableWKWebView: WKWebView {
+    var annotateTitle: String = "Comment"
+    var quoteTitle: String = "Quote to chat"
     var onAnnotateSelection: (() -> Void)?
     var onQuoteSelection: (() -> Void)?
 
@@ -702,10 +1564,10 @@ final class AnnotatableWKWebView: WKWebView {
         super.buildMenu(with: builder)
         // iOS text selection callout bar uses `.context` (WWDC22 10071).
         guard builder.system == .context else { return }
-        let annotate = UIAction(title: String(ui: "批注"), image: UIImage(systemName: "pin.fill")) { [weak self] _ in
+        let annotate = UIAction(title: annotateTitle, image: UIImage(systemName: "pin.fill")) { [weak self] _ in
             self?.onAnnotateSelection?()
         }
-        let quote = UIAction(title: String(ui: "引用到对话"), image: UIImage(systemName: "quote.bubble")) { [weak self] _ in
+        let quote = UIAction(title: quoteTitle, image: UIImage(systemName: "quote.bubble")) { [weak self] _ in
             self?.onQuoteSelection?()
         }
         let menu = UIMenu(title: "", options: .displayInline, children: [annotate, quote])
@@ -728,18 +1590,70 @@ private final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
 struct HTMLWorkWebView: UIViewRepresentable {
     let html: String
     let revisionKey: String
+    let activeRevision: Int
     let annotations: [WorkAnnotation]
+    let heldAnnotationIds: Set<String>
+    let annotateMenuTitle: String
+    let quoteMenuTitle: String
+    let pinLabel: (Int) -> String
+    let bridge: HTMLWorkWebBridge
     @Binding var scrollToPinId: String?
+    var onReady: () -> Void
     var onAnnotate: (WebSelectionPayload) -> Void
     var onQuoteToChat: (WebSelectionPayload) -> Void
     var onPinTap: (String) -> Void
+    var onPictureTap: (OpenedWorkPicture) -> Void
+    var onPictureLongPress: (PictureLongPressAnchor) -> Void
+
+    static func parsePicturePayload(_ dict: [String: Any]) -> OpenedWorkPicture? {
+        guard let index = dict["index"] as? Int,
+              let name = dict["name"] as? String else { return nil }
+        let tagStr = (dict["tag"] as? String) ?? "img"
+        let tag = WorkPictureTag(rawValue: tagStr) ?? .img
+        let fp = dict["fingerprint"] as? String
+        let width = (dict["width"] as? Int) ?? Int((dict["width"] as? Double) ?? 1)
+        let height = (dict["height"] as? Int) ?? Int((dict["height"] as? Double) ?? 1)
+        let captureFailed = (dict["captureFailed"] as? Bool) ?? false
+        let rawSrc = dict["rawSrc"] as? String
+        var base64: String?
+        var image: UIImage?
+        if let dataUrl = dict["dataUrl"] as? String,
+           let comma = dataUrl.firstIndex(of: ",") {
+            let b64 = String(dataUrl[dataUrl.index(after: comma)...])
+            if let data = Data(base64Encoded: b64), let decoded = UIImage(data: data) {
+                base64 = b64
+                image = decoded
+            }
+        }
+        return OpenedWorkPicture(
+            index: index,
+            name: name,
+            tag: tag,
+            fingerprint: fp,
+            width: max(1, width),
+            height: max(1, height),
+            snapshotBase64: base64,
+            snapshotSrc: captureFailed ? rawSrc : nil,
+            image: image,
+            captureFailed: captureFailed || (image == nil),
+            readOnly: false
+        )
+    }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeUIView(context: Context) -> AnnotatableWKWebView {
         let controller = WKUserContentController()
-        let script = WKUserScript(source: Self.bridgeScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
-        controller.addUserScript(script)
+        // Record interactive click/touch listeners BEFORE any page script runs so web clicks stay with the page.
+        controller.addUserScript(WKUserScript(
+            source: WorkPictureBridge.listenerRecorderScript,
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true
+        ))
+        controller.addUserScript(WKUserScript(source: Self.bridgeScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        if !WorkPictureBridge.bridgeScript.isEmpty {
+            controller.addUserScript(WKUserScript(source: WorkPictureBridge.bridgeScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        }
         let zoom = context.environment.dynamicTypeSize.pageZoom
         controller.addUserScript(PageZoom.over(zoom))
         controller.add(WeakScriptMessageHandler(context.coordinator), name: "catcafe")
@@ -750,6 +1664,8 @@ struct HTMLWorkWebView: UIViewRepresentable {
         config.allowsInlineMediaPlayback = true
 
         let webView = AnnotatableWKWebView(frame: .zero, configuration: config)
+        webView.annotateTitle = annotateMenuTitle
+        webView.quoteTitle = quoteMenuTitle
         webView.navigationDelegate = context.coordinator
         webView.isOpaque = false
         webView.backgroundColor = .white
@@ -762,6 +1678,7 @@ struct HTMLWorkWebView: UIViewRepresentable {
             guard let coordinator, let webView else { return }
             coordinator.extractSelection(in: webView, action: .quote)
         }
+        bridge.webView = webView
 
         context.coordinator.zoom = zoom
         context.coordinator.loadedKey = revisionKey
@@ -777,6 +1694,9 @@ struct HTMLWorkWebView: UIViewRepresentable {
     func updateUIView(_ webView: AnnotatableWKWebView, context: Context) {
         let c = context.coordinator
         c.parent = self
+        bridge.webView = webView
+        webView.annotateTitle = annotateMenuTitle
+        webView.quoteTitle = quoteMenuTitle
         let zoom = context.environment.dynamicTypeSize.pageZoom
         if c.zoom != zoom {
             c.zoom = zoom
@@ -790,7 +1710,7 @@ struct HTMLWorkWebView: UIViewRepresentable {
         } else if !(c.pages?.isRuled ?? true) {
             c.pages?.retry()
         } else if c.isReady {
-            c.syncPins(in: webView, annotations: annotations)
+            c.syncAnnotations(in: webView, annotations: annotations, heldIds: heldAnnotationIds, activeRevision: activeRevision)
             if let pinId = scrollToPinId {
                 c.scrollToPin(pinId, in: webView)
                 DispatchQueue.main.async { self.scrollToPinId = nil }
@@ -815,7 +1735,7 @@ struct HTMLWorkWebView: UIViewRepresentable {
         var pages: RuledPageLoader<WKContentRuleList>?
         var videoFullScreen: WebVideoFullScreen?
         var isReady = false
-        private var lastPinsHash: Int?
+        private var lastSyncSignature: Int?
 
         init(_ parent: HTMLWorkWebView) { self.parent = parent }
 
@@ -826,8 +1746,9 @@ struct HTMLWorkWebView: UIViewRepresentable {
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             isReady = true
             PageZoom.set(zoom, on: webView) // the size may have changed since the view was made
-            lastPinsHash = nil
-            syncPins(in: webView, annotations: parent.annotations)
+            lastSyncSignature = nil
+            syncAnnotations(in: webView, annotations: parent.annotations, heldIds: parent.heldAnnotationIds, activeRevision: parent.activeRevision)
+            Task { @MainActor in self.parent.onReady() }
         }
 
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
@@ -845,8 +1766,26 @@ struct HTMLWorkWebView: UIViewRepresentable {
             guard message.name == "catcafe",
                   let dict = message.body as? [String: Any],
                   let type = dict["type"] as? String else { return }
-            if type == "pinTap", let id = dict["id"] as? String {
-                Task { @MainActor in self.parent.onPinTap(id) }
+            switch type {
+            case "pinTap":
+                if let id = dict["id"] as? String {
+                    Task { @MainActor in self.parent.onPinTap(id) }
+                }
+            case "pictureTap":
+                if let picDict = dict["picture"] as? [String: Any],
+                   let parsed = HTMLWorkWebView.parsePicturePayload(picDict) {
+                    Task { @MainActor in self.parent.onPictureTap(parsed) }
+                }
+            case "pictureLongPress":
+                if let picDict = dict["picture"] as? [String: Any],
+                   let parsed = HTMLWorkWebView.parsePicturePayload(picDict) {
+                    let cx = (dict["clientX"] as? Double).map(CGFloat.init) ?? 160
+                    let cy = (dict["clientY"] as? Double).map(CGFloat.init) ?? 200
+                    let anchor = PictureLongPressAnchor(clientX: cx, clientY: cy, picture: parsed)
+                    Task { @MainActor in self.parent.onPictureLongPress(anchor) }
+                }
+            default:
+                break
             }
         }
 
@@ -866,24 +1805,61 @@ struct HTMLWorkWebView: UIViewRepresentable {
             }
         }
 
-        func syncPins(in webView: WKWebView, annotations: [WorkAnnotation]) {
-            let hash = annotations.hashValue
-            guard hash != lastPinsHash else { return }
-            lastPinsHash = hash
-            struct PinPayload: Encodable {
+        func syncAnnotations(in webView: WKWebView, annotations: [WorkAnnotation], heldIds: Set<String>, activeRevision: Int) {
+            var hasher = Hasher()
+            hasher.combine(annotations)
+            hasher.combine(heldIds)
+            hasher.combine(activeRevision)
+            let sig = hasher.finalize()
+            guard sig != lastSyncSignature else { return }
+            lastSyncSignature = sig
+
+            struct TextPinPayload: Encodable {
                 let id: String
                 let index: Int
                 let quote: String
                 let prefix: String
                 let suffix: String
                 let resolved: Bool
+                let label: String
             }
-            let payload = annotations.map {
-                PinPayload(id: $0.id, index: $0.index, quote: $0.quote, prefix: $0.prefix ?? "", suffix: $0.suffix ?? "", resolved: $0.resolved)
+            let textPins = annotations.filter { $0.picture == nil }.map {
+                TextPinPayload(
+                    id: $0.id,
+                    index: $0.index,
+                    quote: $0.quote,
+                    prefix: $0.prefix ?? "",
+                    suffix: $0.suffix ?? "",
+                    resolved: $0.resolved,
+                    label: parent.pinLabel($0.index)
+                )
             }
-            guard let data = try? JSONEncoder().encode(payload),
-                  let json = String(data: data, encoding: .utf8) else { return }
-            webView.evaluateJavaScript("window.__catcafeRenderPins && window.__catcafeRenderPins(\(json))", completionHandler: nil)
+            if let data = try? JSONEncoder().encode(textPins),
+               let json = String(data: data, encoding: .utf8) {
+                webView.evaluateJavaScript("window.__catcafeRenderPins && window.__catcafeRenderPins(\(json))", completionHandler: nil)
+            }
+
+            struct PictureRingPayload: Encodable {
+                let id: String
+                let ownerRevision: Int
+                let resolved: Bool
+                let held: Bool
+                let picture: WorkAnnotationPicture
+            }
+            let pictureRings = annotations.compactMap { ann -> PictureRingPayload? in
+                guard let pic = ann.picture else { return nil }
+                return PictureRingPayload(
+                    id: ann.id,
+                    ownerRevision: ann.ownerRevision,
+                    resolved: ann.resolved,
+                    held: heldIds.contains(ann.id),
+                    picture: pic
+                )
+            }
+            if let data = try? JSONEncoder().encode(pictureRings),
+               let json = String(data: data, encoding: .utf8) {
+                webView.evaluateJavaScript("window.__catcafeRenderPictureRings && window.__catcafeRenderPictureRings(\(json), \(activeRevision))", completionHandler: nil)
+            }
         }
 
         func scrollToPin(_ id: String, in webView: WKWebView) {
@@ -898,11 +1874,12 @@ struct HTMLWorkWebView: UIViewRepresentable {
       window.__catcafeBridgeInstalled = true;
 
       var style = document.createElement('style');
+      style.setAttribute('data-cat-cafe-work-annotation-bridge', '');
       style.textContent = [
         'body { padding-bottom: 56px !important; -webkit-user-select: text; user-select: text; }',
-        '.cc-pin-hl { background: rgba(198, 69, 69, 0.14); border-bottom: 1.5px solid rgba(198, 69, 69, 0.6); border-radius: 2px; }',
-        '.cc-pin-hl.cc-pin-flash { background: rgba(198, 69, 69, 0.34); transition: background 0.6s ease; }',
-        '.cc-pin-badge { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-left: 3px; border-radius: 999px; border: 1.5px solid #fff; background: #C64545; color: #fff; font: 700 11px/1 -apple-system, sans-serif; vertical-align: middle; box-shadow: 0 1px 4px rgba(0,0,0,0.22); padding: 0; cursor: pointer; }',
+        '.cc-pin-hl { background: rgba(176, 95, 69, 0.14); border-bottom: 1.5px solid rgba(176, 95, 69, 0.65); border-radius: 2px; }',
+        '.cc-pin-hl.cc-pin-flash { background: rgba(176, 95, 69, 0.34); transition: background 0.6s ease; }',
+        '.cc-pin-badge { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-left: 3px; border-radius: 999px; border: 1.5px solid #fff; background: #B05F45; color: #fff; font: 700 11px/1 -apple-system, sans-serif; vertical-align: middle; box-shadow: 0 1px 4px rgba(0,0,0,0.22); padding: 0; cursor: pointer; }',
         '.cc-pin-badge.cc-resolved { background: #8A867E; }'
       ].join('\\n');
       // WebKit can render missing glyphs in a Chinese page using only the
@@ -926,8 +1903,8 @@ struct HTMLWorkWebView: UIViewRepresentable {
       };
 
       // Single canonical text index shared by BOTH selection extraction and pin anchoring:
-      // excludes injected `.cc-pin-badge` elements and normalizes block boundaries to a single space
-      // so cross-paragraph selections and repeated quotes with existing pins round-trip identically.
+      // excludes injected `.cc-pin-badge` elements, bridge overlays, AND `<svg>` subtrees (so painting
+      // text-pin highlight spans never mutates an SVG's DOM and never changes its picture fingerprint!).
       function buildCleanIndex() {
         var chars = [];
         var map = [];
@@ -944,9 +1921,10 @@ struct HTMLWorkWebView: UIViewRepresentable {
         function walk(node) {
           if (!node) return;
           if (node.nodeType === 1) {
-            var tag = node.tagName;
-            if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT') return;
+            var tag = node.tagName ? node.tagName.toUpperCase() : '';
+            if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'SVG') return;
             if (node.classList && node.classList.contains('cc-pin-badge')) return;
+            if (node.hasAttribute && node.hasAttribute('data-cat-cafe-work-annotation-bridge')) return;
             if (tag === 'BR') {
               pushSeparator();
               return;
@@ -1109,8 +2087,9 @@ struct HTMLWorkWebView: UIViewRepresentable {
             var badge = document.createElement('button');
             badge.type = 'button';
             badge.className = 'cc-pin-badge' + (ann.resolved ? ' cc-resolved' : '');
+            badge.setAttribute('data-cat-cafe-work-annotation-bridge', '');
             badge.setAttribute('data-pin-id', ann.id);
-            badge.setAttribute('aria-label', '批注 ' + String(ann.index || (k + 1)));
+            badge.setAttribute('aria-label', ann.label || ('Comment ' + String(ann.index || (k + 1))));
             badge.textContent = String(ann.index || (k + 1));
             (function(pinId) {
               badge.addEventListener('click', function(ev) {
@@ -1432,128 +2411,16 @@ private struct GatewayVideoPlayerView: UIViewControllerRepresentable {
     }
 }
 
-// MARK: - Annotation Sheets
-
-private struct AnnotationComposerSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    let workTitle: String
-    let revision: Int
-    let selection: WebSelectionPayload
-    let onSubmit: (String, String) async throws -> Void
-
-    @State private var draft = AnnotationSubmissionDraft()
-    @State private var errorMessage: String?
-    @FocusState private var inputFocused: Bool
-
-    private var lockedTextBinding: Binding<String> {
-        Binding(
-            get: { draft.text },
-            set: { draft.setText($0) }
-        )
-    }
-
-    var body: some View {
-        NavigationStack {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .top, spacing: 8) {
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(Palette.critical)
-                        .frame(width: 3)
-                    Text(selection.quote)
-                        .font(.subheadline)
-                        .foregroundStyle(Palette.muted)
-                        .lineLimit(4)
-                }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-                TextEditor(text: lockedTextBinding)
-                    .font(.body)
-                    .foregroundStyle(Palette.ink)
-                    .scrollContentBackground(.hidden)
-                    .padding(10)
-                    .frame(minHeight: 100)
-                    .background(Palette.canvas, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.hairline))
-                    .disabled(draft.submitting)
-                    .opacity(draft.submitting ? 0.65 : 1)
-                    .focused($inputFocused)
-                    .overlay(alignment: .topLeading) {
-                        if draft.text.isEmpty {
-                            Text("写下你想改的或想问的…")
-                                .font(.body)
-                                .foregroundStyle(Palette.faint)
-                                .padding(.horizontal, 15)
-                                .padding(.vertical, 18)
-                                .allowsHitTesting(false)
-                        }
-                    }
-                    .accessibilityIdentifier("annotationInput")
-
-                if let errorMessage {
-                    Text(errorMessage)
-                        .font(.footnote)
-                        .foregroundStyle(Palette.criticalText)
-                }
-
-                Spacer(minLength: 0)
-            }
-            .padding(16)
-            .background(Palette.surface1.ignoresSafeArea())
-            .navigationTitle("批注 · 第 \(revision) 版")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("取消") { dismiss() }
-                        .disabled(draft.submitting)
-                        .accessibilityIdentifier("annotationCancelButton")
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        submit()
-                    } label: {
-                        if draft.submitting {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            Text("存批注").fontWeight(.semibold)
-                        }
-                    }
-                    .disabled(draft.submitting || draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .accessibilityIdentifier("annotationSubmitButton")
-                }
-            }
-            .onAppear { inputFocused = true }
-            .interactiveDismissDisabled(draft.submitting || !draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        }
-    }
-
-    private func submit() {
-        inputFocused = false
-        guard let payload = draft.beginSubmit() else { return }
-        errorMessage = nil
-        Task {
-            do {
-                try await onSubmit(payload.body, payload.operationId)
-                draft.finishSuccess()
-                dismiss()
-            } catch GatewayError.http(409, "operation_reused", _) {
-                draft.finishFailure()
-                let current = draft.text
-                draft = AnnotationSubmissionDraft(text: current)
-                errorMessage = String(ui: "批注内容已更新，请再点一次「存批注」保存。")
-            } catch {
-                draft.finishFailure()
-                errorMessage = String(ui: "没能存下批注，文字还在，再点一次重试：\(AppModel.describe(error))")
-            }
-        }
-    }
-}
+// MARK: - All Comments Sheet
 
 private struct AnnotationsListSheet: View {
+    @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     let annotations: [WorkAnnotation]
-    let revision: Int
+    let heldAnnotationIds: Set<String>
+    let activeRevision: Int
+    let ownerInitial: String
+    let localImages: [String: UIImage]
     let canJumpToPin: Bool
     let onSelect: (WorkAnnotation) -> Void
 
@@ -1565,36 +2432,53 @@ private struct AnnotationsListSheet: View {
                         Image(systemName: "pin.slash")
                             .font(.title)
                             .foregroundStyle(Palette.faint)
-                        Text("第 \(revision) 版还没有批注")
+                        Text(app.todo.t("htmlWorkAnnotationsCopy.panel"))
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(Palette.ink)
-                        if canJumpToPin {
-                            Text("在网页里长按选中文字，点「批注」就能记下红图钉。")
-                                .font(.subheadline)
-                                .foregroundStyle(Palette.muted)
-                                .multilineTextAlignment(.center)
-                                .padding(.horizontal, 28)
-                        }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView {
                         VStack(spacing: 10) {
                             ForEach(annotations) { ann in
+                                let isHeld = heldAnnotationIds.contains(ann.id)
+                                let cat = ann.authorKind == .cat
+                                    ? ann.authorCatId.map { id in CatRef(id: id, name: ann.authorName, avatarUrl: "/v1/avatars/\(id)") }
+                                    : nil
                                 Button {
                                     onSelect(ann)
                                 } label: {
                                     HStack(alignment: .top, spacing: 10) {
-                                        Text("\(ann.index)")
-                                            .font(.footnote.weight(.bold).monospacedDigit())
-                                            .foregroundStyle(.white)
-                                            .frame(minWidth: 24, minHeight: 24)
-                                            .background(ann.resolved ? Palette.faint : Palette.critical, in: Circle())
+                                        WorkNotePinBadge(
+                                            number: ann.index,
+                                            cat: cat,
+                                            ownerInitial: ownerInitial,
+                                            isHeld: isHeld,
+                                            isSelected: false,
+                                            isResolved: ann.resolved
+                                        )
 
-                                        VStack(alignment: .leading, spacing: 5) {
-                                            if !ann.quote.isEmpty {
-                                                Text("「\(ann.quote)」")
-                                                    .font(.subheadline)
+                                        if let pic = ann.picture {
+                                            WorkPictureCropView(
+                                                localImage: localImages[pic.snapshotId],
+                                                snapshotSrc: pic.snapshotSrc,
+                                                snapshotWidth: pic.width,
+                                                snapshotHeight: pic.height,
+                                                region: pic.region,
+                                                size: CGSize(width: 52, height: 40),
+                                                cornerRadius: 7
+                                            )
+                                        }
+
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            if let pic = ann.picture {
+                                                Text(pic.name)
+                                                    .font(.footnote.weight(.medium))
+                                                    .foregroundStyle(Palette.muted)
+                                                    .lineLimit(1)
+                                            } else if !ann.quote.isEmpty {
+                                                Text(ann.quote)
+                                                    .font(.footnote)
                                                     .foregroundStyle(Palette.muted)
                                                     .lineLimit(2)
                                             }
@@ -1602,18 +2486,35 @@ private struct AnnotationsListSheet: View {
                                                 .font(.body)
                                                 .foregroundStyle(Palette.ink)
                                                 .multilineTextAlignment(.leading)
+                                                .lineLimit(3)
                                             HStack(spacing: 6) {
-                                                Text(ann.authorName)
+                                                Text(ann.authorKind == .human ? (app.paired?.ownerName ?? ann.authorName) : ann.authorName)
                                                 if ann.createdAt > 0 {
                                                     Text("·")
                                                     Text(TimeText.short(ann.createdAt))
                                                 }
-                                                if ann.resolved {
-                                                    Text("· 已处理")
+                                                if !ann.replies.isEmpty {
+                                                    Text("·")
+                                                    Text("\(ann.replies.count)")
+                                                        .monospacedDigit()
+                                                }
+                                                if ann.ownerRevision != activeRevision {
+                                                    Text("·")
+                                                    Text(app.todo.t("htmlWorkAnnotationsCopy.later", args: [.int(ann.ownerRevision)]))
+                                                }
+                                                if isHeld {
+                                                    Text("·")
+                                                    Text(app.todo.t("workNotePaperCopy.pending"))
+                                                        .foregroundStyle(Palette.primaryActive)
+                                                } else if ann.resolved {
+                                                    Text("·")
+                                                    Text(app.todo.t("workNotePaperCopy.resolved"))
+                                                        .foregroundStyle(Palette.successText)
                                                 }
                                             }
                                             .font(.footnote)
                                             .foregroundStyle(Palette.faint)
+                                            .lineLimit(1)
                                         }
                                         Spacer(minLength: 0)
                                         if canJumpToPin {
@@ -1623,11 +2524,12 @@ private struct AnnotationsListSheet: View {
                                                 .padding(.top, 4)
                                         }
                                     }
-                                    .padding(13)
+                                    .padding(12)
                                     .background(Palette.canvas, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                                     .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(Palette.hairline))
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityIdentifier("annotationRow-\(ann.index)")
                             }
                         }
                         .padding(16)
@@ -1635,7 +2537,7 @@ private struct AnnotationsListSheet: View {
                 }
             }
             .background(Palette.surface1.ignoresSafeArea())
-            .navigationTitle("全部批注（\(annotations.count)）")
+            .navigationTitle(String(format: app.todo.mobileText("mobile.picture.allComments"), annotations.count))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -1644,88 +2546,8 @@ private struct AnnotationsListSheet: View {
                 }
             }
         }
-    }
-}
-
-private struct AnnotationDetailSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    let annotation: WorkAnnotation
-    let canQuoteToChat: Bool
-    let onQuoteToChat: () -> Void
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: 8) {
-                        Text("\(annotation.index)")
-                            .font(.footnote.weight(.bold).monospacedDigit())
-                            .foregroundStyle(.white)
-                            .frame(minWidth: 24, minHeight: 24)
-                            .background(annotation.resolved ? Palette.faint : Palette.critical, in: Circle())
-                        Text(annotation.authorName)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
-                        if annotation.createdAt > 0 {
-                            Text(TimeText.short(annotation.createdAt))
-                                .font(.footnote)
-                                .foregroundStyle(Palette.faint)
-                        }
-                        Spacer()
-                        if annotation.resolved {
-                            Text("已处理")
-                                .font(.footnote.weight(.medium))
-                                .foregroundStyle(Palette.successText)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(Palette.surface2, in: Capsule())
-                        }
-                    }
-
-                    if !annotation.quote.isEmpty {
-                        HStack(alignment: .top, spacing: 8) {
-                            RoundedRectangle(cornerRadius: 2).fill(Palette.critical).frame(width: 3)
-                            Text(annotation.quote)
-                                .font(.subheadline)
-                                .foregroundStyle(Palette.muted)
-                        }
-                        .padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    }
-
-                    Text(annotation.body)
-                        .font(.body)
-                        .foregroundStyle(Palette.ink)
-                        .lineSpacing(4)
-
-                    if canQuoteToChat {
-                        Button {
-                            onQuoteToChat()
-                        } label: {
-                            Label("引用到对话里接着聊", systemImage: "quote.bubble")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Palette.primary)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 10)
-                                .background(Palette.primarySoft, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.top, 4)
-                    }
-                }
-                .padding(16)
-            }
-            .background(Palette.surface1.ignoresSafeArea())
-            .navigationTitle("批注 #\(annotation.index)")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("关闭") { dismiss() }
-                        .accessibilityIdentifier("annotationDetailDone")
-                }
-            }
-        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("annotationsListSheet")
     }
 }
 

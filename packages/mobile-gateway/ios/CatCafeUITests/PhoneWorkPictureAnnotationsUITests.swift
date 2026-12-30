@@ -1,0 +1,285 @@
+import XCTest
+
+/// End-to-end UI tests for F342 mobile HTML work picture annotations:
+/// - Tap picture -> native Picture Viewer (browse mode, warm paper, persistent bottom chat strip)
+/// - Select box & Brush multi-stroke + Undo -> unified non-modal Note Paper -> stage (`Add to message`) & send
+/// - Held-note chips persist across relaunch, edit & route to chosen cats, send via bottom strip or chat composer
+/// - Chat bubble note cards jump back to the work picture & highlight the marked spot
+/// - Replies thread & Resolve / Reopen
+/// - Cross-version revision switching (unchanged picture keeps ring; changed picture shows version mismatch + Open version 1)
+/// - Interactive SVG: single tap stays with web page; long-press shows Comment -> opens Picture Viewer with Select active
+/// - Captures zh, en, light, dark, and max Dynamic Type screenshots when `CATCAFE_SCREENSHOT_DIR` is set.
+final class PhoneWorkPictureAnnotationsUITests: XCTestCase {
+    private var app: XCUIApplication!
+    private var mock: MockGateway!
+    private var screenshotDir: String?
+    private let picWorkRef = "work:" + String(repeating: "dd44", count: 16)
+
+    func testPictureAnnotationsFullFlowZh() throws {
+        try launch(language: "zh", phoneSize: nil)
+        mock.call("POST", "dev/picture-annotations")
+
+        // Open Works tab and open the seeded 2-version Picture Review Draft.
+        app.buttons["tabWorks"].tap()
+        must(element("worksTab"), 8)
+        let row = element("workRow-\(picWorkRef)")
+        must(row, 10, tag: "pic-work-row")
+        row.tap()
+        must(element("workViewer"), 10, tag: "workViewer")
+        must(element("workBottomChatBar"), 6)
+        sleep(1)
+        shot("f342-01-work-page-zh")
+
+        // 1. Tap interactive SVG -> single tap MUST stay with the web page (Clicks: 1) and NOT open Picture Viewer.
+        let web = app.webViews.firstMatch
+        must(web, 8)
+        web.swipeUp()
+        sleep(1)
+        let interactiveLabel = web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Interactive taps: 0")).firstMatch
+        must(interactiveLabel, 8, tag: "interactive-svg")
+        interactiveLabel.tap()
+        sleep(1)
+        XCTAssertFalse(element("workPictureViewer").exists, "single tap on interactive SVG must stay with the web page")
+        let clickedLabel = web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Clicks: 1")).firstMatch
+        must(clickedLabel, 6, tag: "interactive-svg-clicked")
+
+        // Long-press interactive SVG -> dark floating 「批注」 popover -> opens Picture Viewer with Select active!
+        interactiveLabel.press(forDuration: 0.75)
+        let lpComment = app.buttons["pictureLongPressComment"].firstMatch
+        must(lpComment, 6, tag: "pictureLongPressComment")
+        shot("f342-02-longpress-menu-zh")
+        lpComment.tap()
+        must(element("workPictureViewer"), 8, tag: "viewer-from-longpress")
+        let selectBtn = app.buttons["workPictureToolSelect"].firstMatch
+        must(selectBtn, 6)
+        XCTAssertTrue(selectBtn.isSelected, "entering from long-press Comment must pre-select Select")
+        // First-time touch hint pill appears once.
+        _ = element("workPictureTouchHint").waitForExistence(timeout: 2)
+        app.buttons["workPictureClose"].firstMatch.tap()
+        must(element("workViewer"), 6)
+
+        // Scroll back to top and tap the Architecture Diagram SVG (ordinary picture).
+        web.swipeDown()
+        sleep(1)
+        let archText = web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Phone App")).firstMatch
+        must(archText, 8, tag: "arch-svg")
+        archText.tap()
+        must(element("workPictureViewer"), 8, tag: "viewer-from-tap")
+        XCTAssertFalse(app.buttons["workPictureToolSelect"].firstMatch.isSelected, "single tap opens in browse mode")
+        XCTAssertFalse(app.buttons["workPictureToolBrush"].firstMatch.isSelected, "single tap opens in browse mode")
+
+        // 2. Select tool -> drag box -> Note Paper opens -> stage to composer (`Add to message`).
+        app.buttons["workPictureToolSelect"].firstMatch.tap()
+        let viewer = element("workPictureViewer")
+        let pStart = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.36))
+        let pEnd = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.70, dy: 0.56))
+        pStart.press(forDuration: 0.08, thenDragTo: pEnd)
+
+        must(element("workNotePaper"), 8, tag: "paper-select")
+        let input = element("workNotePaperInput").firstMatch
+        must(input, 6)
+        input.tap()
+        input.typeText("Box around Phone App node")
+        sleep(1)
+        shot("f342-03-note-paper-box-zh")
+
+        let seqBeforeBox = mock.requests().last?.seq ?? 0
+        app.buttons["workNotePaperStage"].firstMatch.tap()
+        must(element("workBottomSendComments"), 8, tag: "bottom-send-1")
+        let boxPost = mock.requests(since: seqBeforeBox).first {
+            $0.method == "POST" && $0.path.contains(picWorkRef) && $0.path.hasSuffix("/annotations")
+        }
+        XCTAssertNotNil(boxPost, "staging picture note must POST /annotations")
+        XCTAssertNotNil(boxPost?.body?["picture"], "POST /annotations must include picture payload")
+
+        // 3. Brush tool -> draw 2 strokes -> tap Undo (keeps 1st stroke) -> stage 2nd note!
+        app.buttons["workPictureToolBrush"].firstMatch.tap()
+        let b1a = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.58, dy: 0.38))
+        let b1b = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.80, dy: 0.48))
+        b1a.press(forDuration: 0.08, thenDragTo: b1b)
+        must(element("workNotePaper"), 8, tag: "paper-brush-1")
+        let b2a = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.26))
+        let b2b = viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.38, dy: 0.30))
+        b2a.press(forDuration: 0.08, thenDragTo: b2b)
+        let undoBtn = app.buttons["workNotePaperUndo"].firstMatch
+        must(undoBtn, 6, tag: "brush-undo")
+        undoBtn.tap()
+        must(element("workNotePaper"), 6, tag: "paper-still-open-after-undo-1")
+        let brushInput = element("workNotePaperInput").firstMatch
+        brushInput.tap()
+        brushInput.typeText("Brushed note on Gateway")
+        app.buttons["workNotePaperStage"].firstMatch.tap()
+        sleep(1)
+        shot("f342-04-viewer-two-pins-zh")
+
+        // Close viewer -> check All comments sheet shows crops & numbered pins.
+        app.buttons["workPictureClose"].firstMatch.tap()
+        must(element("workViewer"), 6)
+        app.buttons["workPinsBadge"].firstMatch.tap()
+        must(element("annotationsListSheet"), 8)
+        sleep(1)
+        shot("f342-05-all-comments-zh")
+        app.buttons["annotationsDone"].firstMatch.tap()
+        must(element("workViewer"), 6)
+
+        // 4. Terminate & relaunch App -> verify held-note chips survived restart in composer!
+        app.terminate()
+        app.launch()
+        must(element("star-thread_demo_main"), 20, tag: "home-after-relaunch")
+        element("star-thread_demo_main").tap()
+        must(element("composerNoteStrip"), 10, tag: "held-chips-after-restart")
+        shot("f342-06-composer-held-chips-zh")
+
+        // Send all staged notes from the composer -> verify POST /messages carries `notes` & chat shows note thumbnails!
+        let seqBeforeSend = mock.requests().last?.seq ?? 0
+        app.buttons["sendButton"].firstMatch.tap()
+        sleep(1)
+        let msgPost = mock.requests(since: seqBeforeSend).first {
+            $0.method == "POST" && $0.path == "/v1/conversations/thread_demo_main/messages"
+        }
+        XCTAssertNotNil(msgPost, "sending held chips must POST /v1/conversations/:id/messages")
+        let sentNotes = msgPost?.body?["notes"] as? [[String: Any]]
+        XCTAssertEqual(sentNotes?.count, 2, "must send both staged picture notes together")
+        let noteCard = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'messageNoteCard-'")).firstMatch
+        must(noteCard, 10, tag: "chat-note-card")
+        shot("f342-07-chat-note-cards-zh")
+
+        // 5. Tap chat note card -> jumps straight back to work & opens Picture Viewer focused on that spot!
+        noteCard.tap()
+        must(element("workPictureViewer"), 10, tag: "jump-back-from-chat")
+        must(element("workNotePaper"), 8, tag: "jump-back-paper")
+        app.buttons["workNotePaperClose"].firstMatch.tap()
+        app.buttons["workPictureClose"].firstMatch.tap()
+
+        // 6. Open seeded annotation (#1 on Feature Preview) -> verify cat reply, send human reply, resolve & reopen!
+        app.buttons["workPinsBadge"].firstMatch.tap()
+        must(element("annotationRow-1"), 8)
+        element("annotationRow-1").tap()
+        must(element("workNotePaper"), 8, tag: "seeded-paper")
+        must(app.staticTexts["Got it, I will adjust the card padding in v2."], 8, tag: "cat-reply-visible")
+        shot("f342-08-note-paper-replies-zh")
+
+        let replyInput = element("workNotePaperInput").firstMatch
+        replyInput.tap()
+        replyInput.typeText("Looks great, ship it")
+        let seqBeforeReply = mock.requests().last?.seq ?? 0
+        app.buttons["workNotePaperSend"].firstMatch.tap()
+        sleep(1)
+        let reqsAfterReply = mock.requests(since: seqBeforeReply)
+        XCTAssertTrue(reqsAfterReply.contains { $0.method == "POST" && $0.path.hasSuffix("/replies") }, "reply must POST /replies")
+        XCTAssertTrue(reqsAfterReply.contains { $0.method == "POST" && $0.path.hasSuffix("/messages") }, "reply must also send chat message with replyId")
+
+        // Resolve -> PATCH state: "resolved"
+        let seqBeforeResolve = mock.requests().last?.seq ?? 0
+        app.buttons["workNotePaperResolve"].firstMatch.tap()
+        sleep(1)
+        let resolveReq = mock.requests(since: seqBeforeResolve).first {
+            $0.method == "PATCH" && $0.path.contains("/annotations/")
+        }
+        XCTAssertEqual(resolveReq?.body?["state"] as? String, "resolved")
+
+        // Close paper & viewer, then switch revision v1 -> v2 to test cross-version changed banner + Open version 1!
+        app.buttons["workNotePaperClose"].firstMatch.tap()
+        app.buttons["workPictureClose"].firstMatch.tap()
+        app.buttons["workRevisionMenu"].firstMatch.tap()
+        let v2Btn = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "2")).firstMatch
+        must(v2Btn, 6, tag: "switch-to-v2")
+        v2Btn.tap()
+        sleep(1)
+
+        // Open seeded #1 (Feature Preview, changed in v2) from All comments -> shows version mismatch + Open version 1!
+        app.buttons["workPinsBadge"].firstMatch.tap()
+        must(element("annotationRow-1"), 8)
+        element("annotationRow-1").tap()
+        must(element("workNotePaper"), 8, tag: "v2-changed-paper")
+        must(element("workNotePaperSwitchVersion"), 8, tag: "open-v1-button")
+        shot("f342-09-version-changed-zh")
+        app.buttons["workNotePaperSwitchVersion"].firstMatch.tap()
+        sleep(1)
+        must(element("workViewer"), 8)
+    }
+
+    func testPictureViewerAndPaperEnglishAndAccessibility() throws {
+        // English capture
+        try launch(language: "en", phoneSize: nil)
+        mock.call("POST", "dev/picture-annotations")
+        openSeededPictureViewerAndPaper(prefix: "f342-en")
+
+        // Max Dynamic Type capture
+        app.terminate()
+        try launch(language: "zh", phoneSize: "UICTContentSizeCategoryAccessibilityXXXL")
+        mock.call("POST", "dev/picture-annotations")
+        openSeededPictureViewerAndPaper(prefix: "f342-ax5")
+    }
+
+    // MARK: - Helpers
+
+    private func openSeededPictureViewerAndPaper(prefix: String) {
+        app.buttons["tabWorks"].tap()
+        let row = element("workRow-\(picWorkRef)")
+        must(row, 10)
+        row.tap()
+        must(element("workViewer"), 10)
+        app.buttons["workPinsBadge"].firstMatch.tap()
+        must(element("annotationRow-1"), 8)
+        element("annotationRow-1").tap()
+        must(element("workPictureViewer"), 10)
+        must(element("workNotePaper"), 8)
+        sleep(1)
+        shot("\(prefix)-viewer-paper")
+        app.buttons["workNotePaperClose"].firstMatch.tap()
+        sleep(1)
+        shot("\(prefix)-viewer-clean")
+    }
+
+    private func launch(language: String, phoneSize: String?) throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let link = env["CATCAFE_PAIR_LINK"], !link.isEmpty else {
+            throw XCTSkip("Start DevMock/mock_gateway.py and pass TEST_RUNNER_CATCAFE_PAIR_LINK.")
+        }
+        screenshotDir = env["CATCAFE_SCREENSHOT_DIR"]
+        continueAfterFailure = false
+        mock = try XCTUnwrap(MockGateway(link: link))
+        app = XCUIApplication()
+        if language == "en" {
+            app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        } else {
+            app.launchArguments = ["-AppleLanguages", "(zh-Hans,en)", "-AppleLocale", "zh_CN"]
+        }
+        if let phoneSize {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", phoneSize]
+        }
+        app.launchEnvironment["CATCAFE_UI_LANGUAGE"] = language
+        app.launch()
+
+        if element("pairLinkField").waitForExistence(timeout: 5) {
+            if let url = URL(string: link) {
+                app.open(url)
+                let connect = app.buttons["pairConnect"]
+                if connect.waitForExistence(timeout: 5) && connect.isEnabled {
+                    connect.tap()
+                }
+            }
+        }
+        must(element("star-thread_demo_main"), 20, tag: "home")
+    }
+
+    private func element(_ id: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    private func must(_ el: XCUIElement, _ timeout: TimeInterval, tag: String? = nil, file: StaticString = #filePath, line: UInt = #line) {
+        if !el.waitForExistence(timeout: timeout) {
+            shot("fail-missing-\(tag ?? el.identifier)")
+            XCTFail("missing element: \(el)", file: file, line: line)
+        }
+    }
+
+    private func shot(_ name: String) {
+        guard let dir = screenshotDir, !dir.isEmpty else { return }
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let img = XCUIScreen.main.screenshot().pngRepresentation
+        let url = URL(fileURLWithPath: dir).appendingPathComponent("\(name).png")
+        try? img.write(to: url)
+    }
+}

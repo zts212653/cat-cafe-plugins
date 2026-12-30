@@ -11,13 +11,16 @@ export const namespaces = new Set([
   'approvalEffectCopy', 'backgroundCopy', 'approvalHistoryCopy', 'approvalMemberCopy', 'approvalResultLineCopy',
   'catProfileCardCopy', 'chatApprovalReceiptCopy', 'chatComposerCopy', 'clipboardCopy', 'composerContextCopy', 'composerRoutingCopy',
   'conversationViewCopy', 'decisionResultCopy', 'domainApprovalCopy', 'effortCopy', 'handledHistoryCopy',
-  'headerCountsCopy', 'homeConstellationCopy', 'humanDispositionCopy', 'listenModeCopy', 'mailboxEntryCopy', 'memoryGroupCopy',
+  'headerCountsCopy', 'homeConstellationCopy', 'htmlWorkAnnotationsCopy', 'htmlWorkPictureCopy', 'humanDispositionCopy', 'listenModeCopy', 'mailboxEntryCopy', 'memoryGroupCopy',
   'mailboxRuntimeCopy', 'mailboxV2Copy', 'mailboxV2RoundCopy', 'messageActionsCopy', 'messageReadingCopy',
-  'newConversationCopy', 'originalApprovalCopy', 'processTalkCopy', 'proposalCardCopy', 'proposalResultCopy',
+  'newConversationCopy', 'noteDestinationCopy', 'originalApprovalCopy', 'processTalkCopy', 'proposalCardCopy', 'proposalResultCopy',
   'quotaCardCopy', 'quotaPinCopy', 'replyBodyCopy', 'replyLayersCopy', 'scheduleApprovalCopy', 'subexecutionCopy', 'threadActionsCopy',
-  'worksPanelCopy', 'workspaceToolsCopy',
+  'workNotePaperCopy', 'worksPanelCopy', 'workspaceToolsCopy',
 ]);
 export const individualKeys = new Set([
+  // Picture brush annotation undo on the mobile note paper.
+  'artifactReviewCopy.canvas.undo',
+
   // A task's state and whether it waits on him, as the desktop's schedule words them.
   'scheduleCopy.needsJudgment', 'scheduleCopy.status.blocked', 'scheduleCopy.status.doing', 'scheduleCopy.status.done',
   'scheduleCopy.status.todo',

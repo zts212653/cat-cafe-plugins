@@ -275,8 +275,17 @@ struct OwnerBubble: View {
     var blocks: [MessageBlock] = []
     /// The pictures of a message still on its way: this phone's own bytes.
     var localPictures: [Data] = []
+    /// Attached work annotations carried by this message (from gateway `notes`).
+    var notes: [MessageNote] = []
+    /// True when `text` is only the legacy fallback summary of `notes` (new App hides duplicate plain text).
+    var notesOnly: Bool = false
+    var onOpenNote: ((MessageNote) -> Void)? = nil
     var onQuote: ((QuoteSelection) -> Void)? = nil
     var onRetry: (() -> Void)?
+
+    private var showsBodyText: Bool {
+        !text.isEmpty && !(notesOnly && !notes.isEmpty)
+    }
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 5) {
@@ -292,8 +301,8 @@ struct OwnerBubble: View {
             ForEach(Array(fileBlocks.enumerated()), id: \.offset) { _, files in
                 FileBlockView(files: files, trailing: true)
             }
-            if quote != nil || !text.isEmpty {
-                if onQuote == nil {
+            if quote != nil || !notes.isEmpty || showsBodyText {
+                if onQuote == nil || !showsBodyText {
                     bubble.contextMenu { MessageTextActions(text: text) }
                 } else {
                     // A long-press selects the words, with 「引用回复」 first in the edit menu.
@@ -319,7 +328,14 @@ struct OwnerBubble: View {
             if let quote {
                 QuoteBlock(text: quote.text)
             }
-            if !text.isEmpty {
+            if !notes.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(notes) { note in
+                        MessageNoteRowView(note: note, onTap: onOpenNote.map { open in { open(note) } })
+                    }
+                }
+            }
+            if showsBodyText {
                 FoldedBody(text: text, key: foldKey) {
                     if let onQuote {
                         let (attr, key) = SelectableAttributed.plain(text, fontSize: ReadingText.main.points(typeSize))
@@ -418,6 +434,99 @@ struct QuoteBlock: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Palette.primary.opacity(0.07), in: UnevenRoundedRectangle(bottomTrailingRadius: 6, topTrailingRadius: 6))
             .overlay(alignment: .leading) { Rectangle().fill(Palette.primary).frame(width: 2.5) }
+    }
+}
+
+/// One work annotation card inside a chat bubble: cropped picture thumbnail (when present) + note text + work/picture title.
+/// Tapping jumps straight back to that work revision and circled spot.
+struct MessageNoteRowView: View {
+    @Environment(AppModel.self) private var app
+    let note: MessageNote
+    var onTap: (() -> Void)? = nil
+
+    private var primaryLine: String {
+        if let comment = note.comment?.trimmingCharacters(in: .whitespacesAndNewlines), !comment.isEmpty {
+            return comment
+        }
+        return note.quote
+    }
+
+    private var secondaryLine: String {
+        var parts: [String] = []
+        if let picName = note.picture?.name.trimmingCharacters(in: .whitespacesAndNewlines), !picName.isEmpty {
+            parts.append(picName)
+        } else if let comment = note.comment?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !comment.isEmpty,
+                  !note.quote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            parts.append(note.quote)
+        }
+        if !note.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            parts.append(note.title)
+        }
+        if let rev = note.ownerRevision, rev > 0 {
+            parts.append(app.todo.t("worksPanelCopy.version", args: [.int(rev)]))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private var cardContent: some View {
+        HStack(alignment: .top, spacing: 9) {
+            if let pic = note.picture {
+                WorkPictureCropView(
+                    snapshotSrc: pic.snapshotSrc,
+                    snapshotWidth: pic.width,
+                    snapshotHeight: pic.height,
+                    region: pic.region,
+                    size: CGSize(width: 44, height: 34),
+                    cornerRadius: 6
+                )
+            } else {
+                RoundedRectangle(cornerRadius: 1.5)
+                    .fill(Palette.primary)
+                    .frame(width: 3, height: 32)
+                    .padding(.top, 2)
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                if !primaryLine.isEmpty {
+                    Text(primaryLine)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Palette.ink)
+                        .lineLimit(3)
+                        .multilineTextAlignment(.leading)
+                }
+                if !secondaryLine.isEmpty {
+                    Text(secondaryLine)
+                        .font(.footnote)
+                        .foregroundStyle(Palette.muted)
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if onTap != nil {
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold)).imageScale(.small)
+                    .foregroundStyle(Palette.faint)
+                    .padding(.top, 4)
+            }
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 7)
+        .background(Palette.canvas.opacity(0.9), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.hairline))
+        .contentShape(Rectangle())
+    }
+
+    var body: some View {
+        if let onTap {
+            Button(action: onTap) { cardContent }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("messageNoteCard-\(note.annotationId)")
+        } else {
+            cardContent
+                .accessibilityIdentifier("messageNoteCard-\(note.annotationId)")
+        }
     }
 }
 

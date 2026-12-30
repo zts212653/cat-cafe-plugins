@@ -262,6 +262,80 @@ public final class GatewayClient: @unchecked Sendable {
         return try decode(CreateWorkAnnotationResponse.self, data)
     }
 
+    /// Saves a new picture annotation on an HTML work revision (idempotent by `operationId`).
+    public func createWorkPictureAnnotation(
+        _ contentRef: String,
+        revision: Int,
+        threadId: String? = nil,
+        kind: WorkMediaKind? = .html,
+        picture: CreateWorkPicturePayload,
+        body noteBody: String,
+        operationId: String = UUID().uuidString.lowercased()
+    ) async throws -> CreateWorkAnnotationResponse {
+        let payload = CreateWorkPictureAnnotationRequest(
+            revision: revision,
+            threadId: threadId,
+            kind: kind,
+            body: noteBody,
+            operationId: operationId,
+            picture: picture
+        )
+        let encoded = try encoder.encode(payload)
+        // Snapshot PNGs can be up to 10 MB; avoid 60 (URLRequest default) and give home Wi-Fi room.
+        let (data, _) = try await perform("POST", path: ["v1", "works", contentRef, "annotations"], body: encoded, timeout: 90)
+        return try decode(CreateWorkAnnotationResponse.self, data)
+    }
+
+    /// Appends a human reply under an existing work annotation (`POST /v1/works/:contentRef/annotations/:annotationId/replies`).
+    public func replyWorkAnnotation(
+        _ contentRef: String,
+        annotationId: String,
+        body noteBody: String,
+        reviewId: String? = nil,
+        revision: Int? = nil,
+        threadId: String? = nil,
+        kind: WorkMediaKind? = nil,
+        replyId: String? = nil,
+        operationId: String = UUID().uuidString.lowercased()
+    ) async throws -> ReplyWorkAnnotationResponse {
+        let payload = ReplyWorkAnnotationRequest(
+            body: noteBody,
+            replyId: replyId,
+            operationId: operationId,
+            reviewId: reviewId,
+            revision: revision,
+            threadId: threadId,
+            kind: kind
+        )
+        let encoded = try encoder.encode(payload)
+        let (data, _) = try await perform("POST", path: ["v1", "works", contentRef, "annotations", annotationId, "replies"], body: encoded, timeout: 20)
+        return try decode(ReplyWorkAnnotationResponse.self, data)
+    }
+
+    /// Resolves (`resolved`) or reopens (`open`) an existing work annotation.
+    public func setWorkAnnotationState(
+        _ contentRef: String,
+        annotationId: String,
+        resolved: Bool,
+        reviewId: String? = nil,
+        revision: Int? = nil,
+        threadId: String? = nil,
+        kind: WorkMediaKind? = nil,
+        operationId: String = UUID().uuidString.lowercased()
+    ) async throws -> SetWorkAnnotationStateResponse {
+        let payload = SetWorkAnnotationStateRequest(
+            state: resolved ? "resolved" : "open",
+            operationId: operationId,
+            reviewId: reviewId,
+            revision: revision,
+            threadId: threadId,
+            kind: kind
+        )
+        let encoded = try encoder.encode(payload)
+        let (data, _) = try await perform("PATCH", path: ["v1", "works", contentRef, "annotations", annotationId], body: encoded, timeout: 20)
+        return try decode(SetWorkAnnotationStateResponse.self, data)
+    }
+
     /// Lists tasks associated with a conversation (`⋯` -> `这条线里的任务`).
     public func conversationTasks(_ conversationId: String) async throws -> [TaskSummary] {
         let (data, _) = try await perform("GET", path: ["v1", "conversations", conversationId, "tasks"], timeout: 15)
@@ -333,29 +407,32 @@ public final class GatewayClient: @unchecked Sendable {
     /// `mentions`: optional explicit target cats (mutually exclusive with `expectTo`), forwarded to host `mentions`.
     public func send(_ id: String, clientId: String, text: String, images: [OutgoingImage]? = nil,
                      files: [OutgoingFile]? = nil, quote: OutgoingQuote? = nil,
+                     notes: [OutgoingNote]? = nil,
                      draftRevision: Int? = nil, expectTo: [String]? = nil,
                      replyTo: String? = nil, mentions: [String]? = nil, whisperTo: [String]? = nil,
                      retry: Bool = false) async throws -> SendMessageResponse {
         let pictures = images?.isEmpty == false ? images : nil
         let attachments = files?.isEmpty == false ? files : nil
+        let workNotes = notes?.isEmpty == false ? notes : nil
         let targetMentions = mentions?.isEmpty == false ? mentions : nil
         let whisper = whisperTo?.isEmpty == false ? whisperTo : nil
         let body = try encoder.encode(SendMessageRequest(clientId: clientId, text: text, draftRevision: draftRevision, expectTo: expectTo,
                                                          replyTo: replyTo, mentions: targetMentions,
                                                          retry: retry ? true : nil, images: pictures, files: attachments, quote: quote,
-                                                         whisperTo: whisper))
+                                                         notes: workNotes, whisperTo: whisper))
         // If an earlier address timed out or dropped after the request may have reached the gateway,
         // subsequent candidate addresses must treat it as a retry so the host receipt settles it.
         let retryBody: (() throws -> Data)? = retry ? nil : { [encoder] in
             try encoder.encode(SendMessageRequest(clientId: clientId, text: text, draftRevision: draftRevision, expectTo: expectTo,
                                                   replyTo: replyTo, mentions: targetMentions,
-                                                  retry: true, images: pictures, files: attachments, quote: quote, whisperTo: whisper))
+                                                  retry: true, images: pictures, files: attachments, quote: quote,
+                                                  notes: workNotes, whisperTo: whisper))
         }
         // Pictures and files are megabytes over home Wi-Fi; the host also has to store them before it answers. Not 60: that is
         // URLRequest's default, which URLSession takes as unset and replaces with the session's 10 seconds.
         let hasMedia = pictures != nil || attachments != nil
         let (data, _) = try await perform("POST", path: ["v1", "conversations", id, "messages"], body: body,
-                                          retryBody: retryBody, timeout: hasMedia ? 90 : 10)
+                                          retryBody: retryBody, timeout: hasMedia ? 90 : (workNotes != nil ? 25 : 10))
         return try decode(SendMessageResponse.self, data)
     }
 

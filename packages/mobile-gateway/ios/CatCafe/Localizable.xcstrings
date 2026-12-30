@@ -769,28 +769,6 @@
         }
       }
     },
-    "%lld 条批注": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld annotation"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld annotations"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "%lld 段话": {
       "localizations": {
         "en": {
@@ -829,16 +807,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Off on the Mac"
-          }
-        }
-      }
-    },
-    "· 已处理": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "· Handled"
           }
         }
       }
@@ -1113,16 +1081,6 @@
         }
       }
     },
-    "全部批注（%lld）": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "All annotations (%lld)"
-          }
-        }
-      }
-    },
     "全部提交": {
       "localizations": {
         "en": {
@@ -1159,16 +1117,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Try again"
-          }
-        }
-      }
-    },
-    "写下你想改的或想问的…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "What would you change or ask?"
           }
         }
       }
@@ -1393,26 +1341,6 @@
         }
       }
     },
-    "在网页里长按选中文字，点「批注」就能记下红图钉。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Touch and hold words on the page, then tap Annotate to pin a note."
-          }
-        }
-      }
-    },
-    "存批注": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Save annotation"
-          }
-        }
-      }
-    },
     "定时任务": {
       "localizations": {
         "en": {
@@ -1523,16 +1451,6 @@
         }
       }
     },
-    "已处理": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Handled"
-          }
-        }
-      }
-    },
     "已拷贝": {
       "localizations": {
         "en": {
@@ -1573,16 +1491,6 @@
         }
       }
     },
-    "已记下第 %lld 条批注": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Annotation %lld saved"
-          }
-        }
-      }
-    },
     "已设为「总」": {
       "localizations": {
         "en": {
@@ -1599,26 +1507,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Play the video"
-          }
-        }
-      }
-    },
-    "引用到对话": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quote in the conversation"
-          }
-        }
-      }
-    },
-    "引用到对话里接着聊": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quote it and keep talking"
           }
         }
       }
@@ -1859,46 +1747,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Execution"
-          }
-        }
-      }
-    },
-    "批注": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Annotate"
-          }
-        }
-      }
-    },
-    "批注 #%lld": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Annotation #%lld"
-          }
-        }
-      }
-    },
-    "批注 · 第 %lld 版": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Annotation · version %lld"
-          }
-        }
-      }
-    },
-    "批注内容已更新，请再点一次「存批注」保存。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The annotation changed. Tap Save annotation once more."
           }
         }
       }
@@ -2193,28 +2041,6 @@
         }
       }
     },
-    "查看 %lld 条批注": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "View %lld annotation"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "View %lld annotations"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "正在准备图片": {
       "localizations": {
         "en": {
@@ -2411,16 +2237,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Couldn't unpin: "
-          }
-        }
-      }
-    },
-    "没能存下批注，文字还在，再点一次重试：%@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't save the annotation. Your words are still here; tap again to retry: %@"
           }
         }
       }
@@ -2675,16 +2491,6 @@
         }
       }
     },
-    "第 %lld 版还没有批注": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No annotations on version %lld yet"
-          }
-        }
-      }
-    },
     "等你": {
       "localizations": {
         "en": {
@@ -2731,16 +2537,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pin"
-          }
-        }
-      }
-    },
-    "聊这件作品 · %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Talk about this work · %@"
           }
         }
       }
@@ -3345,16 +3141,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Retry"
-          }
-        }
-      }
-    },
-    "长按选字可批注或引用到对话": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Touch and hold to select words, then annotate or quote them"
           }
         }
       }

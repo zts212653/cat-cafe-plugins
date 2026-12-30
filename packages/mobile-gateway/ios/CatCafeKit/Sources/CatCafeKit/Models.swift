@@ -1013,6 +1013,10 @@ public struct Message: Codable, Hashable, Sendable, Identifiable {
     public var text: String
     public var at: EpochMs
     public var quote: Quote?
+    /// Work annotations carried on this message (`work_annotation` context attachments); empty on older gateways.
+    public var notes: [MessageNote]
+    /// True when the owner sent only work notes with no extra chat words; `text` retains a plain fallback for older apps.
+    public var notesOnly: Bool
     public var blocks: [MessageBlock]
     /// Cat replies only: the reply's earlier parts; `text` is the final part.
     public var earlier: [EarlierPart]
@@ -1039,7 +1043,8 @@ public struct Message: Codable, Hashable, Sendable, Identifiable {
     public var whisperRevealed: Bool
 
     public init(id: String, clientId: String? = nil, conversationId: String, author: Author, text: String,
-                at: EpochMs, quote: Quote? = nil, blocks: [MessageBlock] = [], earlier: [EarlierPart] = [],
+                at: EpochMs, quote: Quote? = nil, notes: [MessageNote] = [], notesOnly: Bool = false,
+                blocks: [MessageBlock] = [], earlier: [EarlierPart] = [],
                 bubbles: [String] = [], process: ProcessSummary? = nil, subagents: ReplySubagents? = nil,
                 replyTurn: ReplyTurn? = nil, whisperTo: [String]? = nil, whisperCats: [CatRef]? = nil,
                 whisperRevealed: Bool = false, thinking: String? = nil) {
@@ -1050,6 +1055,8 @@ public struct Message: Codable, Hashable, Sendable, Identifiable {
         self.text = text
         self.at = at
         self.quote = quote
+        self.notes = notes
+        self.notesOnly = notesOnly
         self.blocks = blocks
         self.earlier = earlier
         self.bubbles = bubbles
@@ -1063,7 +1070,7 @@ public struct Message: Codable, Hashable, Sendable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, clientId, conversationId, author, text, at, quote, blocks, earlier, bubbles, process, subagents, bodyPositions, replyTurn, whisperTo
+        case id, clientId, conversationId, author, text, at, quote, notes, notesOnly, blocks, earlier, bubbles, process, subagents, bodyPositions, replyTurn, whisperTo
         case whisperCats, whisperRevealed, thinking
     }
 
@@ -1076,6 +1083,8 @@ public struct Message: Codable, Hashable, Sendable, Identifiable {
         text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
         at = try c.decode(EpochMs.self, forKey: .at)
         quote = try c.decodeIfPresent(Quote.self, forKey: .quote)
+        notes = (try? c.decodeIfPresent([MessageNote].self, forKey: .notes)) ?? []
+        notesOnly = ((try? c.decodeIfPresent(Bool.self, forKey: .notesOnly)) ?? false) && !notes.isEmpty
         blocks = try c.decodeIfPresent([MessageBlock].self, forKey: .blocks) ?? []
         earlier = try c.decodeIfPresent([EarlierPart].self, forKey: .earlier) ?? []
         bodyPositions = try c.decodeIfPresent(ReplyPositions.self, forKey: .bodyPositions)
@@ -1247,6 +1256,8 @@ public struct SendMessageRequest: Codable, Hashable, Sendable {
     public var files: [OutgoingFile]? = nil
     /// Message excerpt quoted by the owner (host v1 `contextAttachments` quote). Left out when none.
     public var quote: OutgoingQuote? = nil
+    /// Saved work annotations (or replies) resolved on the gateway into `work_annotation` attachments. Left out when none.
+    public var notes: [OutgoingNote]? = nil
     /// Sends the words as a whisper to these cats (an answer to a choice asked in a whisper). Left out otherwise.
     public var whisperTo: [String]? = nil
 }
@@ -1758,12 +1769,18 @@ public struct WorkAnnotation: Codable, Hashable, Sendable, Identifiable {
     public var ownerRevision: Int
     public var authorName: String
     public var authorKind: AuthorKind
+    public var authorCatId: String?
     public var createdAt: EpochMs
     public var resolved: Bool
+    public var picture: WorkAnnotationPicture?
+    public var replies: [WorkAnnotationReply]
+    public var dispatch: WorkAnnotationDispatch?
 
     public init(id: String, index: Int, body: String, quote: String, prefix: String? = nil, suffix: String? = nil,
                 ownerRevision: Int = 1, authorName: String = "我", authorKind: AuthorKind = .human,
-                createdAt: EpochMs = 0, resolved: Bool = false) {
+                authorCatId: String? = nil, createdAt: EpochMs = 0, resolved: Bool = false,
+                picture: WorkAnnotationPicture? = nil, replies: [WorkAnnotationReply] = [],
+                dispatch: WorkAnnotationDispatch? = nil) {
         self.id = id
         self.index = index
         self.body = body
@@ -1773,12 +1790,16 @@ public struct WorkAnnotation: Codable, Hashable, Sendable, Identifiable {
         self.ownerRevision = ownerRevision
         self.authorName = authorName
         self.authorKind = authorKind
+        self.authorCatId = authorCatId
         self.createdAt = createdAt
         self.resolved = resolved
+        self.picture = picture
+        self.replies = replies
+        self.dispatch = dispatch
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, index, body, quote, prefix, suffix, ownerRevision, authorName, authorKind, createdAt, resolved
+        case id, index, body, quote, prefix, suffix, ownerRevision, authorName, authorKind, authorCatId, createdAt, resolved, picture, replies, dispatch
     }
 
     public init(from decoder: Decoder) throws {
@@ -1792,8 +1813,12 @@ public struct WorkAnnotation: Codable, Hashable, Sendable, Identifiable {
         ownerRevision = try c.decodeIfPresent(Int.self, forKey: .ownerRevision) ?? 1
         authorName = try c.decodeIfPresent(String.self, forKey: .authorName) ?? "我"
         authorKind = try c.decodeIfPresent(AuthorKind.self, forKey: .authorKind) ?? .human
+        authorCatId = try c.decodeIfPresent(String.self, forKey: .authorCatId)
         createdAt = try c.decodeIfPresent(EpochMs.self, forKey: .createdAt) ?? 0
         resolved = try c.decodeIfPresent(Bool.self, forKey: .resolved) ?? false
+        picture = try? c.decodeIfPresent(WorkAnnotationPicture.self, forKey: .picture)
+        replies = (try? c.decodeIfPresent([WorkAnnotationReply].self, forKey: .replies)) ?? []
+        dispatch = try? c.decodeIfPresent(WorkAnnotationDispatch.self, forKey: .dispatch)
     }
 }
 
@@ -1801,22 +1826,26 @@ public struct WorkAnnotationsResponse: Codable, Hashable, Sendable {
     public var reviewId: String?
     public var revision: Int?
     public var authorCatId: String?
+    public var author: WorkAnnotationAuthor?
     public var annotations: [WorkAnnotation]
 
-    public init(reviewId: String? = nil, revision: Int? = nil, authorCatId: String? = nil, annotations: [WorkAnnotation] = []) {
+    public init(reviewId: String? = nil, revision: Int? = nil, authorCatId: String? = nil,
+                author: WorkAnnotationAuthor? = nil, annotations: [WorkAnnotation] = []) {
         self.reviewId = reviewId
         self.revision = revision
         self.authorCatId = authorCatId
+        self.author = author
         self.annotations = annotations
     }
 
-    enum CodingKeys: String, CodingKey { case reviewId, revision, authorCatId, annotations }
+    enum CodingKeys: String, CodingKey { case reviewId, revision, authorCatId, author, annotations }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         reviewId = try c.decodeIfPresent(String.self, forKey: .reviewId)
         revision = try c.decodeIfPresent(Int.self, forKey: .revision)
         authorCatId = try c.decodeIfPresent(String.self, forKey: .authorCatId)
+        author = try? c.decodeIfPresent(WorkAnnotationAuthor.self, forKey: .author)
         annotations = try c.decodeIfPresent([WorkAnnotation].self, forKey: .annotations) ?? []
     }
 }

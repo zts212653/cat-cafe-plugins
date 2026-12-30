@@ -138,6 +138,7 @@ struct ConversationScreen: View {
                         focused: $composerFocused,
                         routing: store.routing,
                         quote: store.draftQuote,
+                        notes: store.draftNotes,
                         pictures: store.pictures,
                         files: store.files,
                         inThreadCatIds: store.inThreadCatIds,
@@ -149,6 +150,15 @@ struct ConversationScreen: View {
                         onRemovePicture: store.detach,
                         onPickFile: store.attachFile,
                         onRemoveFile: store.detachFile,
+                        onTapNote: { draftNote in
+                            openWorkFromNote(
+                                contentRef: draftNote.contentRef,
+                                ownerRevision: draftNote.ownerRevision,
+                                title: draftNote.workTitle,
+                                annotationId: draftNote.annotationId
+                            )
+                        },
+                        onRemoveNote: { store.removeDraftNote(id: $0) },
                         onClearQuote: { store.setQuote(nil) },
                         onNotice: { store.toast = $0 }
                     ) {
@@ -158,6 +168,7 @@ struct ConversationScreen: View {
                 .animation(.easeOut(duration: 0.2), value: store.replacedDraft)
                 // Whom the text goes to follows the text, however it changed.
                 .onChange(of: store.draft) { _, _ in store.refreshRouting() }
+                .onChange(of: store.draftNotes) { _, _ in store.refreshRouting(after: .zero) }
                 .onChange(of: app.connection.isOffline) { _, offline in if !offline { store.refreshRouting(after: .zero) } }
                 .task { store.refreshRouting(after: .zero) }
                 .background(ComposerBackdrop())
@@ -314,6 +325,19 @@ struct ConversationScreen: View {
     private func openCatCard(_ cat: CatRef) {
         composerFocused = false
         presentedCat = PresentedCat(cat: cat)
+    }
+
+    private func openWorkFromNote(contentRef: String, ownerRevision: Int, title: String, annotationId: String) {
+        composerFocused = false
+        app.openWork(
+            contentRef: contentRef,
+            ownerRevision: ownerRevision,
+            title: title,
+            focusAnnotationId: annotationId,
+            threadId: store.id,
+            threadTitle: store.conversation?.title ?? headerTitle,
+            cat: store.headerCat ?? store.conversation?.cat
+        )
     }
 
     private func handleCatCardDismiss() {
@@ -923,8 +947,23 @@ struct ConversationScreen: View {
             let pendingBlocks: [MessageBlock] = pending.files.map { items in
                 items.isEmpty ? [] : [.files(.init(items: items.map { .init(name: $0.name, mimeType: $0.type, size: $0.data.count) }))]
             } ?? []
+            let pendingNotes: [MessageNote] = (pending.noteSnapshots ?? []).map { draft in
+                MessageNote(
+                    reviewId: draft.reviewId,
+                    annotationId: draft.annotationId,
+                    annotationNumber: draft.index,
+                    replyId: draft.replyId,
+                    contentRef: draft.contentRef,
+                    ownerRevision: draft.ownerRevision,
+                    title: draft.workTitle,
+                    quote: draft.quote,
+                    comment: draft.body,
+                    picture: draft.picture
+                )
+            }
             OwnerBubble(text: pending.text, foldKey: row.id, quote: pendingQuote, meta: pendingMeta(pending), fill: ownerFill,
                         blocks: pendingBlocks, localPictures: pending.images?.map(\.data) ?? [],
+                        notes: pendingNotes, notesOnly: !pendingNotes.isEmpty && pending.text.isEmpty,
                         onRetry: { store.retry(pending.clientId) })
         case .stream(let stream):
             let helpers = store.liveSubagents(beside: stream)
@@ -989,7 +1028,16 @@ struct ConversationScreen: View {
         case .user:
             marked(message) {
                 OwnerBubble(text: message.text, foldKey: ConversationRow.message(message).id, quote: message.quote, meta: ownerMeta(message), highlighted: highlighted, fill: ownerFill,
-                            blocks: message.blocks, onQuote: quoteHandler)
+                            blocks: message.blocks, notes: message.notes, notesOnly: message.notesOnly,
+                            onOpenNote: { note in
+                                openWorkFromNote(
+                                    contentRef: note.contentRef,
+                                    ownerRevision: note.ownerRevision ?? 1,
+                                    title: note.title,
+                                    annotationId: note.annotationId
+                                )
+                            },
+                            onQuote: quoteHandler)
             }
         case .cat:
             if presentation == .lead, let cat = Self.catRef(message.author) {

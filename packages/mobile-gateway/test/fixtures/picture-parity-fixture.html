@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Picture Identity Parity Fixture</title>
+  <style>
+    body { font-family: -apple-system, sans-serif; margin: 16px; color: #141413; background: #fff; }
+    .hidden-tab { display: none; }
+    .card { margin: 16px 0; }
+    .clickable-svg { cursor: pointer; }
+  </style>
+</head>
+<body>
+  <p id="intro">System Topology appears both in prose and inside the diagram below.</p>
+
+  <!-- DOM slot 0: hidden picture in inactive tab (must reserve index 0) -->
+  <div class="hidden-tab">
+    <svg width="240" height="120" viewBox="0 0 240 120" aria-label="Hidden Tab Diagram">
+      <rect width="240" height="120" fill="#eee" />
+    </svg>
+  </div>
+
+  <!-- DOM slot 1: tiny 18x18 icon (must reserve index 1, not eligible) -->
+  <svg width="18" height="18" viewBox="0 0 18 18" aria-label="Tiny Icon">
+    <circle cx="9" cy="9" r="7" fill="#b05f45" />
+  </svg>
+
+  <!-- DOM slot 2 (visible #1): named SVG inside figure -->
+  <figure class="card">
+    <svg id="svg-named" width="320" height="140" viewBox="0 0 320 140">
+      <title>Architecture Flow</title>
+      <rect x="4" y="4" width="312" height="132" rx="10" fill="#faf7f2" stroke="#d8d1c6" />
+      <text x="24" y="76" font-size="18" fill="#141413">System Topology</text>
+    </svg>
+    <figcaption>Fallback caption</figcaption>
+  </figure>
+
+  <!-- DOM slot 3 (visible #2): unnamed SVG (visible fallback name must be "Picture 2", DOM index 3) -->
+  <div class="card">
+    <svg id="svg-unnamed" width="260" height="110" viewBox="0 0 260 110">
+      <rect x="2" y="2" width="256" height="106" rx="8" fill="#f3e3da" stroke="#b05f45" />
+      <circle cx="130" cy="55" r="24" fill="#b05f45" />
+    </svg>
+  </div>
+
+  <!-- DOM slot 4 (visible #3): inline data-URL PNG image with alt -->
+  <div class="card">
+    <img
+      id="img-inline"
+      alt="Sample Pixel Swatch"
+      width="120"
+      height="80"
+      src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAADklEQVR4nGP4z8CAFWAAFSQBAX9K2kEAAAAASUVORK5CYII="
+    />
+  </div>
+
+  <!-- DOM slot 5 (visible #4): canvas with aria-label -->
+  <div class="card">
+    <canvas id="canvas-chart" width="240" height="120" aria-label="Latency Histogram"></canvas>
+  </div>
+
+  <!-- DOM slot 6 (visible #5): interactive linked image (tap must stay with page) -->
+  <div class="card">
+    <a id="link-wrap" href="https://example.com/details">
+      <img
+        id="img-linked"
+        alt="Linked Preview Card"
+        width="120"
+        height="80"
+        src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAADklEQVR4nGP4z8CAFWAAFSQBAX9K2kEAAAAASUVORK5CYII="
+      />
+    </a>
+  </div>
+
+  <!-- DOM slot 7 (visible #6): interactive SVG with click listener (tap must stay with page) -->
+  <div class="card">
+    <svg id="svg-interactive" width="220" height="90" viewBox="0 0 220 90" aria-label="Interactive Widget">
+      <rect x="2" y="2" width="216" height="86" rx="8" fill="#eef4f8" stroke="#4d7fa3" />
+      <text x="20" y="52" font-size="14" fill="#141413">Tap Counter: 0</text>
+    </svg>
+  </div>
+
+  <!-- DOM slot 8 (visible #7): video element (eligible in scanPictures, skipped for circling) -->
+  <div class="card">
+    <video id="vid-clip" width="240" height="120" aria-label="Demo Recording"></video>
+  </div>
+
+  <script>
+    var c = document.getElementById('canvas-chart');
+    if (c && c.getContext) {
+      var ctx = c.getContext('2d');
+      ctx.fillStyle = '#f7f2ea';
+      ctx.fillRect(0, 0, 240, 120);
+      ctx.fillStyle = '#b05f45';
+      ctx.fillRect(20, 40, 60, 60);
+      ctx.fillRect(100, 20, 60, 80);
+    }
+    window.__interactiveClicks = 0;
+    document.getElementById('svg-interactive').addEventListener('click', function () {
+      window.__interactiveClicks += 1;
+    });
+  </script>
+</body>
+</html>

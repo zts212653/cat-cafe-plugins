@@ -62,6 +62,7 @@ public enum SendLimits {
         images: [OutgoingImage] = [],
         files: [OutgoingFile] = [],
         quote: OutgoingQuote? = nil,
+        notes: [OutgoingNote]? = nil,
         draftRevision: Int? = nil,
         expectTo: [String]? = nil,
         retry: Bool = false
@@ -74,7 +75,8 @@ public enum SendLimits {
             retry: retry ? true : nil,
             images: images.isEmpty ? nil : images,
             files: files.isEmpty ? nil : files,
-            quote: quote
+            quote: quote,
+            notes: notes?.isEmpty == false ? notes : nil
         )
         return try? makeWireEncoder().encode(request).count
     }
@@ -86,6 +88,7 @@ public enum SendLimits {
         images: [OutgoingImage] = [],
         files: [OutgoingFile] = [],
         quote: OutgoingQuote? = nil,
+        notes: [OutgoingNote]? = nil,
         draftRevision: Int? = nil,
         expectTo: [String]? = nil
     ) -> Bool {
@@ -94,6 +97,7 @@ public enum SendLimits {
             images: images,
             files: files,
             quote: quote,
+            notes: notes,
             draftRevision: draftRevision,
             expectTo: expectTo,
             retry: false
@@ -102,6 +106,7 @@ public enum SendLimits {
             images: images,
             files: files,
             quote: quote,
+            notes: notes,
             draftRevision: draftRevision,
             expectTo: expectTo,
             retry: true
@@ -119,6 +124,7 @@ public enum SendLimits {
         images: [OutgoingImage],
         files: [OutgoingFile],
         quote: OutgoingQuote? = nil,
+        notes: [OutgoingNote]? = nil,
         draftRevision: Int? = nil,
         expectTo: [String]? = nil
     ) -> Bool {
@@ -132,10 +138,16 @@ public enum SendLimits {
         let imageMeta = images.reduce(0) { acc, img in
             acc + img.type.utf8.count * 6 + 64
         }
+        let notesMeta = (notes ?? []).reduce(0) { acc, n in
+            acc + n.reviewId.utf8.count * 6 + n.annotationId.utf8.count * 6
+                + (n.replyId?.utf8.count ?? 0) * 6 + (n.body?.utf8.count ?? 0) * 6
+                + (n.catId?.utf8.count ?? 0) * 6 + 128
+        }
         let expectMeta = (expectTo ?? []).reduce(0) { $0 + $1.utf8.count * 6 + 8 }
         let upperBound = 2048
             + text.utf8.count * 6
             + (quote.map { $0.text.utf8.count * 6 + $0.messageId.utf8.count * 6 + ($0.senderCatId?.utf8.count ?? 0) * 6 + 128 } ?? 0)
+            + notesMeta
             + expectMeta
             + base64Sum
             + imageMeta
@@ -147,6 +159,7 @@ public enum SendLimits {
             images: images,
             files: files,
             quote: quote,
+            notes: notes,
             draftRevision: draftRevision,
             expectTo: expectTo
         )

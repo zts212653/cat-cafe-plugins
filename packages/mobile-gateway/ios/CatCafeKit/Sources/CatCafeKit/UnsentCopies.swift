@@ -199,10 +199,14 @@ public struct UnsentCopies<Message: Codable & Equatable & Sendable>: Sendable {
             found.draft = draft
             if let screen = screenDraft {
                 let mergedQuote = screen.quote ?? draft.quote
+                let screenNotes = screen.notes ?? []
+                let diskNotes = draft.notes ?? []
+                let mergedNotes = diskNotes.filter { note in !screenNotes.contains(where: { $0.id == note.id }) } + screenNotes
+                let notesOpt = mergedNotes.isEmpty ? nil : mergedNotes
                 if let joined = PendingDraft.joining(screen.text, draft.text) {
-                    screenDraft = PendingDraft(text: joined, revision: screen.revision, savedText: screen.savedText, quote: mergedQuote)
-                } else if screen.quote == nil, let quote = draft.quote {
-                    screenDraft = PendingDraft(text: screen.text, revision: screen.revision, savedText: screen.savedText, quote: quote)
+                    screenDraft = PendingDraft(text: joined, revision: screen.revision, savedText: screen.savedText, quote: mergedQuote, notes: notesOpt)
+                } else if mergedQuote != screen.quote || notesOpt != screen.notes {
+                    screenDraft = PendingDraft(text: screen.text, revision: screen.revision, savedText: screen.savedText, quote: mergedQuote, notes: notesOpt)
                 }
             } else {
                 screenDraft = draft

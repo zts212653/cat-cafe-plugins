@@ -74,7 +74,7 @@ final class PhoneV6PR2UITests: XCTestCase {
 
         // Open annotations list sheet and verify 2 seeded annotations are visible.
         app.buttons["workPinsBadge"].tap()
-        must(app.staticTexts["全部批注（2）"], 6)
+        must(app.staticTexts["All comments (2)"], 6)
         sleep(1)
         shot("pr2-04-work-annotations")
         let annDone = app.buttons["annotationsDone"]
@@ -82,17 +82,17 @@ final class PhoneV6PR2UITests: XCTestCase {
         annDone.tap()
         must(element("workViewer"), 6)
 
-        // --- 3b. Real WKWebView text selection -> .context edit menu 「批注」 -> save -> reopen & tap pin #3 -> 「引用到对话」 ---
+        // --- 3b. Real WKWebView text selection -> .context edit menu 「批注」 -> unified Note Paper -> stage -> reopen & tap pin #3 -> 「Quote to chat」 ---
         let annotateMenu = selectAndFindEditMenuAction("批注", on: anchorWord(tag: "webview-catcafe"))
         must(annotateMenu, 6, tag: "editmenu-annotate")
         annotateMenu.tap()
 
-        let annInput = app.textViews["annotationInput"].firstMatch
-        must(annInput, 6, tag: "annotationInput")
+        let annInput = element("workNotePaperInput").firstMatch
+        must(annInput, 6, tag: "workNotePaperInput")
         annInput.tap()
         annInput.typeText("Real selection note")
         let seqBeforeAnn = mock.requests().last?.seq ?? 0
-        app.buttons["annotationSubmitButton"].firstMatch.tap()
+        app.buttons["workNotePaperStage"].firstMatch.tap()
         must(element("workViewer"), 8)
         sleep(1)
         let annPost = mock.requests(since: seqBeforeAnn).first {
@@ -102,22 +102,23 @@ final class PhoneV6PR2UITests: XCTestCase {
         XCTAssertEqual(annPost?.body?["quote"] as? String, "CatCafe")
         XCTAssertEqual(annPost?.body?["body"] as? String, "Real selection note")
 
-        // Close and reopen HTML work -> verify red pin #3 renders in DOM and tapping it opens AnnotationDetailSheet.
+        // Close and reopen HTML work -> verify red pin #3 renders in DOM and tapping it opens the unified Note Paper.
         app.buttons["workViewerClose"].tap()
         must(element("worksTab"), 8)
         htmlRow.tap()
         must(element("workViewer"), 8)
-        let pin3 = app.webViews.buttons["批注 3"].firstMatch
+        let pin3 = app.webViews.buttons["第 3 处"].firstMatch
         must(pin3, 10, tag: "webview-pin3")
         pin3.tap()
+        must(element("workNotePaper"), 6, tag: "pin3-paper")
         must(app.staticTexts["Real selection note"], 6, tag: "pin3-detail")
-        let detailDone = app.buttons["annotationDetailDone"]
-        must(detailDone, 5)
-        detailDone.tap()
+        let paperClose = app.buttons["workNotePaperClose"].firstMatch
+        must(paperClose, 5)
+        paperClose.tap()
         must(element("workViewer"), 6)
 
-        // Select text again -> tap 「引用到对话」 in .context menu -> opens bottom chat sheet with work quote pre-filled.
-        let quoteMenu = selectAndFindEditMenuAction("引用到对话", on: anchorWord(tag: "webview-catcafe-quote"))
+        // Select text again -> tap 「Quote to chat」 in .context menu -> opens bottom chat sheet with work quote pre-filled.
+        let quoteMenu = selectAndFindEditMenuAction("Quote to chat", on: anchorWord(tag: "webview-catcafe-quote"))
         must(quoteMenu, 6, tag: "editmenu-quote")
         quoteMenu.tap()
 

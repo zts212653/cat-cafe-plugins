@@ -21,6 +21,8 @@ struct ComposerBar: View {
     var routing: ConversationStore.RoutingLine? = nil
     /// Quoted message excerpt waiting to be sent with this message.
     var quote: DraftQuote? = nil
+    /// Saved work annotations staged in the composer (`Add to message`).
+    var notes: [DraftNote] = []
     /// Pictures picked for this message; shown above the field, each with a way to take it out.
     var pictures: [ComposerPicture] = []
     /// Generic files picked for this message; shown above the field as removable chips.
@@ -35,11 +37,13 @@ struct ComposerBar: View {
     /// has to stay in sight above the bar. The panel gets what the composer leaves, up to its own 320; without this a
     /// tall panel pushed the composer under the keyboard.
     var room: CGFloat = .infinity
-    /// Callbacks for attachments and quote.
+    /// Callbacks for attachments, held notes, and quote.
     var onPick: ((ComposerPicture) -> Void)? = nil
     var onRemovePicture: ((ComposerPicture.ID) -> Void)? = nil
     var onPickFile: ((OutgoingFile) -> Void)? = nil
     var onRemoveFile: ((ComposerFile.ID) -> Void)? = nil
+    var onTapNote: ((DraftNote) -> Void)? = nil
+    var onRemoveNote: ((String) -> Void)? = nil
     var onClearQuote: (() -> Void)? = nil
     var onNotice: ((String) -> Void)? = nil
     /// Reports whether any photo/camera pick is currently preparing asynchronously.
@@ -69,6 +73,7 @@ struct ComposerBar: View {
             || !pictures.isEmpty
             || !files.isEmpty
             || quote != nil
+            || !notes.isEmpty
     }
 
     private var pictureSurplus: Int { max(0, pictures.count - ComposerPicture.maxCount) }
@@ -79,7 +84,8 @@ struct ComposerBar: View {
             text: text,
             images: pictures.map(\.image),
             files: files.map(\.file),
-            quote: quote?.outgoing
+            quote: quote?.outgoing,
+            notes: notes.isEmpty ? nil : notes.map(\.outgoing)
         )
     }
 
@@ -245,7 +251,14 @@ struct ComposerBar: View {
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            if let routing, !offline, hasContent { routingLine(routing) }
+            if !notes.isEmpty { noteStrip }
+            if !offline, hasContent {
+                if !explicitNoteRecipientNames.isEmpty && !text.contains("@") {
+                    quietLine("paperplane", app.todo.t("composerRoutingCopy.sendTo") + " " + explicitNoteRecipientNames.listed)
+                } else if let routing {
+                    routingLine(routing)
+                }
+            }
             if !pictures.isEmpty || preparing > 0 { pictureStrip }
             if !files.isEmpty { fileStrip }
             if pictureSurplus > 0 {
@@ -499,6 +512,100 @@ struct ComposerBar: View {
             let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
             onPickFile?(OutgoingFile(name: url.lastPathComponent, type: mime, data: data))
         }
+    }
+
+    private var explicitNoteRecipientNames: [String] {
+        var names: [String] = []
+        var seen = Set<String>()
+        for note in notes {
+            guard let catId = note.catId, !catId.isEmpty, seen.insert(catId).inserted else { continue }
+            if let name = note.catName, !name.isEmpty {
+                names.append(name)
+            } else if let listed = app.mentionCats.first(where: { $0.id == catId }) {
+                names.append(listed.displayName ?? listed.name)
+            } else {
+                names.append(catId)
+            }
+        }
+        return names
+    }
+
+    private var noteStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(notes) { note in
+                    HStack(spacing: 7) {
+                        Button {
+                            onTapNote?(note)
+                        } label: {
+                            HStack(spacing: 7) {
+                                if let pic = note.picture {
+                                    WorkPictureCropView(
+                                        snapshotSrc: pic.snapshotSrc,
+                                        snapshotWidth: pic.width,
+                                        snapshotHeight: pic.height,
+                                        region: pic.region,
+                                        size: CGSize(width: 36, height: 28),
+                                        cornerRadius: 5
+                                    )
+                                } else {
+                                    Text("#\(note.index)")
+                                        .font(.footnote.weight(.semibold).monospacedDigit())
+                                        .foregroundStyle(Palette.primaryActive)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 3)
+                                        .background(Palette.primarySoft, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                                }
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(note.body.isEmpty ? note.quote : note.body)
+                                        .font(.footnote.weight(.medium))
+                                        .foregroundStyle(Palette.ink)
+                                        .lineLimit(1)
+                                        .frame(maxWidth: 164, alignment: .leading)
+                                    let detailLine = [note.picture?.name ?? note.workTitle, note.catName]
+                                        .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                                        .filter { !$0.isEmpty }
+                                        .joined(separator: " · ")
+                                    if !detailLine.isEmpty {
+                                        Text(detailLine)
+                                            .font(.footnote)
+                                            .foregroundStyle(Palette.muted)
+                                            .lineLimit(1)
+                                            .frame(maxWidth: 164, alignment: .leading)
+                                    }
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            onRemoveNote?(note.id)
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.footnote.weight(.bold)).imageScale(.small)
+                                .foregroundStyle(Palette.muted)
+                                .frame(width: 24, height: 24)
+                                .barTextSize()
+                                .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(app.todo.t("replyBodyCopy.remove", args: [.string(app.todo.t("workNotePaperCopy.note"))]))
+                        .accessibilityIdentifier("composerRemoveNote-\(note.index)")
+                    }
+                    .padding(.leading, 7)
+                    .padding(.trailing, 5)
+                    .padding(.vertical, 5)
+                    .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Palette.hairlineStrong))
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("composerNoteChip-\(note.index)")
+                }
+            }
+            .padding(.top, 4)
+            .padding(.horizontal, 8)
+        }
+        .accessibilityIdentifier("composerNoteStrip")
     }
 
     private var pictureStrip: some View {
