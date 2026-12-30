@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -118,7 +119,8 @@ export interface FakeState {
       committerCatId?: string | null;
       creatorCatId?: string | null;
       updatedAt?: number;
-      revisions: Record<number, { title?: string; html: string }>;
+      revisions: Record<number, { title?: string; html: string; author?: { catId: string; thread?: { id: string; title: string | null } } | null }>;
+      author?: { catId: string; thread?: { id: string; title: string | null } } | null;
     }
   >;
   /** PR2: `GET /api/works/cover` answers keyed by `${contentRef}:${ownerRevision}`. */
@@ -523,7 +525,10 @@ export async function startFakeUpstream(state: FakeState): Promise<FakeUpstream>
       const body = await read(req);
       const reviews = (state.contentReviews ??= new Map());
       const found = [...reviews.values()].find((r) => r.contentRef === body.contentRef && r.kind === 'html-work');
-      return json(res, 200, { view: found ? { review: found.review } : null, author: found?.author ?? null });
+      const htmlWork = state.htmlWorks?.get(body.contentRef);
+      const revAuthor = htmlWork?.revisions?.[body.ownerRevision]?.author;
+      const author = found?.author ?? (revAuthor !== undefined ? revAuthor : htmlWork?.author) ?? null;
+      return json(res, 200, { view: found ? { review: found.review } : null, author });
     }
     if (req.method === 'POST' && path === '/api/content-reviews/resolve') {
       const body = await read(req);
@@ -543,7 +548,21 @@ export async function startFakeUpstream(state: FakeState): Promise<FakeUpstream>
         existing = {
           contentRef,
           kind,
-          review: { reviewId, revision: 1, annotations: [] },
+          review: {
+            reviewId,
+            contentRef,
+            revision: 1,
+            source: body.htmlWork
+              ? {
+                  kind: 'html-work',
+                  contentRef: body.htmlWork.contentRef,
+                  ownerRevision: body.htmlWork.ownerRevision,
+                  mime: 'text/html',
+                  readThreadId: body.htmlWork.threadId,
+                }
+              : { kind: 'publication', contentRef },
+            annotations: [],
+          },
         };
         reviews.set(reviewId, existing);
       }
@@ -553,6 +572,35 @@ export async function startFakeUpstream(state: FakeState): Promise<FakeUpstream>
     if (req.method === 'GET' && revRead) {
       const entry = state.contentReviews?.get(decodeURIComponent(revRead[1]!));
       return entry ? json(res, 200, { review: entry.review }) : json(res, 404, { error: { code: 'not_found' } });
+    }
+    const revSnap = path.match(/^\/api\/content-reviews\/([^/]+)\/snapshots\/([a-f0-9]{64})$/);
+    if (req.method === 'GET' && revSnap) {
+      mediaReads.push(url.pathname + url.search);
+      const reviewId = decodeURIComponent(revSnap[1]!);
+      const snapshotId = revSnap[2]!;
+      const entry = state.contentReviews?.get(reviewId);
+      const bytes: Buffer | undefined = entry?.snapshots?.get(snapshotId);
+      if (!bytes) {
+        const file = state.media?.get(url.pathname);
+        if (file) {
+          res.writeHead(file.status ?? 200, {
+            'content-type': file.type,
+            ...(file.noLength ? {} : { 'content-length': file.body.length }),
+            ...(file.cache ? { 'cache-control': file.cache } : {}),
+          });
+          res.end(file.body);
+          return;
+        }
+        return json(res, 404, { error: { code: 'not_found' } });
+      }
+      res.writeHead(200, {
+        'content-type': 'image/png',
+        'content-length': bytes.length,
+        'cache-control': 'private, no-store',
+        'x-content-type-options': 'nosniff',
+      });
+      res.end(bytes);
+      return;
     }
     const revOp = path.match(/^\/api\/content-reviews\/([^/]+)\/operations\/([^/]+)$/);
     if (req.method === 'GET' && revOp) {
@@ -586,16 +634,91 @@ export async function startFakeUpstream(state: FakeState): Promise<FakeUpstream>
       if (body.expectedRevision !== entry.review.revision) {
         return json(res, 409, { error: { code: 'revision_conflict' } });
       }
+      let storedAnchor = body.target;
+      if (body.target?.kind === 'rendered_picture') {
+        const raw = Buffer.from(String(body.target.snapshotData ?? '').replace(/^data:image\/png;base64,/i, ''), 'base64');
+        const snapshotId = createHash('sha256').update(raw).digest('hex');
+        const snapshots: Map<string, Buffer> = (entry.snapshots ??= new Map());
+        snapshots.set(snapshotId, raw);
+        // Read PNG IHDR width/height when present (bytes 16..24), else fallback 1200x800.
+        const width = raw.length >= 24 ? raw.readUInt32BE(16) || 1200 : 1200;
+        const height = raw.length >= 24 ? raw.readUInt32BE(20) || 800 : 800;
+        storedAnchor = {
+          kind: 'rendered_picture',
+          baseRevision: `sha256:${'a'.repeat(64)}`,
+          ownerRevision: body.target.ownerRevision,
+          pictureName: body.target.pictureName,
+          pictureIndex: body.target.pictureIndex,
+          pictureTag: body.target.pictureTag,
+          ...(body.target.fingerprint ? { fingerprint: body.target.fingerprint } : {}),
+          snapshot: { snapshotId, mime: 'image/png', width, height },
+          ...(body.target.region ? { region: body.target.region } : {}),
+        };
+      }
       entry.review.revision += 1;
       entry.review.annotations.push({
         id: `ann_demo_${entry.review.annotations.length + 1}`,
         operationId: body.operationId,
         body: body.body,
-        anchor: body.target,
+        anchor: storedAnchor,
         author: { kind: 'human', actorId: 'default-user' },
         state: 'open',
+        replies: [],
         createdAt: new Date().toISOString(),
       });
+      const receipt = { reviewId, operationId: body.operationId, revision: entry.review.revision, replayed: false };
+      ops.set(body.operationId, { fingerprint: fp, receipt });
+      return json(res, 200, { review: entry.review, receipt, replayed: false });
+    }
+    const revAction = path.match(/^\/api\/content-reviews\/([^/]+)\/actions$/);
+    if (req.method === 'POST' && revAction) {
+      const reviewId = decodeURIComponent(revAction[1]!);
+      const entry = state.contentReviews?.get(reviewId);
+      if (!entry) return json(res, 404, { error: { code: 'not_found' } });
+      const body = await read(req);
+      const ops: Map<string, { fingerprint: string; receipt: any }> = (entry.operations ??= new Map());
+      const fp = JSON.stringify([body.expectedRevision, body.action]);
+      const priorOp = ops.get(body.operationId);
+      if (priorOp) {
+        if (priorOp.fingerprint !== fp) {
+          return json(res, 409, { error: { code: 'operation_reused' } });
+        }
+        return json(res, 200, { review: entry.review, receipt: { ...priorOp.receipt, replayed: true }, replayed: true });
+      }
+      if (state.conflictNextAnnotationOnce?.has(reviewId)) {
+        state.conflictNextAnnotationOnce.delete(reviewId);
+        entry.review.revision += 1;
+        return json(res, 409, { error: { code: 'revision_conflict' } });
+      }
+      if (body.expectedRevision !== entry.review.revision) {
+        return json(res, 409, { error: { code: 'revision_conflict' } });
+      }
+      const action = body.action;
+      const targetAnn = entry.review.annotations.find((a: any) => a.id === action?.annotationId);
+      if (!targetAnn) return json(res, 400, { error: { code: 'invalid_action' } });
+      if (action.kind === 'reply') {
+        const replies = (targetAnn.replies ??= []);
+        if (replies.some((r: any) => r.id === action.replyId)) {
+          return json(res, 400, { error: { code: 'invalid_action' } });
+        }
+        const nowIso = new Date().toISOString();
+        replies.push({
+          id: action.replyId,
+          body: action.body,
+          author: { kind: 'human', actorId: 'default-user' },
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        });
+      } else if (action.kind === 'set_annotation_state') {
+        if (action.state !== 'open' && action.state !== 'resolved') {
+          return json(res, 400, { error: { code: 'invalid_action' } });
+        }
+        targetAnn.state = action.state;
+        targetAnn.stateChange = { by: { kind: 'human', actorId: 'default-user' }, at: new Date().toISOString() };
+      } else {
+        return json(res, 400, { error: { code: 'invalid_action' } });
+      }
+      entry.review.revision += 1;
       const receipt = { reviewId, operationId: body.operationId, revision: entry.review.revision, replayed: false };
       ops.set(body.operationId, { fingerprint: fp, receipt });
       return json(res, 200, { review: entry.review, receipt, replayed: false });

@@ -67,5 +67,7 @@ export const OWNER_TIMES_LIMIT = 200;
 
 /** Request body ceiling for phone requests (a long dictated message is well under this). */
 export const MAX_BODY_BYTES = 512 * 1024;
+/** Ceiling for POST /v1/works/:contentRef/annotations: one 10 MB PNG snapshot in base64 plus metadata (matches host 16 MB). */
+export const ANNOTATION_BODY_MAX_BYTES = 16 * 1024 * 1024;
 /** The ceiling for a message send alone: up to 4 pictures of 10 MB, base64 in JSON (about 54 MB), and the text. */
 export const SEND_BODY_MAX_BYTES = 60 * 1024 * 1024;

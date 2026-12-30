@@ -19,6 +19,7 @@ import { splitReply, type ReplyPositions } from './reply-split.js';
 import { replyTurnOf } from './reply-turn.js';
 import { subagentsOf } from './subagents.js';
 import { thinkingOf } from './thinking.js';
+import { notesOf } from './work-notes.js';
 import type { Message, MessageAuthor } from './protocol.js';
 
 export interface UpstreamFrom {
@@ -229,6 +230,7 @@ export function mapMessage(
     };
   }
   const quote = quoteOf(m);
+  const notes = notesOf(m.contentBlocks);
   // Pictures and files attached to the message itself come first, before rich blocks.
   const pictures = picturesOf(m.contentBlocks);
   const files = filesOf(m.contentBlocks);
@@ -238,7 +240,12 @@ export function mapMessage(
   const split = cls === 'cat' ? splitReply(m, conversationId, positions) : null;
   const shown = m.from?.kind === 'plugin' && pictures?.kind === 'images' ? pictures.items.length : 0;
   const content = withoutPictureLines(m.content ?? '', shown);
-  const written = split ? split.text : content.trim() ? content : (quoteAttachment(m)?.comment ?? '');
+  const messageQuoteComment = !content.trim() && !notes.length ? (quoteAttachment(m)?.comment ?? '') : '';
+  const notesFallback = !split && !content.trim() && notes.length
+    ? notes.map((n) => n.comment || n.quote).filter(Boolean).join('\n')
+    : '';
+  const notesOnly = !split && !content.trim() && notes.length > 0 && !pictures && !files;
+  const written = split ? split.text : content.trim() ? content : notesFallback || messageQuoteComment;
   // The words the gateway sent with pictures/files alone are not the owner's: the phone shows just the attachments.
   const placeholderOnly =
     cls === 'owner' &&
@@ -246,7 +253,7 @@ export function mapMessage(
   const text = placeholderOnly ? '' : written;
   const subagents = cls === 'cat' ? subagentsOf(m.subexecutions) : undefined;
   const thinking = cls === 'cat' ? thinkingOf(m, conversationId, catIdOf(m) ?? '') : undefined;
-  if (!text.trim() && !quote && !blocks.length && !split?.earlier.length && !subagents && !thinking) return null;
+  if (!text.trim() && !quote && !notes.length && !blocks.length && !split?.earlier.length && !subagents && !thinking) return null;
   let author: MessageAuthor;
   if (cls === 'owner') author = { kind: 'user' };
   else if (cls === 'cat') {
@@ -277,6 +284,8 @@ export function mapMessage(
     text,
     at: m.timestamp,
     quote,
+    ...(notes.length ? { notes } : {}),
+    ...(notesOnly ? { notesOnly: true as const } : {}),
     blocks,
     earlier,
     ...(split ? { bodyPositions: positions } : {}),

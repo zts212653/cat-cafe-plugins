@@ -31,13 +31,29 @@ const WORK_MEDIA = /^\/api\/content-publications\/work%3A[0-9a-f]{64}\/media\/[1
 const BROUGHT = /^\/api\/media\/hmr\/hmr_[A-Za-z0-9_-]{32}$/;
 /** The host's cover image endpoint for a published work version. */
 const WORK_COVER = /^\/api\/works\/cover\/image\?[^\x00-\x1f\x7f#]+$/;
+/** A frozen PNG snapshot stored alongside a publication content-review ledger. */
+const REVIEW_SNAPSHOT = /^\/api\/content-reviews\/([A-Za-z0-9._-]{1,256})\/snapshots\/[a-f0-9]{64}$/;
 export const WORK_REF = /^work:[0-9a-f]{64}$/;
 
 /** Whether `GET /v1/media` serves this host path. */
 export function isMediaPath(path: string): boolean {
   const upload = UPLOAD.exec(path);
   if (upload) return upload[1] !== '.' && upload[1] !== '..';
+  const snapshot = REVIEW_SNAPSHOT.exec(path);
+  if (snapshot) return snapshot[1] !== '.' && snapshot[1] !== '..';
   return WORKSPACE_RAW.test(path) || WORK_MEDIA.test(path) || WORK_COVER.test(path) || BROUGHT.test(path);
+}
+
+/** Host path for one frozen PNG snapshot on a publication review ledger; null if either id is invalid. */
+export function reviewSnapshotPath(reviewId: string, snapshotId: string): string | null {
+  const path = `/api/content-reviews/${reviewId}/snapshots/${snapshotId}`;
+  return isMediaPath(path) ? path : null;
+}
+
+/** Gateway `/v1/media` URL for one frozen PNG snapshot on a publication review ledger; null if invalid. */
+export function reviewSnapshotSrc(reviewId: string, snapshotId: string): string | null {
+  const path = reviewSnapshotPath(reviewId, snapshotId);
+  return path ? mediaSrc(path) : null;
 }
 
 /**
