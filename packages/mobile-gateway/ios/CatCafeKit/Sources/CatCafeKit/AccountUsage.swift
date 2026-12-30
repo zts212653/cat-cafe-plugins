@@ -214,3 +214,23 @@ public extension AccountUsage {
         return english ? "\(seconds)s" : "\(seconds) 秒"
     }
 }
+
+/// Which families appear as bars in the drawer icon, and their width/gap geometry matching the web icon:
+/// only families with an account in use (keeping unread ones grey), or three grey placeholders before any are known.
+public struct AccountBarsSpec: Equatable, Sendable {
+    public var families: [AccountUsage.Family]
+    public var barCount: Int
+    public var isPlaceholder: Bool
+    public var barWidth: Double
+    public var barGap: Double
+
+    public init(families: [AccountUsage.Family]) {
+        let active = families.filter { !$0.inUse.isEmpty }
+        self.families = active
+        self.isPlaceholder = active.isEmpty
+        self.barCount = active.isEmpty ? 3 : active.count
+        let compact = active.count >= 4
+        self.barWidth = compact ? 3.6 : 4.8
+        self.barGap = compact ? 1.8 : 2.7
+    }
+}
