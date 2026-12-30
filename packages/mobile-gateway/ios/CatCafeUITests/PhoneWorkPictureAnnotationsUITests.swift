@@ -138,7 +138,7 @@ final class PhoneWorkPictureAnnotationsUITests: XCTestCase {
 
         // Send all staged notes from the composer -> verify POST /messages carries `notes` & chat shows note thumbnails!
         let seqBeforeSend = mock.requests().last?.seq ?? 0
-        app.buttons["sendButton"].firstMatch.tap()
+        app.buttons["composerSend"].firstMatch.tap()
         sleep(1)
         let msgPost = mock.requests(since: seqBeforeSend).first {
             $0.method == "POST" && $0.path == "/v1/conversations/thread_demo_main/messages"
@@ -201,7 +201,7 @@ final class PhoneWorkPictureAnnotationsUITests: XCTestCase {
         app.buttons["workNotePaperClose"].firstMatch.tap()
         app.buttons["workPictureClose"].firstMatch.tap()
         app.buttons["workRevisionMenu"].firstMatch.tap()
-        let v2Btn = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "2")).firstMatch
+        let v2Btn = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "2 版", "Version 2")).firstMatch
         must(v2Btn, 6, tag: "switch-to-v2")
         v2Btn.tap()
         sleep(1)
