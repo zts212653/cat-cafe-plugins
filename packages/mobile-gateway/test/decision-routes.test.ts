@@ -85,3 +85,74 @@ test('approval decisions go to the address the host catalog gives each kind, and
     await g.close();
   }
 });
+
+test('an origin card is read and answered at its producer route, and a clash is resolved where it is decided (F342 AC-A2)', async () => {
+  const s = state();
+  const manifest = [
+    {
+      id: 'F306',
+      decisionEndpointBase: null,
+      decision: { input: 'origin-card', surfaces: ['chat', 'mailbox', 'phone'] },
+      decisionReceipt: { mode: 'shared-origin-thread', routePrefix: '/api/runtime-interactions' },
+    },
+    {
+      id: 'F260',
+      decisionEndpointBase: '/api/entity-proposals',
+      decision: { input: 'verdict', conflict: 'resolve-on-card', surfaces: ['chat', 'mailbox', 'phone', 'cat-tool'] },
+      decisionReceipt: { mode: 'shared-origin-thread' },
+    },
+    {
+      id: 'F321',
+      decisionEndpointBase: '/api/event-memory-corrections',
+      decision: { input: 'verdict', surfaces: ['chat', 'mailbox', 'phone', 'cat-tool'] },
+      decisionReceipt: { mode: 'shared-origin-thread' },
+    },
+    {
+      id: 'example-escape',
+      decisionEndpointBase: null,
+      decision: { input: 'origin-card', surfaces: ['chat'] },
+      decisionReceipt: { mode: 'shared-origin-thread', routePrefix: '/api/../admin' },
+    },
+  ];
+  s.todoRoute = ({ method, path, body }) => {
+    if (method === 'GET' && path === '/api/approval-hub/pending') return { status: 200, body: { items: [], count: 0, manifest } };
+    if (method === 'GET' && path === '/api/runtime-interactions/example-interaction') {
+      return { status: 200, body: { interaction: { status: 'pending', revision: 2 } } };
+    }
+    if (method === 'POST' && path.startsWith('/api/')) return { status: 200, body: { path, body } };
+    return undefined;
+  };
+  const g = await boot(s);
+  try {
+    const key = await pairKey(g);
+    const pending = await call(g.port, 'GET', '/v1/approval-hub/pending', { key });
+    assert.equal(pending.headers['x-decision-routes'], 'manifest');
+    assert.equal(pending.headers['x-decision-verbs'], 'respond resolve');
+
+    const read = await call(g.port, 'GET', '/v1/approvals/F306/example-interaction', { key });
+    assert.equal(read.status, 200);
+    assert.equal(read.body.interaction.revision, 2);
+    const answer = { cardRef: { threadId: 't', messageId: 'm', blockId: 'b' }, expectedRevision: 2, response: { kind: 'decision', decisionId: 'accept' } };
+    const respond = await call(g.port, 'POST', '/v1/approvals/F306/example-interaction/respond', { key, body: answer });
+    assert.equal(respond.status, 200);
+    assert.deepEqual(respond.body, { path: '/api/runtime-interactions/example-interaction/respond', body: answer });
+    // An origin card takes only an answer: no approve, reject or resolve at its producer route.
+    for (const verb of ['approve', 'reject', 'resolve']) {
+      assert.equal((await call(g.port, 'POST', `/v1/approvals/F306/example-interaction/${verb}`, { key, body: {} })).status, 404, verb);
+    }
+
+    const resolution = { action: 'polysemy', fingerprint: 'example-fingerprint' };
+    const resolve = await call(g.port, 'POST', '/v1/approvals/F260/example-entity/resolve', { key, body: resolution });
+    assert.deepEqual(resolve.body, { path: '/api/entity-proposals/example-entity/resolve', body: resolution });
+    const reject = await call(g.port, 'POST', '/v1/approvals/F260/example-entity/reject', { key, body: {} });
+    assert.deepEqual(reject.body, { path: '/api/entity-proposals/example-entity/reject', body: {} });
+    // A kind without a clash rule is never resolved, and no other kind is answered as an origin card.
+    assert.equal((await call(g.port, 'POST', '/v1/approvals/F321/example-id/resolve', { key, body: resolution })).status, 404);
+    assert.equal((await call(g.port, 'POST', '/v1/approvals/F321/example-id/respond', { key, body: answer })).status, 404);
+    // An origin card whose route is not the catalog's shape is never forwarded.
+    assert.equal((await call(g.port, 'GET', '/v1/approvals/example-escape/example-id', { key })).status, 404);
+    assert.equal((await call(g.port, 'POST', '/v1/approvals/F306/example-interaction/delete', { key, body: {} })).status, 404);
+  } finally {
+    await g.close();
+  }
+});

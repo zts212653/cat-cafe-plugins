@@ -10,7 +10,7 @@ const pkg = fileURLToPath(new URL('../', import.meta.url));
 export const namespaces = new Set([
   'approvalEffectCopy', 'backgroundCopy', 'approvalHistoryCopy', 'approvalMemberCopy', 'approvalResultLineCopy',
   'catProfileCardCopy', 'chatApprovalReceiptCopy', 'chatComposerCopy', 'clipboardCopy', 'composerContextCopy', 'composerRoutingCopy',
-  'conversationViewCopy', 'decisionResultCopy', 'domainApprovalCopy', 'effortCopy', 'handledHistoryCopy',
+  'conversationViewCopy', 'decisionResultCopy', 'domainApprovalCopy', 'effortCopy', 'entityConflictCopy', 'handledHistoryCopy',
   'headerCountsCopy', 'homeConstellationCopy', 'htmlWorkAnnotationsCopy', 'htmlWorkPictureCopy', 'humanDispositionCopy', 'listenModeCopy', 'mailboxEntryCopy', 'memoryGroupCopy',
   'mailboxRuntimeCopy', 'mailboxV2Copy', 'mailboxV2RoundCopy', 'messageActionsCopy', 'messageReadingCopy',
   'newConversationCopy', 'noteDestinationCopy', 'originalApprovalCopy', 'processTalkCopy', 'proposalCardCopy', 'proposalResultCopy',

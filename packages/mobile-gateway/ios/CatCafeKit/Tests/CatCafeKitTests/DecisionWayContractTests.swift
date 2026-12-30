@@ -23,18 +23,21 @@ final class DecisionWayContractTests: XCTestCase {
         return try JSONDecoder().decode(DecisionWayFixtureFile.self, from: Data(contentsOf: url))
     }
 
-    private func replay(_ way: String, expectedCases: Int) throws {
-        let fixture = try load(way)
-        XCTAssertEqual(fixture.way, way)
-        XCTAssertEqual(fixture.cases.count, expectedCases, "decision-\(way) case count")
+    /// What a current gateway forwards past approve and reject (`x-decision-verbs`).
+    private static let verbs: Set<String> = ["respond", "resolve"]
+
+    private func replay(_ name: String, way: String? = nil, expectedCases: Int) throws {
+        let fixture = try load(name)
+        XCTAssertEqual(fixture.way, way ?? name)
+        XCTAssertEqual(fixture.cases.count, expectedCases, "decision-\(name) case count")
         for item in fixture.cases {
             let actual = ApprovalCardContract.deriveForApp(
-                input: item.input, manifest: fixture.manifest, decisionRoutes: true
+                input: item.input, manifest: fixture.manifest, decisionRoutes: true, decisionVerbs: Self.verbs
             ).toJSON()
             XCTAssertTrue(
                 JSONValue.structurallyEqual(actual, item.expected),
                 """
-                [decision-\(way): \(item.input.name)] mismatch!
+                [decision-\(name): \(item.input.name)] mismatch!
                 ACTUAL:   \(actual.canonicalJSONString())
                 EXPECTED: \(item.expected.canonicalJSONString())
                 """
@@ -50,6 +53,14 @@ final class DecisionWayContractTests: XCTestCase {
         try replay("full-text", expectedCases: 8)
     }
 
+    func testOriginCardMatchesHostExactly() throws {
+        try replay("origin-card", expectedCases: 12)
+    }
+
+    func testConflictMatchesHostExactly() throws {
+        try replay("conflict", way: "verdict", expectedCases: 6)
+    }
+
     // MARK: - Version skew: anything the phone cannot vouch for stays read-only
 
     private func openCase(_ way: String, _ name: String) throws -> (DecisionWayFixtureFile, ApprovalCardContractInput) {
@@ -59,20 +70,24 @@ final class DecisionWayContractTests: XCTestCase {
     }
 
     private func replacing(
-        _ entry: ApprovalProducerManifestEntry, base: String? = nil, rule: ApprovalDecisionRule? = nil
+        _ entry: ApprovalProducerManifestEntry, base: String? = nil, rule: ApprovalDecisionRule? = nil,
+        routePrefix: String? = nil
     ) -> ApprovalProducerManifestEntry {
         ApprovalProducerManifestEntry(
             id: entry.id, badgeLabel: entry.badgeLabel, label: entry.label,
             cardContractVersion: entry.cardContractVersion, lifecycleVersion: entry.lifecycleVersion,
-            decisionEndpointBase: base ?? entry.decisionEndpointBase, decision: rule ?? entry.decision
+            decisionEndpointBase: base ?? entry.decisionEndpointBase, decision: rule ?? entry.decision,
+            decisionReceipt: routePrefix.map { ApprovalDecisionReceipt(routePrefix: $0) } ?? entry.decisionReceipt
         )
     }
 
     private func assertReadOnly(
         _ input: ApprovalCardContractInput, _ manifest: [ApprovalProducerManifestEntry], routes: Bool = true,
-        _ why: String, line: UInt = #line
+        verbs: Set<String> = verbs, _ why: String, line: UInt = #line
     ) {
-        let card = ApprovalCardContract.deriveForApp(input: input, manifest: manifest, decisionRoutes: routes)
+        let card = ApprovalCardContract.deriveForApp(
+            input: input, manifest: manifest, decisionRoutes: routes, decisionVerbs: verbs
+        )
         XCTAssertEqual(card.mode, "read-only", why, line: line)
         XCTAssertTrue(card.actions.isEmpty, why, line: line)
         XCTAssertTrue(card.isVersionFallback, why, line: line)
@@ -102,6 +117,41 @@ final class DecisionWayContractTests: XCTestCase {
         assertReadOnly(input, [replacing(entry, base: "/api/a/b")], "more than one segment, which the gateway refuses")
         assertReadOnly(input, [replacing(entry, base: "/api/../x")], "a dot segment, which the gateway refuses")
         assertReadOnly(input, [replacing(entry, base: "/api/")], "no name after /api/")
+    }
+
+    func testAnOriginCardIsAnsweredOnlyThroughAGatewayThatForwardsAnswers() throws {
+        let (fixture, input) = try openCase("origin-card", "origin-open")
+        let entry = try XCTUnwrap(fixture.manifest.first(where: { $0.id == "F306" }))
+        let rule = try XCTUnwrap(entry.decision)
+        XCTAssertNil(entry.decisionEndpointBase)
+        let answered = ApprovalCardContract.deriveForApp(
+            input: input, manifest: fixture.manifest, decisionRoutes: true, decisionVerbs: Self.verbs
+        )
+        XCTAssertEqual(answered.mode, "native")
+        XCTAssertEqual(answered.actions.map(\.label), ["允许一次", "本次会话允许", "允许并应用命令规则", "拒绝", "拒绝并停止本轮"])
+        XCTAssertEqual(answered.onConflict, "reread")
+
+        assertReadOnly(input, fixture.manifest, verbs: ["resolve"], "a gateway that does not forward an answer")
+        assertReadOnly(input, fixture.manifest, verbs: [], "an older gateway")
+        assertReadOnly(
+            input, [replacing(entry, rule: ApprovalDecisionRule(input: rule.input, surfaces: ["chat", "mailbox"]))],
+            "an older host does not list the phone for an origin card"
+        )
+        assertReadOnly(input, [replacing(entry, routePrefix: "/api/a/b")], "a route the gateway would not forward to")
+        assertReadOnly(
+            input, [replacing(entry, base: "/api/runtime-interactions", routePrefix: "")],
+            "an origin card is never answered at a decision address"
+        )
+    }
+
+    func testAClashIsResolvedOnlyThroughAGatewayThatForwardsResolutions() throws {
+        let (fixture, input) = try openCase("conflict", "conflict-collision-renamed")
+        let resolved = ApprovalCardContract.deriveForApp(
+            input: input, manifest: fixture.manifest, decisionRoutes: true, decisionVerbs: Self.verbs
+        )
+        XCTAssertEqual(resolved.mode, "native")
+        XCTAssertEqual(resolved.actions.filter(\.enabled).map(\.id), ["resolve:correct", "resolve:transfer", "resolve:polysemy", "reject"])
+        assertReadOnly(input, fixture.manifest, verbs: ["respond"], "a gateway that does not forward a resolution")
     }
 
     func testAnOptionThePhoneDoesNotHonourKeepsTheKindReadOnly() throws {
