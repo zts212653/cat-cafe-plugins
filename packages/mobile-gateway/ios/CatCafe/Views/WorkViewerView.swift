@@ -1955,8 +1955,8 @@ struct HTMLWorkWebView: UIViewRepresentable {
             case "pictureLongPress":
                 if let picDict = dict["picture"] as? [String: Any],
                    let parsed = HTMLWorkWebView.parsePicturePayload(picDict) {
-                    let cx = (dict["clientX"] as? Double).map(CGFloat.init) ?? 160
-                    let cy = (dict["clientY"] as? Double).map(CGFloat.init) ?? 200
+                    let cx: CGFloat = (dict["clientX"] as? Double).map { CGFloat($0) } ?? 160
+                    let cy: CGFloat = (dict["clientY"] as? Double).map { CGFloat($0) } ?? 200
                     let anchor = PictureLongPressAnchor(clientX: cx, clientY: cy, picture: parsed)
                     Task { @MainActor in self.parent.onPictureLongPress(anchor) }
                 }
