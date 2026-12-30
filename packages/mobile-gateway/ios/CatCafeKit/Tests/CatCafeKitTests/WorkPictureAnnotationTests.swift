@@ -230,9 +230,9 @@ final class WorkPictureAnnotationTests: XCTestCase {
         {
           "id": "msg_1",
           "conversationId": "thread_demo_main",
-          "sender": { "kind": "human", "name": "Me" },
+          "author": { "kind": "user", "name": "Me" },
           "text": "",
-          "createdAt": 1798500020000,
+          "at": 1798500020000,
           "notesOnly": true,
           "notes": [
             {
@@ -267,9 +267,9 @@ final class WorkPictureAnnotationTests: XCTestCase {
         {
           "id": "msg_legacy",
           "conversationId": "thread_demo_main",
-          "sender": { "kind": "human", "name": "Me" },
+          "author": { "kind": "user", "name": "Me" },
           "text": "Plain text message",
-          "createdAt": 1798500021000
+          "at": 1798500021000
         }
         """
         let legacy = try JSONDecoder().decode(Message.self, from: Data(legacyJSON.utf8))
@@ -556,9 +556,9 @@ final class WorkPictureAnnotationTests: XCTestCase {
 
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fileURL.path)
         _ = copies.reread()
-        XCTAssertEqual(copies.screenDraft?.notes?.map(\.annotationId), ["ann_2", "ann_1"])
+        XCTAssertEqual(copies.screenDraft?.notes?.map(\.annotationId), ["ann_1", "ann_2"])
         XCTAssertTrue(copies.retry())
-        XCTAssertEqual(disk.read(PendingDraft.self, key: key)?.notes?.map(\.annotationId), ["ann_2", "ann_1"])
+        XCTAssertEqual(disk.read(PendingDraft.self, key: key)?.notes?.map(\.annotationId), ["ann_1", "ann_2"])
     }
 
     // MARK: - GatewayClient Endpoints & SendLimits
