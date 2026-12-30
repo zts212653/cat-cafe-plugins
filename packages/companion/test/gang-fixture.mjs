@@ -7,11 +7,11 @@ export const SCREEN = { width: 1496, height: 938 }, STAND = 90, OUT = process.en
 if (OUT) mkdirSync(OUT, { recursive: true });
 export const shot = async (page, name, clip) => { if (OUT) { await page.evaluate(() => { document.documentElement.style.background = '#dde3ea'; }); await page.screenshot({ path: `${OUT}/${name}.png`, ...(clip ? { clip } : {}) }); } };
 
-export async function openGang(here) {
-  const body = await openBody({ kind: 'scene', status: 'not_found' }, SCREEN, { fast: true, deviceScaleFactor: OUT ? 2 : 1 });
+export async function openGang(here, area = SCREEN) {
+  const body = await openBody({ kind: 'scene', status: 'not_found' }, area, { fast: true, deviceScaleFactor: OUT ? 2 : 1 });
   const { page } = body, emit = event => page.evaluate(e => window.__emit(e), event), run = ms => page.evaluate(t => window.__runAsync(t), ms);
   await page.evaluate(() => { let a = 7; Math.random = () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; });
-  await emit({ kind: 'body-area', ...SCREEN, standHeight: STAND });
+  await emit({ kind: 'body-area', ...area, standHeight: STAND });
   await emit({ kind: 'body-surroundings', dock: 0, typing: false });
   await emit({ kind: 'body-gang', here });
   await page.waitForFunction(n => window.__xxRoom().cats.length === n, here.filter(id => id !== 'director').length, { polling: 20 });

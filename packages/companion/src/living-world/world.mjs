@@ -153,7 +153,7 @@ export function mount(canvas, host, { data, atlasUrls, room: others, lines: line
     }
     // four cats: at most 60 pictures a second, on a 120 Hz screen too (12-27)
     if (!room || now - paintedAt > 14) {
-      if (paintedAt > 0) lines?.step(now - paintedAt, { typing: said?.typing === true, W: engine.view.W, H: engine.view.H, S: room.room.S });
+      if (paintedAt > 0) lines?.step(now - paintedAt, { typing: said?.typing === true, dock: said?.dock ?? 0, W: engine.view.W, H: engine.view.H, S: room.room.S });
       if (lines) room.speaking(lines.who());
       paintedAt = now;
       paint(now);

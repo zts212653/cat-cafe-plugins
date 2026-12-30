@@ -12,15 +12,16 @@ export const addressed = (text, mention) => (mention && !text.startsWith('@') ? 
 /** send(text): true once it is in the conversation (it says itself why not). It is not written through the conversation's composer: what
  * the owner left half written there in Café stays. */
 export class GangCard {
-  constructor({ document, request, send, sendFiles, openConversation, settings, done, status }) {
+  constructor({ document, request, send, sendFiles, openConversation, settings, done, status, layoutChanged }) {
     this.$ = id => document.getElementById(id);
-    Object.assign(this, { request, send, sendFiles, openConversation, done, status, view: null, who: 'director', anyone: false, sending: false, opened: 0 });
+    Object.assign(this, { request, send, sendFiles, openConversation, done, status, layoutChanged, view: null, who: 'director', anyone: false, sending: false, homing: false, sentHome: null, opened: 0 });
     const trouble = text => { this.failed(true); status(text); };
     this.files = new GangFiles({ document, request, say: trouble, changed: () => this.render() });
     this.$('gang-message').oninput = () => { this.render(); this.typing(); };
     this.$('gang-to').onclick = () => { this.anyone = !this.anyone; this.render(); this.focus(); };
     this.$('gang-compose').onsubmit = event => { event.preventDefault(); void this.submit(); };
     this.$('gang-home').onclick = () => void this.sendHome();
+    this.$('gang-undo').onclick = () => void this.undoHome();
     this.$('gang-more').onclick = settings;
     this.$('gang-choose').onclick = () => void openConversation();
     this.$('settings-gang-open').onclick = () => void openConversation();
@@ -35,27 +36,51 @@ export class GangCard {
     const reply = await this.request({ kind: 'gang.read' }).catch(() => undefined);
     if (reply?.kind !== 'gang') return;
     this.view = reply;
+    // If someone called him back from Café/Settings while the Undo strip was open, restore his card.
+    const restored = Boolean(this.sentHome && reply.bodies.find(b => b.id === this.sentHome)?.onDesktop === true);
+    if (restored) this.sentHome = null;
     this.render();
+    if (restored) this.layoutChanged?.();
   }
 
   /** His card. What was being written stays: it is only somebody else it goes to. */
   open(who) {
     if (Object.hasOwn(BODIES, who ?? '')) { this.who = who; this.anyone = false; }
+    this.sentHome = null;
     this.opened++;
     if (this.active) this.$('menu').classList.remove('sent');
     this.render();
   }
 
-  focus() { (this.body?.resident ? this.$('gang-message') : this.$('gang-choose')).focus({ preventScroll: true }); }
+  /** The card closed (clicked elsewhere, Escape, or switched panel): leave the one-line Undo strip behind. */
+  dismiss() {
+    if (this.sentHome === null) return;
+    this.sentHome = null;
+    this.render();
+  }
+
+  focus() {
+    if (this.sentHome === this.who) {
+      this.$('gang-undo').focus({ preventScroll: true });
+      return;
+    }
+    (this.body?.resident ? this.$('gang-message') : this.$('gang-choose')).focus({ preventScroll: true });
+  }
 
   render() {
     if (!this.active) return;
     const resident = this.body?.resident ?? null, name = resident?.name ?? BODIES[this.who];
+    const gone = this.sentHome === this.who;
     this.$('menu').dataset.gang = '';
     this.$('menu').dataset.who = this.who;
+    this.$('menu').dataset.gangSentHome = String(gone);
     this.$('menu').classList.add('framed');
     this.$('menu').dataset.voice = String(resident?.voice === true);
     this.$('gang-card').hidden = false;
+    this.$('gang-main').hidden = gone;
+    this.$('gang-went-home').hidden = !gone;
+    this.$('gang-home').disabled = this.homing;
+    this.$('gang-undo').disabled = this.homing;
     this.$('settings-gang-open').hidden = false;
     this.$('settings-partner-open').hidden = true;
     const face = this.$('gang-face');
@@ -128,10 +153,46 @@ export class GangCard {
   }
 
   async sendHome() {
-    const reply = await this.request({ kind: 'gang.write', body: { id: this.who, onDesktop: false } }).catch(() => undefined);
+    if (this.homing) return;
+    const target = this.who;
+    this.homing = true;
+    this.failed(false);
+    this.render();
+    const reply = await this.request({ kind: 'gang.write', body: { id: target, onDesktop: false } }).catch(() => undefined);
+    this.homing = false;
     this.failed(reply?.kind !== 'gang');
-    if (reply?.kind !== 'gang') return this.status('He did not hear it. Try again.');
+    if (reply?.kind !== 'gang') {
+      this.render();
+      return this.status('He did not hear it. Try again.');
+    }
     this.view = reply;
-    this.done();
+    if (this.who === target && !this.$('menu').hidden) {
+      this.sentHome = target;
+      this.render();
+      this.layoutChanged?.();
+      this.focus();
+    } else {
+      this.render();
+    }
+  }
+
+  async undoHome() {
+    const target = this.sentHome;
+    if (!target || this.homing) return;
+    this.homing = true;
+    this.failed(false);
+    this.render();
+    const reply = await this.request({ kind: 'gang.write', body: { id: target, onDesktop: true } }).catch(() => undefined);
+    this.homing = false;
+    this.failed(reply?.kind !== 'gang');
+    if (reply?.kind !== 'gang') {
+      this.render();
+      return this.status('He did not hear it. Try again.');
+    }
+    this.view = reply;
+    this.sentHome = null;
+    this.render();
+    this.layoutChanged?.();
+    if (!this.$('menu').hidden) this.focus();
   }
 }

@@ -74,6 +74,27 @@ const run = (page, ms) => page.evaluate(t => window.__runAsync(t), ms);
 const lastHit = page => page.evaluate(() => window.__sent.filter(c => c.kind === 'body.hit').at(-1).rects);
 const covers = (rects, [x, y]) => rects.some(r => x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height);
 
+/** finds an unobstructed click point on the basket (clear of cats, 小导演, and 小导演's own props) and opens it */
+async function openBasket(page) {
+  let spot = null;
+  for (let i = 0; i < 20 && !spot; i++) {
+    spot = await page.evaluate(() => {
+      const R = window.__xxRoom(), b = R.basketAt(), own = window.__own?.() ?? [];
+      for (const v of [0.55, 0.25, 0.78])
+        for (const u of [0.5, 0.2, 0.8, 0.35, 0.65]) {
+          const x = b.x + b.width * u, y = b.y + b.height * v;
+          const onOwn = own.some(r => x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height);
+          if (!onOwn && R.under(x, y) === R.basket && !R.guests.some(g => g.hit(x, y))) return [x, y];
+        }
+      return null;
+    });
+    if (!spot) await run(page, 1200);
+  }
+  assert.ok(spot, 'some of the basket is free of cats and props');
+  await page.mouse.move(...spot); await page.mouse.down(); await page.mouse.up(); await run(page, 100);
+  assert.equal(await page.evaluate(() => !!window.__xxRoom().basket.open), true);
+}
+
 test('the basket: open it, pull things out, put them back; what lies about is kept in the scene and comes back', async () => {
   const { page, errors, shot, sent } = await openRoom();
   let kept;
@@ -87,24 +108,7 @@ test('the basket: open it, pull things out, put them back; what lies about is ke
     const k = await page.evaluate(() => window.__xxRoom().card()); assert.deepEqual([k.w, k.h], [columns * cell + 12, 2 * cell + 12], 'no bigger than two rows of a Dock');
     assert.ok(k.x + k.w < SCREEN.width - 12, 'and beside the post at the edge, not on it');
     const item = (id, i = order.indexOf(id)) => [k.x + 6 + cell * (i % columns + 0.5), k.y + 6 + cell * (Math.floor(i / columns) + 0.5)];
-    const open = async () => {
-      let spot = null;
-      for (let i = 0; i < 20 && !spot; i++) {
-        spot = await page.evaluate(() => {
-          const R = window.__xxRoom(), b = R.basketAt();
-          for (const v of [0.55, 0.25, 0.78])
-            for (const u of [0.5, 0.2, 0.8, 0.35, 0.65]) {
-              const x = b.x + b.width * u, y = b.y + b.height * v;
-              if (R.under(x, y) === R.basket && !R.guests.some(g => g.hit(x, y))) return [x, y];
-            }
-          return null;
-        });
-        if (!spot) await run(page, 1200);
-      }
-      assert.ok(spot, 'some of the basket is free of cats');
-      await page.mouse.move(...spot); await page.mouse.down(); await page.mouse.up(); await run(page, 100);
-      assert.equal((await state()).open, true);
-    };
+    const open = () => openBasket(page);
     const drag = async (from, to) => { await page.mouse.move(...from); await page.mouse.down(); await page.mouse.move((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, { steps: 4 }); await page.mouse.move(...to, { steps: 4 }); await run(page, 50); await page.mouse.up(); await run(page, 1500); };
     await open(); await shot('2-card');
     await drag(item('mat'), [700, 700]); await open(); await drag(item('fish'), [900, 650]); await open(); await drag(item('wand'), [500, 760]);
@@ -153,11 +157,14 @@ test('the basket: open it, pull things out, put them back; what lies about is ke
   } finally { await again.page.close(); }
 });
 
-/** opens the basket and clicks a thing in it */
+/** opens the basket on an unobstructed spot and clicks a thing in it */
 async function takeOut(page, id) {
-  const at = () => page.evaluate(who => { const R = window.__xxRoom(), b = R.basket, k = R.card(), i = R.kinds.findIndex(q => q[0] === who); return { basket: [b.x, b.y - 20], thing: [k.x + 6 + k.c * (i % R.columns + 0.5), k.y + 6 + k.row * (Math.floor(i / R.columns) + 0.5)] }; }, id);
-  const press = async p => { await page.mouse.move(...p); await page.mouse.down(); await page.mouse.up(); await run(page, 60); };
-  await press((await at()).basket); await press((await at()).thing);
+  await openBasket(page);
+  const thing = await page.evaluate(who => {
+    const R = window.__xxRoom(), k = R.card(), i = R.kinds.findIndex(q => q[0] === who);
+    return [k.x + 6 + k.c * (i % R.columns + 0.5), k.y + 6 + k.row * (Math.floor(i / R.columns) + 0.5)];
+  }, id);
+  await page.mouse.move(...thing); await page.mouse.down(); await page.mouse.up(); await run(page, 60);
 }
 
 // a hand with a laser pointer: sweeps, shakes about one place, rests, sometimes up the edge; the same every time
@@ -301,8 +308,8 @@ test('a cup let go at a board stands on it; what you take out before the first r
   try {
     await run(page, 4000); await page.evaluate(() => window.__xxRoom().home(true)); await run(page, 300);
     for (const off of [-20, -4, 0, 5, 14]) {
-      const p = await page.evaluate(() => { const R = window.__xxRoom(), k = R.card(), i = R.kinds.findIndex(q => q[0] === 'cup'), s = R.shelves.find(q => q.side < 0); return { b: [R.basket.x, R.basket.y - 20], cup: [k.x + 6 + k.c * (i % R.columns + 0.5), k.y + 6 + k.row * (Math.floor(i / R.columns) + 0.5)], s: [s.x, s.y] }; });
-      await page.mouse.move(...p.b); await page.mouse.down(); await page.mouse.up(); await run(page, 60);
+      await openBasket(page);
+      const p = await page.evaluate(() => { const R = window.__xxRoom(), k = R.card(), i = R.kinds.findIndex(q => q[0] === 'cup'), s = R.shelves.find(q => q.side < 0); return { cup: [k.x + 6 + k.c * (i % R.columns + 0.5), k.y + 6 + k.row * (Math.floor(i / R.columns) + 0.5)], s: [s.x, s.y] }; });
       await page.mouse.move(...p.cup); await page.mouse.down(); await page.mouse.move(600, 500, { steps: 4 }); await page.mouse.move(p.s[0], p.s[1] + off, { steps: 4 }); await run(page, 50); await page.mouse.up(); await run(page, 900);
       assert.ok(await page.evaluate(() => { const o = window.__xxRoom().cups.at(-1), y = o.on?.y; window.__xxRoom().away(o); return y !== undefined; }), `let go ${off} px from the board: on it`);
     }
@@ -325,8 +332,20 @@ test('a cat on a shelf interrupted while the jump sheet reloads keeps his shelf 
     await run(page, 4000);
     const res = await page.evaluate(async () => {
       const R = window.__xxRoom();
+      // Keep the other cats resting in the middle of the floor so none blocks xx's shelf approach (mind.mjs:616)
+      // or occupies the shelf xx picks (mind.mjs:622). Pass jolt=true so xx's request is never dropped behind an arrival jolt.
+      for (const other of R.cats) {
+        if (other.id === 'xx') continue;
+        Object.assign(other, { x: (other.id === 'yy' ? 0.45 : 0.55) * R.W, y: R.B - 2, on: null, fly: null, air: 0, glide: null, moving: false, hub: 'SS' });
+        other.show('hub-SS', 0);
+        other.want({ name: 'stay-clear', go: () => other.mind.stay() }, true);
+      }
       const c = R.cats.find(q => q.id === 'xx');
-      c.want({ name: 'tree', go: () => c.mind.up() });
+      if (c.on) {
+        c.want({ name: 'sit-on-shelf', go: function* () { yield* c.to('SS'); while (true) yield 1000; } }, true);
+      } else {
+        c.want({ name: 'tree', go: () => c.mind.up() }, true);
+      }
       for (let i = 0; i < 4000 && !(c.on && !c.fly && !c.moving && c.hub === 'SS'); i++) await window.__runAsync(16);
       if (!c.on) return { fail: 'never climbed onto shelf' };
       const shelf = c.on;

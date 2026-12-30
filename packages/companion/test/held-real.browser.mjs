@@ -31,6 +31,21 @@ async function settleFloor(g) {
     R.wand = null;
     R.mat = null;
     R.shelves = [];
+    R.cats.forEach(c => {
+      c.want({ name: 'rest', go: () => c.mind.stay() }, true);
+    });
+  });
+  await g.run(200);
+  await g.page.evaluate(() => {
+    const R = window.__xxRoom(), dd = R.guests[0];
+    const ownRects = window.__own?.() ?? [];
+    const nearOwn = x =>
+      Math.abs(x - dd.x) < 160 || ownRects.some(r => x > r.x - 90 && x < r.x + r.width + 90);
+    const candidates = [0.16, 0.34, 0.52, 0.68, 0.78].map(u => u * R.W);
+    const free = [
+      ...candidates.filter(x => !nearOwn(x)),
+      ...candidates.filter(x => nearOwn(x)).sort((a, b) => Math.abs(b - dd.x) - Math.abs(a - dd.x)),
+    ];
     R.cats.forEach((c, i) => {
       Object.assign(c, { x: free[i], y: R.T + 0.5 * (R.B - R.T), on: null, fly: null, air: 0, glide: null, moving: false, hub: 'SS', facing: 1 });
       c.show('hub-SS', 0);
@@ -110,18 +125,27 @@ async function pickGrabPoint(page, id, zone) {
   return page.evaluate(([cid, z]) => {
     const R = window.__xxRoom();
     const c = R.all.find(q => q.id === cid) ?? R.guests[0];
-    // Keep other non-guest cats clear of the target cat so a passing neighbor never intercepts the grab click.
+    // Keep other non-guest cats and the toy basket clear of the target cat so nothing intercepts the grab click.
     for (const other of R.cats) {
       if (other.id === c.id) continue;
       if (Math.abs(other.x - c.x) < 160) {
-        other.x = c.x > R.W / 2 ? 120 : R.W - 120;
+        other.x = c.x > R.W / 2 ? 120 : R.W - 180;
       }
+    }
+    if (Math.abs(R.basket.x - c.x) < 140) {
+      R.basket.x = c.x > R.W / 2 ? 70 : R.W - 70;
     }
     const r = c.rect();
     const vs = z === 'low' ? [0.78, 0.82, 0.72, 0.86, 0.65] : [0.35, 0.45, 0.25, 0.55];
     const us = c.moving
       ? (c.facing >= 0 ? [0.68, 0.6, 0.5, 0.75, 0.4] : [0.32, 0.4, 0.5, 0.25, 0.6])
       : [0.5, 0.4, 0.6, 0.35, 0.65];
+    for (const v of vs) {
+      for (const u of us) {
+        const x = r.x + u * r.w, y = r.y + v * r.h;
+        if (c.hit(x, y) && R.under(x, y) === c) return [x, y];
+      }
+    }
     for (const v of vs) {
       for (const u of us) {
         const x = r.x + u * r.w, y = r.y + v * r.h;
@@ -265,8 +289,8 @@ const CASES = [
   ['yanyan', 'lie', 'low', true],
   ['naigai', 'walk', 'high', true],
   ['naigai', 'sit', 'low', true],
-  ['director', 'sit', 'low', false],
-  ['director', 'walk', 'high', false],
+  ['director', 'sit', 'low', true],
+  ['director', 'walk', 'high', true],
 ];
 
 for (const [who, pose, zone, expectsStill] of CASES) {

@@ -94,14 +94,20 @@
       </div>
       <div id="menu-scroll" class="menu-scroll">
         <div id="gang-card" class="gang-card" hidden>
-          <div class="gang-head"><img id="gang-face" alt="" hidden><span class="gang-who"><b id="gang-name"></b><small id="gang-model"></small></span>
-            <button id="gang-home" type="button">Send home</button>
-            <button id="gang-more" type="button" aria-label="设置" title="设置">⋯</button>
+          <div id="gang-main">
+            <div class="gang-head"><img id="gang-face" alt="" hidden><span class="gang-who"><b id="gang-name"></b><small id="gang-model"></small></span>
+              <button id="gang-home" type="button">Send home</button>
+              <button id="gang-more" type="button" aria-label="设置" title="设置">⋯</button>
+            </div>
+            <form id="gang-compose" class="gang-compose"><div id="gang-files" class="gang-files" hidden></div>
+              <button id="gang-to" type="button" title="Switch between him and anyone"></button><input id="gang-message" type="text" maxlength="7900" autocomplete="off"><button id="gang-attach" type="button" aria-label="Attach files" title="Attach files, or paste a picture"><svg class="icon" aria-hidden="true"><use href="#i-attach"/></svg></button><button id="gang-send" type="submit" class="primary" aria-label="Send">↑</button>
+              <input id="gang-file-input" type="file" multiple hidden></form>
+            <button id="gang-choose" class="gang-choose primary" type="button" hidden>Choose who lives in him →</button>
           </div>
-          <form id="gang-compose" class="gang-compose"><div id="gang-files" class="gang-files" hidden></div>
-            <button id="gang-to" type="button" title="Switch between him and anyone"></button><input id="gang-message" type="text" maxlength="7900" autocomplete="off"><button id="gang-attach" type="button" aria-label="Attach files" title="Attach files, or paste a picture"><svg class="icon" aria-hidden="true"><use href="#i-attach"/></svg></button><button id="gang-send" type="submit" class="primary" aria-label="Send">↑</button>
-            <input id="gang-file-input" type="file" multiple hidden></form>
-          <button id="gang-choose" class="gang-choose primary" type="button" hidden>Choose who lives in him →</button>
+          <div id="gang-went-home" class="gang-went-home" hidden>
+            <span id="gang-went-home-text">Went home</span>
+            <button id="gang-undo" type="button">Undo</button>
+          </div>
         </div>
         <strong id="menu-name" class="menu-title">猫猫</strong>
         <div id="name-card-actions" class="name-card-actions">

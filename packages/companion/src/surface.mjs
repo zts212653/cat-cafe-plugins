@@ -94,6 +94,7 @@ if (!window.clowderCompanion) {
       decisionPanel?.setOpen(panel === 'decisions');
       if (panel === 'settings') void settingsView?.open();
       if (panel === 'menu') void homeLine?.load();
+      else gangCard?.dismiss();
     },
     action(kind, button) {
       if (kind === 'write') {
@@ -148,6 +149,7 @@ if (!window.clowderCompanion) {
     openConversation: () => openGroup(),
     settings: () => void controls.show('settings'),
     done: () => void controls.show('none'),
+    layoutChanged: () => { if (controls.panel === 'menu') controls.remeasure?.(); },
     status: text => showBriefly(text),
   });
   async function openGroup() {

@@ -13,6 +13,7 @@ body { user-select: none; -webkit-user-select: none; cursor: default; }
 .line:focus-visible { outline: 2px solid var(--his, #b05f45); outline-offset: 3px; }
 .line:not(.mark)::before { content: "×" / ""; float: right; margin: -2px -3px 0 8px; font-size: 16px; line-height: 20px; color: #6b655c; }
 .line:not(.mark):hover::before { color: var(--his, #b05f45); }
+.line[data-aside] > .tail { opacity: 0; transition: opacity .2s; }
 .mark { padding: 2px 10px 2px 8px; border-radius: 999px; white-space: nowrap; color: #141413; }
 .mark::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--his, #b05f45); }
 .mark b { margin-right: 0; }
