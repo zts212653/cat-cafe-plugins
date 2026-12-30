@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { HttpError } from '../http/io.js';
 import type { GatewayStore } from '../state/store.js';
 import { reviewSnapshotSrc, WORK_REF } from './images.js';
@@ -127,7 +126,6 @@ export interface ParsedPictureSubmission {
   readonly tag: WorkPictureTag;
   readonly fingerprint?: string;
   readonly snapshotData: string;
-  readonly snapshotHash: string;
   readonly region?: WorkPictureRegion;
 }
 
@@ -280,14 +278,12 @@ export function parsePictureSubmission(raw: unknown): ParsedPictureSubmission {
     if (!parsed) throw bad('picture.region is invalid');
     region = parsed;
   }
-  const snapshotHash = createHash('sha256').update(bytes).digest('hex');
   return {
     name,
     index,
     tag: tag as WorkPictureTag,
     ...(fingerprint ? { fingerprint } : {}),
     snapshotData: rawBase64,
-    snapshotHash,
     ...(region ? { region } : {}),
   };
 }
@@ -461,7 +457,7 @@ export function buildWorkAnnotationQuote(
   review: UpstreamContentReview,
   annotation: UpstreamReviewAnnotation,
   title: string,
-  opts?: { readonly reply?: UpstreamReviewReply; readonly recipientCatId?: string },
+  opts?: { readonly reply?: UpstreamReviewReply; readonly body?: string; readonly recipientCatId?: string },
 ): Record<string, unknown> | null {
   const reviewId = typeof review.reviewId === 'string' && review.reviewId ? review.reviewId : null;
   const annotationId = typeof annotation.id === 'string' && annotation.id ? annotation.id : null;
@@ -518,7 +514,11 @@ export function buildWorkAnnotationQuote(
   const idx = annotations.findIndex((item) => item.id === annotationId);
   const reply = opts?.reply;
   const replyId = typeof reply?.id === 'string' && reply.id ? reply.id : undefined;
-  const commentSource = reply ? (reply.author?.kind === 'cat' ? undefined : reply.body) : annotation.body;
+  const commentSource = reply
+    ? reply.author?.kind === 'cat'
+      ? undefined
+      : (opts?.body ?? reply.body)
+    : (opts?.body ?? annotation.body);
   const comment = typeof commentSource === 'string' && commentSource.trim() ? commentSource.trim() : undefined;
   const safeTitle = title.trim().slice(0, 240) || '作品';
 

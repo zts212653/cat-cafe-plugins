@@ -13,16 +13,22 @@ export interface SendNote {
   readonly reviewId: string;
   readonly annotationId: string;
   readonly replyId?: string;
+  /** Edited note words when the owner changed a held note before sending; overrides ledger body as attachment comment. */
+  readonly body?: string;
+  /** Explicit recipient cat for this note when one message carries notes for different cats. */
+  readonly catId?: string;
 }
 
 export const SEND_NOTES_MAX = 50;
+const SEND_NOTE_BODY_MAX = 10_000;
+const SEND_NOTE_CAT_ID_MAX = 128;
 const CONTROL_OR_SLASH = /[\r\n\0/\\]/;
 const GONE_STATUS = new Set([403, 404, 410]);
 const MAX_TITLE_CACHE = 500;
 
-function noteId(value: unknown, field: string): string {
+function noteId(value: unknown, field: string, max = 256): string {
   const s = typeof value === 'string' ? value.trim() : '';
-  if (!s || s.length > 256 || s === '.' || s === '..' || CONTROL_OR_SLASH.test(s)) {
+  if (!s || s.length > max || s === '.' || s === '..' || CONTROL_OR_SLASH.test(s)) {
     throw new HttpError(400, 'bad_notes', `${field} must be a valid non-empty id`);
   }
   return s;
@@ -30,7 +36,7 @@ function noteId(value: unknown, field: string): string {
 
 /**
  * `notes` of a send body: null when left out (or null); else 1 to `SEND_NOTES_MAX` distinct
- * `{ reviewId, annotationId, replyId? }` references. Anything else is 400 `bad_notes`.
+ * `{ reviewId, annotationId, replyId?, body?, catId? }` references. Anything else is 400 `bad_notes`.
  */
 export function sendNotesOf(value: unknown): SendNote[] | null {
   if (value === undefined || value === null) return null;
@@ -41,17 +47,36 @@ export function sendNotesOf(value: unknown): SendNote[] | null {
   const seen = new Set<string>();
   return value.map((raw, i) => {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw bad(`notes[${i}] must be an object`);
-    const item = raw as { reviewId?: unknown; annotationId?: unknown; replyId?: unknown };
+    const item = raw as { reviewId?: unknown; annotationId?: unknown; replyId?: unknown; body?: unknown; catId?: unknown };
     const reviewId = noteId(item.reviewId, `notes[${i}].reviewId`);
     const annotationId = noteId(item.annotationId, `notes[${i}].annotationId`);
     let replyId: string | undefined;
     if (item.replyId !== undefined && item.replyId !== null) {
       replyId = noteId(item.replyId, `notes[${i}].replyId`);
     }
+    let body: string | undefined;
+    if (item.body !== undefined && item.body !== null) {
+      if (typeof item.body !== 'string') throw bad(`notes[${i}].body must be a string`);
+      const trimmed = item.body.trim();
+      if (!trimmed || trimmed.length > SEND_NOTE_BODY_MAX) {
+        throw bad(`notes[${i}].body must be 1 to ${SEND_NOTE_BODY_MAX} non-blank characters`);
+      }
+      body = trimmed;
+    }
+    let catId: string | undefined;
+    if (item.catId !== undefined && item.catId !== null) {
+      catId = noteId(item.catId, `notes[${i}].catId`, SEND_NOTE_CAT_ID_MAX);
+    }
     const key = `${reviewId}\0${annotationId}\0${replyId ?? ''}`;
     if (seen.has(key)) throw bad(`notes[${i}] duplicates an earlier note`);
     seen.add(key);
-    return { reviewId, annotationId, ...(replyId ? { replyId } : {}) };
+    return {
+      reviewId,
+      annotationId,
+      ...(replyId ? { replyId } : {}),
+      ...(body ? { body } : {}),
+      ...(catId ? { catId } : {}),
+    };
   });
 }
 
@@ -138,9 +163,11 @@ export function createWorkNoteResolver(s: RouteServices) {
         typeof source?.readThreadId === 'string' && source.readThreadId.trim() ? source.readThreadId.trim() : targetThreadId;
       const title = await resolveWorkTitle(contentRef, ownerRevision, readThreadId);
 
+      const effectiveRecipient = ref.catId ?? recipientCatId;
       const attachment = buildWorkAnnotationQuote(review, annotation, title, {
         ...(reply ? { reply } : {}),
-        ...(recipientCatId ? { recipientCatId } : {}),
+        ...(ref.body ? { body: ref.body } : {}),
+        ...(effectiveRecipient ? { recipientCatId: effectiveRecipient } : {}),
       });
       if (!attachment) {
         throw new HttpError(400, 'bad_notes', 'This annotation cannot be attached to a message');

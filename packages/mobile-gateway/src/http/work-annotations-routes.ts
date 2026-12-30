@@ -22,7 +22,6 @@ import type { RouteServices } from './routes.js';
 const MAX_QUOTE_LEN = 1000;
 const MAX_CONTEXT_LEN = 64;
 const MAX_ANNOTATION_BODY = 10_000;
-const MAX_SEEN_SNAPSHOT_OPS = 500;
 const GONE_STATUS = new Set([403, 404, 410]);
 
 type ExpectedAnnotation =
@@ -64,11 +63,7 @@ function extractUpstreamErrorCode(body: unknown): string | undefined {
   return undefined;
 }
 
-function matchesSubmittedAnnotation(
-  persisted: UpstreamReviewAnnotation,
-  expected: ExpectedAnnotation,
-  seenSnapshotHash: string | undefined,
-): boolean {
+function matchesSubmittedAnnotation(persisted: UpstreamReviewAnnotation, expected: ExpectedAnnotation): boolean {
   const persistedBody = typeof persisted.body === 'string' ? persisted.body.trim() : '';
   if (persistedBody !== expected.body) return false;
 
@@ -83,7 +78,6 @@ function matchesSubmittedAnnotation(
     if (persistedFp !== expected.picture.fingerprint) return false;
     const persistedRegion = anchor.region !== undefined ? (parsePictureRegion(anchor.region) ?? undefined) : undefined;
     if (!samePictureRegion(persistedRegion, expected.picture.region)) return false;
-    if (seenSnapshotHash !== undefined && seenSnapshotHash !== expected.picture.snapshotHash) return false;
     return true;
   }
 
@@ -122,19 +116,6 @@ export interface WorkAnnotationRouteDeps {
 }
 
 export function createWorkAnnotationRoutes(s: RouteServices, deps: WorkAnnotationRouteDeps) {
-  /** In-process snapshot hash per `(reviewId, operationId)` so retries with swapped PNG bytes fail closed. */
-  const seenSnapshotOps = new Map<string, string>();
-
-  function rememberSnapshotOp(reviewId: string, operationId: string, snapshotHash: string): void {
-    const key = `${reviewId}\0${operationId}`;
-    seenSnapshotOps.delete(key);
-    seenSnapshotOps.set(key, snapshotHash);
-    if (seenSnapshotOps.size > MAX_SEEN_SNAPSHOT_OPS) {
-      const oldest = seenSnapshotOps.keys().next().value;
-      if (oldest) seenSnapshotOps.delete(oldest);
-    }
-  }
-
   async function readOperationReceipt(
     reviewId: string,
     operationId: string,
@@ -325,8 +306,7 @@ export function createWorkAnnotationRoutes(s: RouteServices, deps: WorkAnnotatio
     const idx = rawAnnotations.findIndex((ann) => ann.operationId === operationId);
     if (idx >= 0) {
       const persisted = rawAnnotations[idx]!;
-      const seenHash = seenSnapshotOps.get(`${reviewId}\0${operationId}`);
-      if (!matchesSubmittedAnnotation(persisted, expected, seenHash)) {
+      if (!matchesSubmittedAnnotation(persisted, expected)) {
         return { kind: 'reused' };
       }
       const effectiveReviewId = review?.reviewId ?? reviewId;
@@ -497,7 +477,6 @@ export function createWorkAnnotationRoutes(s: RouteServices, deps: WorkAnnotatio
           const payload = answer.body as (UpstreamContentReviewView & { replayed?: boolean }) | null;
           const review = payload?.review;
           const effectiveReviewId = review?.reviewId ?? ledger.reviewId;
-          if (parsedPicture) rememberSnapshotOp(effectiveReviewId, operationId, parsedPicture.snapshotHash);
           const annotations = mapAnnotations(s.store, review?.annotations, effectiveReviewId, review?.source?.ownerRevision ?? revision);
           const created =
             annotations.find((_, idx) => review?.annotations?.[idx]?.operationId === operationId) ??
@@ -717,85 +696,65 @@ export function createWorkAnnotationRoutes(s: RouteServices, deps: WorkAnnotatio
 
     deps.requireNotRevoked(device);
     let ledger = await loadExistingReview(contentRef, { reviewId: rawReviewId, revision, threadId, kind });
-    if (!(ledger.review.annotations ?? []).some((item) => item.id === annotationId)) {
+    const targetAnn = (ledger.review.annotations ?? []).find((item) => item.id === annotationId);
+    if (!targetAnn) {
       throw new HttpError(404, 'annotation_not_found', 'No such annotation');
     }
 
-    const action = { kind: 'set_annotation_state', annotationId, state };
+    const isDesiredState = (ann: UpstreamReviewAnnotation): boolean =>
+      (ann.state === 'resolved' ? 'resolved' : 'open') === state;
 
-    const sendAction = async (expectedRevision: number) => {
-      deps.requireNotRevoked(device);
-      return s.upstream.send(
-        'POST',
-        `/api/content-reviews/${encodeURIComponent(ledger.reviewId)}/actions`,
-        { expectedRevision, operationId, action },
-      );
-    };
-
-    const replySuccess = (payload: (UpstreamContentReviewView & { replayed?: boolean }) | null) => {
-      const review = payload?.review;
+    const replySuccess = (review: UpstreamContentReview | undefined, replayed?: boolean) => {
       const effectiveId = review?.reviewId ?? ledger.reviewId;
       const annotations = mapAnnotations(s.store, review?.annotations, effectiveId, review?.source?.ownerRevision ?? 1);
       const mappedAnn = annotations.find((a) => a.id === annotationId) ?? null;
       sendJson(res, 200, {
         reviewId: effectiveId,
-        revision: review?.revision ?? ledger.reviewRevision + 1,
+        revision: review?.revision ?? ledger.reviewRevision,
         annotation: mappedAnn,
         annotations,
-        ...(payload?.replayed ? { replayed: true } : {}),
+        ...(replayed ? { replayed: true } : {}),
       });
     };
 
-    try {
-      // If this operationId already landed on the host, replay against its original expectedRevision so the host
-      // authoritatively verifies the mutation fingerprint (identical retry -> 200 replayed; edited -> 409 operation_reused).
-      const priorReceipt = await readOperationReceipt(ledger.reviewId, operationId);
-      if (priorReceipt) {
-        if (typeof priorReceipt.revision !== 'number' || !Number.isSafeInteger(priorReceipt.revision) || priorReceipt.revision < 2) {
-          throw new HttpError(409, 'operation_reused', 'This operation id was already used');
-        }
-        const replayed = await sendAction(priorReceipt.revision - 1);
-        if (replayed.status >= 200 && replayed.status < 300) {
-          replySuccess({ ...(replayed.body as UpstreamContentReviewView), replayed: true });
-          return;
-        }
-        if (replayed.status === 409) {
-          throw new HttpError(409, 'operation_reused', 'This operation id was already used with different content');
-        }
-        if (GONE_STATUS.has(replayed.status)) throw new HttpError(404, 'annotation_not_found', 'No such annotation');
-        throw new HttpError(502, 'upstream_error', `Cat Café answered ${replayed.status}`);
-      }
+    if (isDesiredState(targetAnn)) {
+      replySuccess(ledger.review);
+      return;
+    }
 
+    const action = { kind: 'set_annotation_state', annotationId, state };
+
+    try {
       for (let attempt = 0; attempt < 2; attempt++) {
-        const answer = await sendAction(ledger.reviewRevision);
+        deps.requireNotRevoked(device);
+        const answer = await s.upstream.send(
+          'POST',
+          `/api/content-reviews/${encodeURIComponent(ledger.reviewId)}/actions`,
+          { expectedRevision: ledger.reviewRevision, operationId, action },
+        );
         if (answer.status >= 200 && answer.status < 300) {
-          replySuccess(answer.body as (UpstreamContentReviewView & { replayed?: boolean }) | null);
+          const payload = answer.body as (UpstreamContentReviewView & { replayed?: boolean }) | null;
+          replySuccess(payload?.review, payload?.replayed);
           return;
         }
         if (answer.status === 409) {
           const errCode = extractUpstreamErrorCode(answer.body);
-          if (errCode === 'operation_reused') {
-            throw new HttpError(409, 'operation_reused', 'This operation id was already used with different content');
-          }
-          const receipt = await readOperationReceipt(ledger.reviewId, operationId);
-          if (receipt && typeof receipt.revision === 'number' && receipt.revision >= 2) {
-            const replayed = await sendAction(receipt.revision - 1);
-            if (replayed.status >= 200 && replayed.status < 300) {
-              replySuccess({ ...(replayed.body as UpstreamContentReviewView), replayed: true });
-              return;
-            }
-            if (replayed.status === 409) {
-              throw new HttpError(409, 'operation_reused', 'This operation id was already used with different content');
-            }
-          }
           const fresh = await s.upstream.json<UpstreamContentReviewView>(
             'GET',
             `/api/content-reviews/${encodeURIComponent(ledger.reviewId)}`,
           );
-          if (attempt === 0 && (errCode === 'revision_conflict' || !errCode) && fresh.review?.reviewId && fresh.review.revision) {
-            if (!(fresh.review.annotations ?? []).some((item) => item.id === annotationId)) {
-              throw new HttpError(404, 'annotation_not_found', 'No such annotation');
+          if (fresh.review) {
+            const freshAnn = (fresh.review.annotations ?? []).find((item) => item.id === annotationId);
+            if (!freshAnn) throw new HttpError(404, 'annotation_not_found', 'No such annotation');
+            if (isDesiredState(freshAnn)) {
+              replySuccess(fresh.review);
+              return;
             }
+          }
+          if (errCode === 'operation_reused') {
+            throw new HttpError(409, 'operation_reused', 'This operation id was already used with different content');
+          }
+          if (attempt === 0 && (errCode === 'revision_conflict' || !errCode) && fresh.review?.reviewId && fresh.review.revision) {
             ledger = { reviewId: fresh.review.reviewId, reviewRevision: fresh.review.revision, review: fresh.review };
             continue;
           }

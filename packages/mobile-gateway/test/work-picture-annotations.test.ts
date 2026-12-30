@@ -300,16 +300,16 @@ test('POST picture annotations supports box, brushed ink, point, whole picture, 
       assert.equal(created.body.annotation.picture.height, 800);
       assert.deepEqual(created.body.annotation.picture.region, basePayload.picture.region);
 
-      // 2. Identical retry with same operationId (even stripped data URL prefix) replays cleanly (200, replayed: true).
+      // 2. Identical retry with same operationId (even with re-captured PNG bytes or stripped data URL prefix) replays cleanly (200, replayed: true).
       const replayed = await post(`/v1/works/${encodeURIComponent(HTML_REF)}/annotations`, {
         ...basePayload,
-        picture: { ...basePayload.picture, snapshotData: PNG_A.toString('base64') },
+        picture: { ...basePayload.picture, snapshotData: PNG_B.toString('base64') },
       });
       assert.equal(replayed.status, 200);
       assert.equal(replayed.body.replayed, true);
       assert.equal(replayed.body.annotation.id, created.body.annotation.id);
 
-      // 3. Reusing operationId with ANY changed picture field must fail closed with 409 operation_reused.
+      // 3. Reusing operationId with ANY changed picture metadata/region/body must fail closed with 409 operation_reused.
       const mutatedCases: Array<[string, Record<string, unknown>]> = [
         ['body changed', { ...basePayload, body: '换了一句话' }],
         ['picture.name changed', { ...basePayload, picture: { ...basePayload.picture, name: '图 2：别的图' } }],
@@ -319,7 +319,6 @@ test('POST picture annotations supports box, brushed ink, point, whole picture, 
         ['picture.region box changed', { ...basePayload, picture: { ...basePayload.picture, region: { ...basePayload.picture.region, x: 101 } } }],
         ['picture.region ink changed', { ...basePayload, picture: { ...basePayload.picture, region: { ...basePayload.picture.region, ink: [[[105, 130], [271, 170]]] } } }],
         ['picture.region removed (whole)', { ...basePayload, picture: { ...basePayload.picture, region: undefined } }],
-        ['snapshot bytes changed', { ...basePayload, picture: { ...basePayload.picture, snapshotData: PNG_B.toString('base64') } }],
         ['switched from picture to text quote', { revision: 6, threadId: THREAD, kind: 'html', quote: '新版本段落', body: basePayload.body, operationId: basePayload.operationId }],
       ];
       for (const [label, mutated] of mutatedCases) {
@@ -474,8 +473,19 @@ test('Reply and Resolve/Reopen routes forward to host /actions with replay, conf
     });
     assert.equal(resolved.status, 200);
     assert.equal(resolved.body.annotation.resolved, true);
+    const revAfterResolve = resolved.body.revision as number;
 
-    // 4. Reopen annotation, then verify retrying the OLD op-resolve-1 replays cleanly while changing state fails 409 operation_reused.
+    // 4. Repeating resolve while already resolved returns 200 directly without bumping revision;
+    //    reopening succeeds, repeating open returns 200 directly, and reusing an older operationId when state changes fails 409 operation_reused.
+    const resolveAgain = await patch(`/v1/works/${encodeURIComponent(HTML_REF)}/annotations/${encodeURIComponent(annId)}`, {
+      reviewId,
+      state: 'resolved',
+      operationId: 'op-resolve-1',
+    });
+    assert.equal(resolveAgain.status, 200);
+    assert.equal(resolveAgain.body.annotation.resolved, true);
+    assert.equal(resolveAgain.body.revision, revAfterResolve);
+
     const reopened = await patch(`/v1/works/${encodeURIComponent(HTML_REF)}/annotations/${encodeURIComponent(annId)}`, {
       reviewId,
       state: 'open',
@@ -484,17 +494,18 @@ test('Reply and Resolve/Reopen routes forward to host /actions with replay, conf
     assert.equal(reopened.status, 200);
     assert.equal(reopened.body.annotation.resolved, false);
 
-    const replayedResolve = await patch(`/v1/works/${encodeURIComponent(HTML_REF)}/annotations/${encodeURIComponent(annId)}`, {
+    const reopenAgain = await patch(`/v1/works/${encodeURIComponent(HTML_REF)}/annotations/${encodeURIComponent(annId)}`, {
       reviewId,
-      state: 'resolved',
-      operationId: 'op-resolve-1',
+      state: 'open',
+      operationId: 'op-reopen-2',
     });
-    assert.equal(replayedResolve.status, 200);
-    assert.equal(replayedResolve.body.replayed, true);
+    assert.equal(reopenAgain.status, 200);
+    assert.equal(reopenAgain.body.annotation.resolved, false);
+    assert.equal(reopenAgain.body.revision, reopened.body.revision);
 
     const reusedResolve = await patch(`/v1/works/${encodeURIComponent(HTML_REF)}/annotations/${encodeURIComponent(annId)}`, {
       reviewId,
-      state: 'open',
+      state: 'resolved',
       operationId: 'op-resolve-1',
     });
     assert.deepEqual([reusedResolve.status, reusedResolve.body.code], [409, 'operation_reused']);
@@ -665,6 +676,24 @@ test('POST /v1/conversations/:id/messages with notes builds canonical work_annot
       assert.equal(storedReplyMsg.notes.length, 1);
       assert.equal(storedReplyMsg.notes[0].replyId, 'rep-send-1');
 
+      // 2b. Send batched notes with per-note edited `body` and distinct `catId` recipients.
+      const editedSend = await post(`/v1/conversations/${THREAD}/messages`, {
+        clientId: randomUUID(),
+        text: '',
+        mentions: ['cat_demo_a', 'cat_demo_b'],
+        notes: [
+          { reviewId, annotationId: picAnnId, body: '改成红色高亮', catId: 'cat_demo_a' },
+          { reviewId, annotationId: textAnnId, catId: 'cat_demo_b' },
+        ],
+      });
+      assert.equal(editedSend.status, 202);
+      const editedPost = upstream.posts.at(-1);
+      assert.equal(editedPost.body.contextAttachments.length, 2);
+      assert.equal(editedPost.body.contextAttachments[0].comment, '改成红色高亮');
+      assert.equal(editedPost.body.contextAttachments[0].source.recipientCatId, 'cat_demo_a');
+      assert.equal(editedPost.body.contextAttachments[1].comment, '这里换个更口语的词');
+      assert.equal(editedPost.body.contextAttachments[1].source.recipientCatId, 'cat_demo_b');
+
       // 3. Retry semantics match quote: transient 503 then retry: true succeeds once and preserves idempotencyKey.
       let failOnce = true;
       upstream.state.refuseSend = () => (failOnce ? ((failOnce = false), { status: 503, body: { error: 'busy' } }) : undefined);
@@ -687,7 +716,18 @@ test('POST /v1/conversations/:id/messages with notes builds canonical work_annot
       assert.equal(upstream.posts.length, beforePosts);
 
       // 4. Validation & missing ledger/annotation/reply fail cleanly.
-      for (const badNotes of [[], 'nope', [{}], [{ reviewId: '../bad', annotationId: picAnnId }], [{ reviewId, annotationId: picAnnId }, { reviewId, annotationId: picAnnId }]]) {
+      for (const badNotes of [
+        [],
+        'nope',
+        [{}],
+        [{ reviewId: '../bad', annotationId: picAnnId }],
+        [{ reviewId, annotationId: picAnnId }, { reviewId, annotationId: picAnnId }],
+        [{ reviewId, annotationId: picAnnId, body: '   ' }],
+        [{ reviewId, annotationId: picAnnId, body: 123 }],
+        [{ reviewId, annotationId: picAnnId, body: 'a'.repeat(10_001) }],
+        [{ reviewId, annotationId: picAnnId, catId: '../cat' }],
+        [{ reviewId, annotationId: picAnnId, catId: '   ' }],
+      ]) {
         const res = await post(`/v1/conversations/${THREAD}/messages`, { clientId: randomUUID(), text: '', notes: badNotes });
         assert.deepEqual([res.status, res.body.code], [400, 'bad_notes'], JSON.stringify(badNotes));
       }
