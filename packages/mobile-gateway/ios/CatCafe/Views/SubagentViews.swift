@@ -28,9 +28,20 @@ private extension AppModel {
 
     /// What a running helper is on, in the words the desktop uses: 「正在搜索 · 9 次工具调用」.
     func activity(_ helper: ReplySubagents.Helper) -> String? {
-        let doing = helper.action.map { action in
-            action.kind == "other" ? todo.t("replyLayersCopy.status.calling", args: [.string(action.tool)])
-                : todo.t("replyLayersCopy.status." + action.kind)
+        let doing: String? = helper.action.map { action in
+            switch action.kind {
+            case "run": return todo.t("replyLayersCopy.status.run")
+            case "edit": return todo.t("replyLayersCopy.status.edit")
+            case "read": return todo.t("replyLayersCopy.status.read")
+            case "search": return todo.t("replyLayersCopy.status.search")
+            case "web": return todo.t("replyLayersCopy.status.web")
+            case "memory": return todo.t("replyLayersCopy.status.memory")
+            case "subagents": return todo.t("replyLayersCopy.status.subagents")
+            default:
+                return action.tool.isEmpty
+                    ? todo.t("replyLayersCopy.status.compact.other")
+                    : todo.t("replyLayersCopy.status.calling", args: [.string(action.tool)])
+            }
         }
         let calls = helper.toolUses.map { subagentCopy("toolCalls", .int($0)) }
         let parts = [doing, calls].compactMap { $0 }

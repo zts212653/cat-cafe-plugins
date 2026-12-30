@@ -458,7 +458,6 @@ public struct OwnerAttentionMentionPayload: Codable, Sendable, Hashable {
     public let content: String
     /// Names those words, as `WaitingItem.sourceHash` does.
     public let sourceHash: String?
-    public let context: String?
     public let judgement: JSONValue?
     public let after: OwnerAttentionMentionAfter?
     public let thread: OwnerAttentionMentionThread?

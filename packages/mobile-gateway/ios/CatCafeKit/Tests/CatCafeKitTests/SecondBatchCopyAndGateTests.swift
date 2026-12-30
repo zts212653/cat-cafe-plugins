@@ -69,8 +69,8 @@ final class SecondBatchCopyAndGateTests: XCTestCase {
             }
         }
         XCTAssertEqual(copy.text("clipboardCopy.copyMessageBody", language: .en), "Copy text")
-        XCTAssertEqual(copy.text("workConversationCopy.unknown", language: .en), "Not sure it went out")
-        XCTAssertEqual(copy.text("workConversationCopy.notDelivered", language: .zh), "没发出去")
+        XCTAssertEqual(MobileOnlyCopy.text("mobile.outbox.unknown", language: .en), "Not sure it went out")
+        XCTAssertEqual(MobileOnlyCopy.text("mobile.outbox.notDelivered", language: .zh), "没发出去")
     }
 
     func testConversationAndQuoteUseTheSameDesktopKeysInBothLanguages() {

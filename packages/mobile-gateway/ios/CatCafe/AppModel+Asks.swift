@@ -63,29 +63,28 @@ extension AppModel {
     }
 
     private func notice(_ answered: AskAnswered, _ answer: AskAnswer, _ shown: WaitingItem) -> AskNotice {
-        func say(_ key: String, _ args: [JSONValue?] = []) -> String { todo.t("homeConstellationCopy.peek.\(key)", args: args) }
         switch answered.outcome {
         case .landed:
             let text = switch answer {
-            case .done: say("doneToast")
-            case .ignore: say("ignoredToast")
-            case .notNow: say("snoozedToast", [.string(shown.cat?.name ?? "")])
-            case .notForMe: say(answered.closed ? "notNeededClosedToast" : "notNeededToast")
+            case .done: todo.t("homeConstellationCopy.peek.doneToast")
+            case .ignore: todo.t("homeConstellationCopy.peek.ignoredToast")
+            case .notNow: todo.t("homeConstellationCopy.peek.snoozedToast", args: [.string(shown.cat?.name ?? "")])
+            case .notForMe: todo.t(answered.closed ? "homeConstellationCopy.peek.notNeededClosedToast" : "homeConstellationCopy.peek.notNeededToast")
             }
             return AskNotice(text: text, way: answered.undo.map(AskNotice.Way.undo), seconds: answered.undo == nil ? 3.2 : 6)
-        case .gone: return AskNotice(text: say("goneToast"))
+        case .gone: return AskNotice(text: todo.t("homeConstellationCopy.peek.goneToast"))
         case .changed:
             let way = AskNotice.Way.original(conversationId: shown.conversationId, title: shown.conversationName, messageId: shown.messageId)
-            return AskNotice(text: say("doneChangedToast"), way: way, seconds: 10)
+            return AskNotice(text: todo.t("homeConstellationCopy.peek.doneChangedToast"), way: way, seconds: 10)
         case .open:
             let key = switch answer {
-            case .done: "doneFailedToast"
-            case .ignore: "ignoreFailedToast"
-            case .notNow: "snoozeFailedToast"
-            case .notForMe: "notNeededFailedToast"
+            case .done: "homeConstellationCopy.peek.doneFailedToast"
+            case .ignore: "homeConstellationCopy.peek.ignoreFailedToast"
+            case .notNow: "homeConstellationCopy.peek.snoozeFailedToast"
+            case .notForMe: "homeConstellationCopy.peek.notNeededFailedToast"
             }
-            return AskNotice(text: say(key))
-        case .unknown: return AskNotice(text: say("doneUnknownToast"))
+            return AskNotice(text: todo.t(key))
+        case .unknown: return AskNotice(text: todo.t("homeConstellationCopy.peek.doneUnknownToast"))
         }
     }
 }

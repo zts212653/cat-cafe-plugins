@@ -319,7 +319,7 @@ struct ComposerBar: View {
             if busy {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.mini)
-                    Text(busyText ?? app.todo.t("workConversationCopy.sending"))
+                    Text(busyText ?? app.todo.mobileText("mobile.outbox.sending"))
                 }
                 .font(Fonts.meta)
                 .foregroundStyle(Palette.muted)

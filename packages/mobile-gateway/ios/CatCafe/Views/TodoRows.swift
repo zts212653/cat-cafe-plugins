@@ -2,7 +2,7 @@ import CatCafeKit
 import SwiftUI
 
 /// Renders one `@you` mention row matching desktop `MailboxV2MentionRow`:
-/// cat + thread + ask + context + expandable full words + inline quick-reply + Done / Not now / Ignore / Not for me / Open.
+/// cat + thread + ask + expandable full words + inline quick-reply + Done / Not now / Ignore / Not for me / Open.
 struct TodoMentionRowView: View {
     @Environment(AppModel.self) private var app
     let item: OwnerAttentionItem
@@ -61,26 +61,6 @@ struct TodoMentionRowView: View {
             .accessibilityIdentifier("todoMentionToggle-\(item.id)")
 
             if isExpanded, let mention {
-                if let ctx = mention.context, !ctx.isEmpty {
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 4) {
-                            Text(todo.t("mailboxV2Copy.contextTitle"))
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(Palette.muted)
-                            Text("· \(todo.t("mailboxV2Copy.contextAttribution"))")
-                                .font(.footnote)
-                                .foregroundStyle(Palette.faint)
-                        }
-                        Text(ctx)
-                            .font(.subheadline)
-                            .foregroundStyle(Palette.body)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
-
                 VStack(alignment: .leading, spacing: 4) {
                     Text(todo.t("mailboxV2Copy.originalMessageHeader", args: [.string(catName.isEmpty ? "Cat" : catName)]))
                         .font(.footnote.weight(.semibold))

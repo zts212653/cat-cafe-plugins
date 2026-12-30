@@ -366,7 +366,7 @@ struct OwnerBubble: View {
         case .sending:
             HStack(spacing: 5) {
                 ProgressView().controlSize(.mini)
-                Text(app.todo.t("workConversationCopy.sending"))
+                Text(app.todo.mobileText("mobile.outbox.sending"))
             }
             .font(Fonts.meta)
             .foregroundStyle(Palette.muted)
@@ -377,7 +377,7 @@ struct OwnerBubble: View {
             } label: {
                 HStack(spacing: 5) {
                     Circle().fill(Palette.critical).frame(width: 7, height: 7)
-                    Text(app.todo.t(notSent ? "workConversationCopy.notDelivered" : "workConversationCopy.unknown")
+                    Text(app.todo.mobileText(notSent ? "mobile.outbox.notDelivered" : "mobile.outbox.unknown")
                          + " · " + app.todo.t("messageReadingCopy.retry"))
                 }
                 .font(.footnote.weight(.medium))
