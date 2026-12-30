@@ -50,6 +50,7 @@ import {
   type SendImage,
   type SendQuote,
 } from './send-images.js';
+import { createWorkNoteResolver, sendNotesOf, type SendNote } from './send-notes.js';
 import {
   createRoutingPreviewRoute,
   optionalPreferredCats,
@@ -98,6 +99,8 @@ interface OwnerSend {
   files: SendFile[] | null;
   /** Quoted message or excerpt attached as a host `quote` contextAttachment; null when none. */
   quote: SendQuote | null;
+  /** Saved work annotations (or replies) attached as host `work_annotation` contextAttachments; null when none. */
+  notes: SendNote[] | null;
 }
 
 /** What the host did with a send, as its receipt says (`accepted` for a send it received just now). */
@@ -151,6 +154,7 @@ const isRevision = (v: unknown): v is number => typeof v === 'number' && Number.
 export function createRoutes(s: RouteServices) {
   const pairFailures: number[] = [];
   const sent = new Map<string, SentEntry>();
+  const resolveWorkNoteAttachments = createWorkNoteResolver(s);
 
   async function requireDevice(req: IncomingMessage): Promise<DeviceRecord> {
     const key = bearer(req);
@@ -280,10 +284,11 @@ export function createRoutes(s: RouteServices) {
     const images = sendImagesOf(body.images);
     const files = sendFilesOf(body.files);
     const quote = sendQuoteOf(body.quote);
+    const notes = sendNotesOf(body.notes);
     if ((images?.length ?? 0) + (files?.length ?? 0) > SEND_TOTAL_ATTACHMENTS_MAX) {
       throw new HttpError(400, 'bad_files', `images and files together must be at most ${SEND_TOTAL_ATTACHMENTS_MAX}`);
     }
-    if (!typed.trim() && !images && !files && !quote) throw new HttpError(400, 'bad_request', 'text is empty');
+    if (!typed.trim() && !images && !files && !quote && !notes) throw new HttpError(400, 'bad_request', 'text is empty');
     // Pictures or files alone still go with words: the host takes no message without them unless contextAttachments is present.
     const text = typed.trim() ? typed : images ? PICTURES_ONLY_TEXT : files ? FILES_ONLY_TEXT : '';
     if (draftRevision !== null && !isRevision(draftRevision)) throw new HttpError(400, 'bad_request', 'draftRevision must be a non-negative integer');
@@ -296,7 +301,7 @@ export function createRoutes(s: RouteServices) {
     if (whisperTo === undefined) throw new HttpError(400, 'bad_request', `whisperTo must be 1 to ${MAX_TARGETS} distinct cat ids`);
     // The host refuses a whisper with confirmed targets; a whisper carries words only here.
     if (whisperTo && expectTo) throw new HttpError(400, 'bad_request', 'expectTo and whisperTo cannot be used together');
-    if (whisperTo && (images || files)) throw new HttpError(400, 'bad_request', 'a whisper cannot carry pictures or files');
+    if (whisperTo && (images || files || notes)) throw new HttpError(400, 'bad_request', 'a whisper cannot carry pictures, files, or notes');
     let replyTo: string | null = null;
     if (body.replyTo !== undefined && body.replyTo !== null) {
       const parsed = str(body.replyTo, 100)?.trim();
@@ -318,7 +323,7 @@ export function createRoutes(s: RouteServices) {
     // of an answered one gets that answer again.
     if (!entry || (retry && entry.answered)) {
       await requireConversation(threadId);
-      const send: OwnerSend = { threadId, clientId, text, expectTo, mentions, replyTo, whisperTo, draftRevision, images, files, quote };
+      const send: OwnerSend = { threadId, clientId, text, expectTo, mentions, replyTo, whisperTo, draftRevision, images, files, quote, notes };
       const result = retry ? finishRetry(send) : firstSend(send);
       const fresh: SentEntry = { threadId, result, answered: false };
       entry = fresh;
@@ -382,10 +387,15 @@ export function createRoutes(s: RouteServices) {
    * as explicit target cats (without either, the host reads the text's @s or the conversation's rule),
    * and optional `replyTo` binding to the source message; returns the id it answered with.
    */
-  async function post({ threadId, clientId, text, expectTo, mentions, replyTo, whisperTo, images, files, quote }: OwnerSend): Promise<string> {
-    const contextAttachments = quote
-      ? [buildQuoteContextAttachment(threadId, quote, s.store.rawMessageContent(threadId, quote.messageId))]
+  async function post({ threadId, clientId, text, expectTo, mentions, replyTo, whisperTo, images, files, quote, notes }: OwnerSend): Promise<string> {
+    const quoteAttachment = quote
+      ? buildQuoteContextAttachment(threadId, quote, s.store.rawMessageContent(threadId, quote.messageId))
       : null;
+    const recipientCatId =
+      mentions?.length === 1 ? mentions[0] : expectTo?.length === 1 ? expectTo[0] : undefined;
+    const noteAttachments = notes ? await resolveWorkNoteAttachments(notes, threadId, recipientCatId) : [];
+    const combinedAttachments = [...(quoteAttachment ? [quoteAttachment] : []), ...noteAttachments];
+    const contextAttachments = combinedAttachments.length ? combinedAttachments : null;
     const multipart = images !== null || files !== null;
     let response: { status: number; body: unknown };
     try {
@@ -422,6 +432,8 @@ export function createRoutes(s: RouteServices) {
       throw new HttpError(409, 'target_unavailable', typeof b.error === 'string' && b.error ? b.error : 'Cat Café cannot reach that cat now');
     if (b.code === 'THREAD_NOT_FOUND') throw new HttpError(404, 'conversation_not_found', 'No such conversation');
     if (b.code === 'THREAD_DELETING') throw new HttpError(409, 'conversation_deleting', 'This conversation is being deleted');
+    if (response.status === 400 && notes)
+      throw new HttpError(400, 'bad_notes', typeof b.error === 'string' && b.error ? b.error : 'Cat Café rejected these notes');
     throw new HttpError(502, 'upstream_error', `Cat Café answered ${response.status}`);
   }
 
@@ -430,8 +442,8 @@ export function createRoutes(s: RouteServices) {
    * time the host received it. One canceled before any cat got it, or removed (deleted or withdrawn), is not
    * published: the host's history does not show it either.
    */
-  async function settled({ threadId, clientId, text, draftRevision, images, files, quote }: OwnerSend, receipt: Receipt): Promise<SendOutcome> {
-    const hasAttachments = images !== null || files !== null;
+  async function settled({ threadId, clientId, text, draftRevision, images, files, quote, notes }: OwnerSend, receipt: Receipt): Promise<SendOutcome> {
+    const hasAttachments = images !== null || files !== null || notes !== null;
     const echoedQuote = quote ? { text: quote.text, sourceMessageId: quote.messageId } : null;
     if (receipt.status === 'accepted' || receipt.status === 'delivered') {
       s.sync.ownerSent(threadId, receipt.id, clientId, text, receipt.at, hasAttachments, echoedQuote);
@@ -930,9 +942,20 @@ export function createRoutes(s: RouteServices) {
       throw new HttpError(405, 'method_not_allowed', 'Method not allowed');
     }
     if (method === 'GET' && path === '/v1/works') return works.listWorks(url, res);
+    const workAnnMatch = path.match(/^\/v1\/works\/([^/]+)\/annotations\/([^/]+)(\/replies)?$/);
+    if (workAnnMatch) {
+      const ref = decodeSegment(workAnnMatch[1]!);
+      const annotationId = decodeSegment(workAnnMatch[2]!);
+      if (workAnnMatch[3]) {
+        if (method === 'POST') return works.replyAnnotation(ref, annotationId, device, req, res);
+        throw new HttpError(405, 'method_not_allowed', 'Method not allowed');
+      }
+      if (method === 'PATCH') return works.setAnnotationState(ref, annotationId, device, req, res);
+      throw new HttpError(405, 'method_not_allowed', 'Method not allowed');
+    }
     const workMatch = path.match(/^\/v1\/works\/([^/]+)(\/(content|annotations))?$/);
     if (workMatch) {
-      const ref = decodeURIComponent(workMatch[1]!);
+      const ref = decodeSegment(workMatch[1]!);
       const sub = workMatch[3];
       if (method === 'GET' && !sub) return works.workDetail(ref, url, res);
       if (method === 'GET' && sub === 'content') return works.workContent(ref, url, req, res);

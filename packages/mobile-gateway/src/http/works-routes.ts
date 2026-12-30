@@ -1,24 +1,21 @@
-import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isMediaPath, mediaSrc, WORK_REF, workMediaKindOf } from '../model/images.js';
 import { avatarUrl } from '../model/present.js';
-import type { CatRef, WorkAnnotation, WorkDetail, WorkMediaKind, WorksFilter, WorkSummary } from '../model/protocol.js';
+import type { CatRef, WorkDetail, WorkMediaKind, WorksFilter, WorkSummary } from '../model/protocol.js';
 import type { DeviceRecord } from '../pairing/devices.js';
 import type { GatewayStore } from '../state/store.js';
 import { query, UpstreamError } from '../upstream/http.js';
-import { HttpError, readJson, sendJson, str, upstreamFailure } from './io.js';
+import { HttpError, sendJson, upstreamFailure } from './io.js';
 import type { RouteServices } from './routes.js';
 
 import { catalogueItem, catalogueHeaders, ENTRY_REF, readCatalogueEntry, readCatalogueText, threadCatalogue } from './catalogue-works.js';
+import { createWorkAnnotationRoutes } from './work-annotations-routes.js';
 
 const WORKS_FILTERS: ReadonlySet<string> = new Set(['recent', 'placed', 'html', 'image', 'video', 'document']);
 const ALLOWED_RANGE = /^bytes=\d*-\d*(?:,\s*\d*-\d*)*$/;
 const MAX_REVISION = 1_000_000;
 const MAX_SEARCH_PAGES = 5;
 const MAX_KNOWN_WORKS = 500;
-const MAX_QUOTE_LEN = 1000;
-const MAX_CONTEXT_LEN = 64;
-const MAX_ANNOTATION_BODY = 4000;
 const GONE_STATUS = new Set([403, 404, 410]);
 
 export interface UpstreamWorkArtifact {
@@ -128,32 +125,6 @@ interface UpstreamCoverView {
   readonly image?: { readonly url?: string };
 }
 
-interface UpstreamReviewAnnotation {
-  readonly id?: string;
-  readonly operationId?: string;
-  readonly body?: string;
-  readonly state?: string;
-  readonly createdAt?: string | number;
-  readonly author?: { readonly kind?: string; readonly actorId?: string };
-  readonly anchor?: {
-    readonly kind?: string;
-    readonly quote?: string;
-    readonly prefix?: string;
-    readonly suffix?: string;
-    readonly ownerRevision?: number;
-  };
-}
-
-interface UpstreamContentReview {
-  readonly reviewId?: string;
-  readonly revision?: number;
-  readonly annotations?: readonly UpstreamReviewAnnotation[];
-}
-
-interface UpstreamContentReviewView {
-  readonly review?: UpstreamContentReview;
-}
-
 interface KnownWorkHint {
   readonly threadId?: string;
   readonly kind?: WorkMediaKind;
@@ -194,19 +165,6 @@ function parseRevision(raw: string | number | null | undefined, required: boolea
 function parseKindParam(raw: string | null | undefined): WorkMediaKind | undefined {
   if (raw === 'html' || raw === 'image' || raw === 'video' || raw === 'document') return raw;
   return undefined;
-}
-
-function collapseText(value: string): string {
-  return value.replace(/\s+/g, ' ').trim();
-}
-
-function parseEpochMs(raw: string | number | undefined): number {
-  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
-  if (typeof raw === 'string') {
-    const parsed = Date.parse(raw);
-    if (Number.isFinite(parsed)) return parsed;
-  }
-  return 0;
 }
 
 function isAllowedWorkMime(contentType: string | undefined): string | null {
@@ -341,67 +299,10 @@ export async function projectWorkArtifacts(
   return list.map((entry) => entry.summary).sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
-function mapAnnotations(
-  store: GatewayStore,
-  raw: readonly UpstreamReviewAnnotation[] | undefined,
-): WorkAnnotation[] {
-  if (!Array.isArray(raw)) return [];
-  const out: WorkAnnotation[] = [];
-  for (const item of raw) {
-    const id = typeof item.id === 'string' && item.id ? item.id : undefined;
-    const body = typeof item.body === 'string' ? item.body : '';
-    if (!id || !body) continue;
-    const quote = typeof item.anchor?.quote === 'string' ? item.anchor.quote : '';
-    const prefix = typeof item.anchor?.prefix === 'string' && item.anchor.prefix ? item.anchor.prefix : undefined;
-    const suffix = typeof item.anchor?.suffix === 'string' && item.anchor.suffix ? item.anchor.suffix : undefined;
-    const ownerRevision = Number.isSafeInteger(item.anchor?.ownerRevision) ? (item.anchor!.ownerRevision as number) : 1;
-    const authorKind: 'human' | 'cat' = item.author?.kind === 'cat' ? 'cat' : 'human';
-    const actorId = item.author?.actorId ?? '';
-    const authorName = authorKind === 'cat' ? (store.cats.get(actorId)?.name ?? (actorId || '猫猫')) : '我';
-    out.push({
-      id,
-      index: out.length + 1,
-      body,
-      quote,
-      ...(prefix ? { prefix } : {}),
-      ...(suffix ? { suffix } : {}),
-      ownerRevision,
-      authorName,
-      authorKind,
-      createdAt: parseEpochMs(item.createdAt),
-      resolved: item.state === 'resolved',
-    });
-  }
-  return out;
-}
-
 function matchesWorkQuery(work: WorkSummary, needle: string): boolean {
   const kindLabel = { html: '页面', video: '视频', image: '图片', document: '文档', source: '代码与 PR' }[work.kind];
   const hay = `${work.title}\n${work.threadTitle}\n${work.cat?.name ?? ''}\n${kindLabel}`.toLowerCase();
   return hay.includes(needle);
-}
-
-function matchesSubmittedAnnotation(
-  persisted: UpstreamReviewAnnotation,
-  expected: {
-    readonly isHtml: boolean;
-    readonly revision: number;
-    readonly body: string;
-    readonly quote: string;
-    readonly prefix: string;
-    readonly suffix: string;
-  },
-): boolean {
-  const persistedBody = typeof persisted.body === 'string' ? persisted.body.trim() : '';
-  if (persistedBody !== expected.body) return false;
-  const persistedQuote = typeof persisted.anchor?.quote === 'string' ? collapseText(persisted.anchor.quote) : '';
-  if (persistedQuote !== expected.quote) return false;
-  if (!expected.isHtml) return true;
-  const persistedRev = persisted.anchor?.ownerRevision;
-  if (persistedRev !== undefined && persistedRev !== expected.revision) return false;
-  const persistedPrefix = typeof persisted.anchor?.prefix === 'string' ? collapseText(persisted.anchor.prefix) : '';
-  const persistedSuffix = typeof persisted.anchor?.suffix === 'string' ? collapseText(persisted.anchor.suffix) : '';
-  return persistedPrefix === expected.prefix && persistedSuffix === expected.suffix;
 }
 
 export function createWorksRoutes(
@@ -870,304 +771,16 @@ export function createWorksRoutes(
     }
   }
 
-  /**
-   * `GET /v1/works/:contentRef/annotations?revision=&threadId=&kind=`: strictly read-only.
-   * Opening a work never creates a review ledger on the host.
-   */
-  async function getAnnotations(rawRef: string, url: URL, res: ServerResponse): Promise<void> {
-    const contentRef = parseContentRef(rawRef);
-    const revision = parseRevision(url.searchParams.get('revision'), true);
-    let threadId = url.searchParams.get('threadId')?.trim() || null;
-    let kindParam = parseKindParam(url.searchParams.get('kind')?.trim());
-    if (threadId || kindParam) {
-      rememberWork(contentRef, { ...(threadId ? { threadId } : {}), ...(kindParam ? { kind: kindParam } : {}) });
-    }
-    if (!threadId || !kindParam) {
-      try {
-        const origin = await resolveWorkOrigin(contentRef, revision);
-        if (!threadId) threadId = origin.threadId;
-        if (!kindParam) kindParam = origin.kind;
-      } catch (error) {
-        if (error instanceof UpstreamError && GONE_STATUS.has(error.status)) {
-          throw new HttpError(404, 'work_not_found', 'No such work');
-        }
-        throw upstreamFailure(error);
-      }
-    }
+  const annotations = createWorkAnnotationRoutes(s, {
+    requireNotRevoked: deps.requireNotRevoked,
+    parseContentRef,
+    parseRevision,
+    parseKindParam,
+    rememberWork,
+    resolveWorkOrigin,
+  });
 
-    try {
-      if (kindParam === 'html' && threadId) {
-        const answer = await s.upstream.json<{ view?: UpstreamContentReviewView | null; author?: { catId?: string } | null }>(
-          'POST',
-          '/api/content-reviews/html-work',
-          { contentRef, ownerRevision: revision, threadId },
-        );
-        const review = answer.view?.review;
-        sendJson(res, 200, {
-          reviewId: review?.reviewId ?? null,
-          revision: review?.revision ?? null,
-          authorCatId: answer.author?.catId ?? null,
-          annotations: mapAnnotations(s.store, review?.annotations),
-        });
-        return;
-      }
-      const resolved = await s.upstream.json<{ contexts?: ReadonlyArray<{ reviewId?: string }> }>(
-        'POST',
-        '/api/content-reviews/resolve',
-        { contentRef, ownerRevision: revision },
-      );
-      const firstId = resolved.contexts?.find((c) => typeof c.reviewId === 'string' && c.reviewId)?.reviewId;
-      if (!firstId) {
-        sendJson(res, 200, { reviewId: null, revision: null, authorCatId: null, annotations: [] });
-        return;
-      }
-      const view = await s.upstream.json<UpstreamContentReviewView>('GET', `/api/content-reviews/${encodeURIComponent(firstId)}`);
-      sendJson(res, 200, {
-        reviewId: view.review?.reviewId ?? firstId,
-        revision: view.review?.revision ?? null,
-        authorCatId: null,
-        annotations: mapAnnotations(s.store, view.review?.annotations),
-      });
-    } catch (error) {
-      if (error instanceof UpstreamError && GONE_STATUS.has(error.status)) {
-        throw new HttpError(404, 'work_not_found', 'No such work');
-      }
-      throw upstreamFailure(error);
-    }
-  }
-
-  /**
-   * Checks whether `operationId` already landed on `review` (either by finding the persisted annotation
-   * or inspecting the host's operation receipt). Recognizes identical retries as idempotent replays and
-   * rejects reused `operationId`s whose payload changed.
-   */
-  async function inspectExistingOperation(
-    review: UpstreamContentReview | undefined,
-    reviewId: string,
-    operationId: string,
-    expected: {
-      readonly isHtml: boolean;
-      readonly revision: number;
-      readonly body: string;
-      readonly quote: string;
-      readonly prefix: string;
-      readonly suffix: string;
-    },
-  ): Promise<
-    | { readonly kind: 'none' }
-    | { readonly kind: 'reused' }
-    | {
-        readonly kind: 'replayed';
-        readonly reviewId: string;
-        readonly revision: number;
-        readonly annotation: WorkAnnotation;
-        readonly annotations: WorkAnnotation[];
-      }
-  > {
-    const rawAnnotations = review?.annotations ?? [];
-    const idx = rawAnnotations.findIndex((ann) => ann.operationId === operationId);
-    if (idx >= 0) {
-      const persisted = rawAnnotations[idx]!;
-      if (!matchesSubmittedAnnotation(persisted, expected)) {
-        return { kind: 'reused' };
-      }
-      const mapped = mapAnnotations(s.store, rawAnnotations);
-      const matched = mapped.find((a) => a.id === persisted.id) ?? mapped[idx] ?? mapped[mapped.length - 1]!;
-      return {
-        kind: 'replayed',
-        reviewId: review?.reviewId ?? reviewId,
-        revision: review?.revision ?? 1,
-        annotation: matched,
-        annotations: mapped,
-      };
-    }
-
-    // No annotation carries this operationId; check if the host already recorded a receipt for another action.
-    try {
-      const receiptAnswer = await s.upstream.json<{ receipt?: unknown }>(
-        'GET',
-        `/api/content-reviews/${encodeURIComponent(reviewId)}/operations/${encodeURIComponent(operationId)}`,
-      );
-      if (receiptAnswer?.receipt && typeof receiptAnswer.receipt === 'object') {
-        return { kind: 'reused' };
-      }
-    } catch {
-      // Optional receipt endpoint unavailable on older hosts; proceed with normal POST.
-    }
-    return { kind: 'none' };
-  }
-
-  /**
-   * `POST /v1/works/:contentRef/annotations`: saves an inline selection annotation onto the host's
-   * `/api/content-reviews` ledger (preparing on first write only; recovering identical retries after lost
-   * responses; rejecting modified payloads that reuse an old `operationId`; retrying once on genuine
-   * `revision_conflict`).
-   */
-  async function createAnnotation(rawRef: string, device: DeviceRecord, req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const contentRef = parseContentRef(rawRef);
-    const body = await readJson(req);
-    const revision = parseRevision(body.revision as number | string | undefined, true);
-    const noteBody = str(body.body, MAX_ANNOTATION_BODY)?.trim();
-    if (!noteBody) throw new HttpError(400, 'bad_request', 'body must be 1 to 4000 non-blank characters');
-    const rawQuote = typeof body.quote === 'string' ? collapseText(body.quote) : '';
-    if (!rawQuote || rawQuote.length > MAX_QUOTE_LEN) {
-      throw new HttpError(400, 'bad_request', `quote must be 1 to ${MAX_QUOTE_LEN} characters after whitespace collapse`);
-    }
-    const prefix = typeof body.prefix === 'string' ? collapseText(body.prefix).slice(-MAX_CONTEXT_LEN) : '';
-    const suffix = typeof body.suffix === 'string' ? collapseText(body.suffix).slice(0, MAX_CONTEXT_LEN) : '';
-    const operationId = str(body.operationId, 128) ?? randomUUID();
-    let threadId = str(body.threadId, 128) ?? null;
-    let kind: WorkMediaKind | undefined = parseKindParam(typeof body.kind === 'string' ? body.kind : undefined);
-
-    if (threadId || kind) {
-      rememberWork(contentRef, { ...(threadId ? { threadId } : {}), ...(kind ? { kind } : {}) });
-    }
-
-    deps.requireNotRevoked(device);
-
-    if (!threadId || !kind) {
-      try {
-        const origin = await resolveWorkOrigin(contentRef, revision);
-        if (!threadId) threadId = origin.threadId;
-        if (!kind) kind = origin.kind;
-      } catch (error) {
-        if (error instanceof UpstreamError && GONE_STATUS.has(error.status)) {
-          throw new HttpError(404, 'work_not_found', 'No such work');
-        }
-        throw upstreamFailure(error);
-      }
-    }
-
-    const isHtml = kind === 'html' && Boolean(threadId);
-    const expected = { isHtml, revision, body: noteBody, quote: rawQuote, prefix, suffix };
-    deps.requireNotRevoked(device);
-
-    const loadOrPrepare = async (): Promise<{ reviewId: string; reviewRevision: number; review?: UpstreamContentReview }> => {
-      if (isHtml && threadId) {
-        const current = await s.upstream.json<{ view?: UpstreamContentReviewView | null }>(
-          'POST',
-          '/api/content-reviews/html-work',
-          { contentRef, ownerRevision: revision, threadId },
-        );
-        if (current.view?.review?.reviewId && current.view.review.revision) {
-          return {
-            reviewId: current.view.review.reviewId,
-            reviewRevision: current.view.review.revision,
-            review: current.view.review,
-          };
-        }
-        const prepared = await s.upstream.json<UpstreamContentReviewView>('POST', '/api/content-reviews/prepare', {
-          htmlWork: { contentRef, ownerRevision: revision, threadId },
-          operationId: `prepare-${operationId}`,
-        });
-        if (!prepared.review?.reviewId || !prepared.review.revision) {
-          throw new HttpError(502, 'upstream_error', 'Cat Café prepared a review without an id');
-        }
-        return {
-          reviewId: prepared.review.reviewId,
-          reviewRevision: prepared.review.revision,
-          review: prepared.review,
-        };
-      }
-      const prepared = await s.upstream.json<UpstreamContentReviewView>('POST', '/api/content-reviews/prepare', {
-        publication: { contentRef, ownerRevision: revision },
-        operationId: `prepare-${operationId}`,
-      });
-      if (!prepared.review?.reviewId || !prepared.review.revision) {
-        throw new HttpError(502, 'upstream_error', 'Cat Café prepared a review without an id');
-      }
-      return {
-        reviewId: prepared.review.reviewId,
-        reviewRevision: prepared.review.revision,
-        review: prepared.review,
-      };
-    };
-
-    try {
-      let ledger = await loadOrPrepare();
-      const precheck = await inspectExistingOperation(ledger.review, ledger.reviewId, operationId, expected);
-      if (precheck.kind === 'replayed') {
-        sendJson(res, 200, {
-          reviewId: precheck.reviewId,
-          revision: precheck.revision,
-          annotation: precheck.annotation,
-          annotations: precheck.annotations,
-          replayed: true,
-        });
-        return;
-      }
-      if (precheck.kind === 'reused') {
-        throw new HttpError(409, 'operation_reused', 'This annotation operation id was already used with different content');
-      }
-
-      const target = isHtml && threadId
-        ? { kind: 'rendered_text_quote', ownerRevision: revision, threadId, quote: rawQuote, prefix, suffix }
-        : { kind: 'text_quote', quote: rawQuote };
-
-      for (let attempt = 0; attempt < 2; attempt++) {
-        deps.requireNotRevoked(device);
-        const answer = await s.upstream.send(
-          'POST',
-          `/api/content-reviews/${encodeURIComponent(ledger.reviewId)}/annotations`,
-          { expectedRevision: ledger.reviewRevision, operationId, body: noteBody, target },
-        );
-        if (answer.status >= 200 && answer.status < 300) {
-          const payload = answer.body as (UpstreamContentReviewView & { replayed?: boolean }) | null;
-          const review = payload?.review;
-          const annotations = mapAnnotations(s.store, review?.annotations);
-          const created =
-            annotations.find((_, idx) => review?.annotations?.[idx]?.operationId === operationId) ??
-            annotations[annotations.length - 1] ??
-            null;
-          sendJson(res, payload?.replayed ? 200 : 201, {
-            reviewId: review?.reviewId ?? ledger.reviewId,
-            revision: review?.revision ?? ledger.reviewRevision + 1,
-            annotation: created,
-            annotations,
-            ...(payload?.replayed ? { replayed: true } : {}),
-          });
-          return;
-        }
-        if (answer.status === 409) {
-          const errCode = extractUpstreamErrorCode(answer.body);
-          const fresh = await s.upstream.json<UpstreamContentReviewView>(
-            'GET',
-            `/api/content-reviews/${encodeURIComponent(ledger.reviewId)}`,
-          );
-          const recheck = await inspectExistingOperation(fresh.review, ledger.reviewId, operationId, expected);
-          if (recheck.kind === 'replayed') {
-            sendJson(res, 200, {
-              reviewId: recheck.reviewId,
-              revision: recheck.revision,
-              annotation: recheck.annotation,
-              annotations: recheck.annotations,
-              replayed: true,
-            });
-            return;
-          }
-          if (recheck.kind === 'reused' || errCode === 'operation_reused') {
-            throw new HttpError(409, 'operation_reused', 'This annotation operation id was already used with different content');
-          }
-          if (attempt === 0 && (errCode === 'revision_conflict' || !errCode) && fresh.review?.reviewId && fresh.review.revision) {
-            ledger = { reviewId: fresh.review.reviewId, reviewRevision: fresh.review.revision, review: fresh.review };
-            continue;
-          }
-          throw new HttpError(409, 'annotation_conflict', 'Annotations changed elsewhere; try again');
-        }
-        if (GONE_STATUS.has(answer.status)) throw new HttpError(404, 'work_not_found', 'No such work');
-        if (answer.status === 400) throw new HttpError(400, 'bad_request', 'Invalid annotation payload');
-        throw new HttpError(502, 'upstream_error', `Cat Café answered ${answer.status}`);
-      }
-    } catch (error) {
-      if (error instanceof HttpError) throw error;
-      if (error instanceof UpstreamError && GONE_STATUS.has(error.status)) {
-        throw new HttpError(404, 'work_not_found', 'No such work');
-      }
-      throw upstreamFailure(error);
-    }
-  }
-
-  return { listWorks, workDetail, workContent, getAnnotations, createAnnotation };
+  return { listWorks, workDetail, workContent, ...annotations };
 }
 
 export async function readHtmlBody(s: RouteServices, contentRef: string, revision: number, threadId: string) {

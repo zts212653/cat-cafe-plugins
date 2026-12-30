@@ -333,6 +333,60 @@ export interface WorkDetail {
   readonly updatedAt: number | null;
 }
 
+export type WorkPictureTag = 'img' | 'svg' | 'canvas' | 'video';
+
+export type WorkPictureRegion =
+  | {
+      readonly kind: 'image-region';
+      readonly x: number;
+      readonly y: number;
+      readonly width: number;
+      readonly height: number;
+      readonly ink?: readonly (readonly (readonly [number, number])[])[];
+    }
+  | {
+      readonly kind: 'image-point';
+      readonly x: number;
+      readonly y: number;
+    };
+
+export interface WorkAnnotationPicture {
+  readonly name: string;
+  readonly index: number;
+  readonly tag: WorkPictureTag;
+  readonly fingerprint?: string;
+  readonly snapshotId: string;
+  readonly snapshotSrc: string;
+  readonly width: number;
+  readonly height: number;
+  readonly region?: WorkPictureRegion;
+}
+
+export interface WorkAnnotationDispatch {
+  readonly state: 'sending' | 'sent' | 'failed';
+  readonly catId: string;
+  readonly threadId: string;
+  readonly messageId?: string;
+  readonly at: number;
+}
+
+export interface WorkAnnotationReply {
+  readonly id: string;
+  readonly body: string;
+  readonly authorName: string;
+  readonly authorKind: 'human' | 'cat';
+  readonly authorCatId?: string;
+  readonly createdAt: number;
+  readonly updatedAt?: number;
+  readonly dispatch?: WorkAnnotationDispatch;
+}
+
+/** Default cat and conversation for notes on a work version (host `html-work` `author`). */
+export interface WorkAnnotationAuthor {
+  readonly cat: CatRef;
+  readonly thread: { readonly id: string; readonly title: string | null } | null;
+}
+
 export interface WorkAnnotation {
   readonly id: string;
   readonly index: number;
@@ -343,8 +397,36 @@ export interface WorkAnnotation {
   readonly ownerRevision: number;
   readonly authorName: string;
   readonly authorKind: 'human' | 'cat';
+  readonly authorCatId?: string;
   readonly createdAt: number;
   readonly resolved: boolean;
+  readonly picture?: WorkAnnotationPicture;
+  readonly replies?: readonly WorkAnnotationReply[];
+  readonly dispatch?: WorkAnnotationDispatch;
+}
+
+export interface MessageNotePicture {
+  readonly name: string;
+  readonly index: number;
+  readonly snapshotId: string;
+  readonly snapshotSrc?: string;
+  readonly width: number;
+  readonly height: number;
+  readonly region?: WorkPictureRegion;
+}
+
+/** A work annotation (or reply) carried on a chat message (`work_annotation` contextAttachment). */
+export interface MessageNote {
+  readonly reviewId: string;
+  readonly annotationId: string;
+  readonly annotationNumber?: number;
+  readonly replyId?: string;
+  readonly contentRef: string;
+  readonly ownerRevision?: number;
+  readonly title: string;
+  readonly quote: string;
+  readonly comment?: string;
+  readonly picture?: MessageNotePicture;
 }
 
 /** The task's own state, as the desktop shows it; whether it waits on the owner is `needsMe`. */
@@ -423,6 +505,10 @@ export interface Message {
   readonly text: string;
   readonly at: number;
   readonly quote: { readonly text: string; readonly sourceMessageId: string } | null;
+  /** Work annotations carried by this message (text or picture spots, in order); omitted when none. */
+  readonly notes?: readonly MessageNote[];
+  /** True when the owner sent only notes with no extra chat text; `text` keeps a plain fallback for older apps. */
+  readonly notesOnly?: true;
   readonly blocks: readonly MessageBlock[];
   /** Earlier parts of a cat reply (the web's 收进执行记录 split); empty for everything else. */
   readonly earlier: ReadonlyArray<{ readonly text: string }>;
