@@ -1,100 +1,178 @@
 // You pick one of them up and carry him somewhere else (the owner 12-28: 「你这只大胖猫挡在了我的……那信箱的那个地方，我还挪不走」「我长按你们，就等于像提着你们的后脖颈把你们提起来，
-// 或者是拖着你的大屁股把你抱起来，这样子让我把你给拖走」). Taken by the upper half of him he hangs by his scruff, by the lower half he sits on your hand:
-// one drawing each, which swings as a whole. Let go, he falls onto the board under him or the floor. Where he was in your way nobody
-// sits for a while. The room keeps time and your hand; 小导演 is carried the same way, and falls by himself (brain.mjs).
-import { clamp } from './cat.mjs';
-import { HELD } from './held-table.mjs';
+// 或者是拖着你的大屁股把你抱起来，这样子让我把你给拖走」). Drawing and swing live in @clowder-ai/living-cat's createHold (shared with
+// the browser living room). Let go, he falls onto the board under him or the floor. Where he was in your way nobody sits for a while.
+// The room keeps time and your hand; 小导演 is carried the same way, and falls by himself (brain.mjs) using the last frame of held-up.
+import { HELD_CLIPS, clamp, createHold, drawCatFrame, frameBottomRel, holdKey } from '@clowder-ai/living-cat';
 
 export const LONG = 280; // a press that lasts so long lifts him; one that moves, at once
-const AWAY = 600000, // so long nobody goes back to where he was in your way
-  SWING = { scruff: 0.24, hug: 0.2 };
+const AWAY = 600000; // so long nobody goes back to where he was in your way
+const DEFAULT_REFX = 240;
+const DEFAULT_GROUND = 404;
 
-/** art(): the sheet with the eight drawings */
-export function createHeld(R, art) {
+function frameRect(W, frameIndex, x, y, k, facing) {
+  const f = W?.frames?.[frameIndex];
+  if (!f) return { x: x - 30, y: y - 30, w: 60, h: 60 };
+  const [, , w, h, ox, oy] = f;
+  const s = W.scale;
+  const refx = W.refx ?? DEFAULT_REFX;
+  const ground = W.ground ?? DEFAULT_GROUND;
+  const rw = (w / s) * k;
+  const rh = (h / s) * k;
+  const rx = facing > 0 ? x + (ox - refx) * k : x - (ox + w / s - refx) * k;
+  const ry = y + (oy - ground) * k;
+  return { x: rx, y: ry, w: rw, h: rh };
+}
+
+function resolveFallbackFrame(c, W, preFrame) {
+  const candidate = preFrame ?? c.frame;
+  if (candidate != null && W.frames?.[candidate] && (!W.sheets || W.sheets.hasFrame(candidate))) {
+    return candidate;
+  }
+  return W.clips?.['hub-SS']?.frames?.[0] ?? W.clips?.['hub-ST']?.frames?.[0] ?? 0;
+}
+
+function releasePins(list) {
+  if (!list) return;
+  for (const unpin of list) unpin?.();
+}
+
+export function createHeld(R) {
   let now = null,
-    last = null; // as 小导演 left your hand: so he falls, till his own drawing lands
+    last = null; // as 小导演 left your hand: so he falls using held-up's last frame, till his own drawing lands
   const away = [];
-  function pose({ c, how } = now) {
-    const
-      t = HELD[c.id][how],
-      h = t.tall * c.tall;
-    return { t, s: h / t.tile[3], w: (h * t.tile[2]) / t.tile[3], h };
+
+  function releaseLastFallPin() {
+    if (last?.fallUnpin) {
+      last.fallUnpin();
+      last.fallUnpin = null;
+    }
   }
-  function paint(g, i, { t, s, w, h }, x, y, a, facing) {
-    g.save();
-    g.translate(x, y);
-    g.rotate(a);
-    g.scale(facing, 1);
-    g.drawImage(i, ...t.tile, -t.grip[0] * s, -t.grip[1] * s, w, h);
-    g.restore();
+
+  function fallFrameOf(entry) {
+    const up = entry.W.clips?.['held-up']?.frames;
+    const candidate = up?.length ? up[up.length - 1] : null;
+    if (candidate != null && (!entry.W.sheets || entry.W.sheets.hasFrame(candidate))) return candidate;
+    return entry.fallbackFrame;
   }
+
   const held = {
     get cat() {
       return now?.c ?? null;
     },
-    /** x, y: your hand; r: him as he was drawn, under it */
-    lift(c, x, y) {
-      const r = c.rect();
-      now = { c, how: y < r.y + 0.52 * r.h ? 'scruff' : 'hug', x, y, a: 0, v: 0, facing: c.facing, was: { x0: r.x, x1: r.x + r.w, on: c.on || null } };
+    /** start loading held-up as soon as your hand touches him (long press gives 280 ms head start) */
+    prepare(c) {
+      const W = c?.W;
+      if (!W?.sheets) return;
+      if (W.clips?.['held-up']) void W.sheets.needClip('held-up');
+      if (W.clips?.['held-hug']) void W.sheets.needClip('held-hug');
+    },
+    /** x, y: your hand; pre: him as he was drawn just before lift (before director's offFeet resets his pose) */
+    lift(c, x, y, pre = null) {
+      releaseLastFallPin();
+      const r = pre?.rect ?? c.rect();
+      const W = c.W;
+      const k = c.tall / W.standH;
+      const cx = pre?.x ?? c.x;
+      const cy = pre?.y ?? c.y;
+      const fallbackFrame = resolveFallbackFrame(c, W, pre?.frame);
+      const how = y < r.y + 0.52 * r.h ? 'scruff' : 'hug';
+      const unpins = [];
+      if (W.sheets) {
+        for (const name of HELD_CLIPS) {
+          if (!W.clips?.[name]) continue;
+          void W.sheets.needClip(name);
+          unpins.push(W.sheets.pinClip(name));
+        }
+      }
+      const fallbackClip = !c.guest && c.clip ? c.clip : null;
+      const fallbackUnpin = fallbackClip && W.sheets?.pinClip ? W.sheets.pinClip(fallbackClip) : null;
+      const hold = createHold(W, { how, tall: c.tall, still: R.still, feet: cy, floor: R.B });
+      now = {
+        c,
+        W,
+        k,
+        hold,
+        x,
+        y,
+        facing: c.facing,
+        fallbackFrame,
+        fallbackDx: cx - x,
+        fallbackDy: cy - y,
+        unpins,
+        fallbackUnpin,
+        was: { x0: r.x, x1: r.x + r.w, on: c.on || null },
+      };
       c.held = held;
     },
     move(x, y) {
       if (now) Object.assign(now, { x: clamp(x, 0, R.W), y: clamp(y, 0, R.H) });
     },
     step(dt) {
-      if (!now) return;
-      const { how } = now,
-        len = 0.9 * now.c.tall,
-        most = SWING[how],
-        d = (now.x - (now.x0 ?? now.x)) / len;
-      now.x0 = now.x;
-      if (R.still) return;
-      now.a += how === 'scruff' ? d : -0.4 * d;
-      const s = dt / 1000;
-      now.v += ((-2600 / Math.max(60, len)) * Math.sin(now.a) - (how === 'scruff' ? 2.2 : 7) * now.v) * s;
-      now.a += now.v * s;
-      if (Math.abs(now.a) > most) {
-        now.a = Math.sign(now.a) * most;
-        now.v *= -0.2;
+      if (!now) {
+        if (last?.fallUnpin && !R.guests[0]?.falling) releaseLastFallPin();
+        return;
       }
+      if (now.fallbackUnpin && now.hold.ready) {
+        now.fallbackUnpin();
+        now.fallbackUnpin = null;
+      }
+      now.hold.step(dt, now.x);
     },
     /** where he is drawn, upright */
     get rect() {
-      const { t, s, w, h } = pose(),
-        u = now.facing > 0 ? t.grip[0] * s : w - t.grip[0] * s;
-      return { x: now.x - u, y: now.y - t.grip[1] * s, w, h };
+      if (now.hold.ready) {
+        return frameRect(now.W, now.hold.frame, now.x, now.hold.handY(now.y), now.k, now.facing);
+      }
+      return frameRect(now.W, now.fallbackFrame, now.x + now.fallbackDx, now.y + now.fallbackDy, now.k, now.facing);
     },
     /** the x of his head */
     get head() {
-      const r = held.rect,
-        u = HELD[now.c.id][now.how].head;
-      return r.x + r.w * (now.facing > 0 ? u : 1 - u);
+      if (now.hold.ready && now.W.held) {
+        return now.x + now.facing * now.W.held.head * now.k;
+      }
+      const r = held.rect;
+      return r.x + r.w / 2;
     },
     draw(g) {
       if (!now) return;
-      const i = art();
-      if (!i) return;
-      paint(g, i, pose(), now.x, now.y, now.a, now.facing);
+      if (now.hold.draw(g, now.x, now.y, now.facing)) return;
+      // Sheet still decoding: keep showing his pre-lift pose rotated under your hand so he never blinks out.
+      g.save();
+      g.translate(now.x, now.y);
+      g.rotate(now.hold.angle);
+      drawCatFrame(g, now.W, now.fallbackFrame, {
+        x: now.fallbackDx,
+        y: now.fallbackDy,
+        k: now.k,
+        facing: now.facing,
+      });
+      g.restore();
     },
     /** 小导演 on his way down, his feet there */
     fallRect({ x, y }) {
-      const { t, s, w, h } = pose(last),
-        u = last.facing > 0 ? t.grip[0] * s : w - t.grip[0] * s;
-      return { x: x - u, y: y - h, w, h };
+      if (!last) return { x: x - 30, y: y - 60, w: 60, h: 60 };
+      const frame = fallFrameOf(last);
+      const botRel = frameBottomRel(last.W, frame, last.k);
+      return frameRect(last.W, frame, x, y - botRel, last.k, last.facing);
     },
     fall(g, { x, y }) {
-      const i = art(),
-        p = i && last && pose(last);
-      if (p) paint(g, i, p, x, y - p.h + p.t.grip[1] * p.s, 0, last.facing);
+      if (!last) return;
+      const frame = fallFrameOf(last);
+      const botRel = frameBottomRel(last.W, frame, last.k);
+      drawCatFrame(g, last.W, frame, { x, y: y - botRel, k: last.k, facing: last.facing });
     },
     /** out of your hand: where his feet are, and whom you had */
     drop() {
       if (!now) return null;
-      const { c, was } = now,
-        r = held.rect,
-        at = { c, x: clamp(now.x, 0, R.W), y: Math.min(r.y + r.h, R.B), was };
+      const { c, was, W, k, facing, fallbackFrame, unpins, fallbackUnpin } = now;
+      const r = held.rect;
+      const at = { c, x: clamp(now.x, 0, R.W), y: Math.min(r.y + r.h, R.B), was };
       c.held = null;
-      last = now;
+      fallbackUnpin?.();
+      // Keep 小导演's held-up sheet pinned through his fall so LRU cannot evict his falling frame mid-air.
+      const fallUnpin = c.guest && W.sheets && W.clips?.['held-up'] ? W.sheets.pinClip('held-up') : null;
+      releasePins(unpins);
+      last = { W, k, facing, fallbackFrame, fallUnpin };
       now = null;
       return at;
     },
@@ -108,7 +186,7 @@ export function createHeld(R, art) {
       while (away.length && away[0].till < R.t) away.shift();
       return away.some(q => (q.on || shelf ? q.on === shelf : x + half > q.x0 && x - half < q.x1));
     },
-    key: () => (now ? [now.c.id, now.how, Math.round(now.x * 2), Math.round(now.y * 2), Math.round(now.a * 200)].join() : ''),
+    key: () => (now ? `${now.c.id},${holdKey(now.hold, now.x, now.y)}` : ''),
   };
   return held;
 }

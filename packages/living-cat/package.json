@@ -1,12 +1,13 @@
 {
   "name": "@clowder-ai/living-cat",
-  "version": "0.2.0",
-  "description": "Shared browser living-cat body engine, per-cat paper frames, handoff choreography, and on-demand clip sheet loader",
+  "version": "0.3.0",
+  "description": "Shared browser living-cat body engine, per-cat paper frames, handoff choreography, scruff-hold physics, and on-demand clip sheet loader",
   "license": "MIT",
   "type": "module",
   "files": [
     "src",
     "scripts/slice-pack.py",
+    "scripts/add-held.py",
     "LICENSE",
     "README.md",
     "README.en.md"
@@ -17,7 +18,8 @@
     "./sheets": "./src/sheets.mjs",
     "./frames": "./src/frames.mjs",
     "./frames.css": "./src/frames.css",
-    "./handoff": "./src/handoff.mjs"
+    "./handoff": "./src/handoff.mjs",
+    "./hold": "./src/hold.mjs"
   },
   "engines": {
     "node": ">=20.0.0"

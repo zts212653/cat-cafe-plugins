@@ -598,22 +598,33 @@ export class Mind {
       S = r.S,
       W = this.ways();
     if (to && c.on === to) return true;
-    const way = to ? W.find(w => w[w.length - 1] === to) : pick(W);
+    const approachX = s => s.x - s.side * (s.w / 2 + 0.62 * c.tall);
+    const reachable = W.filter(w => {
+      if (c.on) return true;
+      const x0 = approachX(w[0]);
+      const p = this.place(x0, r.T + 0.5 * r.lane);
+      return Boolean(p && Math.abs(p.x - x0) <= 0.6 * S);
+    });
+    const way = to ? W.find(w => w[w.length - 1] === to) : pick(reachable.length ? reachable : W);
     if (!way) return this.tireless('tree', 6000);
     const end = way[way.length - 1],
       first = way[0];
     c.aim = end;
-    if (!c.on) {
-      const x0 = first.x - first.side * (first.w / 2 + 0.62 * c.tall);
-      if (!(yield* this.go(x0, r.T + 0.5 * r.lane, { near: 0.6 * S }))) return this.tireless('tree', 6000);
-      yield* c.to('ST');
-      yield* c.face(first.side);
-      yield* this.look();
-    }
-    for (const s of way) {
-      if (!r.shelves.includes(s) || s.hand || s.leaving || r.taken(c).includes(s)) break;
-      yield* this.board(s);
-      if (s !== end) yield* c.hold(rr(120, 700));
+    try {
+      if (!c.on) {
+        const x0 = approachX(first);
+        if (!(yield* this.go(x0, r.T + 0.5 * r.lane, { near: 0.6 * S }))) return this.tireless('tree', 6000);
+        yield* c.to('ST');
+        yield* c.face(first.side);
+        yield* this.look();
+      }
+      for (const s of way) {
+        if (!r.shelves.includes(s) || s.hand || s.leaving || r.taken(c).includes(s)) break;
+        yield* this.board(s);
+        if (s !== end) yield* c.hold(rr(120, 700));
+      }
+    } finally {
+      c.aim = null;
     }
     if (to || !c.on) return !!to && c.on === to;
     yield* c.to('SS');

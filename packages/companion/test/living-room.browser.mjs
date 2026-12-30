@@ -87,7 +87,24 @@ test('the basket: open it, pull things out, put them back; what lies about is ke
     const k = await page.evaluate(() => window.__xxRoom().card()); assert.deepEqual([k.w, k.h], [columns * cell + 12, 2 * cell + 12], 'no bigger than two rows of a Dock');
     assert.ok(k.x + k.w < SCREEN.width - 12, 'and beside the post at the edge, not on it');
     const item = (id, i = order.indexOf(id)) => [k.x + 6 + cell * (i % columns + 0.5), k.y + 6 + cell * (Math.floor(i / columns) + 0.5)];
-    const open = async () => { await page.mouse.move(...at); await page.mouse.down(); await page.mouse.up(); await run(page, 100); assert.equal((await state()).open, true); };
+    const open = async () => {
+      let spot = null;
+      for (let i = 0; i < 20 && !spot; i++) {
+        spot = await page.evaluate(() => {
+          const R = window.__xxRoom(), b = R.basketAt();
+          for (const v of [0.55, 0.25, 0.78])
+            for (const u of [0.5, 0.2, 0.8, 0.35, 0.65]) {
+              const x = b.x + b.width * u, y = b.y + b.height * v;
+              if (R.under(x, y) === R.basket && !R.guests.some(g => g.hit(x, y))) return [x, y];
+            }
+          return null;
+        });
+        if (!spot) await run(page, 1200);
+      }
+      assert.ok(spot, 'some of the basket is free of cats');
+      await page.mouse.move(...spot); await page.mouse.down(); await page.mouse.up(); await run(page, 100);
+      assert.equal((await state()).open, true);
+    };
     const drag = async (from, to) => { await page.mouse.move(...from); await page.mouse.down(); await page.mouse.move((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, { steps: 4 }); await page.mouse.move(...to, { steps: 4 }); await run(page, 50); await page.mouse.up(); await run(page, 1500); };
     await open(); await shot('2-card');
     await drag(item('mat'), [700, 700]); await open(); await drag(item('fish'), [900, 650]); await open(); await drag(item('wand'), [500, 760]);
@@ -305,6 +322,7 @@ test('a cup let go at a board stands on it; what you take out before the first r
 test('a cat on a shelf interrupted while the jump sheet reloads keeps his shelf and never walks in mid-air', async () => {
   const { page, errors } = await openRoom();
   try {
+    await run(page, 4000);
     const res = await page.evaluate(async () => {
       const R = window.__xxRoom();
       const c = R.cats.find(q => q.id === 'xx');
