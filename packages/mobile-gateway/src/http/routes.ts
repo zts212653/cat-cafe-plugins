@@ -23,6 +23,7 @@ import { createThread, findMessage, previewRouting, readMessages, type MessagePa
 import { readThreadInto, takeThreadAnswer } from '../state/thread-reads.js';
 import { createAccountsRoutes } from './accounts-routes.js';
 import { createBackgroundRoutes } from './background-routes.js';
+import { createEmoteRoutes } from './emote-routes.js';
 import { createAvatarRoute, type AvatarResizer } from './avatars.js';
 import { createFaceRoute } from './faces.js';
 import { createHomeHappeningRoutes } from './home-happening-routes.js';
@@ -728,6 +729,7 @@ export function createRoutes(s: RouteServices) {
   const avatar = createAvatarRoute(s);
   const face = createFaceRoute(s);
   const background = createBackgroundRoutes(s);
+  const emotes = createEmoteRoutes(s);
   const home = createHomeRoutes(s, { requireNotRevoked, requireConversation });
   const homeHappening = createHomeHappeningRoutes(s, { requireNotRevoked, requireConversation });
   const homeSettings = createHomeSettingsRoutes(s, { requireNotRevoked, requireConversation });
@@ -844,6 +846,11 @@ export function createRoutes(s: RouteServices) {
     if (method === 'GET' && path === '/v1/media') return serveMedia(s.upstream, url, res);
     if (method === 'GET' && path === '/v1/background') return background.state(res);
     if (method === 'GET' && path === '/v1/background/image') return background.image(url, res);
+    const emote = path.match(/^\/v1\/emotes\/([^/]+)$/);
+    if (emote) {
+      if (method !== 'GET') throw new HttpError(405, 'method_not_allowed', 'Method not allowed');
+      return emotes.image(decodeSegment(emote[1]!), res);
+    }
     if (path === '/v1/ui/shell-copy') {
       if (method !== 'GET') throw new HttpError(405, 'method_not_allowed', 'Method not allowed');
       return todo.shellCopy(req, res);

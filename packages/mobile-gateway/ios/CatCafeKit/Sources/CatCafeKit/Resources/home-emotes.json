@@ -1,0 +1,261 @@
+{
+  "source": "cat-cafe packages/shared/src/types/home-emotes.ts",
+  "emotes": [
+    {
+      "id": "smile",
+      "name": "猫笑",
+      "enName": "Happy Cat"
+    },
+    {
+      "id": "facepalm",
+      "name": "捂脸",
+      "enName": "Facepalm"
+    },
+    {
+      "id": "smirk",
+      "name": "旺猫",
+      "enName": "Smirk"
+    },
+    {
+      "id": "joytears",
+      "name": "破涕为笑",
+      "enName": "Laughing Tears"
+    },
+    {
+      "id": "snicker",
+      "name": "偷笑",
+      "enName": "Snicker"
+    },
+    {
+      "id": "starry",
+      "name": "星星眼",
+      "enName": "Starry Eyed"
+    },
+    {
+      "id": "heart",
+      "name": "比心",
+      "enName": "Heart"
+    },
+    {
+      "id": "confetti",
+      "name": "撒花",
+      "enName": "Celebrate"
+    },
+    {
+      "id": "kiss",
+      "name": "飞吻",
+      "enName": "Blow Kiss"
+    },
+    {
+      "id": "evilgrin",
+      "name": "坏笑",
+      "enName": "Evil Grin"
+    },
+    {
+      "id": "snuggle",
+      "name": "贴贴",
+      "enName": "Snuggle"
+    },
+    {
+      "id": "thumbsup",
+      "name": "点赞",
+      "enName": "Thumbs Up"
+    },
+    {
+      "id": "hug",
+      "name": "拥抱",
+      "enName": "Hug"
+    },
+    {
+      "id": "okhead",
+      "name": "好的",
+      "enName": "On It"
+    },
+    {
+      "id": "clap",
+      "name": "鼓掌",
+      "enName": "Clap"
+    },
+    {
+      "id": "salute",
+      "name": "抱拳",
+      "enName": "Respect"
+    },
+    {
+      "id": "pray",
+      "name": "合十",
+      "enName": "Please"
+    },
+    {
+      "id": "fight",
+      "name": "加油",
+      "enName": "Let's Go"
+    },
+    {
+      "id": "rich",
+      "name": "发财",
+      "enName": "Lucky"
+    },
+    {
+      "id": "bye",
+      "name": "拜拜",
+      "enName": "Bye"
+    },
+    {
+      "id": "melon",
+      "name": "吃瓜",
+      "enName": "Watching"
+    },
+    {
+      "id": "peek",
+      "name": "暗中观察",
+      "enName": "Peeking"
+    },
+    {
+      "id": "cool",
+      "name": "墨镜",
+      "enName": "Cool"
+    },
+    {
+      "id": "shock",
+      "name": "惊呆",
+      "enName": "Shocked"
+    },
+    {
+      "id": "think",
+      "name": "思考",
+      "enName": "Thinking"
+    },
+    {
+      "id": "huh",
+      "name": "问号",
+      "enName": "Confused"
+    },
+    {
+      "id": "eyeroll",
+      "name": "白眼",
+      "enName": "Eye Roll"
+    },
+    {
+      "id": "sweat",
+      "name": "流汗",
+      "enName": "Awkward"
+    },
+    {
+      "id": "oops",
+      "name": "捂嘴",
+      "enName": "Oops"
+    },
+    {
+      "id": "shh",
+      "name": "嘘",
+      "enName": "Shh"
+    },
+    {
+      "id": "picknose",
+      "name": "抠鼻",
+      "enName": "Meh"
+    },
+    {
+      "id": "crack",
+      "name": "裂开",
+      "enName": "Cracked"
+    },
+    {
+      "id": "cry",
+      "name": "大哭",
+      "enName": "Crying"
+    },
+    {
+      "id": "shrug",
+      "name": "摊手",
+      "enName": "Shrug"
+    },
+    {
+      "id": "plead",
+      "name": "委屈",
+      "enName": "Pleading"
+    },
+    {
+      "id": "angry",
+      "name": "生气",
+      "enName": "Angry"
+    },
+    {
+      "id": "frantic",
+      "name": "抓狂",
+      "enName": "Frantic"
+    },
+    {
+      "id": "soul",
+      "name": "石化",
+      "enName": "Soul Left"
+    },
+    {
+      "id": "dizzy",
+      "name": "晕",
+      "enName": "Dizzy"
+    },
+    {
+      "id": "sleepy",
+      "name": "犯困",
+      "enName": "Sleepy"
+    },
+    {
+      "id": "sigh",
+      "name": "叹气",
+      "enName": "Sigh"
+    },
+    {
+      "id": "shy",
+      "name": "害羞",
+      "enName": "Shy"
+    },
+    {
+      "id": "ko",
+      "name": "阵亡",
+      "enName": "Knocked Out"
+    },
+    {
+      "id": "fish",
+      "name": "摸鱼",
+      "enName": "Slacking"
+    },
+    {
+      "id": "code",
+      "name": "敲代码",
+      "enName": "Coding"
+    },
+    {
+      "id": "coffee",
+      "name": "喝咖啡",
+      "enName": "Coffee"
+    },
+    {
+      "id": "iced-coffee",
+      "name": "冰美式",
+      "enName": "Iced Americano",
+      "secret": true
+    },
+    {
+      "id": "idea",
+      "name": "灵感",
+      "enName": "Eureka"
+    },
+    {
+      "id": "bug",
+      "name": "找Bug",
+      "enName": "Bug Hunt"
+    },
+    {
+      "id": "surrender",
+      "name": "投降",
+      "enName": "Surrender"
+    },
+    {
+      "id": "drool",
+      "name": "馋",
+      "enName": "Drooling"
+    }
+  ]
+}

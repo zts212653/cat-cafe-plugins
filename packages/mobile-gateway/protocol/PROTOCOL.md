@@ -739,6 +739,16 @@ desktop's choice. Same paired-device Bearer authentication as `/v1/home`.
   `404 background_not_found`; a file that is not a picture `415 not_an_image`; a small copy that could not be made
   `502 thumbnail_failed`. A web answering 5xx while it restarts is not remembered as offering nothing.
 
+## Household cat emotes
+
+A message's `[捂脸]` is one of the household cat emotes, drawn as a small cat on desktop. The phone knows the codes from
+the table bundled in the App (`ios/CatCafeKit/Sources/CatCafeKit/Resources/home-emotes.json`, synced from the host's
+`packages/shared/src/types/home-emotes.ts`); the pictures stay on the Mac.
+
+- `GET /v1/emotes/<id>`: the picture the Mac's web serves at `/emotes/home-cats/<id>.webp`.
+  `cache-control: private, max-age=86400`. An id the host has no picture for (or a host older than emotes) is
+  `404 emote_not_found`, and the phone keeps the code as words.
+
 ## Dictation through the Mac recognizer
 
 The phone records with its own microphone and dictates through the speech
