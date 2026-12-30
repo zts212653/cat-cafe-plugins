@@ -588,6 +588,7 @@ export function createRoutes(s: RouteServices) {
     }
     sendJson(res, 200, {
       conversation: presenter.conversation(threadId),
+      parent: presenter.parent(threadId),
       children: presenter.childrenSummary(threadId),
       hasMore: page.hasMore,
       messages: page.messages,

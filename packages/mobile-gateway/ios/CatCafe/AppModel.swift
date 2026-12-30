@@ -1015,6 +1015,18 @@ final class AppModel {
         path.append(.conversation(id: id, focusMessageId: focusMessageId))
     }
 
+    /// Up from a sub-thread to the conversation that opened it. When he came down through it, that screen is still under
+    /// this one: he goes back to it as he left it, and up and down again does not pile screens up.
+    func open(parent: ConversationParent) {
+        if let below = path.dropLast().lastIndex(where: { if case .conversation(parent.id, _) = $0 { true } else { false } }) {
+            path.removeSubrange((below + 1)...)
+        } else if selectedTab == .general, home?.generalConversationId == parent.id {
+            path = []
+        } else {
+            open(conversationId: parent.id, title: parent.title)
+        }
+    }
+
     private func knownGroupName(_ id: String) -> String? {
         home?.talking.lazy.compactMap { slot -> String? in
             if case .group(let g) = slot, g.id == id { return g.name }

@@ -96,8 +96,8 @@ struct Badges: View {
     }
 }
 
-/// A list screen body shared by children and groups.
-private struct ConversationListBody: View {
+/// A list screen body shared by sub-threads and groups.
+struct ConversationListBody: View {
     let conversations: [Conversation]
     var onPick: (Conversation) -> Void
 
@@ -166,75 +166,10 @@ struct GroupRowView: View {
     }
 }
 
-private enum ListLoad<T> {
+enum ListLoad<T> {
     case loading
     case loaded(T)
     case failed(String)
-}
-
-// MARK: - Children sheet
-
-/// "子对话": everything opened from this conversation, as a sheet from its screen.
-struct ChildrenSheet: View {
-    @Environment(AppModel.self) private var app
-    @Environment(\.dismiss) private var dismiss
-    let parentId: String
-    let summary: ChildrenSummary?
-    var onPick: (Conversation) -> Void
-    @State private var load: ListLoad<ConversationList> = .loading
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                switch load {
-                case .loading:
-                    ProgressView().padding(.top, 40)
-                case .failed(let reason):
-                    RetryNote(text: reason) { Task { await fetch() } }
-                case .loaded(let list):
-                    if list.conversations.isEmpty {
-                        Text("还没有子对话").font(.subheadline).foregroundStyle(Palette.muted).padding(.top, 40)
-                    } else {
-                        // Under the title rather than in it: a phone's title bar cuts the line short.
-                        if let runs = app.todo.happening.coloured(list.runs) {
-                            runs.font(Fonts.rowSub).monospacedDigit()
-                                .accessibilityIdentifier("childrenRuns")
-                        }
-                        ConversationListBody(conversations: list.conversations, onPick: onPick).padding(.top, 4)
-                    }
-                }
-            }
-            .pageBackground()
-            .navigationTitle(app.todo.childrenTitle(total))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("完成") { dismiss() }
-                        .accessibilityIdentifier("childrenDone")
-                }
-            }
-        }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-        .presentationBackground(Palette.surface1)
-        .task { await fetch() }
-    }
-
-    /// The fetched list's own count wins over the conversation header's.
-    private var total: Int? {
-        if case .loaded(let list) = load, let total = list.total { return total }
-        return summary?.total
-    }
-
-    private func fetch() async {
-        guard let client = app.client else { return }
-        do {
-            load = .loaded(try await client.children(parentId))
-        } catch {
-            app.handle(error)
-            load = .failed(AppModel.describe(error))
-        }
-    }
 }
 
 // MARK: - Group screen

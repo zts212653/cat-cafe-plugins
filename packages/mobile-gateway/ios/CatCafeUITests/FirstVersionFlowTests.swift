@@ -178,6 +178,8 @@ final class FirstVersionFlowTests: XCTestCase {
         sleep(1)
         // 4b. A sheet over the conversation: what arrives under it is not read until he sees it.
         app.buttons["childrenRow"].firstMatch.tap()
+        must(app.buttons["childrenAll"], 10)
+        app.buttons["childrenAll"].tap()
         must(app.buttons["childrenDone"], 10)
         sleep(1)
         let beforeHidden = mock.lastSeq()
@@ -268,6 +270,8 @@ final class FirstVersionFlowTests: XCTestCase {
 
         // 14. Children sheet.
         app.buttons["childrenRow"].firstMatch.tap()
+        must(app.buttons["childrenAll"], 10)
+        app.buttons["childrenAll"].tap()
         must(app.buttons["childrenDone"], 10)
         sleep(2)
         shot("14-children-sheet")

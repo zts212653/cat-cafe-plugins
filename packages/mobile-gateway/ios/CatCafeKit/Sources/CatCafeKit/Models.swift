@@ -1117,8 +1117,21 @@ public struct ChildrenSummary: Codable, Hashable, Sendable {
     public var runs: ThreadRunCounts?
 }
 
+/// The conversation another one was opened from: where the way back up leads.
+public struct ConversationParent: Codable, Hashable, Sendable {
+    public var id: String
+    public var title: String
+
+    public init(id: String, title: String) {
+        self.id = id
+        self.title = title
+    }
+}
+
 public struct ConversationDetail: Codable, Hashable, Sendable {
     public var conversation: Conversation
+    /// One level up; `nil` at the top, when that one is deleted, or from a gateway that does not say.
+    public var parent: ConversationParent?
     public var children: ChildrenSummary
     public var hasMore: Bool
     /// Newest last.
@@ -1136,10 +1149,11 @@ public struct ConversationDetail: Codable, Hashable, Sendable {
     /// The cats the host thread is set to (`preferredCats`); the `@` panel stars them, as the desktop's does.
     public var preferredCats: [String]
 
-    public init(conversation: Conversation, children: ChildrenSummary, hasMore: Bool, messages: [Message],
+    public init(conversation: Conversation, parent: ConversationParent? = nil, children: ChildrenSummary, hasMore: Bool, messages: [Message],
                 processView: ProcessView = .brief, draft: Draft = .empty, phoneFocused: Bool = false,
                 inThreadCatIds: [String] = [], defaultRecipients: [CatRef]? = nil, preferredCats: [String] = []) {
         self.conversation = conversation
+        self.parent = parent
         self.children = children
         self.hasMore = hasMore
         self.messages = messages
@@ -1152,13 +1166,14 @@ public struct ConversationDetail: Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case conversation, children, hasMore, messages, processView, draft, phoneFocused, inThreadCatIds, defaultRecipients
+        case conversation, parent, children, hasMore, messages, processView, draft, phoneFocused, inThreadCatIds, defaultRecipients
         case preferredCats
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         conversation = try c.decode(Conversation.self, forKey: .conversation)
+        parent = try c.decodeIfPresent(ConversationParent.self, forKey: .parent)
         children = try c.decode(ChildrenSummary.self, forKey: .children)
         hasMore = try c.decode(Bool.self, forKey: .hasMore)
         messages = try c.decode([Message].self, forKey: .messages)
@@ -1186,6 +1201,9 @@ public struct ConversationList: Codable, Hashable, Sendable {
     public var total: Int?
     public var running: Int?
     public var runs: ThreadRunCounts?
+    /// On the sub-threads of a conversation: the one it was opened from, and that one's other sub-threads (some of them).
+    public var parent: Conversation?
+    public var siblings: [Conversation]?
 }
 
 // MARK: - Pairing, send, stop

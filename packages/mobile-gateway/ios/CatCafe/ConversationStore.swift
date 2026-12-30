@@ -119,6 +119,8 @@ final class ConversationStore: TodoMentionReplySender {
 
     let id: String
     var conversation: Conversation?
+    /// The conversation this one was opened from.
+    private(set) var parent: ConversationParent?
     private(set) var children: ChildrenSummary?
     private(set) var messages: [Message] = []
     private(set) var hasMore = false
@@ -585,6 +587,7 @@ final class ConversationStore: TodoMentionReplySender {
         let hasCatReplies = detail.messages.contains(where: { $0.author.kind == .cat })
         let awaitingFirstNewMessage = detail.messages.isEmpty && messages.isEmpty && !pending.isEmpty
         conversation = detail.conversation
+        parent = detail.parent
         children = detail.children
         preferredCatIds = detail.preferredCats
         if let recipients = detail.defaultRecipients,
