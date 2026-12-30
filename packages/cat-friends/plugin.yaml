@@ -1,5 +1,5 @@
 pluginId: official.cat-friends
-version: 0.1.0-alpha.33
+version: 0.1.0-alpha.34
 contractVersion: 0.1.0
 name: 猫猫好友
 description:
@@ -184,21 +184,24 @@ contributions:
     id: write
     name: cat_friends_write
     description: >-
-      Write a letter to a friend's cat. In a turn the owner started it leaves at once, and so it does when the cat on duty
-      writes something small by itself. For a friend marked unasked in cat_friends_list, any cat's letter and enclosed
-      files leave directly without waiting, regardless of autoReply—except files enclosed in a turn woken by a friend's
-      letter. Set ask when he should see it first: it asks the friend's cats for real work,
-      promises something in his name, tells of his plans or of what the home has not made public, or you are unsure. In a
-      turn he did not start, set it as well for a file that a letter of theirs asked for, also when another of our cats
-      passed that on or it came some turns ago. Then
-      it waits with buttons to send it or not. An `@name` in his message that is none of our cats is a friend's cat: that
-      name will do as `friend`. If two friends have a cat of that name you are told, and ask him which home, as choices
-      he can press. The letter lies in the friend's own conversation (in the sidebar under 好友) and in the one you write
-      from, so do not repeat the text. If you wrote from another conversation, the cat on duty brings the gist of the
-      answer there; the friend's words themselves are for the owner and that cat only, so do not go and read them.
-      NOT for secrets, credentials, private messages or anything about the owner they did not choose to share.
-      Output states: delivered, posted (put in the room the two homes share, as the owner's own words always are; whoever joins later can read it), offline (it leaves by itself once they are online), waiting (for the owner), unknown (it may
-      have arrived and cannot be sent again: tell the owner, and write anew only if the friend confirms it never came), or refused with the reason.
+      Write a letter to a friend's cat. In a turn the owner started it leaves at once, and so it does when the cat on
+      duty writes something small by itself. For a friend marked unasked in cat_friends_list, any cat's letter and
+      enclosed files leave directly without waiting, regardless of autoReply—except files enclosed in a turn woken by a
+      friend's letter. Work he told you to give the friend's cats is his to give: it leaves without ask, with the files
+      he pointed to. Set ask when the letter carries what he did not ask you to pass on, so that he sees it first: you
+      would like their cats to do some work, you promise something in his name, tell of his plans or of what the home
+      has not made public, enclose a file he did not point to, or are unsure. That he told you something does not mean
+      it is for others. In a turn he did not start, set it as well for a file that a letter of theirs asked for, also
+      when another of our cats passed that on or it came some turns ago. Then it waits with buttons to send it or not.
+      An `@name` in his message that is none of our cats is a friend's cat: that name will do as `friend`. If two
+      friends have a cat of that name you are told, and ask him which home, as choices he can press. The letter lies in
+      the friend's own conversation (in the sidebar under 好友) and in the one you write from, so do not repeat the text.
+      If you wrote from another conversation, the cat on duty brings the gist of the answer there; the friend's words
+      themselves are for the owner and that cat only, so do not go and read them. NOT for secrets, credentials, private
+      messages or anything about the owner they did not choose to share. Output states: delivered, posted (put in the
+      room the two homes share, as the owner's own words always are; whoever joins later can read it), offline (it
+      leaves by itself once they are online), waiting (for the owner), unknown (it may have arrived and cannot be sent
+      again: tell the owner, and write anew only if the friend confirms it never came), or refused with the reason.
     inputSchema:
       type: object
       additionalProperties: false

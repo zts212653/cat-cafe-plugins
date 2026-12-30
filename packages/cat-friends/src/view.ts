@@ -40,7 +40,7 @@ export interface Elsewhere {
   forCats: string;
 }
 const FOR_CATS =
-  '他们不在自家名册上，@ 不到。铲屎官要你问他们、告诉他们什么，就写信：plugin_call，pluginId official.cat-friends，contributionId write，toolName cat_friends_write，arguments.friend 照填上面的名字，arguments.text 是信。他想先看看再寄，就加 arguments.ask = true，信会摆在这个对话里，带着「寄出」按钮。上面有好几只、看不出说的是哪只，就做成按钮问铲屎官。只是说起他们，不用写。';
+  '他们不在自家名册上，@ 不到。铲屎官要你问他们、告诉他们什么，或者派活给他们，就写信：plugin_call，pluginId official.cat-friends，contributionId write，toolName cat_friends_write，arguments.friend 照填上面的名字，arguments.text 是信。他想先看看再寄，或者信里带了他没让你带的，就加 arguments.ask = true，信会摆在这个对话里，带着「寄出」按钮。上面有好几只、看不出说的是哪只，就做成按钮问铲屎官。只是说起他们，不用写。';
 /** One conversation with another home or a group, for the sidebar, the title above it, and the letters in it. */
 export interface Conversation {
   threadId: string;
