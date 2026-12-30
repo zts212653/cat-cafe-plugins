@@ -280,10 +280,12 @@ test('he can call a friend himself without waking their cats, and replies withou
   await until(async () => (await they.calledBy(room)).length === woke);
   assert.equal((await they.calledBy(room)).length, woke, 'calling the friend himself never wakes a cat');
 
-  // Their owner wrote last: replying without @ goes to him without calling any cat.
+  // Their owner wrote last: replying without @ goes to him without calling any cat,
+  // even if one of our cats wrote to them from another conversation in between.
   await they.says(room, '今晚八点可以');
   await until(() => ours.letters.length === 1);
   assert.equal(envelopeOf(ours.letters[0])?.from, '铲屎官');
+  assert.equal((await ours.actions['catFriends.write']({ friend: 'Al', text: '顺便发份资料' }, ours.says('work'))).result, 'delivered');
   await says('好的，八点见');
   await until(async () => (await they.heardFrom(room, us)).length === cases.length + 2);
   assert.equal((await they.heardFrom(room, us)).at(-1)?.[1], '好的，八点见');
@@ -295,10 +297,11 @@ test('he can call a friend himself without waking their cats, and replies withou
   assert.equal((await they.heardFrom(room, us)).at(-1)?.[1], '@砚砚 顺便问一句');
   assert.equal(envelopeOf(ours.shown.at(-1))?.to, '砚砚');
 
-  // Their cat wrote last: replying without @ still calls that cat.
+  // Their cat wrote last: replying without @ still calls that cat, even after our cat starts another letter.
   await they.says(room, '收到啦', { cat: '砚砚' });
   await until(() => ours.letters.length === 2);
   assert.equal(envelopeOf(ours.letters[1])?.from, '砚砚');
+  assert.equal((await ours.actions['catFriends.write']({ friend: 'Al', text: '再来一份', replyTo: 'new' }, ours.says('work'))).result, 'delivered');
   await says('辛苦了');
   await until(async () => (await they.heardFrom(room, us)).length === cases.length + 4);
   assert.equal((await they.heardFrom(room, us)).at(-1)?.[1], '@砚砚 辛苦了');

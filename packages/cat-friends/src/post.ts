@@ -198,7 +198,7 @@ export class Post {
     const state = await this.#state.read();
     const friend = state.friends.find((f) => f.deviceId === deviceId);
     if (!friend) throw new Refusal('这位好友刚被删掉了');
-    const { writtenBy } = chooseExchange(state, friend, { threadId });
+    const writtenBy = state.received.findLast((r) => r.deviceId === deviceId)?.fromCat;
     const theirs = { [deviceId]: friend };
     const text = spaced(readText(raw), theirs, [friend.name]);
     const [called] = calledIn(text, theirs);
