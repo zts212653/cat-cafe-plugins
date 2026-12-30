@@ -208,11 +208,11 @@ for (const [who, part] of [['naigai', 0.25], ['xianxian', 0.75], ['yanyan', 0.25
       await g.run(400);
       await g.page.mouse.down();
       await g.run(400);
-      const held = () => g.page.evaluate(() => { const R = window.__xxRoom(); return R.held.cat && { id: R.held.cat.id, ...R.held.rect }; });
+      const held = () => g.page.evaluate(() => { const R = window.__xxRoom(); return R.held.cat && { id: R.held.cat.id, ...R.held.cat.held.rect }; });
       assert.equal((await held())?.id, ID[who], 'a long press lifts him');
       const to = [from.x > SCREEN.width / 2 ? 420 : SCREEN.width - 420, 430];
       /** how far his words are from over his head */
-      const astray = async () => { const [w] = await g.line(), head = await g.page.evaluate(() => { const R = window.__xxRoom(); return { x: R.held.head, top: R.held.rect.y }; }); return Math.max(Math.abs(w.x + w.w / 2 - head.x), w.y + w.h - head.top); };
+      const astray = async () => { const [w] = await g.line(), head = await g.page.evaluate(() => { const R = window.__xxRoom(); return { x: R.held.cat.held.head, top: R.held.cat.held.rect.y }; }); return Math.max(Math.abs(w.x + w.w / 2 - head.x), w.y + w.h - head.top); };
       for (let i = 1; i <= 20; i++) { await g.page.mouse.move(under[0] + (to[0] - under[0]) * i / 20, under[1] + (to[1] - under[1]) * i / 20); await g.run(16); assert.ok(await astray() < 4, `his words go with him (${i})`); if (i === 12 && OUT) await shot(g.page, `carry-${who}-1`, { x: Math.max(0, (await held()).x - 160), y: Math.max(0, (await held()).y - 120), width: 420, height: 420 }); }
       const now = await g.state();
       assert.ok(now.hits.some(r => to[0] > r.x && to[0] < r.x + r.width && to[1] > r.y && to[1] < r.y + r.height), 'your hand has him');

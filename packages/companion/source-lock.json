@@ -310,7 +310,7 @@
       },
       {
         "destination": "assets/skins/xianxian-director/world.json",
-        "sha256": "01f3a5a8ad2590d7a46d8e33047f96d86311810e322b7934896d4c8f7cc7b872"
+        "sha256": "cfa65ee8c2844df5d95e38fd42ba28f5ef64749a968a772ccd7f42d218717bfd"
       }
     ]
   },
@@ -668,7 +668,7 @@
       },
       {
         "destination": "assets/skins/yanyan/world.json",
-        "sha256": "a9d6b35652fa813643ac6d21334e763ef7b16380ed8af51968b8beb34e0d43f1"
+        "sha256": "da31670d677878e6db8db01c3d63cb810e096a9dd9e5e68bca2903517f9bc056"
       },
       {
         "destination": "assets/skins/naigai/c-FS_IDLE_LOOK.webp",
@@ -816,7 +816,7 @@
       },
       {
         "destination": "assets/skins/naigai/world.json",
-        "sha256": "aadb397667b59341610b8a78e538ced53295143ba982a5b67e9e4480a8fdfcf1"
+        "sha256": "71a8875e98a3332e9db8047bcad592cfcc5797289a0a3affb2c7ed19bae9804e"
       },
       {
         "destination": "assets/skins/room/basket.webp",

@@ -193,7 +193,7 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
 
   function layout(W, H, stand = R.S) {
     if (!(W > 60 && H > 60) || (W === R.W && H === R.H && stand === R.asked)) return;
-    setDown();
+    setAllDown();
     const o = { ...R };
     R.asked = stand;
     R.W = W;
@@ -264,7 +264,7 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
   function stand(still) {
     R.still = still;
     if (!still) return;
-    setDown();
+    setAllDown();
     for (const c of R.cats) {
       Object.assign(c, { glide: null, fly: null, air: 0, moving: false, on: null, hub: 'SS', x: clamp(c.x, R.L, R.R), y: clamp(c.y, R.T, R.B) });
       if (c.carry) c.mind.drop(c.carry);
@@ -682,7 +682,7 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
   }
   /** up he goes, whatever he was at */
   function lift(c, x, y) {
-    setDown(); // the one you have just let go of, if he is still on his way
+    if (c.held) setDown(c.held); // caught again, on his way
     const pre = { frame: c.frame, x: c.x, y: c.y, rect: c.rect() };
     if (c.guest ? !c.lift() : c.fly || c.home) return;
     R.held.lift(c, x, y, pre, { x: grab.x0, y: grab.y0 });
@@ -697,23 +697,19 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
     c.life = c.mind.life(0);
   }
   const TUCK = 0.45; // of R.S: he draws his hanging feet up so far onto a board
-  const inHand = () => !!R.held.cat && !R.held.loose;
-  /** the board that catches the cat you carry: his own, if you never took him off it, else the highest one under his feet */
-  function catching() {
-    const c = R.held.cat,
-      { x, y } = R.held.feet;
+  /** the board that catches him: his own, if you never took him off it, else the highest one under his feet */
+  function catching({ c, feet: { x, y }, back }) {
     if (c.guest) return null;
-    const taken = R.taken(c),
+    const taken = [...R.taken(c), ...R.cats.filter(q => q !== c).map(q => q.next?.onto)],
       L = R.shelves.filter(q => !q.hand && !q.leaving && !taken.includes(q));
-    if (L.includes(R.held.back)) return R.held.back;
+    if (L.includes(back)) return back;
     return L.filter(q => Math.abs(q.x - x) < q.w / 2 + 0.2 * R.S && q.y >= y - TUCK * R.S).sort((a, b) => a.y - b.y)[0] ?? null;
   }
-  /** and down again, where he is now */
-  function setDown() {
-    if (!R.held.cat) return;
-    const { cat: c, feet: at, was } = R.held,
-      s = catching();
-    R.held.drop();
+  /** and down again, from where he hangs (his `held`) */
+  function setDown(held) {
+    const { c, feet: at, was } = held,
+      s = catching(held);
+    R.held.drop(held);
     if (c.guest) {
       const x = clamp(at.x, R.L, R.R);
       c.setDown(x, at.y);
@@ -727,7 +723,16 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
     Object.assign(c, { x: at.x, y: Math.min(at.y, s ? s.y - 0.09 * R.S : to.y), air: 0 });
     R.held.free(was, to.x, s);
     if (R.still) return Object.assign(c, { x: clamp(at.x, R.L, R.R), y: want.y });
-    c.next = { name: 'drop', go: () => m.dropped(to.x, to.y, s), jolt: true };
+    c.next = { name: 'drop', go: () => m.dropped(to.x, to.y, s), jolt: true, onto: s };
+  }
+  /** all of them, at once: the room is not as it was */
+  function setAllDown() {
+    R.held.all.forEach(setDown);
+  }
+  /** your hand opens: he goes on to where it was, and comes down there */
+  function letGo() {
+    if (R.still) setAllDown();
+    else if (R.held.cat) R.held.letGo();
   }
   const hold = o => {
     o.hand = true;
@@ -750,7 +755,7 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
       else if (R.basket.open) R.basket.open = R.t + 6000;
       return o ? (o.kind || o.pick ? 'grab' : 'pointer') : '';
     }
-    if (inHand()) {
+    if (R.held.cat) {
       R.held.move(x, y);
       return 'grabbing';
     }
@@ -760,7 +765,7 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
     if (o?.kind === 'lost') return 'pointer';
     if (o && !o.kind && !o.pick) {
       lift(o, x, y);
-      return inHand() ? 'grabbing' : '';
+      return R.held.cat ? 'grabbing' : '';
     }
     if (o?.pick === 'home' || o?.pick === 'tidy' || o?.pick === 'none') return 'pointer';
     if (o?.pick === 'dot' || o?.pick === 'can') return 'pointer';
@@ -809,9 +814,8 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
   function pointerUp() {
     const Q = grab;
     grab = null;
-    if (inHand()) {
-      if (R.still) setDown();
-      else R.held.letGo();
+    if (R.held.cat) {
+      letGo();
       return 'carried';
     }
     if (!Q || !Q.o || Q.o.guest) return null;
@@ -916,7 +920,7 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
   }
   function pointerCancel() {
     const o = grab?.o;
-    setDown();
+    letGo();
     if (o?.kind && o.kind !== 'lost') {
       o.hand = false;
       if (o.kind !== 'fish') o.held = false;
@@ -1023,17 +1027,16 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
   // ---------------------------------------------------------------- time
   function step(dt) {
     R.t += dt;
-    if (grab?.o && !inHand() && !grab.moved && !grab.o.kind && !grab.o.pick && R.t - grab.t > LONG) lift(grab.o, R.ptr.x, R.ptr.y);
+    if (grab?.o && !R.held.cat && !grab.moved && !grab.o.kind && !grab.o.pick && R.t - grab.t > LONG) lift(grab.o, R.ptr.x, R.ptr.y);
     R.held.step(dt);
-    if (R.held.cat && !R.held.cat.guest) {
-      const c = R.held.cat,
-        r = R.held.rect;
+    for (const { c, rect: r } of R.held.all) {
+      if (c.guest) continue;
       Object.assign(c, { x: r.x + r.w / 2, y: R.T + 0.5 * R.lane });
       c.air = Math.max(0, c.y - r.y - r.h); // for the shadow under him
     }
-    if (R.held.loose) {
-      const s = catching();
-      if (R.held.settled(dt, s ? s.y + TUCK * R.S : undefined)) setDown();
+    for (const q of R.held.loose) {
+      const s = catching(q);
+      if (q.settled(dt, s ? s.y + TUCK * R.S : undefined)) setDown(q);
     }
     R.mail.step(dt);
     if (R.dot) {
@@ -1223,7 +1226,7 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
         py = R.ptr.y >= 0 ? R.ptr.y : (grab?.y ?? -1e4);
       if (w?.ptr) L.push({ x: w.ptr.x - 40, y: w.ptr.y - 40, w: 80, h: 80 });
       else if (grab?.o?.kind) L.push({ x: px - 40, y: py - 40, w: 80, h: 80 });
-      if (inHand()) L.push({ x: px - 40, y: py - 40, w: 80, h: 80 });
+      if (R.held.cat) L.push({ x: px - 40, y: py - 40, w: 80, h: 80 });
       return L.filter(Boolean)
         .map(win)
         .filter(Boolean)
@@ -1237,7 +1240,7 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
       if (w.ptr) L.unshift({ x: w.ptr.x - 40, y: w.ptr.y - 40, w: 80, h: 80 });
       else L.push(feather());
     } else if (grab?.o?.kind) L.unshift({ x: R.ptr.x - 40, y: R.ptr.y - 40, w: 80, h: 80 });
-    if (inHand()) L.unshift({ x: R.ptr.x - 40, y: R.ptr.y - 40, w: 80, h: 80 });
+    if (R.held.cat) L.unshift({ x: R.ptr.x - 40, y: R.ptr.y - 40, w: 80, h: 80 });
     L.push(...R.mail.rects());
     for (const f of R.fish) if (!f.held) L.push(fishRect(f));
     for (const o of R.cups) if (!o.hand) L.push(cupRect(o));
@@ -1289,7 +1292,7 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
   };
   /** what lies about is gone, for another scene */
   function clear() {
-    setDown();
+    setAllDown();
     for (const c of R.cats) {
       if (c.on || c.carry) c.want({ name: 'rest', go: () => (c.on ? c.mind.down() : c.mind.stay()) }, true);
       c.carry = null;
@@ -1365,7 +1368,7 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
     card,
     /** the basket as it stands in the window */
     basketAt: () => win(basketRect()),
-    heldAt: () => (R.held.cat ? win(R.held.rect) : null),
+    heldAt: c => (c.held ? win(c.held.rect) : null),
     gather,
     arrive,
     stand,

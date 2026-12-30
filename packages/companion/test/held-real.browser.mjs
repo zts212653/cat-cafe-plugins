@@ -186,7 +186,7 @@ async function sampleCatFrame(page, id) {
     const R = window.__xxRoom();
     const c = R.all.find(q => q.id === cid) ?? (R.held.cat?.id === cid ? R.held.cat : null) ?? R.guests[0];
     const falling = c.guest ? c.falling : null;
-    const rect = c.held ? R.held.rect : falling ? R.held.fallRect(falling) : c.rect();
+    const rect = c.held ? c.held.rect : falling ? R.held.fallRect(falling) : c.rect();
     const d = devicePixelRatio;
     const canvas = document.getElementById('world');
     const ctx = canvas.getContext('2d');
@@ -234,7 +234,7 @@ async function captureStripTile(page, id, label) {
     const R = window.__xxRoom();
     const c = R.all.find(q => q.id === cid) ?? (R.held.cat?.id === cid ? R.held.cat : null) ?? R.guests[0];
     const falling = c.guest ? c.falling : null;
-    const rect = c.held ? R.held.rect : falling ? R.held.fallRect(falling) : c.rect();
+    const rect = c.held ? c.held.rect : falling ? R.held.fallRect(falling) : c.rect();
     const d = devicePixelRatio;
     const world = document.getElementById('world');
     const size = 220;
@@ -574,7 +574,7 @@ test('real held sheets: prefers-reduced-motion locks onto the last frame of the 
       const liftStill = await sampleCatFrame(g.page, id);
       assert.equal(liftStill.held, true, `${who} reduced-motion lifted on long press`);
       // On your hand his tail may hang past the floor line; what he sits on may not.
-      const lowest = SCOOPED.has(who) ? await g.page.evaluate(() => window.__xxRoom().held.feet.y) : liftStill.rect.y + liftStill.rect.h;
+      const lowest = SCOOPED.has(who) ? await g.page.evaluate(() => window.__xxRoom().held.cat.held.feet.y) : liftStill.rect.y + liftStill.rect.h;
       assert.ok(lowest <= groundBottom + 3, `${who} reduced-motion low grab keeps feet on floor (${lowest} vs ${groundBottom})`);
       await g.page.mouse.move(pt[0] + 120, Math.max(280, pt[1] - 120), { steps: 6 });
       await g.run(64);
