@@ -5,7 +5,6 @@
     "scripts/check.mjs",
     "scripts/measure-heads.py",
     "scripts/pack-frames.py",
-    "scripts/pack-held.py",
     "scripts/preview.mjs",
     "scripts/weave-joins.mjs"
   ],

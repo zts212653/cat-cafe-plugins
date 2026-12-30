@@ -17,38 +17,6 @@
     "creator": "opus55",
     "files": [
       {
-        "destination": "assets/skins/xianxian-director/world.json",
-        "sha256": "f4cb91bde1e614ee2fdf8eab4af44b42bd5c67cc6eeaed3e61e52cbd73d13060"
-      },
-      {
-        "destination": "assets/skins/xianxian-director/c-ball-bat.webp",
-        "sha256": "0c82a3fa6454d0c5bc62ffb949f694bd75b886e0a85956cafb884cc48730b84b"
-      },
-      {
-        "destination": "assets/skins/xianxian-director/c-ball-pounce.webp",
-        "sha256": "da739548fd0b2a95cc1de90fdc1a59f5d1ede6e374495ffad3efbc5dbcf1b41c"
-      },
-      {
-        "destination": "assets/skins/xianxian-director/c-climb-down-to-ws.webp",
-        "sha256": "bf81390e47b95ed091d39c07ce38f1ae8ce9d6b576b485687eb0113f45cd15a7"
-      },
-      {
-        "destination": "assets/skins/xianxian-director/c-climb-down.webp",
-        "sha256": "eb152149a33fa6259f67e2a79e421fabe6abb768ea9d4e299ee3682368d36ace"
-      },
-      {
-        "destination": "assets/skins/xianxian-director/c-climb-to-hang.webp",
-        "sha256": "570dc5e14934c5be11c9cd345da675418265195340da75d86e2cfcfcb13822ca"
-      },
-      {
-        "destination": "assets/skins/xianxian-director/c-climb.webp",
-        "sha256": "6a81cb9265599643a4d07414daad2ba80e67d6ed4afb86a0a5c5852d928cd00c"
-      },
-      {
-        "destination": "assets/skins/xianxian-director/c-crouch-wait.webp",
-        "sha256": "695a99df2815cedd3f56806f5e4e56cec8d5a9b0c90645e2ce6447fb32a5c405"
-      },
-      {
         "destination": "assets/skins/xianxian-director/c-FS_IDLE_V1.webp",
         "sha256": "621cceb918af39c84b23ab77038a7123ee1b6367b837aa711f95c5879c03edd0"
       },
@@ -81,58 +49,6 @@
         "sha256": "31f20e0db1e0edf08be750509dc0d7e621c6182523a872ceb1c27577e4403692"
       },
       {
-        "destination": "assets/skins/xianxian-director/c-fs-draft.webp",
-        "sha256": "3b3aaaa0a9f293431017da4cb561c0cee7af3b6a1925e85dcd0214907ba08a64"
-      },
-      {
-        "destination": "assets/skins/xianxian-director/c-fs-hat.webp",
-        "sha256": "91554ea1e3b40a8aad5b3ecc9c5a6778832e341b62afc288d5f5b690dd7ff817"
-      },
-      {
-        "destination": "assets/skins/xianxian-director/c-fs-paws.webp",
-        "sha256": "188aeff0c8e10ee2d2fc41261829a658d8152a7b1aee13a7e45c74c398e1e84c"
-      },
-      {
-        "destination": "assets/skins/xianxian-director/c-fs-pet.webp",
-        "sha256": "9c80ea5341ca213d36f230a9e767c04cb02e5bfc54cea15c9616488563b67efd"
-      },
-      {
-        "destination": "assets/skins/xianxian-director/c-fs-retain.webp",
-        "sha256": "3caeae0fe072c0d28d96506e5cbe2edee1133bd7edd4593fefccc0c4c1218a49"
-      },
-      {
-        "destination": "assets/skins/xianxian-director/c-fs-sniff.webp",
-        "sha256": "0821c07339f1d268ed19dd2486fa091a65c612ab0c91bb61084183755e5061d3"
-      },
-      {
-        "destination": "assets/skins/xianxian-director/c-fs-to-ss.webp",
-        "sha256": "1aaad9b170ac0193e81a63116bc33cc689491104b395d0c8e096adccf6514c67"
-      },
-      {
-        "destination": "assets/skins/xianxian-director/c-fs-to-ws.webp",
-        "sha256": "c161b43da7ca266105c70b745445fdaaf23f081c6bb06f5b495bb2e3975dd68f"
-      },
-      {
-        "destination": "assets/skins/xianxian-director/c-hang-drop.webp",
-        "sha256": "ad5cf9af64fb97f5aaf13a802226f4141d931739905f1987cc9d11cf50941266"
-      },
-      {
-        "destination": "assets/skins/xianxian-director/c-jump-down.webp",
-        "sha256": "25a1f7e7fec9d509cb51e3a825d1f86e12d8e8fa544bed3caeb148a567f26832"
-      },
-      {
-        "destination": "assets/skins/xianxian-director/c-jump-rebound.webp",
-        "sha256": "34a903fcefb5861fde3838adef2645fafb7ebae37a1cb2629e2e300dccb891f9"
-      },
-      {
-        "destination": "assets/skins/xianxian-director/c-jump-up.webp",
-        "sha256": "bcd4c5ce134e22782e777b0aa85a6822e2a98f3ee6a9a45aa7a99a20dd2ee468"
-      },
-      {
-        "destination": "assets/skins/xianxian-director/c-leap-catch.webp",
-        "sha256": "0e19ca3e90cc02e7751f3869fb24aa1373ba0fa9253435751c5f8166bc81bae3"
-      },
-      {
         "destination": "assets/skins/xianxian-director/c-LOAF_IDLE_V1.webp",
         "sha256": "dcb46395eb0dfe32dd758d0e2817b344c64aeba173e57c45545db19c0a313041"
       },
@@ -149,18 +65,6 @@
         "sha256": "fc4220933fb8957a1ab2d3b6dc5617f513aef685a470e724c463f49ed27d0301"
       },
       {
-        "destination": "assets/skins/xianxian-director/c-loaf-daydream.webp",
-        "sha256": "98f26e83563116f99774b15916bf95abb2128b0798f2402bf7e069e0cee65a93"
-      },
-      {
-        "destination": "assets/skins/xianxian-director/c-loaf-to-nap.webp",
-        "sha256": "121ad359848081ea227f2103d50db20191a93c0e7541eb000fe15a239c24892b"
-      },
-      {
-        "destination": "assets/skins/xianxian-director/c-loaf-to-ss.webp",
-        "sha256": "f60dc879ea9d6cee9130db8a7b4a66ce323c198a40347ee28e5865e7f2a2240e"
-      },
-      {
         "destination": "assets/skins/xianxian-director/c-NAP_IDLE_V1.webp",
         "sha256": "9899528d2bfe9c9b3bd1156ccac56b2c2f6411f0023fb2df12cfec9f6f2cac7b"
       },
@@ -171,30 +75,6 @@
       {
         "destination": "assets/skins/xianxian-director/c-NAP_IDLE_V3.webp",
         "sha256": "2e70139045f1fa0221c20bd6f5393fdb03c1778a542652b1eb671a62d7658ecd"
-      },
-      {
-        "destination": "assets/skins/xianxian-director/c-nap-pet.webp",
-        "sha256": "356c6b3a7e3ea79c3ac88a703a70279461bd425db81d81ecac2a5efe4a418c07"
-      },
-      {
-        "destination": "assets/skins/xianxian-director/c-nap-to-ss.webp",
-        "sha256": "90d684c4d401f2c9c6153759fac81d3f97ba40f098a9baadceaa3923b5416c6f"
-      },
-      {
-        "destination": "assets/skins/xianxian-director/c-pounce-to-ss.webp",
-        "sha256": "70a4c9d8c2c543cf08d299495f793c1b47f2c16bbd1831ce3b508dfe22f6152e"
-      },
-      {
-        "destination": "assets/skins/xianxian-director/c-shimmy.webp",
-        "sha256": "5a4be0ae7da16a9f5cc4426c83907455b207851a137088c3dea7d25ab020321b"
-      },
-      {
-        "destination": "assets/skins/xianxian-director/c-sit-settle.webp",
-        "sha256": "66900bcf79b5ec30ab9c73b5232ba79886b71d556efccff9c580f07040a14832"
-      },
-      {
-        "destination": "assets/skins/xianxian-director/c-skid.webp",
-        "sha256": "4e26853ec1239c4eb55a9f0879b00d9d524c5f6518c8ace35030b439b7beda29"
       },
       {
         "destination": "assets/skins/xianxian-director/c-SS_IDLE_SCRATCH.webp",
@@ -233,6 +113,134 @@
         "sha256": "4351db6240b53fff12cd702c23ece69d3d19fc7399dd6bb9cfa65ae89d081ea2"
       },
       {
+        "destination": "assets/skins/xianxian-director/c-ST_IDLE_V1.webp",
+        "sha256": "b9821f7413acd0d33f49d9e8edbe7f2a0c0631463fe4b278edfe84fd0e31a4db"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/c-ball-bat.webp",
+        "sha256": "0c82a3fa6454d0c5bc62ffb949f694bd75b886e0a85956cafb884cc48730b84b"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/c-ball-pounce.webp",
+        "sha256": "da739548fd0b2a95cc1de90fdc1a59f5d1ede6e374495ffad3efbc5dbcf1b41c"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/c-climb-down-to-ws.webp",
+        "sha256": "bf81390e47b95ed091d39c07ce38f1ae8ce9d6b576b485687eb0113f45cd15a7"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/c-climb-down.webp",
+        "sha256": "eb152149a33fa6259f67e2a79e421fabe6abb768ea9d4e299ee3682368d36ace"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/c-climb-to-hang.webp",
+        "sha256": "570dc5e14934c5be11c9cd345da675418265195340da75d86e2cfcfcb13822ca"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/c-climb.webp",
+        "sha256": "6a81cb9265599643a4d07414daad2ba80e67d6ed4afb86a0a5c5852d928cd00c"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/c-crouch-wait.webp",
+        "sha256": "695a99df2815cedd3f56806f5e4e56cec8d5a9b0c90645e2ce6447fb32a5c405"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/c-fs-draft.webp",
+        "sha256": "3b3aaaa0a9f293431017da4cb561c0cee7af3b6a1925e85dcd0214907ba08a64"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/c-fs-hat.webp",
+        "sha256": "91554ea1e3b40a8aad5b3ecc9c5a6778832e341b62afc288d5f5b690dd7ff817"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/c-fs-paws.webp",
+        "sha256": "188aeff0c8e10ee2d2fc41261829a658d8152a7b1aee13a7e45c74c398e1e84c"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/c-fs-pet.webp",
+        "sha256": "9c80ea5341ca213d36f230a9e767c04cb02e5bfc54cea15c9616488563b67efd"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/c-fs-retain.webp",
+        "sha256": "3caeae0fe072c0d28d96506e5cbe2edee1133bd7edd4593fefccc0c4c1218a49"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/c-fs-sniff.webp",
+        "sha256": "0821c07339f1d268ed19dd2486fa091a65c612ab0c91bb61084183755e5061d3"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/c-fs-to-ss.webp",
+        "sha256": "1aaad9b170ac0193e81a63116bc33cc689491104b395d0c8e096adccf6514c67"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/c-fs-to-ws.webp",
+        "sha256": "c161b43da7ca266105c70b745445fdaaf23f081c6bb06f5b495bb2e3975dd68f"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/c-hang-drop.webp",
+        "sha256": "ad5cf9af64fb97f5aaf13a802226f4141d931739905f1987cc9d11cf50941266"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/c-held-fuss.webp",
+        "sha256": "631d7aa9c23010e5453dc1741031001c6204788e39c874aa7cb86e23691ffc8a"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/c-held-up.webp",
+        "sha256": "1d98d1ff799de2643dbdc7ae4710264e2a45f02127367c2a23614bb9e4b3379d"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/c-jump-down.webp",
+        "sha256": "25a1f7e7fec9d509cb51e3a825d1f86e12d8e8fa544bed3caeb148a567f26832"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/c-jump-rebound.webp",
+        "sha256": "34a903fcefb5861fde3838adef2645fafb7ebae37a1cb2629e2e300dccb891f9"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/c-jump-up.webp",
+        "sha256": "bcd4c5ce134e22782e777b0aa85a6822e2a98f3ee6a9a45aa7a99a20dd2ee468"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/c-leap-catch.webp",
+        "sha256": "0e19ca3e90cc02e7751f3869fb24aa1373ba0fa9253435751c5f8166bc81bae3"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/c-loaf-daydream.webp",
+        "sha256": "98f26e83563116f99774b15916bf95abb2128b0798f2402bf7e069e0cee65a93"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/c-loaf-to-nap.webp",
+        "sha256": "121ad359848081ea227f2103d50db20191a93c0e7541eb000fe15a239c24892b"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/c-loaf-to-ss.webp",
+        "sha256": "f60dc879ea9d6cee9130db8a7b4a66ce323c198a40347ee28e5865e7f2a2240e"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/c-nap-pet.webp",
+        "sha256": "356c6b3a7e3ea79c3ac88a703a70279461bd425db81d81ecac2a5efe4a418c07"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/c-nap-to-ss.webp",
+        "sha256": "90d684c4d401f2c9c6153759fac81d3f97ba40f098a9baadceaa3923b5416c6f"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/c-pounce-to-ss.webp",
+        "sha256": "70a4c9d8c2c543cf08d299495f793c1b47f2c16bbd1831ce3b508dfe22f6152e"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/c-shimmy.webp",
+        "sha256": "5a4be0ae7da16a9f5cc4426c83907455b207851a137088c3dea7d25ab020321b"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/c-sit-settle.webp",
+        "sha256": "66900bcf79b5ec30ab9c73b5232ba79886b71d556efccff9c580f07040a14832"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/c-skid.webp",
+        "sha256": "4e26853ec1239c4eb55a9f0879b00d9d524c5f6518c8ace35030b439b7beda29"
+      },
+      {
         "destination": "assets/skins/xianxian-director/c-ss-groom.webp",
         "sha256": "d4af51b380fd1b757aefe66f785e81e9ac3c0bb28c824043992f5b212e48f900"
       },
@@ -251,10 +259,6 @@
       {
         "destination": "assets/skins/xianxian-director/c-ss-to-ws.webp",
         "sha256": "2b42ba1f2595abb2ce67201345edb5e553f717390525ac8e8c7d60fd2b51cfaa"
-      },
-      {
-        "destination": "assets/skins/xianxian-director/c-ST_IDLE_V1.webp",
-        "sha256": "b9821f7413acd0d33f49d9e8edbe7f2a0c0631463fe4b278edfe84fd0e31a4db"
       },
       {
         "destination": "assets/skins/xianxian-director/c-walk-start.webp",
@@ -299,6 +303,10 @@
       {
         "destination": "assets/skins/xianxian-director/props.webp",
         "sha256": "6041eee50feb5b3653dd4dda3dfc4013dfff8c7f35d2f07575aba348732966bd"
+      },
+      {
+        "destination": "assets/skins/xianxian-director/world.json",
+        "sha256": "3776e9079c8a2e533033b9b7cce4d6b9210a0e232e8c58083f78e3759692cd33"
       }
     ]
   },
@@ -311,14 +319,6 @@
     "creator": "opus56",
     "files": [
       {
-        "destination": "assets/skins/xianxian-base/world.json",
-        "sha256": "ac1a4ebbec5f559b645d5e31f6e8c47f0f2bb967b7584893e8f1d13582869f10"
-      },
-      {
-        "destination": "assets/skins/xianxian-base/c-carry-put.webp",
-        "sha256": "f15e34f1c67c30927800221cf93fda8e41a8f0329ed6e77be18747ddfedaa293"
-      },
-      {
         "destination": "assets/skins/xianxian-base/c-FS_IDLE_V1.webp",
         "sha256": "a19b9ffbd8e1044396f114bc751d2d5a5e837551a652bb14eef7b45c3d5c1573"
       },
@@ -329,22 +329,6 @@
       {
         "destination": "assets/skins/xianxian-base/c-FS_IDLE_V4.webp",
         "sha256": "068168a2938e3de329c5ba17a2a5d85e503ad33cf442ce2e605ede95a5b371d2"
-      },
-      {
-        "destination": "assets/skins/xianxian-base/c-fs-draft.webp",
-        "sha256": "46979b6d856bfcbfda865a0980db0e6317e9974437015f981230ca179b9752a8"
-      },
-      {
-        "destination": "assets/skins/xianxian-base/c-fs-to-ss.webp",
-        "sha256": "e6f79146e70a05fa57062f2cedc4dde0a9b413f38a70baad130b8bd709acfa6e"
-      },
-      {
-        "destination": "assets/skins/xianxian-base/c-fs-to-ws.webp",
-        "sha256": "c2aa575b04bfa32a23e1b02ddaa5fc1d8b8a00364ee3c3a6651a5c08162717cf"
-      },
-      {
-        "destination": "assets/skins/xianxian-base/c-hop-over.webp",
-        "sha256": "7b4137228fe36e5d1f232e8acf6616e92017e389850140a371008c37ffd699a7"
       },
       {
         "destination": "assets/skins/xianxian-base/c-LOAF_IDLE_V1.webp",
@@ -359,18 +343,6 @@
         "sha256": "a8a64129c0b68487617d45c674648ff0f1275a89147bd1a97368efff4797fbf5"
       },
       {
-        "destination": "assets/skins/xianxian-base/c-loaf-to-nap.webp",
-        "sha256": "296e0b0c86f24d2bbf7d363d948dcdbc251abd5c5515f4ecaee90e327547a104"
-      },
-      {
-        "destination": "assets/skins/xianxian-base/c-loaf-to-ss.webp",
-        "sha256": "8dd063756305844d266d306a165ef193c8de279330621ccb05d6772e840836ec"
-      },
-      {
-        "destination": "assets/skins/xianxian-base/c-look-up.webp",
-        "sha256": "c0793fa93346624bc76b72506414e08ff8677bf666d6b72d83118bfc2977232a"
-      },
-      {
         "destination": "assets/skins/xianxian-base/c-NAP_IDLE_V1.webp",
         "sha256": "1d88081798bda12da41a70fbf0688e44ff118de62f1aad46394aa4d0c395117e"
       },
@@ -381,14 +353,6 @@
       {
         "destination": "assets/skins/xianxian-base/c-NAP_IDLE_V3.webp",
         "sha256": "fc3eafc1093d30e4a8988655ccb7b5181ee372f7ba8c3fe5f930b49c819bb20a"
-      },
-      {
-        "destination": "assets/skins/xianxian-base/c-nap-to-ss.webp",
-        "sha256": "8c4626c6eb31122890ad1e4e33c86584b103fd5436c315f535e50379fa4b65cd"
-      },
-      {
-        "destination": "assets/skins/xianxian-base/c-poke-high.webp",
-        "sha256": "406b004f91ddf61c1a938536e858f7ccb3a0496adc9e9dde9336a1158dbc1634"
       },
       {
         "destination": "assets/skins/xianxian-base/c-SS_IDLE_V1.webp",
@@ -403,6 +367,62 @@
         "sha256": "9badc27e8416b8ee04fe26fae30ce2c43506b56ed96e275fc92e0935cabe15e8"
       },
       {
+        "destination": "assets/skins/xianxian-base/c-ST_IDLE_V1.webp",
+        "sha256": "93192e7ee28cd7cb41fdbc97b8c18e50fc56010b9663b9725a99ec7c535fe55e"
+      },
+      {
+        "destination": "assets/skins/xianxian-base/c-carry-put.webp",
+        "sha256": "f15e34f1c67c30927800221cf93fda8e41a8f0329ed6e77be18747ddfedaa293"
+      },
+      {
+        "destination": "assets/skins/xianxian-base/c-fs-draft.webp",
+        "sha256": "46979b6d856bfcbfda865a0980db0e6317e9974437015f981230ca179b9752a8"
+      },
+      {
+        "destination": "assets/skins/xianxian-base/c-fs-to-ss.webp",
+        "sha256": "e6f79146e70a05fa57062f2cedc4dde0a9b413f38a70baad130b8bd709acfa6e"
+      },
+      {
+        "destination": "assets/skins/xianxian-base/c-fs-to-ws.webp",
+        "sha256": "c2aa575b04bfa32a23e1b02ddaa5fc1d8b8a00364ee3c3a6651a5c08162717cf"
+      },
+      {
+        "destination": "assets/skins/xianxian-base/c-held-fuss.webp",
+        "sha256": "23dd776b1fb56e6f47f13752ca71790c37d14c3734b74fc32dfdaafef2d86891"
+      },
+      {
+        "destination": "assets/skins/xianxian-base/c-held-still.webp",
+        "sha256": "41fe6cacc9f5c9e5ee6c3b647cb9f9ef4f56dd3016a745ca24a0fef709a77d1c"
+      },
+      {
+        "destination": "assets/skins/xianxian-base/c-held-up.webp",
+        "sha256": "8a5445a61c341b6c4fb522f9a79c9e35c4ad5d25fbdecf4f06001f13d395c71b"
+      },
+      {
+        "destination": "assets/skins/xianxian-base/c-hop-over.webp",
+        "sha256": "7b4137228fe36e5d1f232e8acf6616e92017e389850140a371008c37ffd699a7"
+      },
+      {
+        "destination": "assets/skins/xianxian-base/c-loaf-to-nap.webp",
+        "sha256": "296e0b0c86f24d2bbf7d363d948dcdbc251abd5c5515f4ecaee90e327547a104"
+      },
+      {
+        "destination": "assets/skins/xianxian-base/c-loaf-to-ss.webp",
+        "sha256": "8dd063756305844d266d306a165ef193c8de279330621ccb05d6772e840836ec"
+      },
+      {
+        "destination": "assets/skins/xianxian-base/c-look-up.webp",
+        "sha256": "c0793fa93346624bc76b72506414e08ff8677bf666d6b72d83118bfc2977232a"
+      },
+      {
+        "destination": "assets/skins/xianxian-base/c-nap-to-ss.webp",
+        "sha256": "8c4626c6eb31122890ad1e4e33c86584b103fd5436c315f535e50379fa4b65cd"
+      },
+      {
+        "destination": "assets/skins/xianxian-base/c-poke-high.webp",
+        "sha256": "406b004f91ddf61c1a938536e858f7ccb3a0496adc9e9dde9336a1158dbc1634"
+      },
+      {
         "destination": "assets/skins/xianxian-base/c-ss-to-fs.webp",
         "sha256": "04794ffca5670f8c2ee09fc2bc23164766b960e36ce3c5b7d44aeb03e70169a1"
       },
@@ -413,10 +433,6 @@
       {
         "destination": "assets/skins/xianxian-base/c-ss-to-ws.webp",
         "sha256": "fb12fd9ed1bbb81fa1d9ae2caa1f0de6090cf96ea21905d71e78164dd53cb92c"
-      },
-      {
-        "destination": "assets/skins/xianxian-base/c-ST_IDLE_V1.webp",
-        "sha256": "93192e7ee28cd7cb41fdbc97b8c18e50fc56010b9663b9725a99ec7c535fe55e"
       },
       {
         "destination": "assets/skins/xianxian-base/c-startle-fs.webp",
@@ -475,12 +491,8 @@
         "sha256": "15634713b05798ab253fdf87f2fa2c465ef9b87cd22e9940bc417691e72babf8"
       },
       {
-        "destination": "assets/skins/yanyan/world.json",
-        "sha256": "4325930d4f883d063876b901f3b29188fd4e1afe890199557761283e6b769c39"
-      },
-      {
-        "destination": "assets/skins/yanyan/c-carry-put.webp",
-        "sha256": "b5206db669932af12388e291ecd130db24e9d5ffd320cee62ef2da29a9bfd58e"
+        "destination": "assets/skins/xianxian-base/world.json",
+        "sha256": "d2b4f2dd7aee56702ae5af2c6b87a51ca3b61438d030cd40713912881a3cbdcf"
       },
       {
         "destination": "assets/skins/yanyan/c-FS_IDLE_V1.webp",
@@ -495,6 +507,42 @@
         "sha256": "deb2b7ffcf9816deaea482025d50401069b7cb048461d1fd713d501765861c18"
       },
       {
+        "destination": "assets/skins/yanyan/c-LOAF_IDLE_V1.webp",
+        "sha256": "9358152e0bb36158e28bb975108f483268a719d7785bba428ea399c1c392bae8"
+      },
+      {
+        "destination": "assets/skins/yanyan/c-LOAF_IDLE_V2.webp",
+        "sha256": "0418b7e42b31b41d64d8ed11c3647e7f9a7f00633c6bff33c190a054816da1c8"
+      },
+      {
+        "destination": "assets/skins/yanyan/c-LOAF_IDLE_V3.webp",
+        "sha256": "1a83cdeceea6a50c10d077b61305babc2ad6dfaf22a8a4cf4185a73dab77e029"
+      },
+      {
+        "destination": "assets/skins/yanyan/c-NAP_IDLE_V1.webp",
+        "sha256": "03fa8df0e4fc58d2af227418e8dd80ca9d7d8f63195de90cdfc35d7052e458ca"
+      },
+      {
+        "destination": "assets/skins/yanyan/c-SS_IDLE_V1.webp",
+        "sha256": "3c754a8402be8cc14230d0417391e73bdfb85f0dbaf52a980c50052f4af0769e"
+      },
+      {
+        "destination": "assets/skins/yanyan/c-SS_IDLE_V2.webp",
+        "sha256": "77ccf9c5dc189919391362b67bb56b34cb3c80d84bba3f4e55bb5a855b05c145"
+      },
+      {
+        "destination": "assets/skins/yanyan/c-SS_IDLE_V3.webp",
+        "sha256": "e446d3f2f0ad5df6dd48e79e16a2cd7e3ef98b4143d7491e0263ea149b4b1310"
+      },
+      {
+        "destination": "assets/skins/yanyan/c-ST_IDLE_V1.webp",
+        "sha256": "bea7f1dac377b6984d2cb6484eb8181cc0d476a1d42918ff7ca0dc8092f071d4"
+      },
+      {
+        "destination": "assets/skins/yanyan/c-carry-put.webp",
+        "sha256": "b5206db669932af12388e291ecd130db24e9d5ffd320cee62ef2da29a9bfd58e"
+      },
+      {
         "destination": "assets/skins/yanyan/c-fs-pet.webp",
         "sha256": "12b6f7a4bf5d0db90f883ca7fbc25eccc1bcccde3f4ceb96e254ac14236c062a"
       },
@@ -507,20 +555,20 @@
         "sha256": "890ada140e0484f283b07b64ba3a7d6534788a26be7963b3171049597d50653f"
       },
       {
+        "destination": "assets/skins/yanyan/c-held-fuss.webp",
+        "sha256": "0196126255afab3d626a51a91237caec9999b99b3214f1a94f139d2314efb69f"
+      },
+      {
+        "destination": "assets/skins/yanyan/c-held-still.webp",
+        "sha256": "68dc2bdaa4490cd4c24cb00ca9db1dc7b21fadb26791c7424992eec06a846a53"
+      },
+      {
+        "destination": "assets/skins/yanyan/c-held-up.webp",
+        "sha256": "619a0a11c580436b339e9c2cd6201bbf43084cf3d80d3c804811101e3defff61"
+      },
+      {
         "destination": "assets/skins/yanyan/c-hop-over.webp",
         "sha256": "fa9c50035bddfce996467c6fc39a0e2880e3d5c4e0c4fe486c137e896dc8fd3b"
-      },
-      {
-        "destination": "assets/skins/yanyan/c-LOAF_IDLE_V1.webp",
-        "sha256": "9358152e0bb36158e28bb975108f483268a719d7785bba428ea399c1c392bae8"
-      },
-      {
-        "destination": "assets/skins/yanyan/c-LOAF_IDLE_V2.webp",
-        "sha256": "0418b7e42b31b41d64d8ed11c3647e7f9a7f00633c6bff33c190a054816da1c8"
-      },
-      {
-        "destination": "assets/skins/yanyan/c-LOAF_IDLE_V3.webp",
-        "sha256": "1a83cdeceea6a50c10d077b61305babc2ad6dfaf22a8a4cf4185a73dab77e029"
       },
       {
         "destination": "assets/skins/yanyan/c-loaf-to-nap.webp",
@@ -535,10 +583,6 @@
         "sha256": "1f86dc541e76bc74426a273e2618323b1d2343cbab09625d3493323383638a6b"
       },
       {
-        "destination": "assets/skins/yanyan/c-NAP_IDLE_V1.webp",
-        "sha256": "03fa8df0e4fc58d2af227418e8dd80ca9d7d8f63195de90cdfc35d7052e458ca"
-      },
-      {
         "destination": "assets/skins/yanyan/c-nap-pet.webp",
         "sha256": "9ef404f56e9ecfb11df2c646ee040c8d4a683143311d2d624004074051eecf61"
       },
@@ -549,18 +593,6 @@
       {
         "destination": "assets/skins/yanyan/c-poke-high.webp",
         "sha256": "9fea8b6ce54442c3b611c7df9d487b46303477b05213493d8faeb85dbcadb047"
-      },
-      {
-        "destination": "assets/skins/yanyan/c-SS_IDLE_V1.webp",
-        "sha256": "3c754a8402be8cc14230d0417391e73bdfb85f0dbaf52a980c50052f4af0769e"
-      },
-      {
-        "destination": "assets/skins/yanyan/c-SS_IDLE_V2.webp",
-        "sha256": "77ccf9c5dc189919391362b67bb56b34cb3c80d84bba3f4e55bb5a855b05c145"
-      },
-      {
-        "destination": "assets/skins/yanyan/c-SS_IDLE_V3.webp",
-        "sha256": "e446d3f2f0ad5df6dd48e79e16a2cd7e3ef98b4143d7491e0263ea149b4b1310"
       },
       {
         "destination": "assets/skins/yanyan/c-ss-pet.webp",
@@ -577,10 +609,6 @@
       {
         "destination": "assets/skins/yanyan/c-ss-to-ws.webp",
         "sha256": "6b5dc012d6d6f8a31600a46d9d659c71007d939736c6004e7c32a2fd61935726"
-      },
-      {
-        "destination": "assets/skins/yanyan/c-ST_IDLE_V1.webp",
-        "sha256": "bea7f1dac377b6984d2cb6484eb8181cc0d476a1d42918ff7ca0dc8092f071d4"
       },
       {
         "destination": "assets/skins/yanyan/c-startle-fs.webp",
@@ -627,12 +655,8 @@
         "sha256": "3cd8f96d22ee69e3ca52409b7749acb4892b316b156d8f69cb99ea6d6d1ead32"
       },
       {
-        "destination": "assets/skins/naigai/world.json",
-        "sha256": "a2e7a6b2872f18646c3de567fb04bebda541ad7cf5637e32d98039752518a4e2"
-      },
-      {
-        "destination": "assets/skins/naigai/c-carry-put.webp",
-        "sha256": "2388b067130fb15ac6f90464440596478ed4c87f52a677fa696732fb221d58ed"
+        "destination": "assets/skins/yanyan/world.json",
+        "sha256": "a9d6b35652fa813643ac6d21334e763ef7b16380ed8af51968b8beb34e0d43f1"
       },
       {
         "destination": "assets/skins/naigai/c-FS_IDLE_LOOK.webp",
@@ -643,18 +667,6 @@
         "sha256": "47f9a03ebe730fd955d50d1d65a98689013e6f35025d0df060b193a79a5a8e25"
       },
       {
-        "destination": "assets/skins/naigai/c-fs-to-ss.webp",
-        "sha256": "abe113d6493158c4eedc148eaf483dba59d68a94c3a16140760e2b67893be43b"
-      },
-      {
-        "destination": "assets/skins/naigai/c-fs-to-ws.webp",
-        "sha256": "3bececa673b51aeb625e5bc866f7943519a308f2c5e1335e07dfe45b1e83b3d6"
-      },
-      {
-        "destination": "assets/skins/naigai/c-hop-over.webp",
-        "sha256": "22c1a4fdbc3326e7f33e25d21c485ff5125e433f39233a45163d991925e6a287"
-      },
-      {
         "destination": "assets/skins/naigai/c-LOAF_IDLE_POP.webp",
         "sha256": "36178a996013375a239fd58e6ea70958c71963a6a177fa62ca6e421fa9508a9d"
       },
@@ -663,28 +675,8 @@
         "sha256": "cf007bf1dc5bf080132ff65a8aaff90e61611012cfad5d4b7cb78d38891462cb"
       },
       {
-        "destination": "assets/skins/naigai/c-loaf-to-nap.webp",
-        "sha256": "53819c61ffd97fb04317e57b29f18d10eb99648540c65d0a2a28d9a209c9fc78"
-      },
-      {
-        "destination": "assets/skins/naigai/c-loaf-to-ss.webp",
-        "sha256": "b5a29729e9471cc305209185195275c4c440ea0b18ece0c0b3a940c132651c40"
-      },
-      {
-        "destination": "assets/skins/naigai/c-look-up.webp",
-        "sha256": "1a34904d4b43b7fb569bae351de26b700202c8372ef3dea2a7bc3e05a9d68c06"
-      },
-      {
         "destination": "assets/skins/naigai/c-NAP_IDLE_V1.webp",
         "sha256": "0aa8bff93f60f69ca1e3407d38d725d14134828082fb0e7640d375d80990cb80"
-      },
-      {
-        "destination": "assets/skins/naigai/c-nap-to-ss.webp",
-        "sha256": "795bfbfc0ff36f4f3c16dc7f31a96f6506dec3434649bd6bacc467e2b6349b92"
-      },
-      {
-        "destination": "assets/skins/naigai/c-poke-high.webp",
-        "sha256": "763edec7c636e52e4eb7fecb793b95e161f0f453a1041877e42812937a647deb"
       },
       {
         "destination": "assets/skins/naigai/c-SS_IDLE_GROOM.webp",
@@ -703,6 +695,62 @@
         "sha256": "f927eced6b6b5a65002f352d529906aea5364b12cc3b16668f183bd94c3eae06"
       },
       {
+        "destination": "assets/skins/naigai/c-ST_IDLE_STRETCH.webp",
+        "sha256": "f3ae1b3a40ddf230b2cf4fde16b88535143131d28760147db68d2350df1ce0e3"
+      },
+      {
+        "destination": "assets/skins/naigai/c-ST_IDLE_V1.webp",
+        "sha256": "da24ed7eccc75c79efaafdb5b0a5676491e5fbe8e207082c40e7b99ea5f462ab"
+      },
+      {
+        "destination": "assets/skins/naigai/c-carry-put.webp",
+        "sha256": "2388b067130fb15ac6f90464440596478ed4c87f52a677fa696732fb221d58ed"
+      },
+      {
+        "destination": "assets/skins/naigai/c-fs-to-ss.webp",
+        "sha256": "abe113d6493158c4eedc148eaf483dba59d68a94c3a16140760e2b67893be43b"
+      },
+      {
+        "destination": "assets/skins/naigai/c-fs-to-ws.webp",
+        "sha256": "3bececa673b51aeb625e5bc866f7943519a308f2c5e1335e07dfe45b1e83b3d6"
+      },
+      {
+        "destination": "assets/skins/naigai/c-held-fuss.webp",
+        "sha256": "087ad495f9384f19712543c3a6833408f9f2fbb9692b230dbbf09df38afc5fb1"
+      },
+      {
+        "destination": "assets/skins/naigai/c-held-still.webp",
+        "sha256": "75e40f13cd2564b2f690be4ca11480d79bbc025e4b1b79ee432e9a29f0e94c26"
+      },
+      {
+        "destination": "assets/skins/naigai/c-held-up.webp",
+        "sha256": "581986ad7a0fca0692ed41cce918e0e8ba3f7ccbc4811e9067bdd2f94e692925"
+      },
+      {
+        "destination": "assets/skins/naigai/c-hop-over.webp",
+        "sha256": "22c1a4fdbc3326e7f33e25d21c485ff5125e433f39233a45163d991925e6a287"
+      },
+      {
+        "destination": "assets/skins/naigai/c-loaf-to-nap.webp",
+        "sha256": "53819c61ffd97fb04317e57b29f18d10eb99648540c65d0a2a28d9a209c9fc78"
+      },
+      {
+        "destination": "assets/skins/naigai/c-loaf-to-ss.webp",
+        "sha256": "b5a29729e9471cc305209185195275c4c440ea0b18ece0c0b3a940c132651c40"
+      },
+      {
+        "destination": "assets/skins/naigai/c-look-up.webp",
+        "sha256": "1a34904d4b43b7fb569bae351de26b700202c8372ef3dea2a7bc3e05a9d68c06"
+      },
+      {
+        "destination": "assets/skins/naigai/c-nap-to-ss.webp",
+        "sha256": "795bfbfc0ff36f4f3c16dc7f31a96f6506dec3434649bd6bacc467e2b6349b92"
+      },
+      {
+        "destination": "assets/skins/naigai/c-poke-high.webp",
+        "sha256": "763edec7c636e52e4eb7fecb793b95e161f0f453a1041877e42812937a647deb"
+      },
+      {
         "destination": "assets/skins/naigai/c-ss-to-fs.webp",
         "sha256": "8a62c764999d19626968d39556a491a1c50fbd0b45f3540ac909782043aa20b0"
       },
@@ -713,14 +761,6 @@
       {
         "destination": "assets/skins/naigai/c-ss-to-ws.webp",
         "sha256": "f59ca5600e0cc55ac9613283a9e7ca74f251277539448816771815b1d3989c9e"
-      },
-      {
-        "destination": "assets/skins/naigai/c-ST_IDLE_STRETCH.webp",
-        "sha256": "f3ae1b3a40ddf230b2cf4fde16b88535143131d28760147db68d2350df1ce0e3"
-      },
-      {
-        "destination": "assets/skins/naigai/c-ST_IDLE_V1.webp",
-        "sha256": "da24ed7eccc75c79efaafdb5b0a5676491e5fbe8e207082c40e7b99ea5f462ab"
       },
       {
         "destination": "assets/skins/naigai/c-startle-fs.webp",
@@ -763,6 +803,10 @@
         "sha256": "190a9a1bb3e144fa3452a9765a69b46fd8cbc0586833a6084d4ebb6b23c09649"
       },
       {
+        "destination": "assets/skins/naigai/world.json",
+        "sha256": "aadb397667b59341610b8a78e538ced53295143ba982a5b67e9e4480a8fdfcf1"
+      },
+      {
         "destination": "assets/skins/room/basket.webp",
         "sha256": "b8053b931794e000f4a4167af0576fce9553940f270f76aa5d3c2c0dcc59d5f0"
       },
@@ -777,10 +821,6 @@
       {
         "destination": "assets/skins/room/fish.webp",
         "sha256": "7c58f2fec0b0bbed93f24c0345a9bc6e305ae79e49767598e9c26bb5a88366a1"
-      },
-      {
-        "destination": "assets/skins/room/held.webp",
-        "sha256": "1b717b89d1532569504f9d351c530ec876077836d1ae6d4380c2f5187975a68d"
       },
       {
         "destination": "assets/skins/room/mat.webp",

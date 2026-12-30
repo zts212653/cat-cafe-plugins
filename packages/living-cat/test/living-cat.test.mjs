@@ -3,8 +3,11 @@ import { test } from 'node:test';
 import {
   Cat,
   CUT,
+  HELD_CLIPS,
   createAtlasPool,
+  createHold,
   createSheetCache,
+  holdKey,
   pickJumpClip,
 } from '../src/index.mjs';
 
@@ -455,4 +458,87 @@ test('handoff carpet landings keep all four cats at least 185 room px apart and 
   assert.equal(mid.y, 775);
   assert.equal(mid.air, 100);
   assert.equal(mid.standHeight, 110);
+});
+
+test('createHold plays held-up -> held-still -> held-fuss, guards missing/unloaded clips, and stays still under reduced motion', async () => {
+  assert.deepEqual(HELD_CLIPS, ['held-up', 'held-still', 'held-fuss', 'held-hug']);
+
+  function makeHeldPack({ withStill = true, loaded = new Set(['held-up', 'held-still', 'held-fuss']) } = {}) {
+    const frames = [];
+    const addFrames = (n, atlas) => {
+      const start = frames.length;
+      for (let i = 0; i < n; i++) frames.push([i * 10, 0, 100, 180, 190, 260, atlas]);
+      return Array.from({ length: n }, (_, i) => start + i);
+    };
+    const up = addFrames(20, 1);
+    const still = withStill ? addFrames(30, 2) : null;
+    const fuss = addFrames(16, 3);
+    const img = [fakeBitmap(64, 64), fakeBitmap(256, 256), fakeBitmap(256, 256), fakeBitmap(256, 256)];
+    const clips = {
+      'held-up': { frames: up, fps: 22, kind: 'held', pin: 'nape' },
+      ...(still ? { 'held-still': { frames: still, fps: 16, kind: 'held', pin: 'nape', exits: [0, 1, 29] } } : {}),
+      'held-fuss': { frames: fuss, fps: 16, kind: 'held', pin: 'nape' },
+    };
+    return {
+      scale: 0.5,
+      standH: 320,
+      refx: 240,
+      ground: 404,
+      held: { hang: 340, over: 120, head: 70 },
+      frames,
+      clips,
+      img,
+      sheets: {
+        hasClip: name => loaded.has(name),
+        touch: aid => (loaded.has(['', 'held-up', 'held-still', 'held-fuss'][aid]) ? img[aid] : null),
+      },
+    };
+  }
+
+  // 1) Missing held-hug normalizes to scruff; unloaded held-up stays at frame 0 while still swinging
+  const loaded = new Set();
+  const pack = makeHeldPack({ loaded });
+  const h = createHold(pack, { how: 'hug', tall: 120 });
+  assert.equal(h.how, 'scruff');
+  assert.equal(h.clip, 'held-up');
+  assert.equal(h.ready, false);
+  const keyUnloaded = holdKey(h, 200, 300);
+  h.step(32, 200);
+  h.step(32, 260);
+  assert.equal(h.frame, pack.clips['held-up'].frames[0], 'does not skip opening frames before held-up decodes');
+  assert.ok(Math.abs(h.angle) > 0.05, 'pendulum still swings smoothly while sheet finishes decoding');
+
+  // Once held-up & held-still & held-fuss load, holdKey changes immediately and clip advances through all 3 stages
+  loaded.add('held-up');
+  loaded.add('held-still');
+  loaded.add('held-fuss');
+  assert.equal(h.ready, true);
+  assert.notEqual(holdKey(h, 260, 300), keyUnloaded);
+  const seenClips = new Set([h.clip]);
+  for (let i = 0; i < 600; i++) {
+    const x = i > 60 && i < 120 ? 260 + (i % 2 === 0 ? 50 : -50) : 260;
+    h.step(32, x);
+    seenClips.add(h.clip);
+  }
+  assert.ok(seenClips.has('held-up') && seenClips.has('held-still') && seenClips.has('held-fuss'), `expected all 3 held stages, saw ${[...seenClips]}`);
+  assert.ok(Math.abs(h.angle) <= 0.24 + 1e-6);
+
+  // 2) Director pack without held-still stays calm on held-up's last frame and still fusses without throwing
+  const drPack = makeHeldPack({ withStill: false });
+  const dr = createHold(drPack, { tall: 120 });
+  const drClips = new Set();
+  for (let i = 0; i < 450; i++) {
+    const x = i > 40 && i < 80 ? 200 + (i % 2 === 0 ? 60 : -60) : 200;
+    dr.step(32, x);
+    drClips.add(dr.clip);
+  }
+  assert.ok(drClips.has('held-up') && drClips.has('held-fuss') && !drClips.has('held-still'), `director fallback clips: ${[...drClips]}`);
+
+  // 3) Reduced motion pins to last frame of held-up with zero swing
+  const still = createHold(pack, { tall: 120, still: true });
+  assert.equal(still.frame, pack.clips['held-up'].frames.at(-1));
+  still.step(32, 100);
+  still.step(32, 300);
+  assert.equal(still.angle, 0);
+  assert.equal(still.frame, pack.clips['held-up'].frames.at(-1));
 });

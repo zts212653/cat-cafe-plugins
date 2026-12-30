@@ -189,7 +189,7 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
   };
   const matW = () => 2.7 * R.S;
   R.mail = createMail(R, { who: id => R.cats.find(c => c.id === id) ?? guests.find(q => q.id === id && !q.away), onAgain });
-  R.held = createHeld(R, () => art.held);
+  R.held = createHeld(R);
 
   function layout(W, H, stand = R.S) {
     if (!(W > 60 && H > 60) || (W === R.W && H === R.H && stand === R.asked)) return;
@@ -658,6 +658,9 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
       R.basket.open = 0;
       return false;
     }
+    if (!o.kind && !o.pick) {
+      R.held.prepare(o);
+    }
     if (o.kind && o.kind !== 'lost') {
       grab.dx = o.x - x;
       grab.z = o.z;
@@ -672,12 +675,16 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
   }
   /** 小导演 is under your hand: the press is his own (brain.mjs), but he is picked up like the others */
   function press(g, x, y) {
-    if (g.hit(x, y) && inside(g.rect(), x, y)) grab = { o: g, x, y, x0: x, y0: y, t: R.t, moved: false };
+    if (g.hit(x, y) && inside(g.rect(), x, y)) {
+      R.held.prepare(g);
+      grab = { o: g, x, y, x0: x, y0: y, t: R.t, moved: false };
+    }
   }
   /** up he goes, whatever he was at */
   function lift(c, x, y) {
+    const pre = { frame: c.frame, x: c.x, y: c.y, rect: c.rect() };
     if (c.guest ? !c.lift() : c.fly || c.home) return;
-    R.held.lift(c, x, y);
+    R.held.lift(c, x, y, pre);
     R.over = null;
     if (c.guest) return;
     const fallClip = pickJumpClip(c.C, false);

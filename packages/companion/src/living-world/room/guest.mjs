@@ -5,7 +5,8 @@ const LOW = new Set(['LOAF', 'NAP']);
 export function createGuest(engine) {
   const brain = engine.brain,
     cat = brain.cat,
-    size = () => brain.S.size;
+    size = () => brain.S.size,
+    W = { ...engine.WD, sheets: engine.sheets, img: engine.atlases };
   let at = 0,
     still = 0;
   const rect = () => brain.catRect();
@@ -13,6 +14,7 @@ export function createGuest(engine) {
     id: 'dd',
     name: '小导演',
     guest: true,
+    W,
     busy: '',
     goal: null,
     see: 1,
