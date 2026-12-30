@@ -110,8 +110,14 @@ final class TodoStore {
     private(set) var manifest: [ApprovalProducerManifestEntry] = []
     /// The gateway sends decisions by the manifest (`x-decision-routes`), so kinds decided by their way can be (F342 AC-A2).
     private(set) var decisionRoutes = false
+    /// The decisions past approve and reject the gateway forwards (`x-decision-verbs`): an origin card's answer
+    /// (`respond`) and a clash's resolution (`resolve`). Without them those cards stay read-only.
+    private(set) var decisionVerbs: Set<String> = []
     /// Other threads' tasks picked on a card whose way lets them come along, by record key, in picking order.
     var pickedTasks: [String: [String]] = [:]
+    /// New main names typed on a clash for the older entities it moves a name off, by record key and fingerprint: a
+    /// conflict that changed starts empty, as on the desktop panel.
+    var conflictNames: [String: [String: String]] = [:]
     private(set) var attentionGroups: [ThreadAttentionGroup] = []
     private(set) var catsMetadata: [HostCatMetadata] = []
     private(set) var loading = false
@@ -266,7 +272,9 @@ final class TodoStore {
         snapshot = nil
         manifest = []
         decisionRoutes = false
+        decisionVerbs = []
         pickedTasks = [:]
+        conflictNames = [:]
         attentionGroups = []
         catsMetadata = []
         loading = false
@@ -683,6 +691,7 @@ final class TodoStore {
                 errorMessage = t("mailboxV2Copy.unavailableBanner")
                 manifest = []
                 decisionRoutes = false
+                decisionVerbs = []
                 verifiedProposalIds = []
                 return
             }
@@ -720,14 +729,17 @@ final class TodoStore {
                hubOwner != activeOwner {
                 manifest = []
                 decisionRoutes = false
+                decisionVerbs = []
             } else {
                 manifest = hub.manifest
                 decisionRoutes = hub.decisionRoutes
+                decisionVerbs = hub.decisionVerbs
             }
         case .failure:
             // Fail closed: an unavailable manifest withdraws native write eligibility until re-verified.
             manifest = []
             decisionRoutes = false
+            decisionVerbs = []
         }
 
         if let groups = groupsResult {
@@ -797,7 +809,7 @@ final class TodoStore {
                             return (key, record)
                         }
                         if let rule = byWay[entry.producerId] {
-                            guard rule.otherThreadTasks != nil else { return (key, .null) }
+                            guard Self.readsStatus(rule) else { return (key, .null) }
                             return (key, try await client.fetchApproval(entry.producerId, id: entry.proposalId))
                         }
                         switch entry.producerId {
@@ -881,10 +893,11 @@ final class TodoStore {
             revisionSent: revisionSentProposalIds.contains(proposalId),
             drifted: driftedProposals[proposalId] != nil,
             knownHandles: knownHandles,
-            picked: pickedTasks[recordKey]
+            picked: pickedTasks[recordKey],
+            replacements: conflictNames[conflictKey(recordKey, approval)]
         )
         // A kind decided by its way keeps its status read apart from the original record (F342 AC-A2).
-        let readsStatus = wayRules()[approval.sourceFeatureId]?.otherThreadTasks != nil
+        let readsStatus = wayRules()[approval.sourceFeatureId].map(Self.readsStatus) ?? false
         let input = ApprovalCardContractInput(
             name: proposalId,
             item: approval,
@@ -895,7 +908,9 @@ final class TodoStore {
             originalCard: item.decision?.raw["originalApprovalCard"],
             feedback: feedback
         )
-        return ApprovalCardContract.deriveForApp(input: input, manifest: manifest, decisionRoutes: decisionRoutes)
+        return ApprovalCardContract.deriveForApp(
+            input: input, manifest: manifest, decisionRoutes: decisionRoutes, decisionVerbs: decisionVerbs
+        )
     }
 
     private struct CardEligibility {
@@ -983,6 +998,11 @@ final class TodoStore {
               liveDerivation.mode == "native",
               let currentAction = liveDerivation.actions.first(where: { $0.id == action.id && $0.enabled })
         else { return }
+        // An origin card is answered with the card and revision he was shown: one that changed since is read again.
+        if byWay?.input == "origin-card" && currentAction.request != action.request {
+            noticesByItemId[item.id] = t("mailboxV2Copy.decisionNotice.changed")
+            return
+        }
 
         let proposalId = approval.proposalId
         retainedItemsById[item.id] = item
@@ -1038,6 +1058,7 @@ final class TodoStore {
             return
         }
 
+        let originCard = byWay?.input == "origin-card"
         await confirmDecisionOutcome(
             item: item,
             approval: approval,
@@ -1045,8 +1066,15 @@ final class TodoStore {
             seen: seen.writeSeen,
             client: client,
             epoch: epoch,
-            refreshAfter: true
+            refreshAfter: !originCard
         )
+        guard originCard, epoch == pairingEpoch else { return }
+        // An origin card read again as answered, expired or gone says so itself: a "still waiting" line would contradict it.
+        if let reread = deriveCard(for: snapshot?.items.first(where: { $0.id == item.id }) ?? item, nowMs: nowMs, knownHandles: []),
+           (reread.noticeKeys ?? []).contains(where: { $0.hasPrefix("mailboxRuntimeCopy.terminal.") }) {
+            noticesByItemId.removeValue(forKey: item.id)
+        }
+        await refresh(client: client, fresh: true)
     }
 
     /// A retained row or an open feedback sheet may predate the current published card.
@@ -1108,6 +1136,12 @@ final class TodoStore {
             default:
                 if let decision = OriginalApprovalDecision(rawValue: actionId), wayRules()[sourceFeatureId] != nil {
                     try await client.decideApproval(sourceFeatureId, id: proposalId, verb: decision, body: body)
+                    break
+                }
+                // An origin card's answer (`decision:<id>`) or a clash's resolution (`resolve:<action>`), F342 AC-A2.
+                if let verb = Self.wayVerb(actionId), wayRules()[sourceFeatureId] != nil, decisionVerbs.contains(verb.rawValue),
+                   let body {
+                    try await client.answerApproval(sourceFeatureId, id: proposalId, verb: verb, body: body)
                     break
                 }
                 guard let producer = OriginalApprovalProducer(rawValue: sourceFeatureId),

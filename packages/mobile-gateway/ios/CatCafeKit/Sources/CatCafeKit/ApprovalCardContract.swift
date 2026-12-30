@@ -46,6 +46,8 @@ public struct ApprovalCardUIState: Codable, Sendable, Hashable {
     public let knownHandles: [String]?
     /// Other threads' tasks picked to come along (`otherThreadTasks`), in the order they were picked.
     public let picked: [String]?
+    /// New main names typed for the older entities a clash's resolution moves a name off (F260), by entity id.
+    public let replacements: [String: String]?
 
     public init(
         verified: Bool,
@@ -57,9 +59,11 @@ public struct ApprovalCardUIState: Codable, Sendable, Hashable {
         revisionSent: Bool? = nil,
         drifted: Bool? = nil,
         knownHandles: [String]? = nil,
-        picked: [String]? = nil
+        picked: [String]? = nil,
+        replacements: [String: String]? = nil
     ) {
         self.picked = picked
+        self.replacements = replacements
         self.verified = verified
         self.now = now
         self.writeBlocked = writeBlocked
@@ -95,7 +99,8 @@ public struct ApprovalCardContractInput: Codable, Sendable {
     public let name: String
     public let item: ApprovalHubItem
     public let original: JSONValue?
-    /// The status read of a kind whose way lets other threads' tasks come along (`otherThreadTasks`, F342 AC-A2).
+    /// The producer's status read, for a kind whose way needs one (F342 AC-A2): what other threads' tasks can come
+    /// along (`otherThreadTasks`), or the origin card itself (`origin-card`).
     public let statusRead: JSONValue?
     public let ui: ApprovalCardUIState
     public let draft: ThreadApproveDraft?
@@ -206,14 +211,20 @@ public struct ApprovalContractAction: Codable, Sendable, Hashable, Identifiable 
     public let enabled: Bool
     public let copyKey: String
     public let request: ApprovalContractRequest
+    /// An origin card's own words for this decision (`origin-card`, F342 AC-A2), drawn as written; no copy key then.
+    public var label: String? = nil
+    /// How the decision ends the request (`accept`, `decline`, `cancel`); it only picks the button's look.
+    public var outcome: String? = nil
 
     public func toJSON() -> JSONValue {
-        .object([
-            "id": .string(id),
-            "enabled": .bool(enabled),
-            "copyKey": .string(copyKey),
-            "request": request.toJSON(),
-        ])
+        var obj: [String: JSONValue] = ["id": .string(id), "enabled": .bool(enabled), "request": request.toJSON()]
+        if let label {
+            obj["label"] = .string(label)
+            if let outcome { obj["outcome"] = .string(outcome) }
+        } else {
+            obj["copyKey"] = .string(copyKey)
+        }
+        return .object(obj)
     }
 }
 
@@ -254,6 +265,8 @@ public struct ApprovalCardDerivation: Sendable {
     public let actions: [ApprovalContractAction]
     public let receiptKeys: [String]
     public let isVersionFallback: Bool
+    /// `reread`: a 409 is read again before anything is said of it (an origin card, F342 AC-A2).
+    public var onConflict: String? = nil
 
     public func toJSON() -> JSONValue {
         var obj: [String: JSONValue] = [
@@ -274,6 +287,7 @@ public struct ApprovalCardDerivation: Sendable {
         if let noticeKeys { obj["noticeKeys"] = .array(noticeKeys.map { .string($0) }) }
         if let content { obj["content"] = content }
         if let originalText { obj["originalText"] = .object(originalText) }
+        if let onConflict { obj["onConflict"] = .string(onConflict) }
         return .object(obj)
     }
 }
@@ -416,11 +430,13 @@ public enum ApprovalCardContract {
     public static func deriveForApp(
         input: ApprovalCardContractInput,
         manifest: [ApprovalProducerManifestEntry],
-        decisionRoutes: Bool = false
+        decisionRoutes: Bool = false,
+        decisionVerbs: Set<String> = []
     ) -> ApprovalCardDerivation {
         let producerId = input.item.sourceFeatureId
-        if let entry = DecisionWayContract.entry(for: producerId, manifest: manifest, routes: decisionRoutes),
-           let card = DecisionWayContract.derive(input, entry: entry) {
+        if let entry = DecisionWayContract.entry(
+            for: producerId, manifest: manifest, routes: decisionRoutes, verbs: decisionVerbs
+        ), let card = DecisionWayContract.derive(input, entry: entry, verbs: decisionVerbs) {
             return card
         }
         guard ApprovalCardVersionGate.canRenderNatively(producerId: producerId, manifest: manifest) else {

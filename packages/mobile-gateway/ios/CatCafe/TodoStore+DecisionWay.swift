@@ -8,7 +8,9 @@ extension TodoStore {
     func wayRules() -> [String: ApprovalDecisionRule] {
         var rules: [String: ApprovalDecisionRule] = [:]
         for entry in manifest {
-            if let rule = DecisionWayContract.entry(for: entry.id, manifest: manifest, routes: decisionRoutes)?.decision {
+            if let rule = DecisionWayContract.entry(
+                for: entry.id, manifest: manifest, routes: decisionRoutes, verbs: decisionVerbs
+            )?.decision {
                 rules[entry.id] = rule
             }
         }
@@ -28,5 +30,37 @@ extension TodoStore {
         var list = pickedTasks[key] ?? []
         if let index = list.firstIndex(of: taskId) { list.remove(at: index) } else { list.append(taskId) }
         pickedTasks[key] = list.isEmpty ? nil : list
+    }
+
+    /// Whether deciding this way reads the producer's status first: the other threads' tasks an approve can bring
+    /// along, or the origin card itself.
+    nonisolated static func readsStatus(_ rule: ApprovalDecisionRule) -> Bool {
+        rule.otherThreadTasks != nil || rule.input == "origin-card"
+    }
+
+    /// The decision past approve and reject an action of a card sends (F342 AC-A2), by its contract id.
+    nonisolated static func wayVerb(_ actionId: String) -> DecisionWayVerb? {
+        if actionId.hasPrefix("decision:") { return .respond }
+        if actionId.hasPrefix("resolve:") { return .resolve }
+        return nil
+    }
+
+    /// Where the names typed on a clash are kept: this proposal and exactly the conflict they were typed for.
+    func conflictKey(_ recordKey: String, _ approval: ApprovalHubItem) -> String {
+        recordKey + "#" + (approval.detail["conflict"]?["fingerprint"]?.stringValue ?? "")
+    }
+
+    /// The new main name typed for an older entity on this item's clash.
+    func replacement(_ entityId: String, on item: OwnerAttentionItem) -> String {
+        guard let approval = item.decision?.approval else { return "" }
+        return conflictNames[conflictKey(Self.recordKey(approval.sourceFeatureId, approval.proposalId), approval)]?[entityId] ?? ""
+    }
+
+    func setReplacement(_ entityId: String, _ name: String, on item: OwnerAttentionItem) {
+        guard let approval = item.decision?.approval else { return }
+        let key = conflictKey(Self.recordKey(approval.sourceFeatureId, approval.proposalId), approval)
+        var names = conflictNames[key] ?? [:]
+        names[entityId] = name
+        conflictNames[key] = names.values.contains { !$0.isEmpty } ? names : nil
     }
 }

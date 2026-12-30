@@ -1,0 +1,896 @@
+{
+  "v": 1,
+  "way": "verdict",
+  "conflict": "resolve-on-card",
+  "manifest": [
+    {
+      "id": "F260",
+      "lifecycleVersion": 1,
+      "cardContractVersion": 1,
+      "label": "实体",
+      "badgeLabel": "Entity",
+      "colorToken": "var(--accent-entity, #06b6d4)",
+      "decisionEndpointBase": "/api/entity-proposals",
+      "decision": {
+        "input": "verdict",
+        "conflict": "resolve-on-card",
+        "surfaces": ["chat", "mailbox", "memory-page", "phone", "cat-tool"]
+      },
+      "sourcePolicy": "message-or-event",
+      "systemOriginExemption": "server_attested",
+      "history": true,
+      "decisionReceipt": {
+        "mode": "shared-origin-thread"
+      },
+      "humanDispositionReasonCodes": null
+    }
+  ],
+  "cases": [
+    {
+      "input": {
+        "name": "conflict-collision",
+        "item": {
+          "proposalId": "example-f260",
+          "sourceFeatureId": "F260",
+          "requesterCatId": "example-cat",
+          "ownerUserId": "example-owner",
+          "createdAt": 1700000000000,
+          "inlineApprovable": false,
+          "summary": "Register Example Name",
+          "detail": {
+            "rationale": "A clash.",
+            "conflict": {
+              "version": 1,
+              "reason": "surface-collision",
+              "fingerprint": "example-fingerprint",
+              "incoming": {
+                "entityId": "concept:example-new",
+                "entityType": "concept",
+                "canonicalName": "Example Name",
+                "aliases": [],
+                "stance": "neutral",
+                "visibilityScope": "workspace",
+                "status": "active"
+              },
+              "candidates": [
+                {
+                  "entityId": "concept:example-old",
+                  "entityType": "concept",
+                  "canonicalName": "Example Name",
+                  "aliases": ["Old Alias"],
+                  "stance": "neutral",
+                  "visibilityScope": "workspace",
+                  "status": "active"
+                }
+              ],
+              "conflictingSurfaces": ["Example Name"],
+              "canonicalReplacementRequiredFor": ["concept:example-old"],
+              "allowedActions": ["correct", "transfer", "polysemy", "reject"]
+            }
+          },
+          "navigation": {
+            "state": "anchored",
+            "originRef": {
+              "kind": "message",
+              "threadId": "example-origin",
+              "messageId": "example-source"
+            },
+            "approvalCardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F260"
+            }
+          },
+          "resolution": "open",
+          "materialization": {
+            "state": "not_started"
+          }
+        },
+        "original": null,
+        "ui": {
+          "verified": true,
+          "now": 1700000001000
+        }
+      },
+      "expected": {
+        "producerId": "F260",
+        "cardContractVersion": 1,
+        "proposalId": "example-f260",
+        "title": "Register Example Name",
+        "mode": "native",
+        "fields": [],
+        "content": {
+          "reason": "A clash.",
+          "points": [],
+          "conflict": {
+            "titleKey": "entityConflictCopy.collision",
+            "bodyCopyKey": "entityConflictCopy.collisionHint",
+            "conflictingSurfaces": ["Example Name"],
+            "current": [
+              {
+                "entityId": "concept:example-old",
+                "entityType": "concept",
+                "canonicalName": "Example Name",
+                "aliases": ["Old Alias"],
+                "stance": "neutral",
+                "visibilityScope": "workspace",
+                "status": "active"
+              }
+            ],
+            "proposed": {
+              "entityId": "concept:example-new",
+              "entityType": "concept",
+              "canonicalName": "Example Name",
+              "aliases": [],
+              "stance": "neutral",
+              "visibilityScope": "workspace",
+              "status": "active"
+            },
+            "renames": [
+              {
+                "entityId": "concept:example-old",
+                "value": ""
+              }
+            ]
+          }
+        },
+        "actions": [
+          {
+            "id": "resolve:correct",
+            "enabled": false,
+            "copyKey": "entityConflictCopy.actions.correct",
+            "request": {
+              "method": "POST",
+              "path": "/api/entity-proposals/example-f260/resolve",
+              "body": {
+                "action": "correct",
+                "fingerprint": "example-fingerprint",
+                "replacementCanonicalNames": {
+                  "concept:example-old": ""
+                }
+              }
+            }
+          },
+          {
+            "id": "resolve:transfer",
+            "enabled": false,
+            "copyKey": "entityConflictCopy.actions.transfer",
+            "request": {
+              "method": "POST",
+              "path": "/api/entity-proposals/example-f260/resolve",
+              "body": {
+                "action": "transfer",
+                "fingerprint": "example-fingerprint",
+                "replacementCanonicalNames": {
+                  "concept:example-old": ""
+                }
+              }
+            }
+          },
+          {
+            "id": "resolve:polysemy",
+            "enabled": true,
+            "copyKey": "entityConflictCopy.actions.polysemy",
+            "request": {
+              "method": "POST",
+              "path": "/api/entity-proposals/example-f260/resolve",
+              "body": {
+                "action": "polysemy",
+                "fingerprint": "example-fingerprint"
+              }
+            }
+          },
+          {
+            "id": "reject",
+            "enabled": true,
+            "copyKey": "entityConflictCopy.reject",
+            "request": {
+              "method": "POST",
+              "path": "/api/entity-proposals/example-f260/reject"
+            }
+          }
+        ],
+        "receiptKeys": []
+      }
+    },
+    {
+      "input": {
+        "name": "conflict-collision-renamed",
+        "item": {
+          "proposalId": "example-f260",
+          "sourceFeatureId": "F260",
+          "requesterCatId": "example-cat",
+          "ownerUserId": "example-owner",
+          "createdAt": 1700000000000,
+          "inlineApprovable": false,
+          "summary": "Register Example Name",
+          "detail": {
+            "rationale": "A clash.",
+            "conflict": {
+              "version": 1,
+              "reason": "surface-collision",
+              "fingerprint": "example-fingerprint",
+              "incoming": {
+                "entityId": "concept:example-new",
+                "entityType": "concept",
+                "canonicalName": "Example Name",
+                "aliases": [],
+                "stance": "neutral",
+                "visibilityScope": "workspace",
+                "status": "active"
+              },
+              "candidates": [
+                {
+                  "entityId": "concept:example-old",
+                  "entityType": "concept",
+                  "canonicalName": "Example Name",
+                  "aliases": ["Old Alias"],
+                  "stance": "neutral",
+                  "visibilityScope": "workspace",
+                  "status": "active"
+                }
+              ],
+              "conflictingSurfaces": ["Example Name"],
+              "canonicalReplacementRequiredFor": ["concept:example-old"],
+              "allowedActions": ["correct", "transfer", "polysemy", "reject"]
+            }
+          },
+          "navigation": {
+            "state": "anchored",
+            "originRef": {
+              "kind": "message",
+              "threadId": "example-origin",
+              "messageId": "example-source"
+            },
+            "approvalCardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F260"
+            }
+          },
+          "resolution": "open",
+          "materialization": {
+            "state": "not_started"
+          }
+        },
+        "original": null,
+        "ui": {
+          "verified": true,
+          "now": 1700000001000,
+          "replacements": {
+            "concept:example-old": "  Example Name (old)  "
+          }
+        }
+      },
+      "expected": {
+        "producerId": "F260",
+        "cardContractVersion": 1,
+        "proposalId": "example-f260",
+        "title": "Register Example Name",
+        "mode": "native",
+        "fields": [],
+        "content": {
+          "reason": "A clash.",
+          "points": [],
+          "conflict": {
+            "titleKey": "entityConflictCopy.collision",
+            "bodyCopyKey": "entityConflictCopy.collisionHint",
+            "conflictingSurfaces": ["Example Name"],
+            "current": [
+              {
+                "entityId": "concept:example-old",
+                "entityType": "concept",
+                "canonicalName": "Example Name",
+                "aliases": ["Old Alias"],
+                "stance": "neutral",
+                "visibilityScope": "workspace",
+                "status": "active"
+              }
+            ],
+            "proposed": {
+              "entityId": "concept:example-new",
+              "entityType": "concept",
+              "canonicalName": "Example Name",
+              "aliases": [],
+              "stance": "neutral",
+              "visibilityScope": "workspace",
+              "status": "active"
+            },
+            "renames": [
+              {
+                "entityId": "concept:example-old",
+                "value": "  Example Name (old)  "
+              }
+            ]
+          }
+        },
+        "actions": [
+          {
+            "id": "resolve:correct",
+            "enabled": true,
+            "copyKey": "entityConflictCopy.actions.correct",
+            "request": {
+              "method": "POST",
+              "path": "/api/entity-proposals/example-f260/resolve",
+              "body": {
+                "action": "correct",
+                "fingerprint": "example-fingerprint",
+                "replacementCanonicalNames": {
+                  "concept:example-old": "Example Name (old)"
+                }
+              }
+            }
+          },
+          {
+            "id": "resolve:transfer",
+            "enabled": true,
+            "copyKey": "entityConflictCopy.actions.transfer",
+            "request": {
+              "method": "POST",
+              "path": "/api/entity-proposals/example-f260/resolve",
+              "body": {
+                "action": "transfer",
+                "fingerprint": "example-fingerprint",
+                "replacementCanonicalNames": {
+                  "concept:example-old": "Example Name (old)"
+                }
+              }
+            }
+          },
+          {
+            "id": "resolve:polysemy",
+            "enabled": true,
+            "copyKey": "entityConflictCopy.actions.polysemy",
+            "request": {
+              "method": "POST",
+              "path": "/api/entity-proposals/example-f260/resolve",
+              "body": {
+                "action": "polysemy",
+                "fingerprint": "example-fingerprint"
+              }
+            }
+          },
+          {
+            "id": "reject",
+            "enabled": true,
+            "copyKey": "entityConflictCopy.reject",
+            "request": {
+              "method": "POST",
+              "path": "/api/entity-proposals/example-f260/reject"
+            }
+          }
+        ],
+        "receiptKeys": []
+      }
+    },
+    {
+      "input": {
+        "name": "conflict-existing",
+        "item": {
+          "proposalId": "example-f260",
+          "sourceFeatureId": "F260",
+          "requesterCatId": "example-cat",
+          "ownerUserId": "example-owner",
+          "createdAt": 1700000000000,
+          "inlineApprovable": false,
+          "summary": "Register Example Name",
+          "detail": {
+            "rationale": "A clash.",
+            "conflict": {
+              "version": 1,
+              "reason": "existing-entity-change",
+              "fingerprint": "example-fingerprint",
+              "incoming": {
+                "entityId": "concept:example-old",
+                "entityType": "concept",
+                "canonicalName": "Example Name",
+                "aliases": ["New Alias"],
+                "stance": "neutral",
+                "visibilityScope": "workspace",
+                "status": "active"
+              },
+              "candidates": [
+                {
+                  "entityId": "concept:example-old",
+                  "entityType": "concept",
+                  "canonicalName": "Example Name",
+                  "aliases": ["Old Alias"],
+                  "stance": "neutral",
+                  "visibilityScope": "workspace",
+                  "status": "active"
+                }
+              ],
+              "conflictingSurfaces": ["Example Name"],
+              "canonicalReplacementRequiredFor": [],
+              "allowedActions": ["merge-aliases", "replace", "reject"]
+            }
+          },
+          "navigation": {
+            "state": "anchored",
+            "originRef": {
+              "kind": "message",
+              "threadId": "example-origin",
+              "messageId": "example-source"
+            },
+            "approvalCardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F260"
+            }
+          },
+          "resolution": "open",
+          "materialization": {
+            "state": "not_started"
+          }
+        },
+        "original": null,
+        "ui": {
+          "verified": true,
+          "now": 1700000001000
+        }
+      },
+      "expected": {
+        "producerId": "F260",
+        "cardContractVersion": 1,
+        "proposalId": "example-f260",
+        "title": "Register Example Name",
+        "mode": "native",
+        "fields": [],
+        "content": {
+          "reason": "A clash.",
+          "points": [],
+          "conflict": {
+            "titleKey": "entityConflictCopy.existing",
+            "bodyCopyKey": "entityConflictCopy.existingHint",
+            "conflictingSurfaces": ["Example Name"],
+            "current": [
+              {
+                "entityId": "concept:example-old",
+                "entityType": "concept",
+                "canonicalName": "Example Name",
+                "aliases": ["Old Alias"],
+                "stance": "neutral",
+                "visibilityScope": "workspace",
+                "status": "active"
+              }
+            ],
+            "proposed": {
+              "entityId": "concept:example-old",
+              "entityType": "concept",
+              "canonicalName": "Example Name",
+              "aliases": ["New Alias"],
+              "stance": "neutral",
+              "visibilityScope": "workspace",
+              "status": "active"
+            },
+            "renames": []
+          }
+        },
+        "actions": [
+          {
+            "id": "resolve:merge-aliases",
+            "enabled": true,
+            "copyKey": "entityConflictCopy.actions.merge-aliases",
+            "request": {
+              "method": "POST",
+              "path": "/api/entity-proposals/example-f260/resolve",
+              "body": {
+                "action": "merge-aliases",
+                "fingerprint": "example-fingerprint"
+              }
+            }
+          },
+          {
+            "id": "resolve:replace",
+            "enabled": true,
+            "copyKey": "entityConflictCopy.actions.replace",
+            "request": {
+              "method": "POST",
+              "path": "/api/entity-proposals/example-f260/resolve",
+              "body": {
+                "action": "replace",
+                "fingerprint": "example-fingerprint"
+              }
+            }
+          },
+          {
+            "id": "reject",
+            "enabled": true,
+            "copyKey": "entityConflictCopy.reject",
+            "request": {
+              "method": "POST",
+              "path": "/api/entity-proposals/example-f260/reject"
+            }
+          }
+        ],
+        "receiptKeys": []
+      }
+    },
+    {
+      "input": {
+        "name": "conflict-busy",
+        "item": {
+          "proposalId": "example-f260",
+          "sourceFeatureId": "F260",
+          "requesterCatId": "example-cat",
+          "ownerUserId": "example-owner",
+          "createdAt": 1700000000000,
+          "inlineApprovable": false,
+          "summary": "Register Example Name",
+          "detail": {
+            "rationale": "A clash.",
+            "conflict": {
+              "version": 1,
+              "reason": "surface-collision",
+              "fingerprint": "example-fingerprint",
+              "incoming": {
+                "entityId": "concept:example-new",
+                "entityType": "concept",
+                "canonicalName": "Example Name",
+                "aliases": [],
+                "stance": "neutral",
+                "visibilityScope": "workspace",
+                "status": "active"
+              },
+              "candidates": [
+                {
+                  "entityId": "concept:example-old",
+                  "entityType": "concept",
+                  "canonicalName": "Example Name",
+                  "aliases": ["Old Alias"],
+                  "stance": "neutral",
+                  "visibilityScope": "workspace",
+                  "status": "active"
+                }
+              ],
+              "conflictingSurfaces": ["Example Name"],
+              "canonicalReplacementRequiredFor": ["concept:example-old"],
+              "allowedActions": ["correct", "transfer", "polysemy", "reject"]
+            }
+          },
+          "navigation": {
+            "state": "anchored",
+            "originRef": {
+              "kind": "message",
+              "threadId": "example-origin",
+              "messageId": "example-source"
+            },
+            "approvalCardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F260"
+            }
+          },
+          "resolution": "open",
+          "materialization": {
+            "state": "not_started"
+          }
+        },
+        "original": null,
+        "ui": {
+          "verified": true,
+          "now": 1700000001000,
+          "busy": true
+        }
+      },
+      "expected": {
+        "producerId": "F260",
+        "cardContractVersion": 1,
+        "proposalId": "example-f260",
+        "title": "Register Example Name",
+        "mode": "native",
+        "fields": [],
+        "content": {
+          "reason": "A clash.",
+          "points": [],
+          "conflict": {
+            "titleKey": "entityConflictCopy.collision",
+            "bodyCopyKey": "entityConflictCopy.collisionHint",
+            "conflictingSurfaces": ["Example Name"],
+            "current": [
+              {
+                "entityId": "concept:example-old",
+                "entityType": "concept",
+                "canonicalName": "Example Name",
+                "aliases": ["Old Alias"],
+                "stance": "neutral",
+                "visibilityScope": "workspace",
+                "status": "active"
+              }
+            ],
+            "proposed": {
+              "entityId": "concept:example-new",
+              "entityType": "concept",
+              "canonicalName": "Example Name",
+              "aliases": [],
+              "stance": "neutral",
+              "visibilityScope": "workspace",
+              "status": "active"
+            },
+            "renames": [
+              {
+                "entityId": "concept:example-old",
+                "value": ""
+              }
+            ]
+          }
+        },
+        "actions": [
+          {
+            "id": "resolve:correct",
+            "enabled": false,
+            "copyKey": "entityConflictCopy.actions.correct",
+            "request": {
+              "method": "POST",
+              "path": "/api/entity-proposals/example-f260/resolve",
+              "body": {
+                "action": "correct",
+                "fingerprint": "example-fingerprint",
+                "replacementCanonicalNames": {
+                  "concept:example-old": ""
+                }
+              }
+            }
+          },
+          {
+            "id": "resolve:transfer",
+            "enabled": false,
+            "copyKey": "entityConflictCopy.actions.transfer",
+            "request": {
+              "method": "POST",
+              "path": "/api/entity-proposals/example-f260/resolve",
+              "body": {
+                "action": "transfer",
+                "fingerprint": "example-fingerprint",
+                "replacementCanonicalNames": {
+                  "concept:example-old": ""
+                }
+              }
+            }
+          },
+          {
+            "id": "resolve:polysemy",
+            "enabled": false,
+            "copyKey": "entityConflictCopy.actions.polysemy",
+            "request": {
+              "method": "POST",
+              "path": "/api/entity-proposals/example-f260/resolve",
+              "body": {
+                "action": "polysemy",
+                "fingerprint": "example-fingerprint"
+              }
+            }
+          },
+          {
+            "id": "reject",
+            "enabled": false,
+            "copyKey": "entityConflictCopy.reject",
+            "request": {
+              "method": "POST",
+              "path": "/api/entity-proposals/example-f260/reject"
+            }
+          }
+        ],
+        "receiptKeys": []
+      }
+    },
+    {
+      "input": {
+        "name": "conflict-unverified",
+        "item": {
+          "proposalId": "example-f260",
+          "sourceFeatureId": "F260",
+          "requesterCatId": "example-cat",
+          "ownerUserId": "example-owner",
+          "createdAt": 1700000000000,
+          "inlineApprovable": false,
+          "summary": "Register Example Name",
+          "detail": {
+            "rationale": "A clash.",
+            "conflict": {
+              "version": 1,
+              "reason": "surface-collision",
+              "fingerprint": "example-fingerprint",
+              "incoming": {
+                "entityId": "concept:example-new",
+                "entityType": "concept",
+                "canonicalName": "Example Name",
+                "aliases": [],
+                "stance": "neutral",
+                "visibilityScope": "workspace",
+                "status": "active"
+              },
+              "candidates": [
+                {
+                  "entityId": "concept:example-old",
+                  "entityType": "concept",
+                  "canonicalName": "Example Name",
+                  "aliases": ["Old Alias"],
+                  "stance": "neutral",
+                  "visibilityScope": "workspace",
+                  "status": "active"
+                }
+              ],
+              "conflictingSurfaces": ["Example Name"],
+              "canonicalReplacementRequiredFor": ["concept:example-old"],
+              "allowedActions": ["correct", "transfer", "polysemy", "reject"]
+            }
+          },
+          "navigation": {
+            "state": "anchored",
+            "originRef": {
+              "kind": "message",
+              "threadId": "example-origin",
+              "messageId": "example-source"
+            },
+            "approvalCardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F260"
+            }
+          },
+          "resolution": "open",
+          "materialization": {
+            "state": "not_started"
+          }
+        },
+        "original": null,
+        "ui": {
+          "verified": false,
+          "now": 1700000001000
+        }
+      },
+      "expected": {
+        "producerId": "F260",
+        "cardContractVersion": 1,
+        "proposalId": "example-f260",
+        "title": "Register Example Name",
+        "mode": "read-only",
+        "fields": [],
+        "content": {
+          "reason": "A clash.",
+          "points": [],
+          "conflict": {
+            "titleKey": "entityConflictCopy.collision",
+            "bodyCopyKey": "entityConflictCopy.collisionHint",
+            "conflictingSurfaces": ["Example Name"],
+            "current": [
+              {
+                "entityId": "concept:example-old",
+                "entityType": "concept",
+                "canonicalName": "Example Name",
+                "aliases": ["Old Alias"],
+                "stance": "neutral",
+                "visibilityScope": "workspace",
+                "status": "active"
+              }
+            ],
+            "proposed": {
+              "entityId": "concept:example-new",
+              "entityType": "concept",
+              "canonicalName": "Example Name",
+              "aliases": [],
+              "stance": "neutral",
+              "visibilityScope": "workspace",
+              "status": "active"
+            },
+            "renames": [
+              {
+                "entityId": "concept:example-old",
+                "value": ""
+              }
+            ]
+          }
+        },
+        "actions": [
+          {
+            "id": "resolve:correct",
+            "enabled": false,
+            "copyKey": "entityConflictCopy.actions.correct",
+            "request": {
+              "method": "POST",
+              "path": "/api/entity-proposals/example-f260/resolve",
+              "body": {
+                "action": "correct",
+                "fingerprint": "example-fingerprint",
+                "replacementCanonicalNames": {
+                  "concept:example-old": ""
+                }
+              }
+            }
+          },
+          {
+            "id": "resolve:transfer",
+            "enabled": false,
+            "copyKey": "entityConflictCopy.actions.transfer",
+            "request": {
+              "method": "POST",
+              "path": "/api/entity-proposals/example-f260/resolve",
+              "body": {
+                "action": "transfer",
+                "fingerprint": "example-fingerprint",
+                "replacementCanonicalNames": {
+                  "concept:example-old": ""
+                }
+              }
+            }
+          },
+          {
+            "id": "resolve:polysemy",
+            "enabled": false,
+            "copyKey": "entityConflictCopy.actions.polysemy",
+            "request": {
+              "method": "POST",
+              "path": "/api/entity-proposals/example-f260/resolve",
+              "body": {
+                "action": "polysemy",
+                "fingerprint": "example-fingerprint"
+              }
+            }
+          },
+          {
+            "id": "reject",
+            "enabled": false,
+            "copyKey": "entityConflictCopy.reject",
+            "request": {
+              "method": "POST",
+              "path": "/api/entity-proposals/example-f260/reject"
+            }
+          }
+        ],
+        "receiptKeys": []
+      }
+    },
+    {
+      "input": {
+        "name": "conflict-partial",
+        "item": {
+          "proposalId": "example-f260",
+          "sourceFeatureId": "F260",
+          "requesterCatId": "example-cat",
+          "ownerUserId": "example-owner",
+          "createdAt": 1700000000000,
+          "inlineApprovable": false,
+          "summary": "Register Example Name",
+          "detail": {
+            "rationale": "A clash.",
+            "conflict": {
+              "fingerprint": "example"
+            }
+          },
+          "navigation": {
+            "state": "anchored",
+            "originRef": {
+              "kind": "message",
+              "threadId": "example-origin",
+              "messageId": "example-source"
+            },
+            "approvalCardRef": {
+              "threadId": "example-origin",
+              "messageId": "example-card-F260"
+            }
+          },
+          "resolution": "open",
+          "materialization": {
+            "state": "not_started"
+          }
+        },
+        "original": null,
+        "ui": {
+          "verified": true,
+          "now": 1700000001000
+        }
+      },
+      "expected": {
+        "producerId": "F260",
+        "cardContractVersion": 1,
+        "proposalId": "example-f260",
+        "title": "Register Example Name",
+        "mode": "read-only",
+        "originalText": {
+          "rationale": "A clash.",
+          "conflict": {
+            "fingerprint": "example"
+          }
+        },
+        "actions": [],
+        "receiptKeys": []
+      }
+    }
+  ]
+}

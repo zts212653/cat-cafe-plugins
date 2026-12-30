@@ -34,6 +34,7 @@ import { serveSpeech } from './speech.js';
 import { createChoiceRoutes } from './choice-routes.js';
 import { createGlanceRoutes } from './glance-routes.js';
 import { createMemoryRoutes } from './memory-routes.js';
+import type { DecisionVerb } from './decision-routes.js';
 import { createTodoRoutes } from './todo-routes.js';
 import { createWidgetRoutes } from './widget-routes.js';
 import { createWorksRoutes } from './works-routes.js';
@@ -922,11 +923,11 @@ export function createRoutes(s: RouteServices) {
       throw new HttpError(405, 'method_not_allowed', 'Method not allowed');
     }
     // F342 AC-A2: any kind the host's catalog lists, at the address the catalog gives it.
-    const approvalMatch = path.match(/^\/v1\/approvals\/([^/]+)\/([^/]+)(?:\/(approve|reject))?$/);
+    const approvalMatch = path.match(/^\/v1\/approvals\/([^/]+)\/([^/]+)(?:\/(approve|reject|respond|resolve))?$/);
     if (approvalMatch) {
       const producer = decodeSegment(approvalMatch[1]!);
       const id = decodeSegment(approvalMatch[2]!);
-      const verb = approvalMatch[3] as 'approve' | 'reject' | undefined;
+      const verb = approvalMatch[3] as DecisionVerb | undefined;
       if (method === 'GET' && !verb) return todo.readApproval(producer, id, res);
       if (method === 'POST' && verb) return todo.decideApproval(producer, id, verb, device, req, res);
       throw new HttpError(405, 'method_not_allowed', 'Method not allowed');

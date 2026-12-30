@@ -30,6 +30,9 @@ final class ShellCopyTests: XCTestCase {
         XCTAssertFalse(store.hasKey("threadProposalCopy.approved"))
         XCTAssertFalse(store.hasKey("mailboxV2Copy.contextTitle"))
         XCTAssertFalse(store.hasKey("mailboxV2Copy.contextAttribution"))
+        // A clash on an entity proposal is settled on its card in the desktop panel's words (F342 AC-A2).
+        XCTAssertEqual(store.text("entityConflictCopy.collision", language: .en), "This name already belongs to another entity")
+        XCTAssertEqual(store.text("entityConflictCopy.aliases", args: [.array([.string("A"), .string("B")])], language: .en), "Aliases: A, B")
         // Dictation in the composer reuses these desktop strings.
         for key in ["connectionCopy.open", "microphoneCopy.noTranscript", "microphoneCopy.opening", "microphoneCopy.recording"] {
             XCTAssertTrue(store.hasKey(key), key)
