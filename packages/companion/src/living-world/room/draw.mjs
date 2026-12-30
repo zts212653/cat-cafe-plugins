@@ -294,10 +294,12 @@ export function createPainter(R, art, { cupY, card, basketRect, shelfRect, insid
     g.restore();
   };
   function drawMail({ id, m, more, asked, cat }) {
+    const propsAlpha = R.propsFade?.see ?? 1;
+    if (propsAlpha <= 0) return;
     const w = R.mail.wide(),
       up = w * 0.28, // its middle, over the place it lies on
       r = R.mail.radius(),
-      see = m.kind === 'ball' ? 1 : (cat?.see ?? 1),
+      see = (m.kind === 'ball' ? 1 : (cat?.see ?? 1)) * propsAlpha,
       ball = (x, y, k = 1, a = 0) => {
         shadow(x, (m.floor ?? y + r) - 1, r * 0.9, 0.16); // on the floor, however high it bounces
         sheet('ball', x, y, 2 * r, a, k, k);
@@ -347,8 +349,10 @@ export function createPainter(R, art, { cupY, card, basketRect, shelfRect, insid
   }
   /** one more on its way to those that lie there */
   function drawLate({ late, cat }) {
+    const alpha = (cat?.see ?? 1) * (R.propsFade?.see ?? 1);
+    if (alpha <= 0) return;
     g.save();
-    g.globalAlpha = cat?.see ?? 1;
+    g.globalAlpha = alpha;
     sheet('letter', late.x, late.y, 0.86 * R.mail.wide(), late.r, late.s, late.s);
     g.restore();
   }
@@ -369,7 +373,8 @@ export function createPainter(R, art, { cupY, card, basketRect, shelfRect, insid
     for (const side of [-1, 1]) {
       // the sisal post, from the highest shelf on this edge down to the floor
       const L = R.shelves.filter(o => o.side === side && !o.hand);
-      if (!L.length) continue;
+      const edgeSee = R.edge.find(e => e.side === side).see ?? 1;
+      if (!L.length || edgeSee <= 0) continue;
       const k = R.S / ART.px,
         [px, py, pw, ph] = ART.post,
         w = pw * k,
@@ -377,7 +382,7 @@ export function createPainter(R, art, { cupY, card, basketRect, shelfRect, insid
         x = side < 0 ? -1 : R.W - w + 1;
       let y = Math.min(...L.map(o => o.y));
       g.save();
-      g.globalAlpha = R.edge.find(e => e.side === side).see ?? 1;
+      g.globalAlpha = edgeSee;
       g.beginPath();
       g.rect(x - 1, y, w + 2, R.H - y);
       g.clip();
@@ -385,6 +390,7 @@ export function createPainter(R, art, { cupY, card, basketRect, shelfRect, insid
       g.restore();
     }
     for (const o of R.shelves) {
+      if ((o.see ?? 1) <= 0) continue;
       const q = shelfRect(o);
       g.globalAlpha = o.see ?? 1;
       g.drawImage(art.tree, ...ART.board, q.x, q.y, q.w, q.h);
@@ -453,7 +459,7 @@ export function createPainter(R, art, { cupY, card, basketRect, shelfRect, insid
       ...(R.can ? [{ y: R.can.y, o: R.can, f: drawCan }] : []),
     ];
     // the rod stands behind them all, the feather hangs before them: behind a head it looks like ears
-    if (R.wand && !R.wand.ptr)
+    if (R.wand && !R.wand.ptr && (R.wand.see ?? 1) > 0)
       L.push(
         {
           y: R.T - 1,
@@ -576,7 +582,7 @@ export function createPainter(R, art, { cupY, card, basketRect, shelfRect, insid
       if (named) label(...named, true);
     } else if (R.bare) {
       if (inside(basketRect(), R.ptr.x, R.ptr.y) && !holding()) label('叫来玩', R.basket.x, R.basket.y - 0.8 * R.S - 14, true);
-    } else if (!holding() && R.mail.under(R.ptr.x, R.ptr.y)) {
+    } else if (!R.propsHidden && !holding() && R.mail.under(R.ptr.x, R.ptr.y)) {
       const b = R.mail.under(R.ptr.x, R.ptr.y);
       label('Send again', clamp(b.x, 46, R.W - 46), b.y - 2 * R.mail.radius() - 18, true);
     } else if (R.over && !R.hiddenByHandoff.has(R.over.id) && !holding() && !R.spoken.includes(R.over.id)) {

@@ -96,6 +96,8 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
     dock: 0,
     quiet: false,
     hiddenByHandoff: new Set(),
+    propsHidden: false,
+    propsFade: { see: 1 },
     rest: { x: -1e4, y: -1e4, t: 0 },
     /** everybody on the floor, the guests too */
     get all() {
@@ -618,6 +620,7 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
   const cupRect = o => (o.down ? { x: o.x - 0.3 * R.S, y: cupY(o) - 0.34 * R.S, w: 0.6 * R.S, h: 0.36 * R.S } : { x: o.x - 0.2 * R.S, y: cupY(o) - 0.62 * R.S, w: 0.4 * R.S, h: 0.64 * R.S });
   const matRect = m => ({ x: m.x - m.w / 2, y: m.y - m.z - m.w * 0.085, w: m.w, h: m.w * 0.17 });
   function under(x, y) {
+    if (R.propsHidden) return null;
     if (R.basket.open) {
       const k = card();
       if (inside(k, x, y)) {
@@ -854,7 +857,7 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
     }
     if (o.kind === 'basket') {
       if (!Q.moved && R.bare) rest(false);
-      else if (!Q.moved) R.basket.open = R.basket.open ? 0 : R.t + 6000;
+      else if (!Q.moved && !R.propsHidden) R.basket.open = R.basket.open ? 0 : R.t + 6000;
       onSave();
       return 'basket';
     }
@@ -878,7 +881,7 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
       o.up = room4(o, R.T - o.y);
       pin(o);
     }
-    if (Q.moved && inside(basketRect(), R.ptr.x, R.ptr.y, 0.25 * R.S)) {
+    if (Q.moved && (!R.propsHidden || (R.basket.see ?? 1) > 0.05) && inside(basketRect(), R.ptr.x, R.ptr.y, 0.25 * R.S)) {
       away(o);
       return 'away';
     }
@@ -961,24 +964,33 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
     return { on, thin: on && !c.yours };
   }
   function see(o, to, dt) {
+    if (R.still) {
+      o.see = to;
+      return;
+    }
     o.see = (o.see ?? 1) + (to - (o.see ?? 1)) * (1 - Math.exp(-dt / (to < (o.see ?? 1) ? 70 : 260)));
     if (Math.abs(o.see - to) < 0.01) o.see = to;
   }
   function wayOut(dt) {
     const bare = R.bare,
+      hide = R.propsHidden,
+      hideThings = bare || hide,
       floor = R.quiet && !R.dock ? 0.35 : 1; // you are typing, and it stands where you look
-    see(R.basket, R.basket.open || inside(basketRect(), R.ptr.x, R.ptr.y) || grab?.o === R.basket ? 1 : floor, dt);
-    if (R.can) see(R.can, floor, dt);
-    for (const o of [...R.fish, ...R.cups]) see(o, bare ? 0 : o.hand ? 1 : o.on ? (R.edge.find(e => e.side === o.on.side).see ?? 1) : floor, dt);
+    see(R.propsFade, hide ? 0 : 1, dt);
+    see(R.basket, grab?.o === R.basket ? 1 : hide ? 0 : R.basket.open || inside(basketRect(), R.ptr.x, R.ptr.y) ? 1 : floor, dt);
+    if (R.can) see(R.can, hide ? 0 : floor, dt);
+    for (const o of [...R.fish, ...R.cups])
+      see(o, o.hand || grab?.o === o ? 1 : hideThings ? 0 : o.on ? (R.edge.find(e => e.side === o.on.side).see ?? 1) : floor, dt);
     for (const c of [...R.cats, ...guests]) {
       // 小导演 on his box or up the wall too: he is not on the floor with them, but your hand can be on him
       const w = wanted(c, dt);
       see(c, w.thin ? THIN : R.quiet && !c.yours && !c.on && !R.dock ? 0.35 : 1, dt);
     }
-    for (const o of [R.wand, R.mat]) if (o) see(o, bare ? 0 : R.quiet && !o.hand && (o.kind !== 'mat' || !R.dock) ? 0.3 : 1, dt);
+    for (const o of [R.wand, R.mat])
+      if (o) see(o, o.hand || o.ptr || grab?.o === o ? 1 : hideThings ? 0 : R.quiet && (o.kind !== 'mat' || !R.dock) ? 0.3 : 1, dt);
     for (const e of R.edge) {
       const near = !grab && !R.basket.open && (e.side < 0 ? R.ptr.x < NEAR * R.S : R.ptr.x > R.W - NEAR * R.S) && R.ptr.x >= 0 && R.ptr.x <= R.W;
-      see(e, bare ? 0 : near ? 0.22 : R.quiet ? 0.4 : 1, dt);
+      see(e, hideThings ? 0 : near ? 0.22 : R.quiet ? 0.4 : 1, dt);
     } // you want something at that edge (a scroll bar, a list): it steps back
     for (const o of R.shelves) {
       const on = inside(shelfRect(o), R.ptr.x, R.ptr.y, 4);
@@ -986,7 +998,7 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
         o.yours = true;
         o.gone = 0;
       } else if (o.yours && !on && (o.gone = (o.gone || 0) + dt) > 450) o.yours = false;
-      see(o, !bare && (o.yours || o.hand) ? 1 : (R.edge.find(e => e.side === o.side).see ?? 1), dt);
+      see(o, o.hand || grab?.o === o ? 1 : hideThings ? 0 : o.yours ? 1 : (R.edge.find(e => e.side === o.side).see ?? 1), dt);
     }
   }
 
@@ -1139,6 +1151,8 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
       R.H,
       R.S,
       [...R.hiddenByHandoff].sort().join(':'),
+      R.propsHidden ? 1 : 0,
+      Math.round((R.propsFade.see ?? 1) * 50),
       R.over && [R.over.id, R.names[R.over.id], R.spoken.includes(R.over.id)].join(),
       R.out,
       R.kinds.length,
@@ -1180,6 +1194,20 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
   };
   /** where a press is ours; the desktop's limits: 8 places, 15% of it */
   function hitRects(most = 8, area = Infinity) {
+    if (R.propsHidden) {
+      const w = R.wand,
+        L = [];
+      const px = R.ptr.x >= 0 ? R.ptr.x : (grab?.x ?? -1e4),
+        py = R.ptr.y >= 0 ? R.ptr.y : (grab?.y ?? -1e4);
+      if (w?.ptr) L.push({ x: w.ptr.x - 40, y: w.ptr.y - 40, w: 80, h: 80 });
+      else if (grab?.o?.kind) L.push({ x: px - 40, y: py - 40, w: 80, h: 80 });
+      if (R.held.cat) L.push({ x: px - 40, y: py - 40, w: 80, h: 80 });
+      return L.filter(Boolean)
+        .map(win)
+        .filter(Boolean)
+        .slice(0, Math.max(0, most))
+        .filter(r => (area -= r.width * r.height) >= 0);
+    }
     if (R.bare) return [win(basketRect())];
     const w = R.wand,
       L = [...R.cats.filter(c => c.yours && !R.hiddenByHandoff.has(c.id)).map(c => c.rect()), R.basket.open ? card() : null, basketRect()];
@@ -1257,6 +1285,16 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
     R.hiddenByHandoff = new Set(Array.isArray(ids) ? ids : []);
     if (R.over && R.hiddenByHandoff.has(R.over.id)) R.over = null;
   }
+  /** fade desktop props (cat tree, basket, toys) out once all cats are in the browser room, keeping any prop currently held in hand */
+  function setPropsHidden(hidden) {
+    const next = !!hidden;
+    R.propsHidden = next;
+    if (next) {
+      if (grab?.o !== R.basket) R.basket.open = 0;
+      if (R.dot) light(false);
+      if (R.over) R.over = null;
+    }
+  }
   /** land a cat returning from the browser living room calmly on the desktop floor */
   function placeFromHandoff(id, x, y, facing, hub = 'SS') {
     R.hiddenByHandoff.delete(id);
@@ -1300,6 +1338,7 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
   return Object.assign(R, {
     dress,
     setHandoffHidden,
+    setPropsHidden,
     placeFromHandoff,
     card,
     /** the basket as it stands in the window */

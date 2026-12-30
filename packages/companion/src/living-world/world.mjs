@@ -119,14 +119,23 @@ export function mount(canvas, host, { data, atlasUrls, room: others, lines: line
     if (key === shownKey) return;
     shownKey = key;
     const directorHidden = room?.guest.held || room?.guest.falling || handoff.hides('director');
-    engine.draw(context, room ? { behind: room.back, see: directorHidden ? 0 : room.guest.see } : (directorHidden ? { see: 0 } : undefined));
+    const propsSee = room ? room.propsAlpha : (handoff.allInRoom() ? 0 : 1);
+    engine.draw(context, room ? { behind: room.back, see: directorHidden ? 0 : room.guest.see, propsSee } : (directorHidden ? { see: 0, propsSee } : { propsSee }));
     room?.front(context);
     handoff.draw(context);
   }
   function publish() {
     const held = room?.guest.held;   // 小导演 in your hand (room/held.mjs): his own place is where he hangs
     const hideDirector = held || handoff.hides('director');
-    host.setHitRects(room ? room.hitRects([held ? room.held() : null, ...engine.hitRects({ cat: !room.passing && !hideDirector })], lines?.rects()) : engine.hitRects({ cat: !handoff.hides('director') }));
+    const propsHidden = handoff.allInRoom();
+    host.setHitRects(
+      room
+        ? room.hitRects(
+            [held ? room.held() : null, ...engine.hitRects({ cat: !room.passing && !hideDirector, props: !propsHidden })],
+            lines?.rects(),
+          )
+        : engine.hitRects({ cat: !handoff.hides('director'), props: !propsHidden }),
+    );
     // 小导演 at home: the basket is always there, and always a place to press, which is how the Host knows that the window is drawn
     const anchor = (held ? room.held() : (!handoff.hides('director') ? engine.anchorRect() : null)) ?? (engine.away() || handoff.hides('director') ? room?.basket() : null);
     if (anchor) host.setAnchor(anchor);

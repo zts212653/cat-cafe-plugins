@@ -162,6 +162,10 @@ export function mountRoom({ engine, room: { cast, art }, pool, loadImage, reduce
     },
     getCastPack: id => castPacks.get(id) ?? null,
     setHandoffHidden: ids => room.setHandoffHidden(ids),
+    setPropsHidden: hidden => room.setPropsHidden(hidden),
+    get propsAlpha() {
+      return room.propsFade.see ?? 1;
+    },
     placeFromHandoff: (id, x, y, facing, hub) => room.placeFromHandoff(id, x, y, facing, hub),
     /** whose drawing is under this place */
     who(x, y) {
