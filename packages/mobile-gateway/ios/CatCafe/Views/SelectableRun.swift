@@ -154,7 +154,7 @@ enum SelectableRunText {
             .font: UIFont.systemFont(ofSize: size, weight: weight),
         ]
         let key = "\(wordsKey)|\(list.map { "\($0.number ?? -1).\($0.depth)" } ?? "")|\(before)|\(last)"
-        return Part(shown: out, key: key, piece: QuoteRun.Piece(marker: marker, rendered: words.string, markdown: text, origin: origin),
+        return Part(shown: out, key: key, piece: QuoteRun.Piece(marker: marker, rendered: HomeEmotes.written(words), markdown: text, origin: origin),
                     breakAttributes: breakAttributes)
     }
 

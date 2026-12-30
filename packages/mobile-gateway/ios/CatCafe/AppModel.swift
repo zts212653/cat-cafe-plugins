@@ -210,6 +210,7 @@ final class AppModel {
             }
             avatars.client = client
             pictures.client = client
+            EmoteImages.shared.client = client
         } else {
             phase = .pairing(notice: nil)
         }
@@ -261,6 +262,8 @@ final class AppModel {
         avatars.clear()
         pictures.client = client
         pictures.clear()
+        EmoteImages.shared.client = client
+        EmoteImages.shared.clear()
         path = []
         selectedTab = .home
         drawerOpen = false
@@ -323,6 +326,8 @@ final class AppModel {
         pictures.clear()
         avatars.client = nil
         avatars.clear()
+        EmoteImages.shared.client = nil
+        EmoteImages.shared.clear()
         dropStores()
         home = nil
         ledger = HomeLedger()

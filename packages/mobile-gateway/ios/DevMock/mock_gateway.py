@@ -213,6 +213,14 @@ def now_ms():
     return int(time.time() * 1000)
 
 
+def emote_ids():
+    """The emotes the App knows (its bundled table, synced from the host's)."""
+    table = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "CatCafeKit", "Sources", "CatCafeKit",
+                         "Resources", "home-emotes.json")
+    with open(table, encoding="utf-8") as f:
+        return {e["id"] for e in json.load(f)["emotes"]}
+
+
 def demo_png(width, height, top, bottom):
     """A made-up picture: a vertical gradient from `top` to `bottom` (RGB) with a faint 80 px check,
     so zooming in shows it moving. PNG bytes."""
@@ -3412,6 +3420,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.group(parts[2])
         if len(parts) == 3 and parts[:2] == ["v1", "avatars"]:
             return self.avatar(parts[2])
+        if len(parts) == 3 and parts[:2] == ["v1", "emotes"]:
+            return self.emote(parts[2])
         if len(parts) == 3 and parts[:2] == ["v1", "faces"]:
             face = outside.found(parts[2])
             if not face:
@@ -4603,6 +4613,25 @@ class Handler(BaseHTTPRequestHandler):
         STATE.add_message(card)
         return self.send_json(200, {"id": card["id"]})
 
+    def emote(self, emote_id):
+        # Like the gateway: the Mac's picture for an emote the table knows. The household's pictures are not in this
+        # repo: --emotes <folder of <id>.webp> serves them, else a made-up square stands in for each.
+        if emote_id not in emote_ids():
+            return self.error(404, "emote_not_found", "没有这个表情")
+        path = os.path.join(ARGS.emotes, f"{emote_id}.webp") if ARGS.emotes else None
+        if path and os.path.exists(path):
+            with open(path, "rb") as f:
+                mime, data = "image/webp", f.read()
+        else:
+            shade = int(hashlib.sha256(emote_id.encode()).hexdigest()[:2], 16)
+            mime, data = "image/png", demo_png(72, 72, (250, 200, shade), (shade, 120, 200))
+        self.send_response(200)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "private, max-age=86400")
+        self.end_headers()
+        self.wfile.write(data)
+
     def avatar(self, cat_id):
         with STATE.lock:
             found = ("image/png", STATE.dev_avatars[cat_id]) if cat_id in STATE.dev_avatars else None
@@ -5050,6 +5079,7 @@ def main():
     parser.add_argument("--ip", default=None, help="ip= in the link (default: 127.0.0.1, or the LAN IP when --bind 0.0.0.0)")
     parser.add_argument("--host-name", default="localhost", help="h= in the link, normally <mac>.local")
     parser.add_argument("--avatars", default=None, help="folder with <catId>.jpg/.png served at /v1/avatars/")
+    parser.add_argument("--emotes", default=None, help="folder with <emote id>.webp served at /v1/emotes/ (else made-up squares)")
     parser.add_argument("--background", default=None, help="a picture served for every background (/v1/background)")
     parser.add_argument("--page-size", type=int, default=10, help="page size of the full list (the gateway uses 50)")
     parser.add_argument("--cert-dir", default=os.path.join(tempfile.gettempdir(), "catcafe-devmock-cert"),

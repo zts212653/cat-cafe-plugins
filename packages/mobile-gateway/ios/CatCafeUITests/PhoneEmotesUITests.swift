@@ -1,0 +1,134 @@
+import XCTest
+
+/// The household cat emotes: a message's `[捂脸]` is drawn as the small cat the desktop shows, in a cat's reply and in
+/// his own bubble. Code keeps its codes, an unknown bracket stays words, and a word selected after emotes is quoted
+/// at its place in the message, each emote counted as its code. (A selection spanning an emote, and its copy, are
+/// HomeEmotesTests: a UI test cannot drag a selection reliably.)
+final class PhoneEmotesUITests: XCTestCase {
+    private let app = XCUIApplication()
+    private var mock: MockGateway!
+    private var env: [String: String] { ProcessInfo.processInfo.environment }
+
+    /// A quote with two emotes on its first line and three words on its second: a word after the emotes is selected
+    /// the way the owner selects one, and its place in the reply must count each emote as its code, not as one
+    /// character. Then a paragraph with emotes, an unknown bracket, inline code and a code block.
+    private static let reply = "> [捂脸][贴贴]\n> Select these words\n\n示例：这一句里有[捂脸]和[贴贴]，还有不认识的[不认识]。\n\n代码里不画：`[捂脸]`\n\n```\n[贴贴] 在代码块里\n```"
+    /// The paragraph's words as the phone draws them: each emote one attachment character.
+    private static let drawn = "示例：这一句里有\u{FFFC}和\u{FFFC}，还有不认识的[不认识]。"
+    /// Its own conversation: other suites read `thread_demo_main` and find their messages by where they sit.
+    private static let conversation = "thread_demo_reading"
+
+    func testEmotesAreDrawnAndAQuoteAfterThemKeepsItsPlace() throws {
+        try launch()
+        let planted = mock.call("POST", "dev/new-message", body: ["conversationId": Self.conversation, "text": Self.reply]) as? [String: String]
+        let id = try XCTUnwrap(planted?["id"])
+        open(Self.conversation)
+
+        waitForValue(messageText("示例：这一句里有"), containing: Self.drawn)
+        waitForValue(messageText("代码里不画："), containing: "代码里不画：[捂脸]")
+        wait(messageText("[贴贴] 在代码块里"))
+        let quoted = messageText("Select these words")
+        waitForValue(quoted, containing: "\u{FFFC}\u{FFFC}\nSelect these words")
+        try shot("emotes-reply")
+
+        // As PhoneLearningUITests selects a word: a double tap on the second line.
+        for _ in 0..<4 where !quoted.isHittable {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
+        }
+        quoted.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75)).doubleTap()
+        let menu = app.menuItems["引用回复"]
+        if !menu.waitForExistence(timeout: 5) { try? shot("emotes-select-missed") }
+        wait(menu)
+        try shot("emotes-selection")
+        menu.tap()
+        wait(element("composerQuoteBar"))
+        try shot("emotes-quote-bar")
+
+        let field = element("composerField")
+        field.tap()
+        let tip = app.buttons["Continue"]
+        if tip.waitForExistence(timeout: 2) { tip.tap() }
+        field.typeText("表情收到了[贴贴]")
+        let before = mock.lastSeq()
+        app.buttons["composerSend"].tap()
+        var quote: [String: Any]?
+        for _ in 0..<20 where quote == nil {
+            quote = mock.requests(since: before).first { $0.method == "POST" && $0.path.hasSuffix("/messages") }?.body?["quote"] as? [String: Any]
+            if quote == nil { Thread.sleep(forTimeInterval: 0.5) }
+        }
+        XCTAssertEqual(quote?["messageId"] as? String, id)
+        // Whichever word the double tap chose (it chose `words` on iOS 27.2), its place in the reply holds that word:
+        // counted with each emote as one character, it would land three characters early per emote, or nowhere.
+        let word = try XCTUnwrap(quote?["text"] as? String)
+        XCTAssertTrue(["Select", "these", "words"].contains(word), "a word of the second line, saw \(word)")
+        let start = try XCTUnwrap(quote?["selectionStart"] as? Int, "the quote has its place"), end = try XCTUnwrap(quote?["selectionEnd"] as? Int)
+        XCTAssertGreaterThanOrEqual(start, ("> [捂脸][贴贴]\n> ").utf16.count)
+        XCTAssertEqual((Self.reply as NSString).substring(with: NSRange(location: start, length: end - start)), word,
+                       "the quote's place counts each emote as its code")
+
+        // His own bubble draws them too.
+        waitForValue(messageText("表情收到了"), containing: "表情收到了\u{FFFC}")
+        try shot("emotes-own-bubble")
+    }
+
+    func testEmotesGrowWithLargeText() throws {
+        try launch(size: "UICTContentSizeCategoryAccessibilityL")
+        mock.call("POST", "dev/new-message", body: ["conversationId": Self.conversation, "text": Self.reply])
+        open(Self.conversation)
+        let words = messageText("示例：这一句里有")
+        waitForValue(words, containing: Self.drawn)
+        try shot("emotes-large-text")
+    }
+
+    // MARK: Helpers
+
+    private func launch(size: String? = nil) throws {
+        continueAfterFailure = false
+        guard let link = env["CATCAFE_PAIR_LINK"], !link.isEmpty else { throw XCTSkip("Requires the local DevMock") }
+        mock = try XCTUnwrap(MockGateway(link: link))
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans,en)", "-AppleLocale", "zh_CN"]
+        if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
+        app.launchEnvironment["CATCAFE_UI_LANGUAGE"] = "zh"
+        app.launch()
+        if element("pairLinkField").waitForExistence(timeout: 4) {
+            app.open(try XCTUnwrap(URL(string: link)))
+            if app.buttons["pairConnect"].waitForExistence(timeout: 5) { app.buttons["pairConnect"].tap() }
+        }
+        wait(element("star-thread_demo_main"), seconds: 20)
+    }
+
+    /// Opens a conversation from its star on home, scrolling to it in large text.
+    private func open(_ id: String) {
+        let star = element("star-\(id)")
+        wait(star)
+        for _ in 0..<6 where !star.isHittable { app.swipeUp() }
+        star.tap()
+        wait(element("composerField"))
+    }
+
+    private func element(_ id: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    /// Words of a message body, which is a selectable text view.
+    private func messageText(_ words: String) -> XCUIElement {
+        app.textViews.matching(NSPredicate(format: "value CONTAINS %@", words)).firstMatch
+    }
+
+    private func wait(_ e: XCUIElement, seconds: TimeInterval = 12, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(e.waitForExistence(timeout: seconds), "Expected \(e)", file: file, line: line)
+    }
+
+    private func waitForValue(_ e: XCUIElement, containing words: String, file: StaticString = #filePath, line: UInt = #line) {
+        let found = expectation(for: NSPredicate(format: "value CONTAINS %@", words), evaluatedWith: e)
+        XCTAssertEqual(XCTWaiter().wait(for: [found], timeout: 15), .completed,
+                       "\(String(describing: e.value)) lacks \(words)", file: file, line: line)
+    }
+
+    private func shot(_ label: String) throws {
+        guard let directory = env["CATCAFE_SCREENSHOT_DIR"] else { return }
+        let file = URL(fileURLWithPath: directory).appendingPathComponent(label + ".png")
+        try XCUIScreen.main.screenshot().pngRepresentation.write(to: file)
+    }
+}

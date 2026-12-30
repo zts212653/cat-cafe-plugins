@@ -88,6 +88,14 @@ struct SelectableTextView: UIViewRepresentable {
                 selectedRange = previousSelection
             }
         }
+
+        /// A selection with drawn emotes copies their codes (`[捂脸]`), as the desktop does.
+        override func copy(_ sender: Any?) {
+            let range = selectedRange
+            let (text, written) = HomeEmotes.expand(attributedText ?? NSAttributedString(), range: range)
+            guard written.length != range.length else { return super.copy(sender) }
+            UIPasteboard.general.string = (text as NSString).substring(with: written)
+        }
     }
 
     final class Coordinator: NSObject, UITextViewDelegate {
@@ -109,15 +117,15 @@ struct SelectableTextView: UIViewRepresentable {
             editMenuForTextIn range: NSRange,
             suggestedActions: [UIMenuElement]
         ) -> UIMenu? {
-            guard let onQuote, range.length > 0, let full = textView.text as NSString?,
-                  range.location + range.length <= full.length
-            else {
+            guard let onQuote, range.length > 0, let shown = textView.attributedText, range.upperBound <= shown.length else {
                 return UIMenu(children: suggestedActions)
             }
+            // A drawn emote is one character where its code is several: the quote is taken from the words as written.
+            let (full, written) = HomeEmotes.expand(shown, range: range)
             let selected: QuoteSelection? = if let resolve {
-                resolve(range)
+                resolve(written)
             } else {
-                QuoteSelection.select(range, rendered: full as String, markdown: markdown ?? (full as String))
+                QuoteSelection.select(written, rendered: full, markdown: markdown ?? full)
             }
             guard let selected, !selected.text.isEmpty else { return UIMenu(children: suggestedActions) }
             let quoteAction = UIAction(title: quoteTitle, image: UIImage(systemName: "quote.opening")) { _ in
@@ -135,7 +143,21 @@ struct SelectableTextView: UIViewRepresentable {
             if case .link(let url) = textItem.content, let openURL {
                 return UIAction { _ in openURL(url) }
             }
+            // A drawn emote is one of the words: a tap on it does nothing of its own.
+            if case .textAttachment = textItem.content { return nil }
             return defaultAction
+        }
+
+        /// A drawn emote is one of the words, not a picture to save: without the picture's menu (Copy Image, Save to
+        /// Photos) a press on it selects it as the words around it are selected, and a copy gives its code. Links keep
+        /// the system's menu and preview.
+        func textView(
+            _ textView: UITextView,
+            menuConfigurationFor textItem: UITextItem,
+            defaultMenu: UIMenu
+        ) -> UITextItem.MenuConfiguration? {
+            if case .textAttachment = textItem.content { return nil }
+            return UITextItem.MenuConfiguration(menu: defaultMenu)
         }
     }
 }
@@ -163,6 +185,7 @@ enum SelectableAttributed {
         cacheable: Bool = true
     ) -> (NSAttributedString, String) {
         let key = "md|\(fontSize)|\(lineSpacing)|\(weight.rawValue)|\(color.description)|\(text)"
+            + EmoteText.key(HomeEmotes.matches(in: text))
         if cacheable, let hit = cache[key] { return (hit, key) }
 
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
@@ -177,12 +200,15 @@ enum SelectableAttributed {
         mutable.addAttribute(.paragraphStyle, value: paragraph, range: fullRange)
         mutable.addAttribute(.foregroundColor, value: color, range: fullRange)
 
+        // Inline code keeps its codes as words.
+        var code: [NSRange] = []
         // Apply base/styled fonts per run so bold, italic, inline code and links match SwiftUI MarkdownView.
         mutable.enumerateAttributes(in: fullRange, options: []) { attrs, range, _ in
             var runFont = baseFont
             if let intent = attrs[NSAttributedString.Key("NSInlinePresentationIntent")] as? NSNumber {
                 let bits = InlinePresentationIntent(rawValue: intent.uintValue)
                 if bits.contains(.code) {
+                    code.append(range)
                     runFont = UIFont.monospacedSystemFont(ofSize: max(13, fontSize - 1.5), weight: .regular)
                     mutable.addAttribute(.backgroundColor, value: UIColor(Palette.surface3), range: range)
                 } else {
@@ -211,6 +237,7 @@ enum SelectableAttributed {
             let range = NSRange(location: utf16Offset, length: len)
             if let intent = run.inlinePresentationIntent {
                 if intent.contains(.code) {
+                    code.append(range)
                     mutable.addAttribute(.font, value: UIFont.monospacedSystemFont(ofSize: max(13, fontSize - 1.5), weight: .regular), range: range)
                     mutable.addAttribute(.backgroundColor, value: UIColor(Palette.surface3), range: range)
                 } else {
@@ -229,6 +256,11 @@ enum SelectableAttributed {
             }
         }
 
+        let drawn = HomeEmotes.matches(in: mutable.string).filter { match in
+            !code.contains { NSIntersectionRange($0, match.range).length > 0 }
+        }
+        EmoteText.draw(drawn, in: mutable)
+
         let frozen = NSAttributedString(attributedString: mutable)
         if cacheable {
             if cache.count > 1200 { cache.removeAll(keepingCapacity: true) }
@@ -243,7 +275,8 @@ enum SelectableAttributed {
         lineSpacing: CGFloat = 5,
         color: UIColor = UIColor(Palette.ink)
     ) -> (NSAttributedString, String) {
-        let key = "plain|\(fontSize)|\(lineSpacing)|\(color.description)|\(text)"
+        let emotes = HomeEmotes.plainMatches(in: text)
+        let key = "plain|\(fontSize)|\(lineSpacing)|\(color.description)|\(text)" + EmoteText.key(emotes)
         if let hit = cache[key] { return (hit, key) }
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineSpacing = lineSpacing
@@ -253,7 +286,9 @@ enum SelectableAttributed {
             .foregroundColor: color,
             .paragraphStyle: paragraph,
         ]
-        let built = NSAttributedString(string: text, attributes: attrs)
+        let mutable = NSMutableAttributedString(string: text, attributes: attrs)
+        EmoteText.draw(emotes, in: mutable)
+        let built = NSAttributedString(attributedString: mutable)
         if cache.count > 1200 { cache.removeAll(keepingCapacity: true) }
         cache[key] = built
         return (built, key)

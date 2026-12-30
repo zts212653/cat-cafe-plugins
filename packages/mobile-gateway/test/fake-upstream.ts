@@ -383,6 +383,7 @@ export async function startFakeUpstream(state: FakeState): Promise<FakeUpstream>
     }
     // The web's own pictures need no session; one it does not have is its 404 page.
     if (path.startsWith('/backgrounds/')) return json(res, state.webBackgroundStatus ?? 404, { error: 'Not Found' });
+    if (path.startsWith('/emotes/')) return json(res, 404, { error: 'Not Found' });
     if (path === '/api/session') {
       const token = tokenOf(req);
       if (token && valid.has(token)) return json(res, 200, { userId: 'default-user', csrfToken: `csrf-${token}` });
