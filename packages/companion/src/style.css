@@ -199,6 +199,10 @@ button:disabled { opacity: .45; cursor: default; }
 #gang-message:focus-visible { outline: none; }
 #gang-message::placeholder { overflow: hidden; text-overflow: ellipsis; }
 #menu .gang-choose { min-height: 32px; justify-content: center; }
+.gang-went-home { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 32px; padding: 2px 2px 0; color: var(--desktop-body); font-size: 13px; }
+#menu #gang-undo { width: auto; min-height: 28px; padding: 0 10px; color: var(--his-words, var(--desktop-primary)); font-weight: 500; white-space: nowrap; }
+#menu[data-gang-sent-home="true"] .gang-card { padding: 0; }
+#menu[data-gang-sent-home="true"] :is(#name-card-actions, #menu-lines, #menu-recall, #menu-gifts, .menu-footer) { display: none; }
 #menu.framed { --desktop-primary: var(--his-words); }
 #menu.framed .menu-scroll { margin: 0 -7px; padding: 0 7px; } /* what hangs over its edge is not cut off */
 #menu.framed .call-context { margin: 0 0 5px; }

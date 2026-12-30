@@ -558,9 +558,33 @@ test('home, the conversation, and a body nobody lives in', async () => {
   const { page, errors, press, seen, asked, shut } = await openCard(GANG);
   try {
     await press('naigai');
+    const fullH = await page.evaluate(() => document.getElementById('menu').getBoundingClientRect().height);
     await page.click('#gang-home');
-    await shut();
+    // Card stays open as a single compact "Went home" + "Undo" row so misclicks are immediately reversible.
+    await page.waitForFunction(() => document.getElementById('gang-went-home').checkVisibility());
+    assert.equal(await page.isVisible('#menu'), true, 'card stays open after Send home');
+    assert.equal(await page.isVisible('#gang-main'), false, 'main card body is replaced by the Undo row');
+    assert.equal(await page.textContent('#gang-went-home-text'), 'Went home');
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'gang-undo');
+    const undoH = await page.evaluate(() => document.getElementById('menu').getBoundingClientRect().height);
+    assert.ok(undoH < fullH - 20, `Undo row shrinks card cleanly (${undoH} vs ${fullH})`);
     assert.deepEqual((await asked('gang.write')).map(c => c.body), [{ id: 'naigai', onDesktop: false }]);
+    // Clicking Undo calls him straight back and restores his card.
+    await page.click('#gang-undo');
+    await page.waitForFunction(() => document.getElementById('gang-main').checkVisibility());
+    assert.equal(await page.isVisible('#gang-went-home'), false);
+    assert.deepEqual((await asked('gang.write')).map(c => c.body), [
+      { id: 'naigai', onDesktop: false },
+      { id: 'naigai', onDesktop: true },
+    ]);
+    // Sending home again and clicking elsewhere (view-dismiss) closes the card and clears the Undo strip.
+    await page.click('#gang-home');
+    await page.waitForFunction(() => document.getElementById('gang-went-home').checkVisibility());
+    await page.evaluate(() => window.__previewEmit({ kind: 'view-dismiss' }));
+    await shut();
+    await press('naigai');
+    assert.equal(await page.isVisible('#gang-main'), true, 'reopening shows normal card');
+    assert.equal(await page.isVisible('#gang-went-home'), false);
     await press('yanyan');
     const now = await seen();
     assert.deepEqual([now.name, now.write, now.choose, now.focus], ['砚砚', false, true, 'gang-choose']);

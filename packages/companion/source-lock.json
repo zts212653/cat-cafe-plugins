@@ -185,6 +185,10 @@
         "sha256": "631d7aa9c23010e5453dc1741031001c6204788e39c874aa7cb86e23691ffc8a"
       },
       {
+        "destination": "assets/skins/xianxian-director/c-held-still.webp",
+        "sha256": "46c73e053f1e8f0e90c4125dd3f1e3c76c81b5bab3d7e12575269543e05629cf"
+      },
+      {
         "destination": "assets/skins/xianxian-director/c-held-up.webp",
         "sha256": "1d98d1ff799de2643dbdc7ae4710264e2a45f02127367c2a23614bb9e4b3379d"
       },
@@ -306,7 +310,7 @@
       },
       {
         "destination": "assets/skins/xianxian-director/world.json",
-        "sha256": "3776e9079c8a2e533033b9b7cce4d6b9210a0e232e8c58083f78e3759692cd33"
+        "sha256": "01f3a5a8ad2590d7a46d8e33047f96d86311810e322b7934896d4c8f7cc7b872"
       }
     ]
   },
