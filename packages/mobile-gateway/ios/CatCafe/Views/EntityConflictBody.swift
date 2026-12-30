@@ -90,7 +90,11 @@ struct EntityConflictBody: View {
     /// The desktop's `entityTypeLabel`.
     private func typeLabel(_ type: String?) -> String {
         switch type {
-        case "concept", "person", "cat", "feature", "external": todo.t("domainApprovalCopy." + type!)
+        case "concept": todo.t("domainApprovalCopy.concept")
+        case "person": todo.t("domainApprovalCopy.person")
+        case "cat": todo.t("domainApprovalCopy.cat")
+        case "feature": todo.t("domainApprovalCopy.feature")
+        case "external": todo.t("domainApprovalCopy.external")
         default: todo.t("domainApprovalCopy.unknown")
         }
     }
@@ -98,7 +102,10 @@ struct EntityConflictBody: View {
     /// The desktop's `entityStanceLabel`.
     private func stanceLabel(_ stance: String?) -> String {
         switch stance {
-        case "endorsed", "rejected", "critique_target", "deliverable_only": todo.t("domainApprovalCopy." + stance!)
+        case "endorsed": todo.t("domainApprovalCopy.endorsed")
+        case "rejected": todo.t("domainApprovalCopy.rejected")
+        case "critique_target": todo.t("domainApprovalCopy.critique_target")
+        case "deliverable_only": todo.t("domainApprovalCopy.deliverable_only")
         case "unknown": todo.t("domainApprovalCopy.stanceUnknown")
         default: todo.t("domainApprovalCopy.unknown")
         }
