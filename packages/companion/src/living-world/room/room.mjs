@@ -1158,7 +1158,7 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
     if (!R.still && R.behavior)
       for (const c of R.cats) {
         // somebody has sat down in him: he makes room soon, not when he has finished his nap
-        const tight = idles(c) && c.mind.crowded();
+        const tight = idles(c) && !c.mind.stays() && c.mind.crowded();
         c.tight = tight ? (c.tight || 0) + dt : 0;
         if (c.tight > 700 && !c.next) c.want({ name: 'space', go: () => c.mind.space() });
       }

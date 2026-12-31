@@ -55,7 +55,7 @@ export class Mind {
     const letter = r.mail.of(c.id);
     if (letter?.read) return { name: 'mail', go: () => this.mail() };
     if (!r.behavior) return { name: 'rest', go: () => this.stay() };
-    if (c.yours && r.t - r.rest.t < 15000 && !r.can && !r.wand?.held) return { name: 'rest', go: () => c.rest() }; // your hand is on him: he does not walk off, till it has lain there a while
+    if (this.stays()) return { name: 'rest', go: () => c.rest() };
     if (r.dot && this.free('dot')) add(30, 'dot', () => chase(this));
     if (r.can?.at.has(c)) add(30, 'can', () => dine(this, r.can));
     if (letter && !o.length) return { name: 'mail', go: () => this.mail() }; // what you wrote to him lies before him: he stays by it
@@ -166,10 +166,15 @@ export class Mind {
       return Math.abs(c.mid - q.mid) < 0.8 * n;
     });
   }
+  /** your hand is on him: he does not walk off, till it has lain there a while */
+  stays() {
+    const { cat: c, room: r } = this;
+    return c.yours && r.t - r.rest.t < 15000 && !r.can && !r.wand?.held;
+  }
   /** he cannot stay here: he sits in somebody, or where you want the place for yourself */
   inTheWay() {
     const c = this.cat;
-    return this.crowded() || this.room.held.shuns(c.x, 0.5 * c.tall);
+    return !this.stays() && (this.crowded() || this.room.held.shuns(c.x, 0.5 * c.tall));
   }
   *space() {
     const c = this.cat,

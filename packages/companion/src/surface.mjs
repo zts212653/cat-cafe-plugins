@@ -167,12 +167,15 @@ if (!window.clowderCompanion) {
   }
   // Only the conversation's own message outlives the state refresh each second: whatever else is said goes through here, and a few
   // seconds later it is as before. status() is for render().
+  // With ms 0 it stands till the function it gives back is called. Either way a message that came later is left alone.
   let lasting;
   function showBriefly(text, ms = 4000) {
-    const before = conversation.message === lasting?.text ? lasting.before : conversation.message;
+    const before = lasting && conversation.message === lasting.text ? lasting.before : conversation.message;
     const shown = lasting = { text, before };
     conversation.show(text);
-    setTimeout(() => { if (lasting === shown && conversation.message === text) conversation.show(before); }, ms);
+    const takeBack = () => { if (lasting === shown && conversation.message === text) conversation.show(before); };
+    if (ms) setTimeout(takeBack, ms);
+    return takeBack;
   }
   callControlsPresentation = new CallControlsPresentation({
     document, root: $('actions'), pet: $('pet'), input: $('lite-call-message'),
@@ -182,6 +185,7 @@ if (!window.clowderCompanion) {
     accepted: () => { void conversationSurface.readHistory(); },
     changed: () => controls.remeasure(),
   });
+  let acceptedIn;
   const appAssist = new AppAssistController({
     client,
     changed: value => {
@@ -191,6 +195,8 @@ if (!window.clowderCompanion) {
       void controls.setAmbient(ambientPanel(previousPhase !== 'idle'));
     },
     accepted: () => {
+      // the answer may be long on its way: a call begun since then, even one that has already failed, has more to say than this
+      if (conversation.active || conversation.generation !== acceptedIn) return;
       showBriefly('提示已收起。请先点“语音通话”，连上后再点“共享画面”。', 8000);
       void controls.show('menu');
     },
@@ -209,6 +215,7 @@ if (!window.clowderCompanion) {
     displayName: () => conversation.identity?.displayName ?? '猫猫',
     reducedMotion: () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true,
   });
+  let askedToPick;
   const screen = new ScreenShare({
     screenRequest: () => client.screenPick(), screenStart: (selectionId, name) => client.screenOpen(selectionId, name),
     screenFrame: (selectionId, frame) => client.screenFrame(selectionId, {
@@ -226,7 +233,12 @@ if (!window.clowderCompanion) {
     $('share-badge').hidden = !sharing && !pendingScreen;
     $('share-badge').title = sharing ? `正在共享：${value.label}，点此停止` : '正在选屏，点此取消';
     $('share-badge').setAttribute('aria-label', sharing ? `停止共享：${value.label}` : '取消选屏');
-    if (value.message && value.message !== '未共享屏幕' && (wasActive || pendingScreen)) showBriefly(value.message);
+    // the picker is open as long as it is open, and then nobody is asked to choose any more
+    askedToPick?.(); askedToPick = undefined;
+    if (value.message && value.message !== '未共享屏幕' && (wasActive || pendingScreen)) {
+      if (pendingScreen) askedToPick = showBriefly(value.message, 0);
+      else showBriefly(value.message);
+    }
   });
   function toggleScreen() {
     if (conversation.phase !== 'talking') {
@@ -349,11 +361,11 @@ if (!window.clowderCompanion) {
     },
   });
   $('app-assist-dismiss').onclick = () => { void appAssist.settle('dismiss'); };
-  $('app-assist-start').onclick = () => { void appAssist.settle('accept'); };
+  $('app-assist-start').onclick = () => { acceptedIn = conversation.generation; void appAssist.settle('accept'); };
   conversationSurface = new ConversationSurface({
     document, client, controls, bubble, transcript,
     retryLegacy: text => conversation.send(text),
-    status,
+    status: text => showBriefly(text),
     letters: () => !gangCard.active,
     scheduleInterval: setInterval,
     cancelInterval: clearInterval,

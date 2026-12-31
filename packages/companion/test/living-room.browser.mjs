@@ -242,6 +242,35 @@ test('who only sits there makes room for who sits in him, whatever brought him t
   } finally { await page.close(); }
 });
 
+for (const goes of [false, true])
+  test(`he stays under your hand though somebody sits in him, till it ${goes ? 'goes' : 'has lain there a while'}`, async () => {
+    const { page, reach, errors } = await openRoom();
+    try {
+      await run(page, 4000);
+      await page.evaluate(() => {
+        const yy = window.__xxRoom().cats.find(c => c.id === 'yy');
+        window.__seat({ yy: 520, dd: 900, ss: 180, xx: 1250 });
+        yy.want({ name: 'visit', *go() { yield* yy.to('SS'); for (;;) yield* yy.rest(); } }, true);
+      });
+      await reach('yy');
+      const under = await page.evaluate(async goes => {
+        const R = window.__xxRoom(), yy = R.cats.find(c => c.id === 'yy'), did = new Set();
+        R.guests[0].setDown(yy.x + 0.43 * yy.tall, R.H);
+        await window.__runAsync(20000, () => R.t - R.rest.t > (goes ? 5000 : 14500), () => { did.add(yy.busy); });
+        return { did: [...did], in: yy.mind.crowded() };
+      }, goes);
+      assert.ok(under.in && !under.did.includes('space'), `he goes from under your hand: ${JSON.stringify(under)}`);
+      if (goes) await page.mouse.move(700, 60);
+      const after = await page.evaluate(async () => {
+        const R = window.__xxRoom(), yy = R.cats.find(c => c.id === 'yy');
+        await window.__runAsync(20000, () => yy.busy === 'space');
+        return yy.busy;
+      });
+      assert.equal(after, 'space', 'then he makes room');
+      assert.deepEqual(errors, []);
+    } finally { await page.close(); }
+  });
+
 test('the tin brings everybody into one row; the cup does not stay on its shelf', async () => {
   const { page, errors, shot, sent } = await openRoom();
   try {
