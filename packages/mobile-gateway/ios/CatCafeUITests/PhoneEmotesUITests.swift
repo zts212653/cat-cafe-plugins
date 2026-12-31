@@ -82,7 +82,8 @@ final class PhoneEmotesUITests: XCTestCase {
     }
 
     /// Words shown without a text view of their own, here an @'s original words opened in the inbox, draw their emotes
-    /// too, and inline code keeps its code. Until its picture is drawn an emote is its code in the words.
+    /// too, and inline code keeps its code. Until its picture is drawn an emote is its code in the words. The row opens
+    /// from a tap anywhere on it, not only on its letters.
     func testATodosOriginalWordsDrawTheirEmotes() throws {
         try launch()
         let id = "msg_emote_todo"
@@ -90,10 +91,9 @@ final class PhoneEmotesUITests: XCTestCase {
         app.buttons["openTodoButton"].tap()
         let toggle = element("todoMentionToggle-mention:\(id)")
         wait(toggle)
-        // The @ that just arrived opens already expanded (the inbox's target); otherwise its row is tapped open.
+        // Its ask is short: the tap lands right of the letters, where the row must still open.
+        toggle.tap()
         let words = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "这句有")).firstMatch
-        if !words.waitForExistence(timeout: 3) { toggle.tap() }
-        if !words.waitForExistence(timeout: 5) { try? shot("emotes-todo-missed") }
         wait(words)
         let drawn = expectation(for: NSPredicate(format: "NOT (label CONTAINS %@)", "[捂脸]"), evaluatedWith: words)
         XCTAssertEqual(XCTWaiter().wait(for: [drawn], timeout: 15), .completed, "\(words.label) still has the code as words")
