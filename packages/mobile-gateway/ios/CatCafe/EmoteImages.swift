@@ -1,6 +1,7 @@
 import CatCafeKit
 import Foundation
 import Observation
+import SwiftUI
 import UIKit
 
 /// The household cat emotes' pictures (`GET /v1/emotes/<id>`), the ones the desktop shows, read once each and kept on
@@ -21,7 +22,9 @@ final class EmoteImages {
         }
     }
     /// Read by the views that draw emotes: a picture arriving draws them again.
-    private(set) var images: [String: UIImage] = [:]
+    private(set) var pictures: [String: EmotePicture] = [:]
+    /// Each picture as drawn beside letters of one size (`drawn`), by `<id>|<points>`.
+    @ObservationIgnored private var drawnCache: [String: UIImage] = [:]
     @ObservationIgnored private var asked: Set<String> = []
     @ObservationIgnored private let bytes: MediaCache
 
@@ -30,10 +33,25 @@ final class EmoteImages {
     }
 
     /// The picture for `emote`, asked for when it is not here yet.
-    func image(_ emote: HomeEmote) -> UIImage? {
-        if let hit = images[emote.id] { return hit }
+    func picture(_ emote: HomeEmote) -> EmotePicture? {
+        if let hit = pictures[emote.id] { return hit }
         load(emote)
         return nil
+    }
+
+    /// `emote` as it is drawn beside letters of `pointSize`: the cat without the square's empty margins, sized by
+    /// `HomeEmotes.drawnSize`, with 1.5 points clear on each side as the desktop's. Nil until its picture is here.
+    func drawn(_ emote: HomeEmote, pointSize: CGFloat) -> UIImage? {
+        guard let picture = picture(emote) else { return nil }
+        let key = "\(emote.id)|\(pointSize)"
+        if let hit = drawnCache[key] { return hit }
+        let size = HomeEmotes.drawnSize(share: picture.share, pointSize: pointSize)
+        let image = UIGraphicsImageRenderer(size: CGSize(width: size.width + 3, height: size.height)).image { _ in
+            picture.image.draw(in: CGRect(x: 1.5, y: 0, width: size.width, height: size.height))
+        }
+        image.accessibilityLabel = emote.enName
+        drawnCache[key] = image
+        return image
     }
 
     private func load(_ emote: HomeEmote) {
@@ -44,8 +62,7 @@ final class EmoteImages {
                 guard let data = try await bytes.data("/v1/emotes/\(emote.id)"), generation == bytes.generation,
                       let image = UIImage(data: data)
                 else { return }
-                image.accessibilityLabel = emote.enName
-                images[emote.id] = image
+                pictures[emote.id] = EmotePicture(cutting: image)
             } catch GatewayError.http(404, _, _) {
                 // The Mac has no such picture: the code stays words until the next pairing.
             } catch {
@@ -57,9 +74,47 @@ final class EmoteImages {
 
     /// Unpaired: the pictures go with the pairing, as the others do.
     func clear() {
-        images = [:]
+        pictures = [:]
+        drawnCache = [:]
         asked = []
         bytes.clear()
+    }
+}
+
+/// An emote's picture with the empty margins of its square cut off, and how much of the square's width and height the
+/// cat takes. The desktop draws the whole square, so a wide picture such as [贴贴] is small there in height; cut, it can
+/// be drawn as large without opening the line (`HomeEmotes.drawnSize`). The host's pictures stay square: only the
+/// phone cuts them.
+struct EmotePicture {
+    let image: UIImage
+    let share: CGSize
+
+    init(cutting image: UIImage) {
+        guard let picture = image.cgImage, let alpha = Self.alpha(picture),
+              let box = HomeEmotes.drawnBox(alpha: alpha, width: picture.width, height: picture.height),
+              let cut = picture.cropping(to: CGRect(x: box.x, y: box.y, width: box.width, height: box.height))
+        else {
+            self.image = image
+            share = CGSize(width: 1, height: 1)
+            return
+        }
+        self.image = UIImage(cgImage: cut, scale: image.scale, orientation: image.imageOrientation)
+        share = CGSize(width: CGFloat(box.width) / CGFloat(picture.width), height: CGFloat(box.height) / CGFloat(picture.height))
+    }
+
+    /// The picture's alpha, one byte a pixel, row by row from the top (as `cropping(to:)` counts).
+    private static func alpha(_ picture: CGImage) -> [UInt8]? {
+        let width = picture.width, height = picture.height
+        var alpha = [UInt8](repeating: 0, count: width * height)
+        let drawn = alpha.withUnsafeMutableBytes { bytes -> Bool in
+            guard let context = CGContext(data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                                          bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(),
+                                          bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue)
+            else { return false }
+            context.draw(picture, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        return drawn ? alpha : nil
     }
 }
 
@@ -70,24 +125,54 @@ enum EmoteText {
     /// What the drawn text's cache key adds: the emotes of `matches` whose pictures are here, so a picture arriving
     /// makes a new key. Asks for the others.
     static func key(_ matches: [HomeEmotes.Match]) -> String {
-        let ready = matches.filter { EmoteImages.shared.image($0.emote) != nil }.map(\.emote.id)
+        let ready = matches.filter { EmoteImages.shared.picture($0.emote) != nil }.map(\.emote.id)
         return ready.isEmpty ? "" : "|emotes:" + ready.joined(separator: ",")
     }
 
     /// Draws `matches` (ranges of `text`) whose pictures are here, in the size of the words around each (their font),
-    /// sitting on the line as the desktop's do (a little taller than the letters, centred on them).
+    /// centred on the letters as the desktop's are.
     static func draw(_ matches: [HomeEmotes.Match], in text: NSMutableAttributedString) {
         for match in matches.reversed() {
-            guard match.range.upperBound <= text.length, let image = EmoteImages.shared.image(match.emote) else { continue }
+            guard match.range.upperBound <= text.length else { continue }
             var attributes = text.attributes(at: match.range.location, effectiveRange: nil)
-            guard let font = attributes[.font] as? UIFont else { continue }
-            let side = (font.pointSize * 1.3).rounded()
+            guard let font = attributes[.font] as? UIFont,
+                  let image = EmoteImages.shared.drawn(match.emote, pointSize: font.pointSize)
+            else { continue }
             let attachment = NSTextAttachment()
             attachment.image = image
-            attachment.bounds = CGRect(x: 0, y: ((font.capHeight - side) / 2).rounded(), width: side, height: side)
+            attachment.bounds = CGRect(origin: CGPoint(x: 0, y: rise(image, font)), size: image.size)
             attributes[.attachment] = attachment
             attributes[HomeEmotes.codeKey] = match.emote.code
             text.replaceCharacters(in: match.range, with: NSAttributedString(string: "\u{FFFC}", attributes: attributes))
         }
+    }
+
+    /// `text` (Markdown read for SwiftUI) as words with its emotes drawn, for the texts that are not selected in a
+    /// text view: a todo's original words, a card's, a reply while it streams in. Inline code keeps its codes.
+    /// `font` is the words' own, for the pictures' size and place.
+    static func inline(_ text: AttributedString, font: UIFont) -> Text {
+        let plain = String(text.characters)
+        var drawn = Text("")
+        var start = text.startIndex
+        var any = false
+        for match in HomeEmotes.matches(in: plain) {
+            guard let found = Range(match.range, in: plain) else { continue }
+            let lower = text.unicodeScalars.index(text.startIndex, offsetBy: plain.unicodeScalars.distance(from: plain.startIndex, to: found.lowerBound))
+            let upper = text.unicodeScalars.index(lower, offsetBy: plain.unicodeScalars[found].count)
+            guard lower >= start, !text[lower..<upper].runs.contains(where: { $0.inlinePresentationIntent?.contains(.code) == true }),
+                  let image = EmoteImages.shared.drawn(match.emote, pointSize: font.pointSize)
+            else { continue }
+            drawn = drawn + Text(AttributedString(text[start..<lower]))
+                + Text(Image(uiImage: image)).baselineOffset(rise(image, font)).accessibilityLabel(match.emote.enName)
+            start = upper
+            any = true
+        }
+        guard any else { return Text(text) }
+        return drawn + Text(AttributedString(text[start..<text.endIndex]))
+    }
+
+    /// How far the picture's bottom sits from the line's baseline: its middle on the middle of the capitals.
+    private static func rise(_ image: UIImage, _ font: UIFont) -> CGFloat {
+        ((font.capHeight - image.size.height) / 2).rounded()
     }
 }

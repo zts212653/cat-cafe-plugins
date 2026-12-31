@@ -211,7 +211,7 @@ struct MarkdownView: View {
                 markdown: text
             )
         } else {
-            inlineText(text, last: last)
+            inlineText(text, last: last, font: UIFont.systemFont(ofSize: fontSize, weight: weight))
                 .font(.system(size: fontSize, weight: drawn(weight)))
                 .italic(quoted)
                 .lineSpacing(lineSpacing)
@@ -229,8 +229,9 @@ struct MarkdownView: View {
         }
     }
 
-    private func inlineText(_ text: String, last: Bool) -> Text {
-        let base = Text(MessageText.inline(text, cache: caret == nil))
+    /// `font` is the words' own, which the emotes in them are drawn beside.
+    private func inlineText(_ text: String, last: Bool, font: UIFont) -> Text {
+        let base = EmoteText.inline(MessageText.inline(text, cache: caret == nil), font: font)
         if last, let caret { return base + caretText(caret) }
         return base
     }
