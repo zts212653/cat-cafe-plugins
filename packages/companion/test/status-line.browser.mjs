@@ -122,16 +122,65 @@ test('a call that fails while the picker is open: that is what stays there', asy
   } finally { await page.close(); }
 });
 
-test('a chat that may not have opened: it says so long enough to be read', async () => {
-  const { page, errors, says, said } = await openCard({ answers: { 'conversation.open': { kind: 'navigation', delivery: 'unconfirmed' } } });
+const UNSURE = { 'conversation.open': { kind: 'navigation', delivery: 'unconfirmed' } }, unsure = /打开聊天尚未确认/u;
+const seen = page => page.locator('#chat').getByText(unsure);
+
+test('a chat that may not have opened: it says so beside the link you clicked, till you leave', async () => {
+  const { page, errors, asked } = await openCard({ answers: UNSURE });
   try {
-    await page.waitForFunction(() => document.getElementById('menu-status').textContent !== '');
-    const before = await says();
-    await page.evaluate(() => document.getElementById('history').click());
-    await said('打开聊天尚未确认');
+    await asked('state');
+    await page.click('#pet');
+    await page.click('#menu [data-action=history]');
+    await page.click('#history');
+    await seen(page).waitFor({ state: 'visible' });
     await page.waitForTimeout(1500);
-    assert.match(await says(), /打开聊天尚未确认/u);
-    await said(before);
+    const [line, card] = await Promise.all([seen(page), page.locator('#chat')].map(q => q.boundingBox()));
+    assert.ok(line.height > 0 && line.y + line.height <= card.y + card.height, `it is inside the panel: ${JSON.stringify([line, card])}`);
+    await page.click('#chat-history-dismiss');
+    await page.locator('#chat').waitFor({ state: 'hidden' });
+    await page.click('#pet');
+    await page.click('#menu [data-action=history]');
+    await page.locator('#history').waitFor({ state: 'visible' });
+    assert.equal(await seen(page).count(), 0, 'the next time it is gone');
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+});
+
+test('its answer comes when a call has failed and the chat is left: the failure stays', async () => {
+  const { page, errors, asked, letGo, says, said, call, callFails } = await openCard({ held: ['conversation.open'], answers: UNSURE });
+  try {
+    await call();
+    await page.hover('#pet');
+    await page.click('#call-chat');
+    await page.click('#history');
+    await asked('conversation.open');
+    await callFails();
+    await said('实时语音暂不可用');
+    await page.locator('#menu-status').waitFor({ state: 'visible' });
+    const failure = await says();
+    await letGo();
+    await page.waitForTimeout(1400);
+    assert.equal(await says(), failure);
+    assert.equal(await seen(page).count(), 0);
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+});
+
+test('a call that fails with the very words of a passing message keeps them', async () => {
+  const { page, errors, asked, says, said, call } = await openCard({ answers: { 'view.hide': { kind: 'error', code: 'unavailable' } } });
+  try {
+    await call();
+    await page.click('#pet', { button: 'right' });
+    await page.click('#menu-hide');
+    await asked('view.hide');
+    await said('连接暂时不可用');
+    const words = await says();
+    await page.evaluate(() => window.__previewEmit({ kind: 'audio', type: 'error', callId: window.__previewCallId, code: 'unavailable' }));
+    await page.waitForFunction(() => document.getElementById('begin').innerText.includes('重试'));
+    assert.equal(await says(), words);
+    await page.waitForTimeout(5100);
+    assert.equal(await says(), words);
+    assert.equal(await page.locator('#menu-status').isVisible(), true);
     assert.deepEqual(errors, []);
   } finally { await page.close(); }
 });

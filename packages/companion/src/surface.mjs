@@ -167,13 +167,15 @@ if (!window.clowderCompanion) {
   }
   // Only the conversation's own message outlives the state refresh each second: whatever else is said goes through here, and a few
   // seconds later it is as before. status() is for render().
-  // With ms 0 it stands till the function it gives back is called. Either way a message that came later is left alone.
+  // With ms 0 it stands till the function it gives back is called. Either way a message that came later is left alone, also when it
+  // reads the same: a call that begins or ends says so itself, and what stood there before that is over.
   let lasting;
+  const stands = said => said && conversation.message === said.text && conversation.generation === said.generation;
   function showBriefly(text, ms = 4000) {
-    const before = lasting && conversation.message === lasting.text ? lasting.before : conversation.message;
-    const shown = lasting = { text, before };
+    const before = stands(lasting) ? lasting.before : conversation.message;
+    const shown = lasting = { text, before, generation: conversation.generation };
     conversation.show(text);
-    const takeBack = () => { if (lasting === shown && conversation.message === text) conversation.show(before); };
+    const takeBack = () => { if (lasting === shown && stands(shown)) conversation.show(before); };
     if (ms) setTimeout(takeBack, ms);
     return takeBack;
   }
@@ -365,7 +367,6 @@ if (!window.clowderCompanion) {
   conversationSurface = new ConversationSurface({
     document, client, controls, bubble, transcript,
     retryLegacy: text => conversation.send(text),
-    status: text => showBriefly(text),
     letters: () => !gangCard.active,
     scheduleInterval: setInterval,
     cancelInterval: clearInterval,

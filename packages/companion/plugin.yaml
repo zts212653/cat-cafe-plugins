@@ -96,7 +96,7 @@
       "bridgeVersion": "1.8.0",
       "surface": {
         "entrypoint": "renderer/index.html",
-        "integrity": "sha256-gZqO8uf7c9Zl2FDiaN4ewC4YKQO9uUQ6/wWn7NuUpXQ="
+        "integrity": "sha256-rH7ZXrz/NRNL1Ed6d2pWYpx8BTZ8uURIiUT9y/9sMkA="
       },
       "body": {
         "entrypoint": "renderer/body.html",

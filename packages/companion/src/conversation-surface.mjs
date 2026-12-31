@@ -7,11 +7,11 @@ import { ReplyLetterView } from './reply-letter-view.mjs';
 /** Owns the chat panel's history, durable draft and reply-letter interaction. */
 export class ConversationSurface {
   constructor({ document, client, controls, bubble, transcript,
-    retryLegacy, status, letters = () => true, scheduleInterval = setInterval,
+    retryLegacy, letters = () => true, scheduleInterval = setInterval,
     cancelInterval = clearInterval }) {
     this.$ = id => document.getElementById(id);
     Object.assign(this, { client, controls, bubble, transcript,
-      retryLegacy, status, letters });
+      retryLegacy, letters });
     this.scheduleInterval = (...args) => Reflect.apply(scheduleInterval, globalThis, args);
     this.cancelInterval = (...args) => Reflect.apply(cancelInterval, globalThis, args);
     this.activePageRead = null;
@@ -45,9 +45,7 @@ export class ConversationSurface {
 
   bind() {
     this.$('message').addEventListener('input', () => this.draft.update(this.$('message').value));
-    this.$('history').onclick = () => void this.client.openConversation().then(result => {
-      if (result.delivery === 'unconfirmed') this.status('打开聊天尚未确认 · 请从 Clowder 查看');
-    }).catch(error => this.status(explainError(error)));
+    this.$('history').onclick = () => void this.openInHost();
     this.$('reply-history-open').addEventListener('click', () => {
       void this.controls.show('chat');
       void this.readHistory();
@@ -110,12 +108,25 @@ export class ConversationSurface {
       ? '在 Cat Café 中查看更早聊天 ↗' : '在 Cat Café 中查看完整聊天 ↗';
   }
 
+  /** What comes of it stands beside the link that was clicked, till it is clicked again or the chat is left. */
+  async openInHost() {
+    const asked = this.opening = {};
+    let text = '';
+    this.$('history-status').textContent = '';
+    try {
+      if ((await this.client.openConversation()).delivery === 'unconfirmed') text = '打开聊天尚未确认 · 请从 Clowder 查看';
+    } catch (error) { text = explainError(error); }
+    if (asked === this.opening) this.$('history-status').textContent = text;
+  }
+
   openWrite(callActive) {
     if (callActive) this.controller.openHistory();
     else this.controller.openCompose();
   }
 
   closeHistory() {
+    this.opening = undefined;
+    this.$('history-status').textContent = '';
     if (this.controller.mode === 'history') this.controller.close();
   }
 
