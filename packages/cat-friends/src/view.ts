@@ -148,9 +148,11 @@ const callsIn = (homes: Record<string, Member>, face: typeof faceKey, among = ho
 /** One line for all that wait, under the last of them. */
 function visitOf({ settings }: Home, state: State, words: Words, cat: string): (friend: Friend) => News {
   if (!settings) return () => ({});
-  const at = comesAt(state, settings.roundMinutes);
-  const time = at > Date.now() ? new Date(at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
-  return ({ deviceId }) => ({ note: words.visit(cat, time), acts: [press(words.visitNow, 'visit', deviceId)] });
+  return (friend) => {
+    const at = comesAt(state, settings.roundMinutes, friend);
+    const time = at > Date.now() ? new Date(at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+    return { note: (settings.roundMinutes ? words.visit : words.naps)(cat, time), acts: [press(words.visitNow, 'visit', friend.deviceId)] };
+  };
 }
 
 function asking({ by, outcome, name, cats }: Request, words: Words): Pick<Conversation, 'mark' | 'quiet'> {

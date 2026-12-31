@@ -15,6 +15,7 @@ export interface Settings {
   openDoor: boolean;
   /** The cat on duty may answer letters without asking the owner first. */
   autoReply: boolean;
+  /** How often the cat on duty comes for the mail. With 0 he comes for each letter as it arrives. */
   roundMinutes: number;
 }
 

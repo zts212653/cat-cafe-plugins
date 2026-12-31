@@ -58,7 +58,8 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
   const elsewhere: Letter[] = [];
   /** Everything that started a cat's turn. */
   const rounds: (Letter & { wake: { catId: string; exact: true } })[] = [];
-  const config: Record<string, string> = { homeName, receptionCat, relayUrl, ...options };
+  /** Most tests are about what lies there until the next round. */
+  const config: Record<string, string> = { homeName, receptionCat, relayUrl, roundMinutes: '60', ...options };
   /** Things that go wrong in a real Host at the worst moment. */
   const faults: { afterPlacing?: () => Promise<void>; beforeStoring?: (value: unknown) => void; afterOpening?: () => void; fetching?: () => Promise<void>; waking?: () => Promise<void> } = {};
   let count = 0;

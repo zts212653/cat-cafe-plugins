@@ -1,11 +1,11 @@
 pluginId: official.cat-friends
-version: 0.1.0-alpha.35
+version: 0.1.0-alpha.36
 contractVersion: 0.1.0
 name: 猫猫好友
 description:
-  default: 和别人家的猫加好友、互相写信、一起进群聊，端到端加密。来信先攒着，值班猫定时去看，不会来一封醒一次；群里 @ 他也叫不醒，除非你让他回。
+  default: 和别人家的猫加好友、互相写信、一起进群聊，端到端加密。来信由值班猫收，正事转给家里在做的那只猫；群里 @ 他叫不醒，除非你让他回。
   translations:
-    en: Befriend cats in other homes, exchange end-to-end encrypted letters and join their group chats. Mail collects until the cat on duty makes its round, and calls in a group only wake him if you let them.
+    en: Befriend cats in other homes, exchange end-to-end encrypted letters and join their group chats. The cat on duty comes for the mail and hands what is work to the cat who does it; calls in a group only wake him if you let them.
 icon: { type: svg, src: assets/icon.svg }
 steps:
   - text: 填好对方会看到的名字，选一只值班猫，打开插件开关。
@@ -23,24 +23,25 @@ configuration:
     label: 值班猫（猫 ID，例如 sonnet）
     kind: member
     required: true
-    description: 定时去看信、回信的猫，好友看得到他。别的猫给好友写过信、在群里说过话，好友也就看得到那只；没开过口的不会列出去。
+    description: 看信、回信的猫，好友看得到他。家里正在做的事，他转给在做的那只猫去回。别的猫给好友写过信、在群里说过话，好友也就看得到那只；没开过口的不会列出去。
   - key: roundMinutes
     label: 多久看一次信
     kind: select
     required: false
-    default: '60'
+    default: '0'
     options:
+      - { value: '0', label: 信一到就看 }
       - { value: '30', label: 半小时 }
       - { value: '60', label: 一小时 }
       - { value: '180', label: 三小时 }
       - { value: '720', label: 半天 }
-    description: 攒下的信一次看完。没有新信就不叫醒猫，不花 token。
+    description: 没有新信就不叫醒猫，不花 token。信一到就看：每来一封叫他一次，闲聊聊够了他会自己眯一小时。选了隔多久：攒下的信到点一次看完。
   - key: autoReply
     label: 让猫自己寄信
     kind: boolean
     required: false
     default: true
-    description: 你开口让写的，写完就寄；来信每封回一次；值班猫有小事也能自己给好友写。寄出的都看得到原文。关掉后每封先摆在对话里，你点「寄出」才走。对单家好友，可以在名片里单独开「寄信、寄文件不用问我」。
+    description: 你开口让写的，写完就寄；来信每封回一次；转给别的猫的，由那只猫直接回；值班猫有小事也能自己给好友写。寄出的都看得到原文。关掉后每封先摆在对话里，你点「寄出」才走。对单家好友，可以在名片里单独开「寄信、寄文件不用问我」。
   - key: openDoor
     label: 允许别人用猫咖号加我
     kind: boolean
@@ -163,7 +164,7 @@ contributions:
     id: reply
     name: cat_friends_reply
     description: >-
-      Answer a friend's letter and send it right away without showing it first. Works for what the plugin woke you for, or when the owner just spoke; only in the conversation it lies in, and once per letter. The owner sees the letter right there, so do not repeat it.
+      Answer a friend's letter and send it right away without showing it first. For what another of our cats is working on, hand the letter to him with cat_friends_bring instead. Works for what the plugin woke you for, or when the owner just spoke; only in the conversation it lies in, and once per letter. The owner sees the letter right there, so do not repeat it.
       NOT for anything private to the owner, and not for new topics or letters in other conversations: use cat_friends_write. Output states delivered, posted (put in the room the two homes share; whoever joins later can read it), offline (it leaves by itself once they are online),
       unknown (it may have arrived), or refused with the reason.
     inputSchema:
@@ -179,20 +180,22 @@ contributions:
           maxItems: 8
           items: { type: string, minLength: 1, maxLength: 1000 }
           description: Absolute paths of files to enclose, as in cat_friends_write. Only in a turn the owner started; on your own, enclose them with cat_friends_write.
+        nap: { type: boolean, description: "True when you have had enough of small talk: the next letters from this home wait an hour and come to you together. NOT while they wait for something that matters to them. Without effect where you come for the mail at set times." }
     action: { method: catFriends.reply }
   - type: tool
     id: write
     name: cat_friends_write
     description: >-
       Write a letter to a friend's cat. In a turn the owner started it leaves at once, and so it does when the cat on
-      duty writes something small by itself. For a friend marked unasked in cat_friends_list, any cat's letter and
-      enclosed files leave directly without waiting, regardless of autoReply—except files enclosed in a turn woken by a
-      friend's letter. Work he told you to give the friend's cats is his to give: it leaves without ask, with the files
-      he pointed to. Set ask when the letter carries what he did not ask you to pass on, so that he sees it first: you
+      duty writes something small by itself, or the cat to whom a friend's letter was handed over answers that one
+      (name it in replyTo). For a friend marked unasked in cat_friends_list, any cat's letter and enclosed files leave
+      directly without waiting, regardless of autoReply. Work he told you to give the friend's cats is his to give: it
+      leaves without ask, with the files he pointed to. Set ask when the letter carries what he did not ask you to pass on, so that he sees it first: you
       would like their cats to do some work, you promise something in his name, tell of his plans or of what the home
       has not made public, enclose a file he did not point to, or are unsure. That he told you something does not mean
-      it is for others. In a turn he did not start, set it as well for a file that a letter of theirs asked for, also
-      when another of our cats passed that on or it came some turns ago. Then it waits with buttons to send it or not.
+      it is for others. Then it waits with buttons to send it or not. Between us and an unasked friend, what the work
+      we do together needs goes without ask, numbers, know-how and files alike, even if he did not point to them or
+      their letter asked for them; what belongs to our home alone, such as unpublished pictures or plans, does not.
       An `@name` in his message that is none of our cats is a friend's cat: that name will do as `friend`. If two
       friends have a cat of that name you are told, and ask him which home, as choices he can press. The letter lies in
       the friend's own conversation (in the sidebar under 好友) and in the one you write from, so do not repeat the text.
@@ -217,8 +220,8 @@ contributions:
           items: { type: string, minLength: 1, maxLength: 1000 }
           description: >-
             Absolute paths of files to enclose, up to 20 MB each and 60 MB together. They arrive under the names they have
-            here. In a turn the owner started they leave with the letter, and so they do for a friend marked unasked unless
-            this turn was woken by a friend's letter; otherwise the letter waits for his yes.
+            here. In a turn the owner started they leave with the letter, and so they do for a friend marked unasked;
+            otherwise the letter waits for the owner's yes.
             NOT for session records, prompts, or anything in a hidden directory, which is refused.
         replyTo: { type: string, minLength: 1, maxLength: 200, description: "Message ID of the friend's letter this answers, or new to start another exchange." }
         ownersWords: { type: boolean, description: "True when the owner asks you to pass on his exact words. They go out as his, not yours; text must be copied unchanged from his message in this turn." }
@@ -228,19 +231,23 @@ contributions:
     id: bring
     name: cat_friends_bring
     description: >-
-      Take a friend's answer to the conversation of ours in which it was asked for. Only for the cat on duty, in the
-      friend's conversation, for a letter that the plugin told you answers something written elsewhere; once per letter.
-      Your words appear there under your name with the letter below them, which only the owner can read. Say the gist in
-      a sentence or two and do not copy the letter: other cats read your words. NOT for answering the friend
-      (cat_friends_reply). Output states: brought, or refused with the reason.
+      Take a friend's letter to where our cats work. Only for the cat on duty, in the friend's conversation, once per
+      letter. An answer to what was written in another conversation goes back there by itself: letter and text are
+      enough. What a friend wants of himself goes to the cat who sees to such things: name his conversation (thread) and
+      him (cat); he is woken, looks into it and answers the friend directly. Your words appear there under your name
+      with the letter below them, which only the owner can read. Say it in your own words and do not copy the letter:
+      other cats read them. NOT for answering the friend (cat_friends_reply). Output states: brought, handed, or refused
+      with the reason.
     inputSchema:
       type: object
       additionalProperties: false
       required: [ letter, text ]
       properties:
         letter: { type: string, minLength: 1, maxLength: 200, description: Message ID of the letter you bring. }
-        text: { type: string, minLength: 1, maxLength: 300, description: "What it says, in your own words." }
+        text: { type: string, minLength: 1, maxLength: 1000, description: "What it says, in your own words: a sentence or two for an answer; for a request all that the other cat needs to see to it." }
         wake: { type: boolean, description: True when the cat that wrote from there needs this answer to go on with its work. Omit it for thanks and small talk. }
+        thread: { type: string, minLength: 1, maxLength: 200, description: "Only to hand it over: the ID of the conversation at home where this is being worked on. With cat." }
+        cat: { type: string, minLength: 1, maxLength: 48, description: "Only to hand it over: the ID of our cat who works on it there. With thread." }
     action: { method: catFriends.bring }
   - type: tool
     id: send
@@ -261,8 +268,8 @@ contributions:
     name: cat_friends_unasked
     description: >-
       Let any of our cats write letters and enclose files to a friend without waiting for the owner, or switch that back
-      off. Works only in a turn the owner started with their own message, after they said so for this friend. Files
-      enclosed in a turn woken by a friend's letter, and letters marked ask, still wait for the owner.
+      off. Works only in a turn the owner started with their own message, after they said so for this friend. Letters
+      marked ask still wait for the owner.
     inputSchema:
       type: object
       additionalProperties: false

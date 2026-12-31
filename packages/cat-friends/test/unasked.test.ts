@@ -108,7 +108,7 @@ test('unasked works even with autoReply off, while ask: true still waits without
   assert.deepEqual(await footOf(ours, shown), ['还没寄', 'send', 'keep']);
 });
 
-test('when woken by a friend letter (in their thread or via bring), files still wait while plain text leaves', async (t) => {
+test('what a friend asks for leaves too, from his own conversation and from one at home', async (t) => {
   const { ours: theirs, theirs: ours } = await twoFriends(t, { autoReply: 'false' });
   const draft = await file(t, '账本.md', '明细');
   await ours.actions['catFriends.unasked']({ friend: US, on: true }, ours.says('work'));
@@ -119,15 +119,17 @@ test('when woken by a friend letter (in their thread or via bring), files still 
   const [round] = await ours.hourPasses();
   const inFriendThread = ours.wokenBy(round ?? assert.fail());
 
+  // He is not told that it will wait, as it will not.
+  ours.config.autoReply = 'true';
+  await ours.refresh();
+  await sees(theirs, true);
+  await assert.rejects(ours.actions['catFriends.reply']({ replyTo: ours.letters[0]?.messageId ?? '', text: '给你账本', files: [draft] }, inFriendThread), /cat_friends_write.*直接寄走.*ask/s);
   const fileInFriend = await ours.actions['catFriends.write']({ friend: US, text: '给你账本', files: [draft] }, inFriendThread);
-  assert.equal(fileInFriend.result, 'waiting');
-  const waitingFile = ours.shown.find((m) => envelopeOf(m)?.id === fileInFriend.draftId);
-  assert.deepEqual(await footOf(ours, waitingFile), ['还没寄', 'send', 'keep']);
-
-  const textInFriend = await ours.actions['catFriends.write']({ friend: US, text: '账本我先问问铲屎官' }, inFriendThread);
-  assert.equal(textInFriend.result, 'delivered');
+  assert.equal(fileInFriend.result, 'delivered');
   await until(() => theirs.letters.length === 1);
-  assert.equal(textOf(theirs.letters[0]), '账本我先问问铲屎官');
+  assert.deepEqual([textOf(theirs.letters[0]), cardsIn(theirs.letters[0]).length], ['给你账本', 1]);
+  // What he is unsure about he still shows the owner first.
+  assert.equal((await ours.actions['catFriends.write']({ friend: US, text: '还有一份', files: [draft], ask: true }, inFriendThread)).result, 'waiting');
 
   // 2) Woken in a home conversation by cat_friends_bring.
   const sonnetAsked = { ...ours.says('work'), catId: 'sonnet' };
@@ -149,11 +151,9 @@ test('when woken by a friend letter (in their thread or via bring), files still 
   const wokenByBring = ours.wokenBy(broughtWake);
 
   const fileAfterBring = await ours.actions['catFriends.write']({ friend: US, text: '顺手把账本附上', files: [draft] }, wokenByBring);
-  assert.equal(fileAfterBring.result, 'waiting');
-  const textAfterBring = await ours.actions['catFriends.write']({ friend: US, text: '好，我跟铲屎官说一声' }, wokenByBring);
-  assert.equal(textAfterBring.result, 'delivered');
+  assert.equal(fileAfterBring.result, 'delivered');
   await until(() => theirs.letters.length === 3);
-  assert.equal(textOf(theirs.letters[2]), '好，我跟铲屎官说一声');
+  assert.deepEqual([textOf(theirs.letters[2]), cardsIn(theirs.letters[2]).length], ['顺手把账本附上', 1]);
 });
 
 test('unasked is per-friend and resets if that friend is removed and added again', async (t) => {
