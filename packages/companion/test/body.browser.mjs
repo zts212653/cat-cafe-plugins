@@ -10,12 +10,12 @@ test('the built body page draws him on the floor of the work area, repaints only
   const { page, errors, sent, cat, region } = await openBody({ kind: 'scene', status: 'not_found' });
   try {
     assert.equal((await page.evaluate(() => window.__sent[0])).kind, 'scene.get', 'the scene is read before anything is reported');
-    const { body, box } = await region();
+    const { body, box, anchor } = await region();
     assert.equal(box, undefined, 'a Host that stores no box: his region is his own');
     const floor = AREA.height - body.y - body.height;
     assert.ok(floor >= 0 && floor <= 12, `he sits on the bottom edge of the work area (${floor} px above it)`);
     assert.ok(body.height >= 120 && body.height <= 190, `a standing height of about 150 px (${body.height})`);
-    assert.deepEqual((await sent('body.anchor')).at(-1).rect, body, 'the panel anchors to his visible body');
+    assert.deepEqual(anchor, body, 'the panel anchors to his visible body');
     const pixels = await page.evaluate(({ body: r }) => {
       const context = document.getElementById('world').getContext('2d');
       const alpha = (x, y, w, h) => { let sum = 0; const data = context.getImageData(x, y, w, h).data; for (let i = 3; i < data.length; i += 4) sum += data[i]; return sum; };
@@ -220,8 +220,10 @@ test('autonomous activity off (body-preferences), sent after he settled in: he s
   const { page, errors, cat } = await openBody({ kind: 'scene', status: 'not_found' });
   const OWN = /^(?:fs-to-ws|ss-to-ws|ws-|walk|fs-draft|ss-groom|sit-settle)/u;
   try {
+    await page.evaluate(() => window.__emit({ kind: 'body-preferences', behaviorEnabled: false }));
+    // what he is at he does to the end; on a slow machine he has begun to draw by now
+    await page.waitForFunction(own => !new RegExp(own, 'u').test(window.__xxCat().clip), OWN.source);
     await page.evaluate(() => {
-      window.__emit({ kind: 'body-preferences', behaviorEnabled: false });
       window.__clips = [];
       const x = window.__xxCat().fx;
       window.__xs = [x, x];

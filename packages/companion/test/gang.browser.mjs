@@ -14,9 +14,9 @@ test('each of them goes home and comes back by himself, 小导演 too', async ()
     assert.deepEqual([now.cats, now.director], [['ss', 'xx', 'yy'], true]);
     await g.emit({ kind: 'body-gang', here: ['xianxian', 'naigai'] });
     // on their own feet: 小导演 is not gone at once, and his place changes by steps
-    const steps = await g.page.evaluate(() => {
+    const steps = await g.page.evaluate(async () => {
       const R = window.__xxRoom(), dd = R.guests[0], last = { x: dd.x }, far = [];
-      const gone = window.__run(90000, () => dd.away && R.cats.length === 2, () => { if (dd.here) { far.push(Math.abs(dd.x - last.x)); last.x = dd.x; } });
+      const gone = await window.__runAsync(90000, () => dd.away && R.cats.length === 2, () => { if (dd.here) { far.push(Math.abs(dd.x - last.x)); last.x = dd.x; } });
       return { gone, most: Math.max(...far), frames: far.length };
     });
     assert.equal(steps.gone, true, 'both are at home within a minute and a half');
@@ -28,7 +28,7 @@ test('each of them goes home and comes back by himself, 小导演 too', async ()
     assert.ok(now.hits.some(r => JSON.stringify(r) === JSON.stringify(now.anchor)), 'which is a place to press, so the window counts as drawn');
     await shot(g.page, '1-two-out');
     await g.emit({ kind: 'body-gang', here: ALL });
-    assert.equal(await g.page.evaluate(() => { const R = window.__xxRoom(), dd = R.guests[0]; return window.__run(60000, () => dd.here && dd.x > 0 && dd.x < R.W && R.cats.length === 3); }), true, 'and they come back in');
+    assert.equal(await g.page.evaluate(() => { const R = window.__xxRoom(), dd = R.guests[0]; return window.__runAsync(60000, () => dd.here && dd.x > 0 && dd.x < R.W && R.cats.length === 3); }), true, 'and they come back in');
     assert.deepEqual(g.errors, []);
   } finally { await g.page.close(); }
 });
@@ -37,7 +37,7 @@ test('all at home: only the basket is left, and a press on it calls them', async
   const g = await openGang(ALL);
   try {
     await g.emit({ kind: 'body-gang', here: [] });
-    assert.equal(await g.page.evaluate(() => window.__run(120000, () => window.__xxRoom().bare)), true, 'everybody has left');
+    assert.equal(await g.page.evaluate(() => window.__runAsync(120000, () => window.__xxRoom().bare)), true, 'everybody has left');
     await g.run(3000);
     const now = await g.state();
     assert.deepEqual(now.hits, [now.basket], 'the only place to press');
@@ -62,40 +62,33 @@ test('who sits before the basket is pressed, not the basket behind him; beside h
   const g = await openGang(ALL);
   try {
     await g.emit({ kind: 'body-preferences', behaviorEnabled: false });
-    await g.run(20000);
     for (const [id, who] of [['dd', 'director'], ['yy', 'yanyan']]) {
-      await g.still(id);
-      const [on, beside] = await g.page.evaluate(who => {
-        const R = window.__xxRoom(), dd = R.guests[0], away = dd.x > R.W / 2 ? 0.3 : 0.7;
-        R.cats.forEach((c, i) => { Object.assign(c, { x: (c.id === who ? away : 0.45 + 0.05 * i) * R.W, y: R.B - 1 - i, on: null, fly: null, air: 0, glide: null, moving: false, hub: 'SS' }); c.show('hub-SS', 0); c.want({ name: 'rest', go: () => c.mind.stay() }, true); });
-        const c = who === 'dd' ? dd : R.cats.find(q => q.id === who), r = c.rect(), S = R.S;
-        R.basket.x = r.x + r.w / 2 + 0.25 * S;
-        const spots = [];
+      await g.seat({ [id]: SCREEN.width / 2 }, { deep: 1 });
+      await g.run(300);
+      await g.page.evaluate(id => { const R = window.__xxRoom(), r = R.all.find(q => q.id === id).rect(); R.basket.x = r.x + r.w / 2 + 0.25 * R.S; }, id);
+      // where the basket is behind him, or (on: false) where it is to be seen; he may hide all of it for a while
+      const place = on => g.find(`${who}: ${on ? 'no part of the basket is behind him' : 'he hides all of it'}`, ([id, on]) => {
+        const R = window.__xxRoom(), S = R.S, c = R.all.find(q => q.id === id), r = c.rect(), spots = [];
         for (let y = R.basket.y - 0.7 * S; y < R.basket.y - 0.1 * S; y += 5) for (let x = R.basket.x - 0.5 * S; x < R.basket.x + 0.5 * S; x += 5) spots.push([x, y]);
-        const all = is => p => [[0, 0], [9, 0], [-9, 0], [0, 9], [0, -9]].every(([i, j]) => c.hit(p[0] + i, p[1] + j) === is), off = p => Math.hypot(p[0] - r.x - r.w / 2, p[1] - r.y - 0.6 * r.h);
-        spots.sort((a, b) => off(a) - off(b));
-        return [spots.find(all(true)), spots.findLast(all(false))];
-      }, id);
-      await g.run(100);
-      assert.ok(on && beside, 'he covers a part of it');
+        const all = p => [[0, 0], [9, 0], [-9, 0], [0, 9], [0, -9]].every(([i, j]) => c.hit(p[0] + i, p[1] + j) === on), off = p => Math.hypot(p[0] - r.x - r.w / 2, p[1] - r.y - 0.6 * r.h);
+        return spots.filter(all).sort((a, b) => (off(a) - off(b)) * (on ? 1 : -1))[0];
+      }, [id, on]);
+      const press = async (on, rest = 400) => { await g.page.mouse.move(...await place(on)); await g.run(rest); await g.click(await place(on)); };
       const open = () => g.page.evaluate(() => !!window.__xxRoom().basket.open), cards = (await g.sent('body.gang.menu')).length;
       await g.emit({ kind: 'body-line', who, name: '宪宪', text: '来啦！' });
       await g.run(100);
-      await g.press(...on);
+      await press(true);
       assert.deepEqual([(await g.line()).length, await open()], [0, false], `${who}: the first press takes his words`);
-      await g.press(...on);
+      await press(true);
       assert.deepEqual([(await g.sent('body.gang.menu')).length, (await g.sent('body.gang.menu')).at(-1)?.who, await open()], [cards + 1, who, false], 'the next one is for his card');
       // you come and click at once: it is still him you see there
       await g.page.mouse.move(700, 100);
       await g.run(1500);
-      await g.page.mouse.move(...on);
-      await g.page.mouse.down();
-      await g.page.mouse.up();
-      await g.run(50);
+      await press(true, 0);
       assert.deepEqual([(await g.sent('body.gang.menu')).length, await open()], [cards + 2, false], `${who}: at once`);
-      await g.press(...beside);
+      await press(false);
       assert.equal(await open(), true, `${who}: the basket where it is to be seen`);
-      await g.press(...beside);
+      await press(false);
       assert.equal(await open(), false);
     }
     assert.deepEqual(g.errors, []);
@@ -107,41 +100,33 @@ test('a press on one of them asks for his card, with where he is; the basket sen
   try {
     // everybody rests in a place of his own: nobody walks into the press
     await g.emit({ kind: 'body-preferences', behaviorEnabled: false });
-    await g.run(20000);
-    await g.page.evaluate(() => {
-      const R = window.__xxRoom(), dd = R.guests[0], free = [0.15, 0.35, 0.55, 0.75, 0.9].map(u => u * R.W).sort((a, b) => Math.abs(b - dd.x) - Math.abs(a - dd.x));
-      R.cats.forEach((c, i) => { Object.assign(c, { x: free[i], y: R.B - 1 - i, on: null, fly: null, air: 0, glide: null, moving: false, hub: 'SS' }); c.show('hub-SS', 0); c.want({ name: 'rest', go: () => c.mind.stay() }, true); });
-      R.basket.x = free[3];
-    });
+    await g.seat({}, { clear: [SCREEN.width / 2] });
+    await g.page.evaluate(() => { const R = window.__xxRoom(); R.basket.x = R.W / 2; });
     await g.run(500);
     // the owner 12-27: 「皮肤可能是小导演的 但是具体路由到的未必是小导演」: his name is the one of who lives in him
     await g.emit({ kind: 'body-gang', here: ALL, names: { xianxian: '云朵', somebody: 'x', yanyan: 5 } });
     await g.page.evaluate(() => { const p = CanvasRenderingContext2D.prototype, fill = p.fillText; p.fillText = function (s, ...at) { (window.__written ??= []).push(s); return fill.call(this, s, ...at); }; });
     const written = async ms => { await g.page.evaluate(() => { window.__written = []; }); await g.run(ms); return [...new Set(await g.page.evaluate(() => window.__written))]; };
     for (const [id, who] of [['xx', 'xianxian'], ['dd', 'director'], ['ss', 'naigai']]) {
-      const at = await g.still(id), on = await g.page.evaluate(who => {
-        const R = window.__xxRoom(), c = who === 'dd' ? R.guests[0] : R.cats.find(q => q.id === who), r = c.rect();
-        for (const v of [0.7, 0.6, 0.8, 0.5]) for (const u of [0.5, 0.45, 0.55, 0.4, 0.6, 0.35, 0.65, 0.3, 0.7]) { const p = [r.x + u * r.w, r.y + v * r.h]; if (R.all.every(q => q.hit(...p) === (q === c)) && [[8, 0], [-8, 0], [0, 8], [0, -8]].every(([i, j]) => c.hit(p[0] + i, p[1] + j))) return p; }
-        return null;
-      }, id);
-      await g.press(...on);
-      const over = async () => { await g.page.mouse.move(on[0] + 3, on[1]); return written(400); };
+      await g.pressOn(id, [0.7, 0.6, 0.8, 0.5], 8);
+      // your hand stays on him: what is written under him
+      const over = async () => { const [x, y] = await g.reach(id, [0.7, 0.6, 0.8, 0.5], 8); await g.page.mouse.move(x + 3, y); return written(200); };
       if (id === 'xx') {
         assert.deepEqual(await over(), ['云朵']);
         await g.emit({ kind: 'body-line', who, name: '云朵', text: '来啦！' });
         await g.run(100);
         assert.deepEqual(await over(), [], 'what he says begins with his name: it is not written again under it');
         // the owner 12-28: 「点了你好几下，居然还没有收走你的小纸条」: a press on him takes his words away too, and only that
-        await g.press(...on);
+        await g.pressOn(id);
         assert.deepEqual(await g.line(), [], 'the words are gone');
         assert.equal((await g.sent('body.gang.menu')).length, 1, 'no card with it');
-        await g.press(...on);
+        await g.pressOn(id);
         assert.equal((await g.sent('body.gang.menu')).length, 2, 'the next press is for his card again');
       }
       if (id === 'ss') assert.deepEqual(await over(), ['奶盖'], 'nobody was named for him: the name of the body');
       const asked = (await g.sent('body.gang.menu')).at(-1);
       assert.equal(asked?.who, who);
-      const { rect } = asked;
+      const { rect } = asked, at = await g.head(id);
       assert.ok(at.x > rect.x && at.x < rect.x + rect.width && rect.width < 4 * STAND, 'beside him');
     }
     assert.deepEqual(await g.sent('body.menu'), [], 'the one menu of all is gone');
@@ -173,7 +158,7 @@ test('what one of them says stands over his head until it is pressed away', asyn
     // you are typing: words never fold into a mark; they slide to the nearer side and stay there until pressed
     await g.emit({ kind: 'body-surroundings', dock: 0, typing: true });
     await g.run(1500);
-    await g.page.waitForTimeout(260);
+    await g.faded();
     [open] = await g.line();
     assert.deepEqual([open.mark, open.text], [false, `宪宪${say}`]);
     const parked = await g.page.evaluate(() => {
@@ -675,7 +660,7 @@ test('typing slides words to screen sides across viewports without folding, stay
       const mid = await words();
       assert.equal(mid.length, 2, `${vp.width}: words stay unfolded mid-slide`);
       await g.run(1800);
-      await g.page.waitForTimeout(260);
+      await g.faded();
 
       const settled = await words();
       assert.equal(settled.length, 2);

@@ -10,40 +10,14 @@ async function openQuiet() {
   const g = await openGang(ALL), { page, run } = g;
   await g.emit({ kind: 'body-preferences', behaviorEnabled: false });
   const room = await page.evaluate(() => { const R = window.__xxRoom(); return { S: R.S, W: R.W, floor: R.T, bottom: R.B, boards: R.shelves.map(s => ({ x: s.x, y: s.y, w: s.w })) }; });
-  /** he sits there, on that board or at that x on the floor, and the others sit out of the way */
-  const seat = async (id, { board = null, x = 0 }) => {
-    await page.evaluate(([who, b, at]) => {
-      const R = window.__xxRoom(), s = R.shelves[b], sit = (c, place) => {
-        c.life.return();
-        Object.assign(c, { on: null, glide: null, moving: false, acc: 0, ms: 0, hub: 'SS', facing: 1, yours: false, gone: 0 }, place);
-        c.show('hub-SS', 0);
-        c.life = c.mind.life(0);
-        c.want({ name: 'rest', go: () => c.mind.stay() }, true);
-      };
-      R.cats.filter(c => c.id !== who).forEach((c, i) => sit(c, { x: 640 + i * 130, y: R.T }));
-      const c = R.cats.find(q => q.id === who);
-      if (c) sit(c, s ? { x: c.mind.perch(s), y: s.y, on: s } : { x: at, y: R.T + 5 });
-    }, [id, board, x]);
-    await run(200);
-  };
+  /** he sits there, on that board or at that x on the floor, and the others out of the way, of the places `clear` (x) too */
+  const seat = async (id, { board = null, x = 0, clear = [] }) => { await g.seat({ [id]: board === null ? x : { board } }, { facing: 1, clear }); await run(200); };
   const look = id => page.evaluate(who => {
     const R = window.__xxRoom(), c = R.cats.find(q => q.id === who) ?? R.guests[0], r = c.held ? c.held.rect : c.falling ? R.held.fallRect(c.falling) : c.rect();
     return { x: r.x + r.w / 2, top: r.y, bottom: r.y + r.h, held: !!c.held, how: c.held?.how ?? null, busy: !!(c.fly || c.falling), board: c.on ? R.shelves.indexOf(c.on) : null };
   }, id);
-  /** your hand on him, at that part of his height; it lies there till he is yours to take */
-  const grab = async (id, part) => {
-    for (let n = 0; n < 40; n++) {
-      const [p, his] = await page.evaluate(([who, v]) => {
-        const R = window.__xxRoom(), c = R.cats.find(q => q.id === who) ?? R.guests[0], r = c.rect(), y = r.y + v * r.h,
-          x = [0.5, 0.4, 0.6, 0.3, 0.7].map(u => r.x + u * r.w).find(q => c.hit(q, y));
-        return [[x, y], c.guest ? true : R.under(x, y) === c];
-      }, [id, part]);
-      await page.mouse.move(...p);
-      if (n > 4 && his) { await page.mouse.down(); return p; }
-      await run(100);
-    }
-    throw new Error(`${id} is never yours to take`);
-  };
+  /** you have him, at that part of his height */
+  const grab = async (id, part) => { const p = await g.reach(id, [part]); await page.mouse.down(); return p; };
   const drag = async ([x0, y0], [x1, y1], ms) => {
     for (let n = Math.max(1, Math.round(ms / FRAME)), i = 1; i <= n; i++) { await page.mouse.move(x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n); await run(FRAME); }
   };
@@ -66,14 +40,14 @@ test('flung over a board: he lands on it, though you let go before he was up at 
     const b = g.room.boards[0], over = [b.x, b.y - 100];
     for (const id of ['xx', 'yy', 'ss']) for (const part of [UPPER, LOWER]) for (const ms of [48, 160, 320, 1000]) {
       const what = `${id} by ${part}, ${ms} ms`;
-      await g.seat(id, { x: b.x - 300 });
+      await g.seat(id, { x: b.x - 300, clear: [b.x] });
       await g.drag(await g.grab(id, part), over, ms);
       const way = await g.letGo(id);
       assert.equal(way.at(-1).board, 0, `${what}: on the board under your hand (${JSON.stringify(way.at(-1))})`);
       assert.ok(stride(way) < 90, `${what}: he goes there, he is not there at once (${Math.round(stride(way))} px in a frame)`);
     }
     // the system takes the pointer from you: the same as letting go
-    await g.seat('xx', { x: b.x - 300 });
+    await g.seat('xx', { x: b.x - 300, clear: [b.x] });
     await g.drag(await g.grab('xx', LOWER), over, 48);
     await g.page.evaluate(() => document.querySelector('canvas').dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: 1 })));
     await g.run(FRAME);
@@ -89,9 +63,8 @@ test('flung along the floor: he comes down where you let go, 小导演 too', asy
   try {
     for (const id of ['xx', 'dd']) for (const part of [UPPER, LOWER]) for (const ms of [48, 320]) {
       const what = `${id} by ${part}, ${ms} ms`;
-      await g.seat(id, { x: 300 });
-      const from = await g.grab(id, part), to = [from[0] < 700 ? from[0] + 520 : from[0] - 520, g.room.bottom - 250];
-      await g.page.evaluate(([who, x]) => { const R = window.__xxRoom(); R.cats.filter(c => c.id !== who).forEach((c, i) => { c.x = x < 700 ? 1150 + i * 120 : 160 + i * 120; }); }, [id, to[0]]);
+      await g.seat(id, { x: 300, clear: [820] });
+      const from = await g.grab(id, part), to = [from[0] + 520, g.room.bottom - 250];
       await g.drag(from, to, ms);
       const end = (await g.letGo(id)).at(-1);
       assert.ok(Math.abs(end.x - to[0]) < 0.6 * g.room.S, `${what}: let go at ${Math.round(to[0])}, down at ${Math.round(end.x)}`);
@@ -127,8 +100,8 @@ test('each of the four comes up to your hand from where he sat, by either end', 
   const g = await openQuiet();
   try {
     for (const id of ['xx', 'yy', 'ss', 'dd']) for (const part of [UPPER, LOWER]) {
-      await g.seat(id, { x: 700 });
-      const from = await g.grab(id, part), to = [from[0] < 750 ? from[0] + 400 : from[0] - 400, from[1] - 300], way = [await g.look(id)];
+      await g.seat(id, { x: 700, clear: [1100] });
+      const from = await g.grab(id, part), to = [from[0] + 400, from[1] - 300], way = [await g.look(id)];
       await g.page.mouse.move(...to); // your hand is far off already
       for (let i = 0; i < 60; i++) { await g.run(FRAME); way.push(await g.look(id)); }
       assert.ok(stride(way) < 90, `${id} by ${part}: ${Math.round(stride(way))} px in a frame`);
@@ -159,11 +132,11 @@ test('once you let go your hand is free: it takes the next one, and he still lan
     const b = g.room.boards[0];
     for (const part of [UPPER, LOWER]) for (const gap of [1, 5, 10, 20, 40]) {
       const what = `by ${part}, the next one after ${gap} frames`;
-      await g.seat('xx', { x: b.x - 300 });
+      await g.seat('xx', { x: b.x - 300, clear: [b.x] });
       await g.drag(await g.grab('xx', part), [b.x, b.y - 100], 48);
       await g.page.mouse.up();
-      const yy = await g.page.evaluate(() => { const c = window.__xxRoom().cats.find(q => q.id === 'yy'), r = c.rect(); c.yours = true; return [r.x + r.w / 2, r.y + 0.4 * r.h]; }); // your hand was on him a moment ago
-      await g.page.mouse.move(...yy); await g.run(gap * FRAME); await g.page.mouse.down();
+      await g.again('yy'); await g.run(gap * FRAME);
+      const yy = await g.again('yy'); await g.page.mouse.down();
       await g.drag(yy, [yy[0], yy[1] - 200], 64);
       assert.equal(await g.page.evaluate(() => window.__xxRoom().held.cat?.id), 'yy', `${what}: he is in your hand`);
       const way = await g.follow('xx');
@@ -172,11 +145,10 @@ test('once you let go your hand is free: it takes the next one, and he still lan
       assert.equal((await g.letGo('yy')).at(-1).held, false, `${what}: and the next one comes down too`);
     }
     // two of them let go over the same board in one frame, so they get there together: one has it, the other goes on down
-    await g.seat('xx', { x: b.x - 300 });
+    await g.seat('xx', { x: b.x - 300, clear: [b.x] });
     await g.grab('xx', UPPER); await g.page.mouse.up();
     for (const id of ['xx', 'yy']) {
-      const at = await g.page.evaluate(who => { const c = window.__xxRoom().cats.find(q => q.id === who), r = c.rect(); c.yours = true; return [r.x + r.w / 2, r.y + 0.4 * r.h]; }, id);
-      await g.page.mouse.move(...at); await g.page.mouse.down(); await g.page.mouse.move(b.x, b.y - 200, { steps: 3 }); await g.page.mouse.up();
+      await g.again(id); await g.page.mouse.down(); await g.page.mouse.move(b.x, b.y - 200, { steps: 3 }); await g.page.mouse.up();
     }
     assert.equal(await g.page.evaluate(() => window.__xxRoom().held.loose.length), 2, 'both are on their way');
     await g.run(4000);
@@ -188,13 +160,12 @@ test('once you let go your hand is free: it takes the next one, and he still lan
 test('小导演 falls as himself, whomever you pick up and drop meanwhile', async () => {
   const g = await openQuiet();
   try {
-    await g.seat('dd', {});
+    await g.seat('dd', { x: 700 });
     const from = await g.grab('dd', UPPER);
     await g.drag(from, [from[0], 60], 400); await g.run(400); await g.page.mouse.up();
-    await g.page.waitForFunction(() => (window.__run(16), window.__xxRoom().guests[0].falling), null, { polling: 5 });
+    await g.until(() => window.__xxRoom().guests[0].falling);
     const own = await g.look('dd');
-    const ss = await g.page.evaluate(() => { const c = window.__xxRoom().cats.find(q => q.id === 'ss'), r = c.rect(); c.yours = true; return [r.x + r.w / 2, r.y + 0.4 * r.h]; });
-    await g.page.mouse.move(...ss); await g.page.mouse.down(); await g.drag(ss, [ss[0] + 8, ss[1] - 8], 32); await g.page.mouse.up();
+    const ss = await g.again('ss'); await g.page.mouse.down(); await g.drag(ss, [ss[0] + 8, ss[1] - 8], 32); await g.page.mouse.up();
     let seen = 0;
     for (let i = 0; i < 40; i++) { await g.run(FRAME); const q = await g.look('dd'); if (!q.busy) break; seen++; assert.ok(Math.abs(q.bottom - q.top - own.bottom + own.top) < 1, `frame ${i}: he is drawn ${Math.round(q.bottom - q.top)} px high, not ${Math.round(own.bottom - own.top)}`); }
     assert.ok(seen > 5, `the other one was dropped while he fell (${seen} frames)`);

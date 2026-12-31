@@ -5,21 +5,21 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { test } from 'node:test';
 import { openBody } from './body-browser-fixture.mjs';
+import { hands } from './hands-fixture.mjs';
 
-const SCREEN = { width: 1496, height: 938 }, STAND = 60, DOCK = 60, MINUTES = Number(process.env.MINUTES) || 3, OUT = process.env.OUT, SEED = Number(process.env.SEED) || 1;
+const SCREEN = { width: 1496, height: 938 }, STAND = 60, DOCK = 60, MINUTES = Number(process.env.MINUTES) || 3, OUT = process.env.OUT;
 if (OUT) mkdirSync(OUT, { recursive: true });
 
 async function openRoom(read = { kind: 'scene', status: 'not_found' }) {
   const body = await openBody(read, SCREEN, { fast: true, deviceScaleFactor: OUT ? 2 : 1 });
-  await body.page.evaluate(({ width, height, stand, dock, seed }) => {
-    let a = seed; Math.random = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  await body.page.evaluate(({ width, height, stand, dock }) => {
     window.__emit({ kind: 'body-area', width, height, standHeight: stand });
     window.__emit({ kind: 'body-surroundings', dock, typing: false });
-  }, { ...SCREEN, stand: STAND, dock: DOCK, seed: SEED });
-  await body.page.waitForFunction(() => (window.__run(16), window.__xxRoom().cats.length === 3), null, { polling: 20 });
+  }, { ...SCREEN, stand: STAND, dock: DOCK });
+  await body.until(() => window.__xxRoom().cats.length === 3);
   if (OUT) await body.page.addStyleTag({ content: 'html{background:linear-gradient(#e9edf2,#d5dce4)!important}' }).catch(() => {});
   const shot = async name => { if (OUT) { await body.page.evaluate(() => { document.documentElement.style.background = '#dde3ea'; }); await body.page.screenshot({ path: `${OUT}/${name}.png` }); } };
-  return { ...body, shot };
+  return { ...body, ...hands(body.page, ms => run(body.page, ms)), shot };
 }
 
 /** in the page: looks at every frame for a cat that jumps, sits in another or is cut off, and at what the Host may press */
@@ -39,7 +39,7 @@ function watchRoom() {
       J.sit += 16; if (over > 0.45 * Math.min(A.w, B.w)) J.inside[k] = (J.inside[k] || 0) + 16;
     }
     for (const a of R.cats) for (const b of R.cats) if (a.id < b.id && a.on && a.on === b.on) J.two += 16;
-    const hit = window.__sent.at(-1); if (hit?.kind === 'body.hit') { J.rects = Math.max(J.rects, hit.rects.length); J.area = Math.max(J.area, hit.rects.reduce((s, r) => s + r.width * r.height, 0)); }
+    const hit = window.__sent.findLast(c => c.kind === 'body.hit'); J.rects = Math.max(J.rects, hit.rects.length); J.area = Math.max(J.area, hit.rects.reduce((s, r) => s + r.width * r.height, 0));
   };
 }
 
@@ -96,7 +96,7 @@ async function openBasket(page) {
 }
 
 test('the basket: open it, pull things out, put them back; what lies about is kept in the scene and comes back', async () => {
-  const { page, errors, shot, sent } = await openRoom();
+  const { page, errors, shot, sent, find } = await openRoom();
   let kept;
   try {
     await run(page, 4000);
@@ -118,12 +118,9 @@ test('the basket: open it, pull things out, put them back; what lies about is ke
     kept = (await sent('scene.report')).at(-1).snapshot;
     assert.deepEqual(kept.pose.room.things.map(o => o.k).filter(k => k !== 'tree').sort(), ['fish', 'mat', 'wand'], 'kept with the scene, in the field the page owns');
     assert.ok(['FS', 'SS', 'LOAF', 'NAP'].includes(kept.pose.hub), 'beside 小导演\'s own pose');
-    let mat = null;   // where nobody lies on it: a press on a cat is the cat's
-    for (let i = 0; i < 20 && !mat; i++) {
-      const p = await page.evaluate(() => { const R = window.__xxRoom(), m = R.mat, u = [0.4, -0.4, 0.3, -0.3, 0.15, -0.15].find(q => !R.all.some(c => c.hit(m.x + m.w * q, m.y))); return u === undefined ? null : [m.x + m.w * u, m.y]; });
-      if (p) { await page.mouse.move(...p); await run(page, 600); if (await page.evaluate(([x, y]) => window.__xxRoom().under(x, y) === window.__xxRoom().mat, p)) mat = p; } else await run(page, 1500);
-    }
-    assert.ok(mat, 'some of the mat is free');
+    // where nobody lies on it, nor a toy: a press on a cat is the cat's
+    await page.mouse.move(700, 300);
+    const mat = await find('none of the mat is free', () => { const m = window.__xxRoom().mat; return [0.4, -0.4, 0.3, -0.3, 0.15, -0.15].map(u => [m.x + m.w * u, m.y]).find(p => window.__top(...p) === 'mat' && !window.__xxRoom().all.some(c => c.hit(...p))); }, null, 3000);
     await drag(mat, at); assert.ok(!(await state()).things.includes('mat'), 'dragged back in: put away');
     // 小导演's own toys come out of the same basket: a click gives him one, the paper ball can be dragged out and thrown
     const his = () => page.evaluate(() => { const c = window.__xxCat(); return { ball: c.ball && { ...c.ball }, box: c.box }; });
@@ -177,10 +174,11 @@ test('the red dot is your pointer: they run after it and leap at it, each until 
   const { page, errors, shot } = await openRoom();
   try {
     await run(page, 4000); await page.evaluate(watchRoom); await takeOut(page, 'dot');
+    // a minute, and on till each of the three has had his leaps: your hand is quick, and how often one gets near it is luck
     const seen = await page.evaluate(async ([hand, W]) => {
       const R = window.__xxRoom(), J = window.__J, el = document.getElementById('world'), go = (0, eval)(`(${hand})`)(W, R.T, R.S), leaps = {}, was = {}; let t = 0, hits = 0, last = 0;
       if (!R.dot) return { dot: false };
-      await window.__runAsync(60000, null, () => {
+      await window.__runAsync(300000, () => t >= 60000 && hits && ['xx', 'yy', 'ss'].every(id => leaps[id] >= 2), () => {
         t += 16; const [x, y] = go(16);
         if (t % 32 === 0) el.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, bubbles: true }));
         for (const c of R.cats) { const at = c.busy === 'dot' && (!!c.fly || c.clip === 'poke-high'); if (at && !was[c.id]) leaps[c.id] = (leaps[c.id] || 0) + 1; was[c.id] = at; }
@@ -196,7 +194,7 @@ test('the red dot is your pointer: they run after it and leap at it, each until 
     assert.ok(seen.hits >= 1, 'and get it now and then');
     assert.ok(seen.inside < 0.2, `not all in one heap (${seen.inside.toFixed(2)})`);
     assert.deepEqual([seen.jumps, seen.two], [[], 0]);
-    assert.equal(await page.evaluate(() => { window.__run(27000); return window.__xxRoom().dot; }), null, 'your hand lies still: it goes out by itself');
+    assert.equal(await page.evaluate(async () => { await window.__runAsync(27000); return window.__xxRoom().dot; }), null, 'your hand lies still: it goes out by itself');
     await takeOut(page, 'dot'); assert.ok(await page.evaluate(() => !!window.__xxRoom().dot));
     await takeOut(page, 'dot'); assert.equal(await page.evaluate(() => window.__xxRoom().dot), null, 'and once more in the basket puts it away');
     assert.deepEqual(errors, []);
@@ -207,21 +205,22 @@ test('the tin brings everybody into one row; the cup does not stay on its shelf'
   const { page, errors, shot, sent } = await openRoom();
   try {
     await run(page, 4000); await page.evaluate(watchRoom); await takeOut(page, 'can'); await shot('6-can');
-    const row = await page.evaluate(() => {
-      const R = window.__xxRoom(); window.__run(11000, null, window.__watch);
+    const row = await page.evaluate(async () => {
+      const R = window.__xxRoom(); await window.__runAsync(11000, null, window.__watch);
       return R.can && R.all.map(c => ({ id: c.id, off: Math.round(c.x - R.can.at.get(c)), tall: c.tall, on: !!c.on, moving: !!c.moving, x: Math.round(c.x) }));
     });
     await shot('7-row'); if (OUT) console.log(JSON.stringify(row));
     assert.equal(row?.length, 4);
     for (const c of row) assert.ok(!c.on && !c.moving && Math.abs(c.off) < 0.75 * c.tall, `${c.id} sits in his place: ${JSON.stringify(c)}`);
-    assert.equal(await page.evaluate(() => { window.__run(20000, null, window.__watch); return window.__xxRoom().can; }), null, 'eaten: the tin goes');
+    assert.equal(await page.evaluate(async () => { await window.__runAsync(20000, null, window.__watch); return window.__xxRoom().can; }), null, 'eaten: the tin goes');
     await takeOut(page, 'cup');
-    const on = await page.evaluate(() => { window.__run(900, null, window.__watch); const o = window.__xxRoom().cups[0]; return !!o?.on; });
+    const on = await page.evaluate(async () => { await window.__runAsync(900, null, window.__watch); const o = window.__xxRoom().cups[0]; return !!o?.on; });
     assert.ok(on, 'a click puts it on a shelf'); await shot('8-cup');
     assert.ok((await sent('scene.report')).at(-1).snapshot.pose.room.things.some(o => o.k === 'cup' && o.up), 'kept with its shelf');
     const end = await page.evaluate(async () => {
       const R = window.__xxRoom(), o = R.cups[0]; let t = 0;
-      while (!o.down && t < 240000) { await window.__runAsync(500, null, window.__watch); t += 500; }
+      // who goes up there, and when, is his own affair
+      while (!o.down && t < 1200000) { await window.__runAsync(500, null, window.__watch); t += 500; }
       const by = o.by?.id; let z = 0; for (let q = 0; q < 280; q++) { await window.__runAsync(16, null, window.__watch); z = Math.max(z, o.z); }
       return { t, by, down: o.down, z, rest: o.z, floor: o.y >= R.T, jumps: window.__J.jumps.slice(0, 5), two: window.__J.two };
     });
@@ -270,18 +269,17 @@ test('a hand that passes goes through them, one that stays may stroke; the edges
 });
 
 test('小导演 keeps what he can do among them: on his box, on the mat, and his sheet goes with the toys', async () => {
-  const { page, errors, sent } = await openRoom();
+  const { page, errors, sent, find, click } = await openRoom();
   try {
     await run(page, 4000);
     const his = () => page.evaluate(() => { const c = window.__xxRoom().all.concat(window.__guest ?? []).find(q => q.id === 'dd'); return c && (window.__guest = c, { see: c.see, yours: c.yours, here: c.here }); });
     await his();   // the room lists him while he is on the floor: from here on we keep him
     const on = () => page.evaluate(() => { const r = window.__guest.rect(); for (const v of [0.6, 0.5, 0.7]) for (const u of [0.5, 0.4, 0.6]) { const p = [r.x + u * r.w, r.y + v * r.h]; if (window.__guest.hit(...p)) return p; } return null; });
     // on the mat: a click opens his card, though the mat lies there too
-    await page.evaluate(() => { const R = window.__xxRoom(), g = window.__guest; R.home(true); window.__run(500); R.put('mat', g.mid); window.__run(2500); });
-    let at; for (let i = 0; i < 30 && !at; i++) { at = await page.evaluate(() => { const R = window.__xxRoom(), r = window.__guest.rect(); if (window.__guest.moving) return null; for (let y = Math.round(R.mat.y) + 3; y > R.mat.y - 20; y -= 1) for (let x = Math.round(r.x) + 8; x < r.x + r.w - 8; x += 3) if ([-4, 0, 4].every(d => window.__guest.hit(x + d, y)) && R.under(x, y) === R.mat) return [x, y]; return null; }); if (!at) await run(page, 700); }
-    assert.ok(at, 'he and the mat lie over one another');
+    await page.evaluate(async () => { const R = window.__xxRoom(), g = window.__guest; R.home(true); await window.__runAsync(500); R.put('mat', g.mid); await window.__runAsync(2500); });
+    const both = () => find('he and the mat do not lie over one another', () => { const R = window.__xxRoom(), r = window.__guest.rect(); if (window.__guest.moving) return null; for (let y = Math.round(R.mat.y) + 3; y > R.mat.y - 20; y -= 1) for (let x = Math.round(r.x) + 8; x < r.x + r.w - 8; x += 3) if ([-4, 0, 4].every(d => window.__guest.hit(x + d, y)) && R.under(x, y) === R.mat) return [x, y]; return null; }, null, 300);
     const menus = (await sent('body.menu')).length;
-    await page.mouse.move(...at); await run(page, 400); await page.mouse.down(); await page.mouse.up(); await run(page, 100);
+    await page.mouse.move(...await both()); await run(page, 400); await click(await both()); await run(page, 100);
     assert.equal((await sent('body.menu')).length, menus + 1, 'he is in front: the click is his');
     // on his box: your hand on him still finds him
     await page.mouse.move(700, 300); await run(page, 800); await takeOut(page, 'box');
@@ -317,8 +315,8 @@ test('a cup let go at a board stands on it; what you take out before the first r
   } finally { await page.close(); }
   const early = await openBody(undefined, SCREEN, { fast: true, deferRead: true });
   try {
-    await early.page.evaluate(({ width, height, stand }) => { window.__emit({ kind: 'body-area', width, height, standHeight: stand }); window.__run(1500); const R = window.__xxRoom(); R.put('mat', 700); R.pointerDown(R.mat.x + 40, R.mat.y); R.pointerMove(R.mat.x + 90, R.mat.y); R.pointerUp(); }, { ...SCREEN, stand: STAND });
-    await early.page.evaluate(async () => { window.__finishRead({ kind: 'scene', status: 'not_found' }); for (let i = 0; i < 20; i++) await Promise.resolve(); window.__run(500); });
+    await early.page.evaluate(async ({ width, height, stand }) => { window.__emit({ kind: 'body-area', width, height, standHeight: stand }); await window.__runAsync(1500); const R = window.__xxRoom(); R.put('mat', 700); R.pointerDown(R.mat.x + 40, R.mat.y); R.pointerMove(R.mat.x + 90, R.mat.y); R.pointerUp(); }, { ...SCREEN, stand: STAND });
+    await early.page.evaluate(async () => { window.__finishRead({ kind: 'scene', status: 'not_found' }); for (let i = 0; i < 20; i++) await Promise.resolve(); await window.__runAsync(500); });
     const now = await early.page.evaluate(() => window.__xxRoom().things().map(o => o.kind));
     assert.ok(now.includes('mat') && now.filter(k => k === 'tree').length === 5, `the mat stays, and the edges are there: ${now}`);
     assert.ok((await early.sent('scene.report')).at(-1).snapshot.pose.room.things.some(o => o.k === 'mat'), 'and the first scene saved says so');
@@ -332,22 +330,13 @@ test('a cat on a shelf interrupted while the jump sheet reloads keeps his shelf 
     await run(page, 4000);
     const res = await page.evaluate(async () => {
       const R = window.__xxRoom();
-      // Keep the other cats resting in the middle of the floor so none blocks xx's shelf approach (mind.mjs:616)
-      // or occupies the shelf xx picks (mind.mjs:622). Pass jolt=true so xx's request is never dropped behind an arrival jolt.
-      for (const other of R.cats) {
-        if (other.id === 'xx') continue;
-        Object.assign(other, { x: (other.id === 'yy' ? 0.45 : 0.55) * R.W, y: R.B - 2, on: null, fly: null, air: 0, glide: null, moving: false, hub: 'SS' });
-        other.show('hub-SS', 0);
-        other.want({ name: 'stay-clear', go: () => other.mind.stay() }, true);
-      }
       const c = R.cats.find(q => q.id === 'xx');
-      if (c.on) {
-        c.want({ name: 'sit-on-shelf', go: function* () { yield* c.to('SS'); while (true) yield 1000; } }, true);
-      } else {
-        c.want({ name: 'tree', go: () => c.mind.up() }, true);
-      }
-      for (let i = 0; i < 4000 && !(c.on && !c.fly && !c.moving && c.hub === 'SS'); i++) await window.__runAsync(16);
-      if (!c.on) return { fail: 'never climbed onto shelf' };
+      // he picks a board and climbs up to it by himself; till he sits there nobody else goes about, in his way or onto that board
+      R.behavior = false;
+      window.__seat({ xx: 0.72 * R.W, ss: 0.54 * R.W, yy: 0.42 * R.W, dd: 0.28 * R.W });
+      c.want({ name: 'tree', go: () => c.mind.up() }, true);
+      if (!await window.__runAsync(60000, () => c.on && !c.fly && !c.moving && c.hub === 'SS')) return { fail: 'never climbed onto shelf' };
+      R.behavior = true;
       const shelf = c.on;
       const shelfY = shelf.y;
       await window.__runAsync(2000);

@@ -15,44 +15,16 @@ if (OUT) mkdirSync(OUT, { recursive: true });
 
 async function settleFloor(g) {
   await g.emit({ kind: 'body-preferences', behaviorEnabled: false });
-  await g.run(12000);
   await g.page.evaluate(() => {
-    const R = window.__xxRoom(), dd = R.guests[0];
-    const ownRects = window.__own?.() ?? [];
-    const nearOwn = x =>
-      Math.abs(x - dd.x) < 160 || ownRects.some(r => x > r.x - 90 && x < r.x + r.width + 90);
-    const candidates = [0.16, 0.34, 0.52, 0.7, 0.84].map(u => u * R.W);
-    const free = [
-      ...candidates.filter(x => !nearOwn(x)),
-      ...candidates.filter(x => nearOwn(x)).sort((a, b) => Math.abs(b - dd.x) - Math.abs(a - dd.x)),
-    ];
+    const R = window.__xxRoom();
     R.fish = [];
     R.cups = [];
     R.wand = null;
     R.mat = null;
-    R.shelves = [];
-    R.cats.forEach(c => {
-      c.want({ name: 'rest', go: () => c.mind.stay() }, true);
-    });
-  });
-  await g.run(200);
-  await g.page.evaluate(() => {
-    const R = window.__xxRoom(), dd = R.guests[0];
-    const ownRects = window.__own?.() ?? [];
-    const nearOwn = x =>
-      Math.abs(x - dd.x) < 160 || ownRects.some(r => x > r.x - 90 && x < r.x + r.width + 90);
-    const candidates = [0.16, 0.34, 0.52, 0.68, 0.78].map(u => u * R.W);
-    const free = [
-      ...candidates.filter(x => !nearOwn(x)),
-      ...candidates.filter(x => nearOwn(x)).sort((a, b) => Math.abs(b - dd.x) - Math.abs(a - dd.x)),
-    ];
-    R.cats.forEach((c, i) => {
-      Object.assign(c, { x: free[i], y: R.T + 0.5 * (R.B - R.T), on: null, fly: null, air: 0, glide: null, moving: false, hub: 'SS', facing: 1 });
-      c.show('hub-SS', 0);
-      c.want({ name: 'rest', go: () => c.mind.stay() }, true);
-    });
     R.basket.x = R.W - 70;
   });
+  await g.seat({}, { clear: [SCREEN.width - 70], facing: 1 });
+  await g.page.evaluate(() => { window.__xxRoom().shelves = []; });
   await g.run(300);
 }
 
@@ -121,64 +93,12 @@ async function putInPose(g, who, pose) {
   }
 }
 
-async function pickGrabPoint(page, id, zone) {
-  return page.evaluate(([cid, z]) => {
-    const R = window.__xxRoom();
-    const c = R.all.find(q => q.id === cid) ?? R.guests[0];
-    // Keep other non-guest cats and the toy basket clear of the target cat so nothing intercepts the grab click.
-    for (const other of R.cats) {
-      if (other.id === c.id) continue;
-      if (Math.abs(other.x - c.x) < 160) {
-        other.x = c.x > R.W / 2 ? 120 : R.W - 180;
-      }
-    }
-    if (Math.abs(R.basket.x - c.x) < 140) {
-      R.basket.x = c.x > R.W / 2 ? 70 : R.W - 70;
-    }
-    const r = c.rect();
-    const vs = z === 'low' ? [0.78, 0.82, 0.72, 0.86, 0.65] : [0.35, 0.45, 0.25, 0.55];
-    const us = c.moving
-      ? (c.facing >= 0 ? [0.68, 0.6, 0.5, 0.75, 0.4] : [0.32, 0.4, 0.5, 0.25, 0.6])
-      : [0.5, 0.4, 0.6, 0.35, 0.65];
-    for (const v of vs) {
-      for (const u of us) {
-        const x = r.x + u * r.w, y = r.y + v * r.h;
-        if (c.hit(x, y) && R.under(x, y) === c) return [x, y];
-      }
-    }
-    for (const v of vs) {
-      for (const u of us) {
-        const x = r.x + u * r.w, y = r.y + v * r.h;
-        if (c.hit(x, y)) return [x, y];
-      }
-    }
-    return [r.x + r.w / 2, r.y + r.h * (z === 'low' ? 0.78 : 0.4)];
-  }, [id, zone]);
-}
-
+/** your hand has lain on him till he is yours and he is seen in full; it is on that part of him now */
 async function hoverUntilYours(g, id, zone) {
-  let pt = await pickGrabPoint(g.page, id, zone);
-  await g.page.mouse.move(...pt);
-  for (let i = 0; i < 16; i++) {
-    await g.run(80);
-    const st = await g.page.evaluate(cid => {
-      const R = window.__xxRoom();
-      const c = R.all.find(q => q.id === cid) ?? R.guests[0];
-      return {
-        yours: Boolean(c.yours),
-        see: c.see ?? 1,
-        on: c.hit(R.ptr.x, R.ptr.y),
-      };
-    }, id);
-    if (st.yours && st.see > 0.85) break;
-    if (!st.on) {
-      pt = await pickGrabPoint(g.page, id, zone);
-      await g.page.mouse.move(...pt);
-    }
-  }
-  const downPt = await pickGrabPoint(g.page, id, zone);
-  await g.page.mouse.move(...downPt);
-  return downPt;
+  const parts = zone === 'low' ? [0.78, 0.82, 0.72, 0.86, 0.65] : [0.35, 0.45, 0.25, 0.55];
+  await g.reach(id, parts);
+  await g.find('he is seen through', cid => (window.__xxRoom().all.find(q => q.id === cid)?.see ?? 1) > 0.85, id);
+  return g.reach(id, parts);
 }
 
 async function sampleCatFrame(page, id) {
@@ -483,11 +403,12 @@ test('real held sheets: delayed held-*.webp decoding stepped synchronously with 
     await putInPose(g, 'xianxian', 'sit');
     const id = ID.xianxian;
 
-    // Intercept held-*.webp atlases with a real 260 ms network delay so held-up is genuinely NOT decoded when lift starts.
-    let delayedCount = 0;
+    // held-*.webp stays on its way until the test lets it in, so he is genuinely lifted without it.
+    let asked = 0, letIn;
+    const gate = new Promise(resolve => { letIn = resolve; });
     await g.page.route(/c-held-.*\.webp/, async route => {
-      delayedCount++;
-      await new Promise(resolve => setTimeout(resolve, 260));
+      asked++;
+      await gate;
       await route.continue();
     });
 
@@ -503,7 +424,7 @@ test('real held sheets: delayed held-*.webp decoding stepped synchronously with 
     await g.page.mouse.down();
     const off = pt[0] < SCREEN.width / 2 ? 45 : -45; // your hand is off with him, some way with every frame
 
-    // Step synchronously via window.__run (does NOT await sheet decode!) while the 260 ms fetch is in flight.
+    // window.__run does not wait for pictures: what is asked for stays out.
     let sawUnreadyFallback = false;
     const syncSamples = [];
     for (let i = 0; i < 6; i++) {
@@ -535,11 +456,12 @@ test('real held sheets: delayed held-*.webp decoding stepped synchronously with 
       if (!s.ready) sawUnreadyFallback = true;
     }
     assert.equal(sawUnreadyFallback, true, 'must actually observe held.ready===false during delayed sheet fetch');
-    assert.ok(delayedCount > 0, 'delayed held-*.webp route must have been hit');
 
-    // Wait for the delayed sheet to finish decoding and verify smooth transition into held-scoop with zero blank frames.
-    await g.page.waitForTimeout(380);
-    await g.page.evaluate(() => window.__run(16));
+    // Now it comes in: he goes over into held-scoop without a blank frame.
+    letIn();
+    await g.page.evaluate(() => window.__still());
+    assert.ok(asked > 0, 'held-*.webp was asked for on its own way');
+    await g.run(16);
     const afterReady = await sampleCatFrame(g.page, id);
     assert.equal(afterReady.held, true);
     assert.equal(afterReady.ready, true, 'held-scoop sheet should now be decoded and ready');
