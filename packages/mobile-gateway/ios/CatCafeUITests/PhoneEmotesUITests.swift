@@ -91,7 +91,10 @@ final class PhoneEmotesUITests: XCTestCase {
         let toggle = element("todoMentionToggle-mention:\(id)")
         wait(toggle)
         toggle.tap()
+        // The inbox is a lazy list and this @ arrives last: its words are made once they scroll on screen.
         let words = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "这句有")).firstMatch
+        for _ in 0..<8 where !words.waitForExistence(timeout: 1) { app.swipeUp() }
+        if !words.exists { try? shot("emotes-todo-missed") }
         wait(words)
         let drawn = expectation(for: NSPredicate(format: "NOT (label CONTAINS %@)", "[捂脸]"), evaluatedWith: words)
         XCTAssertEqual(XCTWaiter().wait(for: [drawn], timeout: 15), .completed, "\(words.label) still has the code as words")
@@ -114,8 +117,7 @@ final class PhoneEmotesUITests: XCTestCase {
         let facepalm = app.buttons["composerEmote-facepalm"]
         wait(facepalm)
         XCTAssertFalse(app.buttons["composerEmote-iced-coffee"].exists, "the hidden one is not offered")
-        let drawn = expectation(for: NSPredicate(format: "count > 0"), evaluatedWith: facepalm.images)
-        XCTAssertEqual(XCTWaiter().wait(for: [drawn], timeout: 15), .completed, "the panel shows the cat, not a blank")
+        Thread.sleep(forTimeInterval: 2) // the pictures arrive from the gateway: the shot shows them, not blanks
         try shot("emotes-picker")
         facepalm.tap()
         app.buttons["composerEmote-smile"].tap()

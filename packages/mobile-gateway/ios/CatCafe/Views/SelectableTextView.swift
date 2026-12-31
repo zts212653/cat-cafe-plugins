@@ -96,6 +96,17 @@ struct SelectableTextView: UIViewRepresentable {
             guard written.length != range.length else { return super.copy(sender) }
             UIPasteboard.general.string = (text as NSString).substring(with: written)
         }
+
+        /// The selected words the system's Look Up and Translate take: a drawn emote gives its code, as a copy does.
+        override func text(in range: UITextRange) -> String? {
+            guard let shown = attributedText else { return super.text(in: range) }
+            let start = offset(from: beginningOfDocument, to: range.start)
+            let selected = NSRange(location: start, length: offset(from: range.start, to: range.end))
+            guard selected.location >= 0, selected.length >= 0, selected.upperBound <= shown.length else { return super.text(in: range) }
+            let (text, written) = HomeEmotes.expand(shown, range: selected)
+            guard written.length != selected.length else { return super.text(in: range) }
+            return (text as NSString).substring(with: written)
+        }
     }
 
     final class Coordinator: NSObject, UITextViewDelegate {
