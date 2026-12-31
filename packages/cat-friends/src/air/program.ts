@@ -173,7 +173,8 @@ export class Air {
     }).catch((error) => {
       throw new AirError(0, String(error));
     });
-    if (answer.ok) return answer;
+    // 202: it wants a yes from its owner first, whom nobody asks there. Nothing was done.
+    if (answer.ok && answer.status !== 202) return answer;
     const said = (await answer.json().catch(() => null)) as { error?: string } | null;
     throw new AirError(answer.status, said?.error ?? `${answer.status}`);
   }

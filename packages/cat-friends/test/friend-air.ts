@@ -31,8 +31,9 @@ export async function openAir(t: Test, relay: Relay, name: string, cats: string[
   /** What lies in its conversations of this kind, oldest first. */
   const read = async (kind: 'friend' | 'group', key: string): Promise<AirMessage[]> => {
     const { topics } = await air.get<{ topics: AirTopic[] }>('/topics');
-    const topic = topics.find((one) => one.externalKey === `clowder:${kind}:${key}`);
-    return topic ? (await air.get<{ messages: AirMessage[] }>(`/topics/${topic.id}/messages`)).messages : [];
+    // From 2.1.3 on, each exchange with a friend's cats has its own. The one with the latest news comes first.
+    const its = topics.filter(({ externalKey = '' }) => externalKey === `clowder:${kind}:${key}` || externalKey.startsWith(`clowder:${kind}-thread:${key}:`)).reverse();
+    return (await Promise.all(its.map(({ id }) => air.get<{ messages: AirMessage[] }>(`/topics/${id}/messages`)))).flatMap(({ messages }) => messages);
   };
   /** Its owner lets everything out without looking at it first. */
   const letsOut = async () => await goAhead(air, (await people()).friends, (await air.get<{ groups: AirGroup[] }>('/groups')).groups);

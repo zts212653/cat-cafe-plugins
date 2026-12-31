@@ -66,8 +66,10 @@ export class Listener {
     await learnPeople(this.#home, people);
     await this.#groups.forget(groups);
     const { friends } = await this.#home.state.read();
-    for (const { id, externalKey = '' } of topics) {
-      const [, kind, key = ''] = /^clowder:(friend|group):(.+)$/.exec(externalKey) ?? [];
+    // From 2.1.3 on, what a friend's cats write lies in one conversation per exchange, and only what he says one to one in
+    // his own. The one with the latest news comes first, and letters are laid down in the order they came.
+    for (const { id, externalKey = '' } of topics.toReversed()) {
+      const [, kind, key = ''] = /^clowder:(friend|friend-thread|group):([^:]+)/.exec(externalKey) ?? [];
       const group = kind === 'group' ? groups.find((g) => g.id === key) : undefined;
       const others = (group?.members ?? []).filter((m) => m.deviceId !== deviceId);
       // Who else is there may not be known yet.

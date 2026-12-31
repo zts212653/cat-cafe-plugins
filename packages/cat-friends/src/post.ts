@@ -30,6 +30,8 @@ interface Clearance {
 
 /** It has certainly not left, and can go later. */
 class Away extends Error {}
+/** It says itself that nothing left: the friend is not there, someone else came into the room, or it asks its owner first. */
+const stayed = (error: unknown): boolean => error instanceof AirError && (error.status === 409 || error.status === 202);
 /** It can never go where it was meant to. */
 class RoomGone extends Refusal {}
 
@@ -384,7 +386,7 @@ export class Post {
     await admit();
     const body = { friend: letter.deviceId, cat: letter.toCat, text: letter.text, agentId, ...files, ...(letter.exchange ? { threadId: letter.exchange.id } : {}) };
     const { threadId, targetCat } = await air.post<{ threadId: string; targetCat?: string }>('/friends/send', body).catch((error) => {
-      if (error instanceof AirError && error.status === 409) throw new Away();
+      if (stayed(error)) throw new Away();
       if (error instanceof AirError && error.status === 404) throw new Refusal('这位好友刚被删掉了，信没有发');
       throw error;
     });
@@ -416,7 +418,9 @@ export class Post {
     const files = await this.#along(letter);
     await this.#state.note(letter.id, { said: text });
     await admit();
-    await air.post(`/groups/${id}/messages`, { text, ...files, ...(agentId ? { agentId } : {}) });
+    await air.post(`/groups/${id}/messages`, { text, ...files, ...(agentId ? { agentId } : {}) }).catch((error) => {
+      throw stayed(error) ? new Away() : error;
+    });
     return { last: linkTo(id, true), toCat: letter.toCat };
   }
 
