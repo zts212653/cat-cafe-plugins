@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
 import { Air, AirError } from '../src/air/program.ts';
 import type { AirGroup } from '../src/air/shapes.ts';
 import { patience } from '../src/handed.ts';
@@ -227,6 +228,29 @@ test('and if it comes to nothing then, the conversation says so', async (t) => {
   assert.deepEqual(ours.shown.slice(1).map(readIn).sort(), ['刚才那封没寄出去：文件没传上去。', '刚才那条没发到群里：文件没传上去。']);
   assert.deepEqual((await footOf(ours, letter)).slice(1), ['send', 'keep']);
   assert.equal(ours.rounds.length, 0);
+});
+
+test('nor does it take the plugin down when that cannot be said either', async (t) => {
+  const { ours, id, host } = await withGroup(t);
+  const more = await handedIn(t, 'one');
+  const go = slowly(t, true);
+  const escaped: unknown[] = [];
+  const caught = (error: unknown) => void escaped.push(error);
+  process.on('unhandledRejection', caught);
+  t.after(() => process.off('unhandledRejection', caught));
+  assert.equal((await ours.page.press('say', id, '', more)).later, true);
+  assert.equal((await ours.page.press('write', host.deviceId, '', more)).later, true);
+  let refused = 0;
+  const { send } = ours.host.messaging;
+  t.mock.method(ours.host.messaging, 'send', async (input: Parameters<typeof send>[0]) => {
+    if (!input.idempotencyKey.startsWith('cat-friends:told:')) return await send(input);
+    refused++;
+    throw new Error('the Host is away');
+  });
+  go();
+  await until(() => refused === 2);
+  await setTimeout(50);
+  assert.deepEqual(escaped, []);
 });
 
 test('what was still on its way to the group when this plugin ended is told as well, once', async (t) => {

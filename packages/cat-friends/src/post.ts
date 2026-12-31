@@ -152,17 +152,22 @@ export class Post {
   /** He pressed "send" under it himself. If it takes long he is not kept waiting: it lies in the conversation, and says there how it goes. */
   async sendNow(id: string): Promise<Sent> {
     const sending = this.#alone(id, () => this.#deliver(id, { still: async () => {} }));
-    const sent = await soon(sending, async (error) => {
-      this.#home.host.log('warn', 'cat friends: a letter did not leave after all', { error: String(error) });
-      // It lies there with its buttons again. Why, he has not heard.
-      const letter = await this.#state.letter(id);
-      const friend = letter && (await this.#state.read()).friends.find((f) => f.deviceId === letter.deviceId);
-      if (friend && error instanceof Refusal) await tell(this.#home, friend, `${id}:${Date.now()}`, `刚才那封${error.message}。`);
+    const failed = (error: unknown) => this.#home.host.log('warn', 'cat friends: a letter did not leave after all', { error: String(error) });
+    const sent = await soon(sending, (error) => {
+      failed(error);
+      return this.#tellWhy(id, error).catch(failed);
     });
     if (sent) return sent;
     const letter = await this.#state.letter(id);
     if (letter) await show(this.#home, toRoom(letter) ? { ...letter, exchange: linkTo('', true) } : letter);
     return { result: 'leaving', to: letter?.to ?? '' };
+  }
+
+  /** It lies there with its buttons again, and nobody waited to hear why. */
+  async #tellWhy(id: string, error: unknown): Promise<void> {
+    const letter = await this.#state.letter(id);
+    const friend = letter && (await this.#state.read()).friends.find((f) => f.deviceId === letter.deviceId);
+    if (friend && error instanceof Refusal) await tell(this.#home, friend, `${id}:${Date.now()}`, `刚才那封${error.message}。`);
   }
 
   /** He pressed "send, and don't ask again" under it: remember first, then send (even if it ends up queued). */
