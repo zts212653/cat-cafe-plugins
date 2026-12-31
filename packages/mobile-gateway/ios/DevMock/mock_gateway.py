@@ -103,6 +103,8 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
   one is on its way).
 - POST /dev/todo-fixtures {"roundCards"}: a made-up inbox with every kind of item; its batch of open-thread cards has
   that many (2 when left out).
+- POST /dev/inbox-arrival {"id"?, "threadId"?, "threadTitle"?, "content"?, "reset"?}: an @ to him arrives in the inbox
+  (`mention:<id>`, its original words `content`), pushed as the Mac pushes one; "reset" empties the inbox.
 - POST /dev/taste-write-failure: a focused inbox with three open F221 taste cards (`not_saved`, clean, `source_changed`)
   for verifying the write-failure line above the buttons and confirming clean cards draw no blank row.
 - POST /dev/approvals {"answers": [{"ms", "status"}, ...]}: how the next open-thread approvals are answered, one each,
@@ -3685,7 +3687,7 @@ class Handler(BaseHTTPRequestHandler):
                             "threadId": body.get("threadId", "thread_demo_phone"),
                             "threadTitle": body.get("threadTitle", "Another conversation"),
                             "catId": "codex63-astra", "at": now, "ask": "Can you review this?",
-                            "mention": {"messageId": message_id, "content": "@you Can you review this?",
+                            "mention": {"messageId": message_id, "content": body.get("content", "@you Can you review this?"),
                                         "thread": {"leadId": item_id, "open": 1}},
                         })
                 STATE.todo_snapshot_version += 1

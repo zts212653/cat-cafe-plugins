@@ -81,6 +81,24 @@ final class PhoneEmotesUITests: XCTestCase {
         try shot("emotes-large-text")
     }
 
+    /// Words shown without a text view of their own, here an @'s original words opened in the inbox, draw their emotes
+    /// too, and inline code keeps its code. Until its picture is drawn an emote is its code in the words.
+    func testATodosOriginalWordsDrawTheirEmotes() throws {
+        try launch()
+        let id = "msg_emote_todo"
+        mock.call("POST", "dev/inbox-arrival", body: ["id": id, "threadTitle": "Emotes", "content": "@you 这句有[捂脸]，代码里不画：`[贴贴]`"])
+        app.buttons["openTodoButton"].tap()
+        let toggle = element("todoMentionToggle-mention:\(id)")
+        wait(toggle)
+        toggle.tap()
+        let words = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "这句有")).firstMatch
+        wait(words)
+        let drawn = expectation(for: NSPredicate(format: "NOT (label CONTAINS %@)", "[捂脸]"), evaluatedWith: words)
+        XCTAssertEqual(XCTWaiter().wait(for: [drawn], timeout: 15), .completed, "\(words.label) still has the code as words")
+        XCTAssertTrue(words.label.contains("[贴贴]"), "inline code keeps its code: \(words.label)")
+        try shot("emotes-todo-original")
+    }
+
     // MARK: Helpers
 
     private func launch(size: String? = nil) throws {
