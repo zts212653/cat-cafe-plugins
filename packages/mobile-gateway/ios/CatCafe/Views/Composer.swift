@@ -64,6 +64,8 @@ struct ComposerBar: View {
     /// Set when dictated words reach the draft; focus follows once the field shows as editable again.
     @State private var focusAfterDictation = false
     @State private var dictation = MacDictation()
+    /// The emote panel is open above the field (`emoteButton`).
+    @State private var emotesOpen = false
     @Environment(\.scenePhase) private var scenePhase
 
     private var hasAttachmentsSupport: Bool { onPick != nil || onPickFile != nil }
@@ -169,6 +171,10 @@ struct ComposerBar: View {
                 }
                 .padding(.horizontal, 12)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else if emotesOpen, panelRoom >= Self.panelMinHeight {
+                ComposerEmotePanel(maxHeight: panelRoom, onPick: insert)
+                    .padding(.horizontal, 12)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
 
             composerBox
@@ -195,6 +201,7 @@ struct ComposerBar: View {
         }
         .animation(.easeOut(duration: 0.16), value: activeMention?.content.flatItems.map(\.id))
         .animation(.easeOut(duration: 0.16), value: quote)
+        .animation(.easeOut(duration: 0.16), value: emotesOpen)
         .onChange(of: preparing > 0) { _, isPreparing in
             onPreparingChanged?(isPreparing)
         }
@@ -299,6 +306,7 @@ struct ComposerBar: View {
                     .padding(.leading, hasAttachmentsSupport ? 2 : 8)
                     .accessibilityLabel(placeholder)
                     .accessibilityIdentifier("composerField")
+                emoteButton
                 Button {
                     if dictation.state == .recording { dictation.end() }
                     else if dictation.state == .starting { dictation.cancel() }
@@ -392,6 +400,43 @@ struct ComposerBar: View {
         guard let last = draft.last, let first = piece.first else { return draft + piece }
         let latin = { (c: Character) in c.isASCII && (c.isLetter || c.isNumber) }
         return draft + (latin(last) && latin(first) ? " " : "") + piece
+    }
+
+    /// Opens and closes the emote panel, as the desktop's cat button beside its send button does.
+    private var emoteButton: some View {
+        Button { emotesOpen.toggle() } label: {
+            Image(systemName: emotesOpen ? "cat.fill" : "cat")
+                .font(.body.weight(.medium))
+                .foregroundStyle(emotesOpen ? Palette.primary : Palette.ink)
+                .frame(width: 36, height: 38).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .barTextSize()
+        .padding(.bottom, buttonLift)
+        .disabled(dictation.state != .idle)
+        .accessibilityLabel("Emotes")
+        .accessibilityAddTraits(emotesOpen ? .isSelected : [])
+        .accessibilityIdentifier("composerEmotes")
+    }
+
+    /// Writes a picked emote's code where the caret is, over what is selected, and puts the caret after it.
+    private func insert(_ emote: HomeEmote) {
+        let picked = HomeEmotes.inserting(emote, into: text, over: selectedUTF16)
+        text = picked.text
+        selectionText = picked.text
+        if let idx = picked.text.utf16.index(picked.text.utf16.startIndex, offsetBy: picked.caret, limitedBy: picked.text.utf16.endIndex) {
+            selection = TextSelection(insertionPoint: idx)
+        }
+    }
+
+    /// The field's selection in UTF-16 units; when none is known, a place past the end (the code goes last).
+    private var selectedUTF16: NSRange {
+        if let selection, selectionText == text, case .selection(let range) = selection.indices,
+           let lower = Self.safeUTF16Offset(of: range.lowerBound, in: text),
+           let upper = Self.safeUTF16Offset(of: range.upperBound, in: text) {
+            return NSRange(location: lower, length: upper - lower)
+        }
+        return NSRange(location: NSNotFound, length: 0)
     }
 
     private var fieldText: Binding<String> {

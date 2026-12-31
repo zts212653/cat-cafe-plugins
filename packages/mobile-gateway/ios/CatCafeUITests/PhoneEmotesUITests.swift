@@ -1,7 +1,7 @@
 import XCTest
 
 /// The household cat emotes: a message's `[捂脸]` is drawn as the small cat the desktop shows, in a cat's reply and in
-/// his own bubble. Code keeps its codes, an unknown bracket stays words, and a word selected after emotes is quoted
+/// his own bubble, and the composer's panel writes them. Code keeps its codes, an unknown bracket stays words, and a word selected after emotes is quoted
 /// at its place in the message, each emote counted as its code. (A selection spanning an emote, and its copy, are
 /// HomeEmotesTests: a UI test cannot drag a selection reliably.)
 final class PhoneEmotesUITests: XCTestCase {
@@ -97,6 +97,45 @@ final class PhoneEmotesUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [drawn], timeout: 15), .completed, "\(words.label) still has the code as words")
         XCTAssertTrue(words.label.contains("[贴贴]"), "inline code keeps its code: \(words.label)")
         try shot("emotes-todo-original")
+    }
+
+    /// The composer's cat button opens the household's emotes above the field, the hidden one left out. A tap writes
+    /// the code at the caret and the panel stays for the next one; the message goes out with the codes as written,
+    /// and his bubble draws them. The cat button closes the panel.
+    func testThePickerWritesEmotesAtTheCaret() throws {
+        try launch()
+        open(Self.conversation)
+        let field = element("composerField")
+        field.tap()
+        let tip = app.buttons["Continue"]
+        if tip.waitForExistence(timeout: 2) { tip.tap() }
+        field.typeText("选好了")
+        app.buttons["composerEmotes"].tap()
+        let facepalm = app.buttons["composerEmote-facepalm"]
+        wait(facepalm)
+        XCTAssertFalse(app.buttons["composerEmote-iced-coffee"].exists, "the hidden one is not offered")
+        let drawn = expectation(for: NSPredicate(format: "count > 0"), evaluatedWith: facepalm.images)
+        XCTAssertEqual(XCTWaiter().wait(for: [drawn], timeout: 15), .completed, "the panel shows the cat, not a blank")
+        try shot("emotes-picker")
+        facepalm.tap()
+        app.buttons["composerEmote-smile"].tap()
+        XCTAssertEqual(field.value as? String, "选好了[捂脸][猫笑]")
+        XCTAssertTrue(element("composerEmotePanel").exists, "the panel stays open for the next one")
+
+        let before = mock.lastSeq()
+        app.buttons["composerSend"].tap()
+        var sent: String?
+        for _ in 0..<20 where sent == nil {
+            sent = mock.requests(since: before).first { $0.method == "POST" && $0.path.hasSuffix("/messages") }?.body?["text"] as? String
+            if sent == nil { Thread.sleep(forTimeInterval: 0.5) }
+        }
+        XCTAssertEqual(sent, "选好了[捂脸][猫笑]")
+        waitForValue(messageText("选好了"), containing: "选好了\u{FFFC}\u{FFFC}")
+        try shot("emotes-picker-sent")
+
+        app.buttons["composerEmotes"].tap()
+        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: element("composerEmotePanel"))
+        XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 5), .completed, "the cat button closes the panel")
     }
 
     // MARK: Helpers

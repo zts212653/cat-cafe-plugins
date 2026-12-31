@@ -98,4 +98,27 @@ final class HomeEmotesTests: XCTestCase {
         let at = try XCTUnwrap(quote.range)
         XCTAssertEqual((body as NSString).substring(with: at), "[捂脸]结束。\n\n第二段[贴贴]")
     }
+
+    func testAPickedEmoteIsWrittenAtTheCaret() throws {
+        let facepalm = try XCTUnwrap(HomeEmotes.emote(code: "[捂脸]"))
+        let middle = HomeEmotes.inserting(facepalm, into: "ab", over: NSRange(location: 1, length: 0))
+        XCTAssertEqual(middle.text, "a[捂脸]b")
+        XCTAssertEqual(middle.caret, 5, "after the code")
+        let emoji = HomeEmotes.inserting(facepalm, into: "😀x", over: NSRange(location: 2, length: 0))
+        XCTAssertEqual(emoji.text, "😀[捂脸]x", "counted in UTF-16, as the field's selection")
+        XCTAssertEqual(emoji.caret, 6)
+    }
+
+    func testAPickedEmoteReplacesTheSelectedWords() throws {
+        let facepalm = try XCTUnwrap(HomeEmotes.emote(code: "[捂脸]"))
+        let picked = HomeEmotes.inserting(facepalm, into: "hello world", over: NSRange(location: 6, length: 5))
+        XCTAssertEqual(picked.text, "hello [捂脸]")
+        XCTAssertEqual(picked.caret, 10)
+    }
+
+    func testASelectionOutsideTheTextWritesAtItsEnd() throws {
+        let facepalm = try XCTUnwrap(HomeEmotes.emote(code: "[捂脸]"))
+        XCTAssertEqual(HomeEmotes.inserting(facepalm, into: "ab", over: NSRange(location: 5, length: 0)).text, "ab[捂脸]")
+        XCTAssertEqual(HomeEmotes.inserting(facepalm, into: "ab", over: NSRange(location: NSNotFound, length: 0)).caret, 6)
+    }
 }
