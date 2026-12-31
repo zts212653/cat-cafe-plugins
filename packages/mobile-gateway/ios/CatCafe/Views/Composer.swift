@@ -66,6 +66,8 @@ struct ComposerBar: View {
     @State private var dictation = MacDictation()
     /// The emote panel is open above the field (`emoteButton`).
     @State private var emotesOpen = false
+    /// The cat face grows with the words, as a symbol at `.body` would.
+    @ScaledMetric(relativeTo: .body) private var faceSide: CGFloat = 26
     @Environment(\.scenePhase) private var scenePhase
 
     private var hasAttachmentsSupport: Bool { onPick != nil || onPickFile != nil }
@@ -405,8 +407,7 @@ struct ComposerBar: View {
     /// Opens and closes the emote panel, as the desktop's cat button beside its send button does.
     private var emoteButton: some View {
         Button { emotesOpen.toggle() } label: {
-            Image(systemName: emotesOpen ? "cat.fill" : "cat")
-                .font(.body.weight(.medium))
+            CatEmoteFaceIcon(side: faceSide)
                 .foregroundStyle(emotesOpen ? Palette.primary : Palette.ink)
                 .frame(width: 36, height: 38).contentShape(Rectangle())
         }
@@ -463,6 +464,8 @@ struct ComposerBar: View {
         guard dictation.state == .idle else { return }
         guard canSend else { return }
         onSend()
+        // Picking stays open for the next one; once it is sent the panel steps aside for the reply, the keyboard stays.
+        emotesOpen = false
     }
 
     /// The buttons keep their size as the text grows: this sets them level with its last line.

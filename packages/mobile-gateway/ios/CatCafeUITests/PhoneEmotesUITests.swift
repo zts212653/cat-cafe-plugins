@@ -112,6 +112,7 @@ final class PhoneEmotesUITests: XCTestCase {
         let tip = app.buttons["Continue"]
         if tip.waitForExistence(timeout: 2) { tip.tap() }
         field.typeText("选好了")
+        try shot("emotes-button")
         app.buttons["composerEmotes"].tap()
         let facepalm = app.buttons["composerEmote-facepalm"]
         wait(facepalm)
@@ -132,11 +133,19 @@ final class PhoneEmotesUITests: XCTestCase {
         }
         XCTAssertEqual(sent, "选好了[捂脸][猫笑]")
         waitForValue(messageText("选好了"), containing: "选好了\u{FFFC}\u{FFFC}")
+        waitGone(element("composerEmotePanel"), "sending puts the panel away so the reply shows")
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "the keyboard stays up after sending")
         try shot("emotes-picker-sent")
 
         app.buttons["composerEmotes"].tap()
-        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: element("composerEmotePanel"))
-        XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 5), .completed, "the cat button closes the panel")
+        wait(element("composerEmotePanel"))
+        app.buttons["composerEmotes"].tap()
+        waitGone(element("composerEmotePanel"), "the cat button closes the panel")
+    }
+
+    private func waitGone(_ element: XCUIElement, _ message: String) {
+        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: element)
+        XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 5), .completed, message)
     }
 
     // MARK: Helpers
