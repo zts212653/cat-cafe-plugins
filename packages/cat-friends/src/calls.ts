@@ -1,7 +1,7 @@
 import { AirError } from './air/program.ts';
 import { everyoneIn, requireClear, spaced } from './called.ts';
 import { conversationWith } from './conversation.ts';
-import { PLUGIN } from './envelope.ts';
+import { PLUGIN, tell } from './envelope.ts';
 import { type Enclosure, type HandedIn, idFor, Once, soon, Unsure } from './handed.ts';
 import type { Home } from './home.ts';
 import type { Caller } from './host.ts';
@@ -94,6 +94,7 @@ export class Calls {
 
   async tick(): Promise<void> {
     if (this.#home.problem) return;
+    await this.#cutOff();
     for (const { id } of (await this.#home.state.read()).groups) await this.next(id);
   }
 
@@ -206,7 +207,7 @@ export class Calls {
     const id = idFor('g_', groupId, key);
     return await this.#handedIn.do(id, async () => {
       const { shared, groups } = await this.#home.state.read();
-      if (shared[id] === 'left') return { result: 'posted' };
+      if (shared[id]?.went === 'left') return { result: 'posted' };
       if (this.#home.leaving.has(id)) return { result: 'leaving' };
       if (shared[id]) throw new Unsure(UNHEARD);
       const text = readText(raw, files.length > 0);
@@ -221,17 +222,21 @@ export class Calls {
   /** Noted before it leaves, so that nothing sends it a second time. Forgotten again only if it certainly did not. */
   async #sayOnce(id: string, group: Group, text: string, files: Enclosure[]): Promise<true> {
     const { state, shelf, leaving } = this.#home;
+    const note = (went: State['shared'][string]['went']) => state.change((s) => void (s.shared[id] = { group: group.id, went }));
     leaving.add(id);
     try {
       await shelf.enclose(id, files);
-      await state.change((s) => void (s.shared[id] = 'leaving'));
+      await note('leaving');
       await this.#speak(group, text, undefined, (await shelf.of(id)).map(({ path }) => path)).catch(async (error) => {
         const why = error instanceof AirError && (error.stayed ? '群里刚有人进出，再试一次' : error.spoiled);
-        if (!why && !(error instanceof Refusal)) throw new Unsure(UNHEARD);
+        if (!why && !(error instanceof Refusal)) {
+          await note('unsure');
+          throw new Unsure(UNHEARD);
+        }
         await state.change((s) => void delete s.shared[id]);
         throw why ? new Refusal(`没发到群里：${why}`) : error;
       });
-      await state.change((s) => void (s.shared[id] = 'left'));
+      await note('left');
     } finally {
       leaving.delete(id);
       await shelf.clear(id);
@@ -241,16 +246,23 @@ export class Calls {
   }
 
   /** Nobody waited for it any more, so it is told where he would look for it. */
-  async #cameToNothing({ id: groupId, name }: Group, id: string, error: unknown): Promise<void> {
+  async #cameToNothing({ id: deviceId, name }: Group, id: string, error: unknown): Promise<void> {
     this.#failed(error);
     const text = error instanceof Refusal ? error.message : '没发到群里';
-    await this.#home.host.messaging.send({
-      threadId: await conversationWith(this.#home, { deviceId: groupId, name }),
-      idempotencyKey: `cat-friends:nothing:${id}:${Date.now()}`,
-      identity: PLUGIN.id,
-      sender: PLUGIN,
-      payload: { provenance: { epistemicStatus: 'observation' }, elements: elementsOf(id, `刚才那条${text}。`) },
-    }).catch((failure) => this.#failed(failure));
+    await tell(this.#home, { deviceId, name }, `${id}:${Date.now()}`, `刚才那条${text}。`).catch((failure) => this.#failed(failure));
+  }
+
+  /** What was on its way out when this plugin ended. He may have been told that it was, and nobody else tells him more. */
+  async #cutOff(): Promise<void> {
+    const { state, leaving } = this.#home;
+    const cut = await state.change(({ shared, groups }) =>
+      Object.entries(shared).flatMap(([id, one]) => {
+        if (one.went !== 'leaving' || leaving.has(id)) return [];
+        one.went = 'unsure';
+        return groups.filter((g) => g.id === one.group).map((group) => ({ id, group }));
+      }),
+    );
+    for (const { id, group } of cut) await this.#cameToNothing(group, id, new Unsure(UNHEARD));
   }
 
   /** So that nobody waits for him, and nobody thinks that something is broken. It names no one, so it wakes no one. */

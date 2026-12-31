@@ -2,7 +2,7 @@ import { goAhead } from './air/go-ahead.ts';
 import { AirError } from './air/program.ts';
 import type { AirGroup, AirTopic } from './air/shapes.ts';
 import { callable, calledIn, callsOwner, opening, spaced } from './called.ts';
-import { settled, show } from './envelope.ts';
+import { settled, show, tell } from './envelope.ts';
 import { defaultCat } from './faces.ts';
 import { type Enclosure, type HandedIn, idFor, Once, soon, Unsure } from './handed.ts';
 import type { Caller } from './host.ts';
@@ -152,7 +152,13 @@ export class Post {
   /** He pressed "send" under it himself. If it takes long he is not kept waiting: it lies in the conversation, and says there how it goes. */
   async sendNow(id: string): Promise<Sent> {
     const sending = this.#alone(id, () => this.#deliver(id, { still: async () => {} }));
-    const sent = await soon(sending, (error) => this.#home.host.log('warn', 'cat friends: a letter did not leave after all', { error: String(error) }));
+    const sent = await soon(sending, async (error) => {
+      this.#home.host.log('warn', 'cat friends: a letter did not leave after all', { error: String(error) });
+      // It lies there with its buttons again. Why, he has not heard.
+      const letter = await this.#state.letter(id);
+      const friend = letter && (await this.#state.read()).friends.find((f) => f.deviceId === letter.deviceId);
+      if (friend && error instanceof Refusal) await tell(this.#home, friend, `${id}:${Date.now()}`, `刚才那封${error.message}。`);
+    });
     if (sent) return sent;
     const letter = await this.#state.letter(id);
     if (letter) await show(this.#home, toRoom(letter) ? { ...letter, exchange: linkTo('', true) } : letter);

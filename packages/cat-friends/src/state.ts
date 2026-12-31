@@ -191,8 +191,8 @@ export interface State {
   /** By exchange, or by the room for two. */
   origins: Record<string, Origin>;
   fates: Fate[];
-  /** What the owner shared in a group, by its ID: whether it is known to have arrived. It is never said twice. */
-  shared: Record<string, 'leaving' | 'left'>;
+  /** What the owner shared in a group, by its ID, and how it went. It is never said twice. */
+  shared: Record<string, { group: string; went: 'leaving' | 'left' | 'unsure' }>;
   /** The program behind this plugin: which version of it our home belongs to, and when we last looked for a newer one. */
   air?: { version: string; lookedAt: number; refused?: { version: string; why: string } };
 }

@@ -3,6 +3,7 @@ import { test, type TestContext } from 'node:test';
 import { Air, AirError } from '../src/air/program.ts';
 import type { AirGroup } from '../src/air/shapes.ts';
 import { patience } from '../src/handed.ts';
+import { createCatFriendsPlugin } from '../src/index.ts';
 import { cardsIn, envelopeOf, footOf, type Home, readIn } from './fake-home.ts';
 import { asOther, type FriendAir, openAir, openGroup } from './friend-air.ts';
 import { desk } from './place.ts';
@@ -46,7 +47,8 @@ const IT = ['', `${NAME}: ${PAGE}`];
 
 const conversationOf = async (home: Home, id: string) => (await home.page.conversations()).find((c) => c.write?.body.id === id);
 
-const full = () => new AirError(502, '上传群文件失败 (500): full');
+/** In the words of 2.1.2, and of 2.1.3. */
+const full = (newer = false) => new AirError(502, newer ? 'relay POST /relay/rooms/r1/files (500): full' : '上传群文件失败 (500): full');
 
 /** The relay takes no files, and that program says so before anything else leaves. */
 function noUploads(t: Test) {
@@ -66,7 +68,7 @@ function slowly(t: Test, fails = false) {
   const free = new Promise<void>((resolve) => (go = resolve));
   const { post } = Air.prototype;
   t.mock.method(Air.prototype, 'post', async function (this: Air, to: string, body?: object) {
-    if (to.endsWith('/messages')) await free.then(() => assert.ok(!fails, full()));
+    if (to.endsWith('/messages')) await free.then(() => assert.ok(!fails, full(true)));
     return await post.call(this, to, body);
   });
   return go;
@@ -213,15 +215,30 @@ test('what takes long goes on without him, and the conversation tells how it wen
   assert.deepEqual([ours.shown.length, (await came()).length], [2, 1]);
 });
 
-test('and if it comes to nothing then, the group conversation says so', async (t) => {
-  const { ours, id } = await withGroup(t);
+test('and if it comes to nothing then, the conversation says so', async (t) => {
+  const { ours, id, host } = await withGroup(t);
   const more = await handedIn(t, 'one');
   const go = slowly(t, true);
   assert.equal((await ours.page.press('say', id, '', more)).later, true);
+  assert.equal((await ours.page.press('write', host.deviceId, '', more)).later, true);
+  const [letter] = ours.shown;
   go();
-  await until(() => ours.shown.length === 1);
-  assert.equal(readIn(ours.shown[0]), '刚才那条没发到群里：文件没传上去。');
+  await until(() => ours.shown.length === 3);
+  assert.deepEqual(ours.shown.slice(1).map(readIn).sort(), ['刚才那封没寄出去：文件没传上去。', '刚才那条没发到群里：文件没传上去。']);
+  assert.deepEqual((await footOf(ours, letter)).slice(1), ['send', 'keep']);
   assert.equal(ours.rounds.length, 0);
+});
+
+test('what was still on its way to the group when this plugin ended is told as well, once', async (t) => {
+  const { ours, id } = await withGroup(t);
+  const more = await handedIn(t, 'one');
+  slowly(t);
+  assert.equal((await ours.page.press('say', id, '', more)).later, true);
+  await ours.stop();
+  const next = await createCatFriendsPlugin().create().start(ours.host);
+  t.after(() => next.stop());
+  for (let i = 0; i < 2; i++) await until(async () => (await next.actions['catFriends.list']({})).problem === null).then(() => next.tick(Date.now()));
+  assert.deepEqual(ours.shown.map(readIn), ['刚才那条断线了，不确定发出去没有。先别再发，问群里一声收到没有。']);
 });
 
 test('what may not leave is refused by its name', async (t) => {
