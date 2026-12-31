@@ -63,7 +63,7 @@ struct MarkdownTableView: View {
             SelectableTextView(attributedText: attributed, cacheKey: key, fill: true,
                                onQuote: { onQuote(QuoteSelection(text: $0.text, range: nil)) }, markdown: text)
         } else {
-            Text(MessageText.inline(text, cache: true))
+            EmoteText.inline(MessageText.inline(text, cache: true), font: ReadingText.beside.uiFont(typeSize))
                 .font(.subheadline.weight(header ? .semibold : .regular))
                 .foregroundStyle(Palette.ink)
                 .multilineTextAlignment(alignment == .center ? .center : alignment == .trailing ? .trailing : .leading)

@@ -87,7 +87,8 @@ final class PhoneEmotesUITests: XCTestCase {
     func testATodosOriginalWordsDrawTheirEmotes() throws {
         try launch()
         let id = "msg_emote_todo"
-        mock.call("POST", "dev/inbox-arrival", body: ["id": id, "threadTitle": "Emotes", "content": "@you 这句有[捂脸]，代码里不画：`[贴贴]`"])
+        let content = "@you 这句有[捂脸]，代码里不画：`[贴贴]`，链接留字：[[猫笑]](/thread/thread_demo_main)\n\n| 画 | 不画 |\n|---|---|\n| [点赞] | `[点赞]` |"
+        mock.call("POST", "dev/inbox-arrival", body: ["id": id, "threadTitle": "Emotes", "content": content])
         app.buttons["openTodoButton"].tap()
         let toggle = element("todoMentionToggle-mention:\(id)")
         wait(toggle)
@@ -98,7 +99,45 @@ final class PhoneEmotesUITests: XCTestCase {
         let drawn = expectation(for: NSPredicate(format: "NOT (label CONTAINS %@)", "[捂脸]"), evaluatedWith: words)
         XCTAssertEqual(XCTWaiter().wait(for: [drawn], timeout: 15), .completed, "\(words.label) still has the code as words")
         XCTAssertTrue(words.label.contains("[贴贴]"), "inline code keeps its code: \(words.label)")
+        XCTAssertTrue(words.label.contains("[猫笑]"), "a linked code keeps its words, which hold the link: \(words.label)")
+        // The table has no 「引用回复」 here: its cells are SwiftUI words, and draw as the paragraphs do.
+        wait(element("markdownTable"))
+        let codes = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "[点赞]"))
+        let one = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 1"), object: codes)
+        XCTAssertEqual(XCTWaiter().wait(for: [one], timeout: 15), .completed, "only the code cell keeps [点赞]: \(codes.count)")
         try shot("emotes-todo-original")
+    }
+
+    /// While an `@` is being typed the cat button still switches to its panel, and is on only while that panel shows;
+    /// closing it gives the `@` panel back, and a new `@` takes the place from the emotes.
+    func testTheCatButtonAndTheAtPanelTakeTurns() throws {
+        try launch()
+        open("thread_demo_main")
+        let field = element("composerField")
+        field.tap()
+        let tip = app.buttons["Continue"]
+        if tip.waitForExistence(timeout: 2) { tip.tap() }
+        let cat = app.buttons["composerEmotes"]
+        field.typeText("@")
+        wait(element("mentionPopup"))
+        cat.tap()
+        wait(element("composerEmotePanel"))
+        waitGone(element("mentionPopup"), "the cat button's panel takes the @ panel's place")
+        XCTAssertTrue(cat.isSelected, "the button is on while its panel shows")
+        cat.tap()
+        waitGone(element("composerEmotePanel"), "the cat button closes its panel")
+        wait(element("mentionPopup"))
+        XCTAssertFalse(cat.isSelected, "the button is off while the @ panel shows")
+
+        field.typeText(" ")
+        waitGone(element("mentionPopup"), "a space ends the @")
+        cat.tap()
+        wait(element("composerEmotePanel"))
+        field.typeText("@")
+        wait(element("mentionPopup"))
+        waitGone(element("composerEmotePanel"), "a new @ gets the @ panel")
+        XCTAssertFalse(cat.isSelected, "the button is off once its panel steps aside")
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3))
     }
 
     /// The composer's cat button opens the household's emotes above the field, the hidden one left out. A tap writes

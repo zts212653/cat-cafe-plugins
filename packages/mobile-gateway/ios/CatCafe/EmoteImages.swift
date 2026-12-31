@@ -148,7 +148,8 @@ enum EmoteText {
     }
 
     /// `text` (Markdown read for SwiftUI) as words with its emotes drawn, for the texts that are not selected in a
-    /// text view: a todo's original words, a card's, a reply while it streams in. Inline code keeps its codes.
+    /// text view: a todo's original words, a card's, a reply while it streams in. Inline code keeps its codes, and a
+    /// link its words: a picture in a `Text` would drop where it goes.
     /// `font` is the words' own, for the pictures' size and place.
     static func inline(_ text: AttributedString, font: UIFont) -> Text {
         let plain = String(text.characters)
@@ -159,7 +160,8 @@ enum EmoteText {
             guard let found = Range(match.range, in: plain) else { continue }
             let lower = text.unicodeScalars.index(text.startIndex, offsetBy: plain.unicodeScalars.distance(from: plain.startIndex, to: found.lowerBound))
             let upper = text.unicodeScalars.index(lower, offsetBy: plain.unicodeScalars[found].count)
-            guard lower >= start, !text[lower..<upper].runs.contains(where: { $0.inlinePresentationIntent?.contains(.code) == true }),
+            guard lower >= start,
+                  !text[lower..<upper].runs.contains(where: { $0.inlinePresentationIntent?.contains(.code) == true || $0.link != nil }),
                   let image = EmoteImages.shared.drawn(match.emote, pointSize: font.pointSize)
             else { continue }
             drawn = drawn + Text(AttributedString(text[start..<lower]))

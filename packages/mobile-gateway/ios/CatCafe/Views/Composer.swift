@@ -141,6 +141,15 @@ struct ComposerBar: View {
         return (trigger, includeThreadGroup ? content : content.withoutThreadGroup())
     }
 
+    /// Whichever panel was asked for last shows: the emote panel, once the cat button opens it, stands in the `@`
+    /// panel's place, and closing it gives that back; a new `@` (`mentionStart`) closes it.
+    private var emotesShown: Bool { emotesOpen && panelRoom >= Self.panelMinHeight }
+
+    /// Where the `@` being typed starts, when the `@` panel has cats to offer.
+    private var mentionStart: Int? {
+        app.mentionPanelCats.isEmpty ? nil : MentionPicker.detectTrigger(in: text, cursorUTF16: cursorUTF16)?.startUTF16
+    }
+
     /// Below one tap target the panel has nothing to tap, and would still cost the composer its height and the gap.
     private static let panelMinHeight: CGFloat = 44
 
@@ -160,7 +169,11 @@ struct ComposerBar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if panelRoom >= Self.panelMinHeight, let mention = activeMention {
+            if emotesShown {
+                ComposerEmotePanel(maxHeight: panelRoom, onPick: insert)
+                    .padding(.horizontal, 12)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else if panelRoom >= Self.panelMinHeight, let mention = activeMention {
                 MentionPanelCard(content: mention.content, maxHeight: panelRoom,
                                  onOpen: { Task { await app.refreshMentionPlugins() } }) { item in
                     let applied = MentionPicker.apply(insert: item.insert, to: text, trigger: mention.trigger)
@@ -173,10 +186,6 @@ struct ComposerBar: View {
                 }
                 .padding(.horizontal, 12)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
-            } else if emotesOpen, panelRoom >= Self.panelMinHeight {
-                ComposerEmotePanel(maxHeight: panelRoom, onPick: insert)
-                    .padding(.horizontal, 12)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
 
             composerBox
@@ -194,6 +203,10 @@ struct ComposerBar: View {
         }
         .onChange(of: text) { _, newValue in
             if selectionText != newValue { selection = nil }
+        }
+        .onChange(of: mentionStart) { _, start in
+            // A new `@` asks for the `@` panel: the emote panel steps aside for it.
+            if start != nil { emotesOpen = false }
         }
         .onChange(of: focusAfterDictation) { _, pending in
             guard pending else { return }
@@ -404,11 +417,12 @@ struct ComposerBar: View {
         return draft + (latin(last) && latin(first) ? " " : "") + piece
     }
 
-    /// Opens and closes the emote panel, as the desktop's cat button beside its send button does.
+    /// Opens and closes the emote panel, as the desktop's cat button beside its send button does; on while the panel
+    /// shows, over an `@` being typed as well (`emotesShown`).
     private var emoteButton: some View {
         Button { emotesOpen.toggle() } label: {
             CatEmoteFaceIcon(side: faceSide)
-                .foregroundStyle(emotesOpen ? Palette.primary : Palette.ink)
+                .foregroundStyle(emotesShown ? Palette.primary : Palette.ink)
                 .frame(width: 36, height: 38).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -416,7 +430,7 @@ struct ComposerBar: View {
         .padding(.bottom, buttonLift)
         .disabled(dictation.state != .idle)
         .accessibilityLabel("Emotes")
-        .accessibilityAddTraits(emotesOpen ? .isSelected : [])
+        .accessibilityAddTraits(emotesShown ? .isSelected : [])
         .accessibilityIdentifier("composerEmotes")
     }
 
