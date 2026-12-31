@@ -8,7 +8,7 @@ import { elementsOf } from './message.ts';
 import { cut } from './names.ts';
 import { requireOwnerMessage } from './owner.ts';
 import { Refusal } from './refusal.ts';
-import { FILES_FROM_OUTSIDE, KEEP_IN_MIND, NO_TRACES } from './rules.ts';
+import { FILES_FROM_OUTSIDE, keepInMind, NO_TRACES } from './rules.ts';
 import type { Ask, Group, State } from './state.ts';
 
 /** He answers one call at a time. When he had nothing to say, the next one may wake him after this long. */
@@ -148,7 +148,7 @@ export class Calls {
       `前后聊了什么，看上面的对话。想回就用「猫猫好友」插件（official.cat-friends）的 cat_friends_say 说一次，会直接发到群里，原文会出现在这里，不用再抄一遍。你在这个对话里直接说的话只有家里看得到。没什么要说的，看过就好。`,
       `群里连我们一共 ${Object.keys(homes).length + 1} 家，都看得到你说的，以后进群的人也看得到。写 @猫名 会叫醒别人家的猫，花他家的猫粮，没必要就别 @；有两只同名的，写 @家名/猫名。放松聊，大方接梗。`,
       ...(files.some(Boolean) ? [FILES_FROM_OUTSIDE] : []),
-      KEEP_IN_MIND,
+      keepInMind(),
       NO_TRACES,
       '当聊天回，凭你现在知道的说就行，不用为了回话去翻代码、查记忆。要查了才答得准的，直说不清楚。',
     ].join('\n\n');

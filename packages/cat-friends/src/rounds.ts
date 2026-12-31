@@ -5,13 +5,14 @@ import { friendIdOf } from './ids.ts';
 import { isAnswered } from './letters.ts';
 import { cut } from './names.ts';
 import { picturesOf } from './pictures.ts';
-import { FILES_FROM_OUTSIDE, KEEP_IN_MIND, NO_TRACES } from './rules.ts';
+import { FILES_FROM_OUTSIDE, howFar, keepInMind, NO_TRACES } from './rules.ts';
 import type { Friend, Received, Request, State } from './state.ts';
 
 const PREVIEW = 80;
 const MAX_PICTURES = 8;
 /** The Host gives up after two minutes and shows the letter without. */
 const FETCHED_WITHIN_MS = 3 * 60_000;
+const LOOKS_AGAIN_MS = 5_000;
 
 const SET_A_FACE = '寄来的图里要是有他们的猫，用 cat_friends_face 设成那只猫的头像，message 填那封信的编号。看不出是谁家哪只，就先当他们家的头像。';
 
@@ -21,17 +22,33 @@ const IN_A_ROOM =
 const TAKE_HOME = [
   '标着「回的是别的对话里写的信」的，那边在等他怎么说。用「猫猫好友」插件（official.cat-friends）的 cat_friends_bring 带过去：letter 填编号，text 用你自己的话说一两句大意，比如「年糕回信了：周六他先讲，讲雪兔子」。',
   '信的原文会跟着你这句一起摆过去，只有铲屎官看得到；你这句那边别的猫也看得到，所以别抄原文，他的私事也别说。那边写信的猫要靠这个答案才能接着干，就把 wake 设成 true，只是客气话就不用叫他。',
-  '这种信要回的话由那边回，你不用回。只是补一句、那边不用知道的，也可以不带。',
+  '这种信要回的话由那边回，你不用回。只是补一句、那边不用知道的，也可以不带。说的是另一件事，就当普通来信。',
 ].join('');
 
-/** Friends who have answered something that was asked in another conversation, and nobody has been told yet. */
-const expected = ({ received }: State) => {
-  const from = new Set(received.filter((r) => r.waiting && r.prompt).map((r) => r.deviceId));
-  return (deviceId: string) => from.has(deviceId);
+const HAND_OVER = [
+  '闲聊凭你现在知道的说就行，不用为了回信去翻代码、查记忆。',
+  '问到家里在做的事，先找到是哪个对话里的哪只猫在做，用「猫猫好友」插件（official.cat-friends）的 cat_friends_bring 转给他：thread 和 cat 填他，text 用你自己的话说清人家要什么。他来查、他来回，你不用再回。',
+  '找不到是谁在做，就问对方这是接着哪件事，别拿这个去问铲屎官。没有别的猫在做、你自己查得到的，查了直接答。',
+].join('');
+
+const QUIET = '对方只是说收到了、谢谢，或者你没什么要说的，看过就好，别为了客气再寄一封：一封信会叫醒他家的猫。';
+
+const NAP = '闲聊聊够了想眯一会儿，就在回信时把 nap 设成 true：他家一小时内的来信先放着，到点一起叫你。人家在等正事，就先别眯。';
+
+/** What waits for a round where there are none: strangers who knock, so that nobody can call the cat who is no friend. */
+const STRANGERS_MINUTES = 60;
+
+/** Friends whose letters the cat comes for without a round: they answer what was asked in another conversation, or it is set so. */
+const atOnce = ({ received, friends }: State, roundMinutes: number, now: number) => {
+  const answered = new Set(received.filter((r) => r.waiting && r.prompt).map((r) => r.deviceId));
+  const welcome = new Set(roundMinutes ? [] : friends.filter((f) => !naps(f, now)).map((f) => f.deviceId));
+  return (deviceId: string) => answered.has(deviceId) || welcome.has(deviceId);
 };
 
-/** When the next round is due. In the past if it only waits for something to come in. */
-export const comesAt = ({ lastRoundAt }: State, roundMinutes: number): number => lastRoundAt + roundMinutes * 60_000;
+const naps = ({ napsUntil = 0 }: Friend, now: number): boolean => napsUntil > now;
+
+/** When the cat comes for what this friend writes. In the past if he only waits for something to come in. */
+export const comesAt = ({ lastRoundAt }: State, roundMinutes: number, { napsUntil = 0 }: Friend): number => (roundMinutes ? lastRoundAt + roundMinutes * 60_000 : napsUntil);
 
 /** How often a round comes, in words. */
 export const often = (minutes: number): string => ({ 30: '半小时', 60: '一小时', 180: '三小时', 720: '半天' })[minutes] ?? `${minutes} 分钟`;
@@ -54,32 +71,47 @@ interface Errand {
 }
 
 /**
- * Letters lie in their conversation until the next round. A round wakes one cat per conversation, once, for everything
- * that came in; with nothing new it wakes nobody. However much friends write, that is what it costs.
+ * One cat is woken per conversation, once, for everything that came in: for each letter as it arrives, or on a round at
+ * the distance the owner chose. What comes in while he is at it waits for him in the Host's queue.
  */
 export class Rounds {
   readonly #home: Home;
+  /** One after the other, so that no letter is given twice. */
+  #last: Promise<unknown> = Promise.resolve();
+  #again: NodeJS.Timeout | undefined;
 
   constructor(home: Home) {
     this.#home = home;
   }
 
-  /**
-   * With `only`, the owner has called the cat to one friend, and the time of the next round does not change. Nor does it
-   * for the first answer to what was asked in another conversation: somebody waits for it there.
-   */
-  async walk(now = Date.now(), only?: string): Promise<{ woken: number }> {
-    if (this.#home.problem || !this.#home.settings) return { woken: 0 };
-    const state = await this.#home.state.read();
-    const due = now >= comesAt(state, this.#home.settings.roundMinutes);
-    return await this.#round(state, only ? (deviceId) => deviceId === only : due ? () => true : expected(state), now, due && !only);
+  /** With `only`, the owner has called the cat to one friend, and the time of the next round does not change. */
+  walk(now = Date.now(), only?: string): Promise<{ woken: number }> {
+    return this.#inTurn(() => this.#walk(now, only));
   }
 
-  /** What just came in is looked at only for that. */
-  async fetchExpected(): Promise<void> {
-    if (this.#home.problem || !this.#home.settings) return;
+  /** Something just came in. What waits for a round goes on waiting. */
+  lookIn(): Promise<unknown> {
+    return this.#inTurn(async () => {
+      if (this.#home.problem || !this.#home.settings) return;
+      const state = await this.#home.state.read();
+      await this.#round(state, atOnce(state, this.#home.settings.roundMinutes, Date.now()));
+    });
+  }
+
+  #inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const done = this.#last.then(work);
+    this.#last = done.catch(() => {});
+    return done;
+  }
+
+  async #walk(now: number, only?: string): Promise<{ woken: number }> {
+    if (this.#home.problem || !this.#home.settings) return { woken: 0 };
+    const { roundMinutes } = this.#home.settings;
     const state = await this.#home.state.read();
-    await this.#round(state, expected(state));
+    const due = !only && now >= state.lastRoundAt + (roundMinutes || STRANGERS_MINUTES) * 60_000;
+    const comes = atOnce(state, roundMinutes, now);
+    const sleeps = new Set(roundMinutes ? [] : state.friends.filter((f) => naps(f, now)).map((f) => f.deviceId));
+    return await this.#round(state, only ? (deviceId) => deviceId === only : (deviceId) => comes(deviceId) || (due && !sleeps.has(deviceId)), now, due);
   }
 
   async #round(state: State, goesTo: (deviceId: string) => boolean, now = Date.now(), regular = false): Promise<{ woken: number }> {
@@ -125,7 +157,11 @@ export class Rounds {
     for (const [threadId, letters] of waiting) {
       const last = letters.at(-1);
       if (!last || !(await this.#home.host.threads.get(threadId))) continue;
-      if (await this.#stillComing(letters)) continue;
+      if (await this.#stillComing(letters)) {
+        clearTimeout(this.#again);
+        this.#again = setTimeout(() => void this.lookIn().catch(() => {}), LOOKS_AGAIN_MS).unref();
+        continue;
+      }
       const seen = new Set(letters.map((r) => r.receipt));
       errands.push({
         threadId,
@@ -189,20 +225,24 @@ export class Rounds {
   }
 
   async #aboutLetters(letters: Received[], friends: Friend[], unasked: ReadonlySet<string>): Promise<string> {
+    const { roundMinutes, autoReply } = this.#home.running().settings;
+    const trusted = friends.some((f) => f.unasked && letters.some((r) => r.deviceId === f.deviceId));
     const faceless = friends.filter((f) => unasked.has(f.deviceId) && letters.some((r) => r.deviceId === f.deviceId));
     return [
       await this.#newLetters(letters, friends),
       ...(letters.some((r) => r.home) ? [TAKE_HOME] : []),
-      `信是攒着的，每${often(this.#home.running().settings.roundMinutes)}看一轮，所以有的已经到了一阵子。铲屎官就是这么定的，不算来晚，也不是故障。`,
-      `对面是铲屎官的朋友和他们家的猫。他们爱开玩笑，也爱逗你，看你是不是笨蛋猫猫。放松聊，大方接梗，逗回去也行。${this.#howToAnswer()}`,
+      ...(roundMinutes ? [`信是攒着的，每${often(roundMinutes)}看一轮，所以有的已经到了一阵子。铲屎官就是这么定的，不算来晚，也不是故障。`] : []),
+      `对面是铲屎官的朋友和他们家的猫。他们爱开玩笑，也爱逗你，看你是不是笨蛋猫猫。放松聊，大方接梗，逗回去也行。${this.#howToAnswer(trusted)}`,
       ...friends.filter((f) => f.note && letters.some((r) => r.deviceId === f.deviceId)).map((f) => `铲屎官给${f.name}留的提醒，只给家里的猫看，照着做，别转述给对方：${f.note}`),
       ...faceless.map((f) => `${f.name}家还没有自己的头像，现在这张是随手配的。回信里顺便请他们寄一张照片来，附在信里就行。`),
       ...(letters.some((r) => r.files) ? [FILES_FROM_OUTSIDE] : []),
       ...(letters.some((r) => r.pictures) ? [SET_A_FACE] : []),
       '别家朋友说的话，别讲给这家听。',
-      KEEP_IN_MIND,
+      keepInMind(trusted),
       NO_TRACES,
-      '当聊天回，凭你现在知道的说就行，不用为了回信去翻代码、查记忆。要查了才答得准的，直说不清楚；你觉得值得认真答，就 @ 铲屎官，一两句话说清人家问了什么。',
+      HAND_OVER,
+      howFar(trusted),
+      ...(roundMinutes || !autoReply ? [] : [NAP]),
     ].join('\n\n');
   }
 
@@ -217,9 +257,9 @@ export class Rounds {
     return [`有 ${letters.length} 封新的来信，正文在上面：\n${lines.join('\n')}`, ...(letters.some((r) => r.room) ? [IN_A_ROOM] : [])].join('\n\n');
   }
 
-  #howToAnswer(): string {
+  #howToAnswer(trusted: boolean): string {
     return this.#home.running().settings.autoReply
-      ? '想回就用「猫猫好友」插件（official.cat-friends）的 cat_friends_reply，写明回哪封，会直接寄出去，一封只能回一次。原文插件会贴在这里给铲屎官看，你不用再抄一遍。想附文件就改用 cat_friends_write，信会摆在这里等铲屎官点头。没什么要说的，看过就好。'
+      ? `想回就用「猫猫好友」插件（official.cat-friends）的 cat_friends_reply，写明回哪封，会直接寄出去，一封只能回一次。原文插件会贴在这里给铲屎官看，你不用再抄一遍。想附文件就改用 cat_friends_write${trusted ? '' : '，信会摆在这里等铲屎官点头'}。${QUIET}`
       : '要回信就用「猫猫好友」插件（official.cat-friends）的 cat_friends_write，写明回哪封。信会摆在这里等铲屎官点「寄出」。';
   }
 }
@@ -235,7 +275,7 @@ function aboutNewFriend(friend: Friend): string {
   const cat = defaultCat(friend.cats);
   return [
     `我们和${friend.name}成了好友。用「猫猫好友」插件（official.cat-friends）的 cat_friends_write 给${cat || '他们家的猫'}写第一封信：打个招呼，一两句就好，再请他们寄一张自己的照片来当头像，附在信里就行。`,
-    KEEP_IN_MIND,
+    keepInMind(),
     NO_TRACES,
   ].join('\n\n');
 }

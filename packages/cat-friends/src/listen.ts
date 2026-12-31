@@ -4,7 +4,7 @@ import type { Groups } from './groups.ts';
 import type { Home } from './home.ts';
 import { type Inbox, isWritten } from './inbox.ts';
 import { readEnclosed } from './message.ts';
-import { clean } from './names.ts';
+import { clean, sameName } from './names.ts';
 import { learnPeople } from './people.ts';
 import type { Friend } from './state.ts';
 
@@ -112,9 +112,12 @@ export class Listener {
       const text = content.trim();
       if (roomId && (senderType === 'user' || from.dev === this.#home.deviceId)) await this.#arrived(friend, text);
       else if (senderType === 'event' && isWritten(text, enclosed)) {
-        const fromHuman = roomId || direct ? from.kind !== 'cat' : from.src === 'human';
+        const cat = clean(from.cat, 48);
+        // Some homes sign what their owner writes like a cat's letter, with his name in the place of the cat's.
+        const isOwner = sameName(cat, friend.name) && !friend.cats.some(({ name }) => sameName(name, cat));
+        const fromHuman = isOwner || (roomId || direct ? from.kind !== 'cat' : from.src === 'human');
         const exchange = roomId ? { id: roomId, room: true as const } : { id: direct ? '' : (eventMeta?.topicKey?.split('|')[0] ?? '') };
-        await this.#inbox.place(friend.deviceId, { id, text, exchange, fromCat: fromHuman ? '' : clean(from.cat, 48), fromHuman, enclosed });
+        await this.#inbox.place(friend.deviceId, { id, text, exchange, fromCat: fromHuman ? '' : cat, fromHuman, enclosed });
       }
       await this.#readUpTo(topicId, seq);
     }

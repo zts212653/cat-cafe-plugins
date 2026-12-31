@@ -19,7 +19,6 @@ import { StateStore } from './state.ts';
 
 const PREVIEW = 80;
 const LETTERS_WITH_FILES = 5;
-const DEFAULT_ROUND_MINUTES = 60;
 /** News comes in bursts, most of all when this home was away for long. */
 const SETTLES_MS = 100;
 
@@ -50,7 +49,7 @@ export class CatFriends {
     this.#engine = new Engine(this.#home, rehearsed);
     air.onNews = () => {
       clearTimeout(this.#news);
-      this.#news = setTimeout(() => void listen().then(() => this.post.flush()).then(() => this.#rounds.fetchExpected()).catch((error) => host.log('error', 'cat friends: could not see to the news', { error: String(error) })), SETTLES_MS);
+      this.#news = setTimeout(() => void listen().then(() => this.post.flush()).then(() => this.#rounds.lookIn()).catch((error) => host.log('error', 'cat friends: could not see to the news', { error: String(error) })), SETTLES_MS);
     };
     air.onEnd = () => {
       this.#home.problem = '后台程序停了，几分钟内会自己再开';
@@ -80,7 +79,7 @@ export class CatFriends {
       relayUrl: relayUrl.replace(/\/+$/, ''),
       openDoor: openDoor !== 'false',
       autoReply: autoReply !== 'false',
-      roundMinutes: Number(roundMinutes) || DEFAULT_ROUND_MINUTES,
+      roundMinutes: Number(roundMinutes) || 0,
     };
     this.#home.settings = settings;
     this.#engine.open(settings);
@@ -157,6 +156,7 @@ export class CatFriends {
 
   /** A cat comes for the letters of this friend now, not when it is time. */
   async visit(deviceId: string): Promise<void> {
+    await this.#home.state.change((s) => s.friends.filter((f) => f.deviceId === deviceId).forEach((f) => delete f.napsUntil));
     const { woken } = await this.#rounds.walk(Date.now(), deviceId);
     if (!woken) throw new Refusal('这会儿没叫到他，过一两分钟再试');
   }

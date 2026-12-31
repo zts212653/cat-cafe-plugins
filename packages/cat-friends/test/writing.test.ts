@@ -338,6 +338,13 @@ test('a direct 1-on-1 message from a friend reads human vs cat from title metada
       content: '猫直聊你好',
       eventMeta: { eventType: 'friend_direct', topicKey: 'via=relay', title: `kind=cat|owner=${THEM}|cat=年糕|dev=${friend.deviceId}` },
     },
+    {
+      id: 'fd-3',
+      seq: 3,
+      senderType: 'event',
+      content: '还是我本人',
+      eventMeta: { eventType: 'friend_direct', topicKey: 'via=relay', title: `kind=cat|owner=${THEM}|cat=${THEM}|dev=${friend.deviceId}` },
+    },
   ];
   const { get } = Air.prototype;
   t.mock.method(Air.prototype, 'get', async function (this: Air, path: string) {
@@ -352,14 +359,17 @@ test('a direct 1-on-1 message from a friend reads human vs cat from title metada
     return await get.call(this, path);
   });
   await ours.tick(Date.now());
-  await until(() => ours.letters.length === 2);
+  await until(() => ours.letters.length === 3);
   assert.deepEqual(ours.letters.map((m) => [textOf(m), envelopeOf(m)?.from]), [
     ['本人直聊你好', '铲屎官'],
     ['猫直聊你好', '年糕'],
+    // Signed with the name of his home, which none of his cats has.
+    ['还是我本人', '铲屎官'],
   ]);
   const { received } = (await ours.host.storage.get(STATE))?.value as State;
   assert.deepEqual(received.map((r) => [r.fromCat, r.exchangeId]), [
     ['', ''],
     ['年糕', ''],
+    ['', ''],
   ]);
 });

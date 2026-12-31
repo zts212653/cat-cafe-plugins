@@ -16,6 +16,8 @@ import { often } from './rounds.ts';
 import type { Friend, Letter, Link, State, StateStore } from './state.ts';
 
 const MAX_TEXT = 20_000;
+/** How long the cat on duty lets a friend's letters lie when he has had enough of talking. */
+const NAP_MS = 60 * 60_000;
 
 /** What became of a letter, for the cat that sent it. */
 type Sent = { result: string; to: string; toCat?: string; draftId?: string; note?: string };
@@ -47,11 +49,11 @@ export class Post {
   }
 
   /**
-   * A new letter. It leaves at once when the owner asked for it in this turn, when the cat on duty writes by itself, or
-   * when this friend is marked `unasked` (for any of our cats, regardless of `autoReply`). Whatever the cat wants him to
-   * see first (`ask`), and with `autoReply` off and `unasked` off everything but his own words, waits until he presses a
-   * button or says so. So does every file he did not ask for — and even with `unasked` on, files enclosed in a turn woken
-   * by a friend's letter still wait: a friend can talk a cat into enclosing one, and nobody gets it back.
+   * A new letter. It leaves at once when the owner asked for it in this turn, when the cat on duty writes by itself, when
+   * a cat answers what was handed over to it, or when this friend is marked `unasked` (for any of our cats, regardless of
+   * `autoReply`). Whatever the cat wants him to see first (`ask`), and with `autoReply` off and `unasked` off everything
+   * but his own words, waits until he presses a button or says so. So does every file he did not ask for, except
+   * with `unasked`: a friend can talk a cat into enclosing one, and nobody gets it back.
    */
   async write(input: { friend: string; toCat?: string; text: string; files?: string[]; replyTo?: string; ownersWords?: boolean; ask?: boolean }, caller: Caller) {
     const text = readText(input.text);
@@ -78,13 +80,9 @@ export class Post {
       },
       files,
     );
-    const wokenByLetter =
-      !said &&
-      (!isAtHome(state, caller.threadId) ||
-        Boolean(caller.originTriggerMessageId && state.received.some((r) => r.broughtMessageId === caller.originTriggerMessageId)));
-    const usual = said ? autoReply || (input.ownersWords && !files.length) : this.#onDuty(caller) && !files.length;
-    const byUnasked = Boolean(friend.unasked) && !(files.length > 0 && wokenByLetter);
-    const mayLeave = usual || byUnasked;
+    const entrusted = autoReply && state.received.some(({ deviceId, handed, home }) => handed && deviceId === friend.deviceId && home?.threadId === caller.threadId && home.catId === caller.catId);
+    const usual = said ? autoReply || (input.ownersWords && !files.length) : (this.#onDuty(caller) || entrusted) && !files.length;
+    const mayLeave = usual || friend.unasked;
     if (input.ask || !mayLeave) {
       await show(this.#home, letter);
       const here = isAtHome(state, caller.threadId) ? '这个对话里，也在' : '';
@@ -106,7 +104,7 @@ export class Post {
     const { receptionCat, roundMinutes } = this.#home.running().settings;
     if (!catId) return '';
     const cat = await this.#home.catName(receptionCat);
-    if (!isAtHome(await this.#state.read(), threadId)) return catId === receptionCat ? '' : `对方回了信不会来叫你：信先放在「${to}」的对话里，${cat}每${often(roundMinutes)}看一轮。铲屎官等着要，可以在那封信下面点「现在叫他」`;
+    if (!isAtHome(await this.#state.read(), threadId)) return catId === receptionCat ? '' : `对方回了信不会来叫你：信放在「${to}」的对话里，${roundMinutes ? `${cat}每${often(roundMinutes)}看一轮。铲屎官等着要，可以在那封信下面点「现在叫他」` : `${cat}会去看`}`;
     return `铲屎官在这个对话里看得到这封信，不用再抄一遍。对方一回，${cat}就把信带到这里，说一两句大意；原文铲屎官在这里看得到，你看不到，也别自己去「${to}」的对话里看，朋友的信只给铲屎官和${cat}看。你要接着做的话他会叫你，不用等着`;
   }
 
@@ -188,7 +186,7 @@ export class Post {
       friend: name,
       unasked: input.on,
       note: input.on
-        ? `以后家里哪只猫给「${name}」寄信、带文件都会直接走。他家来信要的文件，还有标了 ask 的信，还是会先给铲屎官看`
+        ? `以后家里哪只猫给「${name}」寄信、带文件都会直接走，他家来信要的也是。标了 ask 的信还是会先给铲屎官看`
         : `已关掉：以后按家里的默认设置来，也可以在「${name}」的名片里再改`,
     };
   }
@@ -253,7 +251,7 @@ export class Post {
    * conversation it lies in, and once. The right to answer belongs to the letter, not to the turn, so a cat that a
    * restart cut off can still finish.
    */
-  async reply(input: { replyTo: string; text: string; files?: string[] }, caller: Caller): Promise<Sent> {
+  async reply(input: { replyTo: string; text: string; files?: string[]; nap?: boolean }, caller: Caller): Promise<Sent> {
     const text = readText(input.text);
     const files = await this.#home.shelf.allowed(input.files);
     const replyTo = input.replyTo.trim();
@@ -285,10 +283,14 @@ export class Post {
           ...more,
         };
       }));
-      return await this.#deliver(id, { still }).catch(async (error) => {
+      const sent = await this.#deliver(id, { still }).catch(async (error) => {
         await this.#state.deleteLetter(id);
         throw error;
       });
+      if (!input.nap || this.#home.running().settings.roundMinutes) return sent;
+      const { friend } = receivedIn(await this.#state.read(), replyTo, caller);
+      await this.#state.change((s) => s.friends.filter((f) => f.deviceId === friend.deviceId).forEach((f) => (f.napsUntil = Date.now() + NAP_MS)));
+      return { ...sent, note: [sent.note, `去眯吧：${sent.to}家一小时内再来信，先放着，到点一起叫你。你问他们的事有了回音，或者铲屎官叫你，还是会来叫`].filter(Boolean).join('。') };
     });
   }
 
@@ -429,11 +431,17 @@ export class Post {
   }
 }
 
+/** A letter that lies in this conversation, and who sent it. */
+function receivedIn({ received, friends }: State, messageId: string, { threadId }: Caller) {
+  const letter = received.find((r) => r.messageId === messageId && r.threadId === threadId);
+  const friend = friends.find((f) => f.deviceId === letter?.deviceId);
+  if (!friend || !letter) throw new Refusal(`这个对话里没有编号 ${messageId} 的来信`);
+  return { received: letter, friend };
+}
+
 /** The letter a cat may answer here without showing the answer first. */
 function wantedIn(s: State, letters: Letter[], replyTo: string, caller: Caller) {
-  const received = s.received.find((r) => r.messageId === replyTo && r.threadId === caller.threadId);
-  const friend = s.friends.find((f) => f.deviceId === received?.deviceId);
-  if (!friend || !received) throw new Refusal(`这个对话里没有编号 ${replyTo} 的来信`);
+  const { received, friend } = receivedIn(s, replyTo, caller);
   return { friend, givenTo: received.givenTo, done: isAnswered(received, letters), exchange: linkTo(received.exchangeId, received.room), writtenBy: received.fromCat };
 }
 

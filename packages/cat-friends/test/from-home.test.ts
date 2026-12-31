@@ -40,7 +40,7 @@ test('what is asked in another conversation is answered there, in a sentence of 
   const bring = (text: string, caller = by) => ours.actions['catFriends.bring']({ letter, text, wake: true }, caller);
   await assert.rejects(bring('他先讲', { ...by, catId: 'sonnet' }), /值班猫/);
   await assert.rejects(bring('他先讲', { ...by, threadId: 'work' }), /没有编号/);
-  await assert.rejects(bring('讲'.repeat(301)), /原文别抄/);
+  await assert.rejects(bring('讲'.repeat(1001)), /原文别抄/);
   assert.equal((await bring('砚砚回信了：周六他先讲。')).result, 'brought');
   await assert.rejects(bring('再说一遍'), /已经带过去了/);
 
@@ -81,7 +81,7 @@ test('he writes to a friend from any conversation in his own words, and is told 
   await answers(theirs, '要加奶', 2);
   await until(() => ours.letters.length === 2);
   assert.equal(ours.rounds.length, 1);
-  assert.doesNotMatch(textOf((await ours.hourPasses())[0]), /cat_friends_bring/);
+  assert.doesNotMatch(textOf((await ours.hourPasses())[0]), /回的是别的对话里写的信/);
   assert.equal((await ours.page.conversations())[0]?.came?.words, 'yanyan大名来信了');
 });
 

@@ -27,6 +27,8 @@ export interface Friend {
   isNew?: boolean;
   /** The owner lets any of our cats write and enclose files to this friend without waiting. */
   unasked?: true;
+  /** Our cat on duty has had enough of talking for now, and comes for what this friend writes only then. */
+  napsUntil?: number;
 }
 
 /** Where a letter goes: an exchange of letters, or the room for two with this ID. */
@@ -103,8 +105,8 @@ export interface Received {
   prompt?: boolean;
   /** That conversation has heard of it. */
   brought?: boolean;
-  /** The message laid in `home.threadId` that told of it, if any. */
-  broughtMessageId?: string;
+  /** It answers nothing of ours: the cat on duty gave it to the one in `home`, who sees to it. */
+  handed?: true;
 }
 
 /** The conversation of ours, other than the friend's own, where an exchange is written from. Answers are taken there. */
