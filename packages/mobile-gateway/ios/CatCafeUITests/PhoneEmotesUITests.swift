@@ -90,11 +90,10 @@ final class PhoneEmotesUITests: XCTestCase {
         app.buttons["openTodoButton"].tap()
         let toggle = element("todoMentionToggle-mention:\(id)")
         wait(toggle)
-        toggle.tap()
-        // The inbox is a lazy list and this @ arrives last: its words are made once they scroll on screen.
+        // The @ that just arrived opens already expanded (the inbox's target); otherwise its row is tapped open.
         let words = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "这句有")).firstMatch
-        for _ in 0..<8 where !words.waitForExistence(timeout: 1) { app.swipeUp() }
-        if !words.exists { try? shot("emotes-todo-missed") }
+        if !words.waitForExistence(timeout: 3) { toggle.tap() }
+        if !words.waitForExistence(timeout: 5) { try? shot("emotes-todo-missed") }
         wait(words)
         let drawn = expectation(for: NSPredicate(format: "NOT (label CONTAINS %@)", "[捂脸]"), evaluatedWith: words)
         XCTAssertEqual(XCTWaiter().wait(for: [drawn], timeout: 15), .completed, "\(words.label) still has the code as words")
