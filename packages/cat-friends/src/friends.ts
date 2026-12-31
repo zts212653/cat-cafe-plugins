@@ -43,7 +43,7 @@ export class CatFriends {
     this.groups = new Groups(this.#home, listen);
     this.post = new Post(this.#home);
     this.homeward = new Homeward(this.#home);
-    this.#listener = new Listener(this.#home, new Inbox(this.#home), this.groups, (friend, words) => this.post.foundInRoom(friend, words));
+    this.#listener = new Listener(this.#home, new Inbox(this.#home), this.groups, (friend, words, files) => this.post.foundInRoom(friend, words, files));
     this.page = new Page(this, this.#home);
     this.#rounds = new Rounds(this.#home);
     this.#engine = new Engine(this.#home, rehearsed);

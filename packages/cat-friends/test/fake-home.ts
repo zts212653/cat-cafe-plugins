@@ -189,7 +189,7 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
         return status === 200 ? await buffer(body as Readable) : null;
       },
       press: async (act: string, id = '', value = '', more = {}) =>
-        (await running.actions['catFriends.page.act'](asWebhook({ body: { ...more, act, id, [['write', 'say'].includes(act) ? 'text' : 'value']: value } }))).body as { ok: boolean; result?: { threadId?: string; result?: string; friends?: boolean } & Partial<Plaza> & { comments?: Comment[] }; reason?: string; why?: string },
+        (await running.actions['catFriends.page.act'](asWebhook({ body: { ...more, act, id, [['write', 'say'].includes(act) ? 'text' : 'value']: value } }))).body as { ok: boolean; later?: true; unsure?: true; result?: { threadId?: string; result?: string; friends?: boolean } & Partial<Plaza> & { comments?: Comment[] }; reason?: string; why?: string },
     },
     stop: () => running.stop(),
     async refresh() {

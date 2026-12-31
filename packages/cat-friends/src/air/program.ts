@@ -18,6 +18,19 @@ export class AirError extends Error {
     super(message);
     this.status = status;
   }
+
+  /** It says itself that nothing left: the friend is not there, someone else came into the room, or it asks its owner first. */
+  get stayed(): boolean {
+    return this.status === 409 || this.status === 202;
+  }
+
+  /** Nothing left either, and as it is it never will: files go up before anything is said. In words for the owner. */
+  get spoiled(): string {
+    const upload = /上传群文件失败|\/files\b/.test(this.message);
+    if (this.status === 413 || (upload && this.message.includes('(413)'))) return '文件太大，中继不收';
+    if (upload) return '文件没传上去';
+    return this.status === 400 || this.status === 404 ? this.message : '';
+  }
 }
 
 /** The one cat it knows how to run: he takes whatever he is given and says nothing. We read for ourselves what came in. */

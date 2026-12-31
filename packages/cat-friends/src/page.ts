@@ -6,6 +6,7 @@ import type { CatFriends } from './friends.ts';
 import { defaultCat } from './faces.ts';
 import type { Home } from './home.ts';
 import type { PageRequest } from './host.ts';
+import { type HandedIn, readHandedIn, Unsure } from './handed.ts';
 import { friendIdOf, readFriendId } from './ids.ts';
 import { cut } from './names.ts';
 import { commentsOn, lookAround, type Plaza } from './plaza.ts';
@@ -18,6 +19,9 @@ const MAX_NOTE = 200;
 const answer = (contentType: string, body: unknown) => ({ status: 200, headers: { 'content-type': contentType }, body });
 const json = (body: unknown) => answer('application/json; charset=utf-8', body);
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
+
+/** It is taken, and leaves by itself: the file is large, or we are not at the relay. */
+const isUnderWay = (result: unknown): boolean => ['leaving', 'offline'].includes((result as { result?: string } | null)?.result ?? '');
 
 /** What a window knows when it opens. */
 export type Shown =
@@ -89,6 +93,7 @@ export class Page {
 
   async act({ body }: PageRequest) {
     const { act, id = '', value = '', text = '', cat, threadId } = (body ?? {}) as Record<string, string | undefined>;
+    const handed = readHandedIn((body ?? {}) as Record<string, unknown>);
     const { befriend, post, groups } = this.#friends;
     const free = async () => {};
     const does: Record<string, () => Promise<unknown>> = {
@@ -106,9 +111,9 @@ export class Page {
       send: () => post.sendNow(id),
       sendUnasked: () => post.sendUnasked(id),
       keep: () => post.drop(id),
-      write: () => this.#write(id, text, cat, threadId),
+      write: () => this.#write(id, text, handed, cat, threadId),
       visit: () => this.#friends.visit(id),
-      say: () => groups.calls.sayOwn(id, text),
+      say: () => groups.calls.sayOwn(id, text, handed),
       answer: () => groups.calls.answer(id),
       leave: () => groups.leave(id),
       treat: async () => {
@@ -120,9 +125,10 @@ export class Page {
     const work = act && Object.hasOwn(does, act) ? does[act] : undefined;
     if (!work) return { ...json({ ok: false, reason: 'unknown act' }), status: 400 };
     try {
-      return json({ ok: true, result: (await work()) ?? null });
+      const result = (await work()) ?? null;
+      return json({ ok: true, result, ...(isUnderWay(result) ? { later: true } : {}) });
     } catch (error) {
-      if (error instanceof Refusal) return json({ ok: false, reason: error.message, why: error.why });
+      if (error instanceof Refusal) return json({ ok: false, reason: error.message, why: error.why, ...(error instanceof Unsure ? { unsure: true } : {}) });
       this.#home.host.log('error', 'cat friends: the page could not do something', { act, error: String(error) });
       return json({ ok: false, reason: '' });
     }
@@ -136,9 +142,12 @@ export class Page {
   }
 
   /** Without `threadId` he wrote in the friend's own conversation. */
-  async #write(deviceId: string, words: string, cat?: string, threadId?: string): Promise<unknown> {
+  async #write(deviceId: string, words: string, handed: HandedIn, cat?: string, threadId?: string): Promise<unknown> {
     const there = threadId && (await this.#home.host.threads.get(threadId))?.id;
-    return await this.#friends.post.writeOwn(deviceId, words, there || ((await existingConversation(this.#home, deviceId)) ?? ''), cat);
+    const sent = await this.#friends.post.writeOwn(deviceId, words, there || ((await existingConversation(this.#home, deviceId)) ?? ''), cat, handed);
+    // With a key the Host would hand it in again. What he typed himself he looks up in the conversation.
+    if (sent.result === 'unknown' && handed.key) throw new Unsure('断线了，不确定寄出去没有。先别再寄，问一声收到没有');
+    return sent;
   }
 
   #note(deviceId: string, note: string): Promise<void> {

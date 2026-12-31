@@ -1,5 +1,6 @@
 import { rmSync } from 'node:fs';
-import { mkdir, mkdtemp } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 /** Below the owner's home, like the real thing: on a Mac the walls treat that differently from the temporary directory. */
@@ -17,4 +18,13 @@ export async function newPlace(): Promise<string> {
   const place = await mkdtemp(join(PLACE, 'home-'));
   places.push(place);
   return place;
+}
+
+/** Where somebody of our home works, with files in it. */
+export async function desk(t: { after(fn: () => unknown): void }, files: Record<string, Buffer>) {
+  const place = await mkdtemp(join(tmpdir(), 'cat-friends-desk-'));
+  t.after(() => rm(place, { recursive: true, force: true }));
+  const paths = Object.keys(files).map((name) => join(place, name));
+  await Promise.all(Object.values(files).map((bytes, i) => writeFile(paths[i] ?? '', bytes)));
+  return { place, paths };
 }

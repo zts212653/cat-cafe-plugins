@@ -24,11 +24,11 @@ export class Listener {
   readonly #inbox: Inbox;
   readonly #groups: Groups;
   /** Words of our own that we now know to have arrived in a room for two. */
-  readonly #arrived: (friend: Friend, words: string) => Promise<void>;
+  readonly #arrived: (friend: Friend, words: string, files: string[]) => Promise<void>;
   #walking: Promise<void> | null = null;
   #again = false;
 
-  constructor(home: Home, inbox: Inbox, groups: Groups, arrived: (friend: Friend, words: string) => Promise<void>) {
+  constructor(home: Home, inbox: Inbox, groups: Groups, arrived: (friend: Friend, words: string, files: string[]) => Promise<void>) {
     this.#home = home;
     this.#inbox = inbox;
     this.#groups = groups;
@@ -112,7 +112,7 @@ export class Listener {
       const from = roomId || direct ? partsOf(eventMeta?.title) : partsOf(eventMeta?.topicKey);
       const enclosed = readEnclosed(attachments);
       const text = content.trim();
-      if (roomId && (senderType === 'user' || from.dev === this.#home.deviceId)) await this.#arrived(friend, text);
+      if (roomId && (senderType === 'user' || from.dev === this.#home.deviceId)) await this.#arrived(friend, text, [...enclosed.pictures, ...enclosed.others].map(({ name }) => name));
       else if (senderType === 'event' && isWritten(text, enclosed)) {
         const cat = clean(from.cat, 48);
         // Some homes sign what their owner writes like a cat's letter, with his name in the place of the cat's.

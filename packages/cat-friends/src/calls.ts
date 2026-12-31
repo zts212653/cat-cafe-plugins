@@ -2,6 +2,7 @@ import { AirError } from './air/program.ts';
 import { everyoneIn, requireClear, spaced } from './called.ts';
 import { conversationWith } from './conversation.ts';
 import { PLUGIN } from './envelope.ts';
+import { type Enclosure, type HandedIn, idFor, Once, soon, Unsure } from './handed.ts';
 import type { Home } from './home.ts';
 import type { Caller } from './host.ts';
 import { elementsOf } from './message.ts';
@@ -18,6 +19,8 @@ const SPEAKS_WITHIN_MS = 60 * 60_000;
 const DAY_MS = 24 * 60 * 60_000;
 const MAX_TEXT = 4_000;
 const MAX_ASKS = 5;
+/** What everyone else there has, the relay throws away, so we cannot look it up ourselves. */
+const UNHEARD = '断线了，不确定发出去没有。先别再发，问群里一声收到没有';
 /** So many calls back we know which we have noted. The quiet cat's turns come to nothing, and that program then takes another for the same call. */
 const REMEMBERED = 50;
 
@@ -47,6 +50,7 @@ export class Calls {
   readonly #home: Home;
   /** Fetches what was said in the rooms, our own words among it: that is how they come into the conversation. */
   readonly #listen: () => Promise<void>;
+  readonly #handedIn = new Once<{ result: string }>();
 
   constructor(home: Home, listen: () => Promise<void>) {
     this.#home = home;
@@ -187,7 +191,7 @@ export class Calls {
       await this.#speak(group, text, caller.catId);
     } catch (error) {
       if (woken && !(error instanceof AirError)) await this.#change(group.id, (g) => void (g.awake = { ...woken, ...g.awake, catId: caller.catId, at: Date.now(), says: (g.awake?.says ?? 0) + 1 }));
-      if (error instanceof AirError) return { result: 'unknown', group: group.name, note: '没等到中继确认。要是发到了，过几分钟会出现在这个群的对话里，先别重说' };
+      if (error instanceof AirError) return { result: 'unknown', group: group.name, note: '没等到中继确认，可能已经到了，先别重说' };
       throw error;
     }
     const by = woken && woken.by;
@@ -197,16 +201,56 @@ export class Calls {
     return { result: 'posted', group: group.name, note: '已经在群里了，铲屎官在这个群的对话里看得到，不用再抄一遍' };
   }
 
-  /** The owner's own words, past the cats. */
-  async sayOwn(groupId: string, raw: string): Promise<void> {
-    const text = readText(raw);
-    const group = (await this.#home.state.read()).groups.find((g) => g.id === groupId);
-    if (!group) throw new Refusal('我们已经不在这个群里了');
-    await this.#speak(group, text).catch((error) => {
-      if (error instanceof AirError) throw new Refusal('没连上中继，不确定发出去没有。过几分钟看看，对话里没有就再发一次');
-      throw error;
+  /** The owner's own words, past the cats, and what he shares there. */
+  async sayOwn(groupId: string, raw: string, { files = [], key }: HandedIn = {}): Promise<{ result: string }> {
+    const id = idFor('g_', groupId, key);
+    return await this.#handedIn.do(id, async () => {
+      const { shared, groups } = await this.#home.state.read();
+      if (shared[id] === 'left') return { result: 'posted' };
+      if (this.#home.leaving.has(id)) return { result: 'leaving' };
+      if (shared[id]) throw new Unsure(UNHEARD);
+      const text = readText(raw, files.length > 0);
+      const group = groups.find((g) => g.id === groupId);
+      if (!group) throw new Refusal('我们已经不在这个群里了');
+      const saying = this.#sayOnce(id, group, text, await this.#home.shelf.allowed(files));
+      const said = await soon(saying, (error) => this.#cameToNothing(group, id, error));
+      return { result: said ? 'posted' : 'leaving' };
     });
+  }
+
+  /** Noted before it leaves, so that nothing sends it a second time. Forgotten again only if it certainly did not. */
+  async #sayOnce(id: string, group: Group, text: string, files: Enclosure[]): Promise<true> {
+    const { state, shelf, leaving } = this.#home;
+    leaving.add(id);
+    try {
+      await shelf.enclose(id, files);
+      await state.change((s) => void (s.shared[id] = 'leaving'));
+      await this.#speak(group, text, undefined, (await shelf.of(id)).map(({ path }) => path)).catch(async (error) => {
+        const why = error instanceof AirError && (error.stayed ? '群里刚有人进出，再试一次' : error.spoiled);
+        if (!why && !(error instanceof Refusal)) throw new Unsure(UNHEARD);
+        await state.change((s) => void delete s.shared[id]);
+        throw why ? new Refusal(`没发到群里：${why}`) : error;
+      });
+      await state.change((s) => void (s.shared[id] = 'left'));
+    } finally {
+      leaving.delete(id);
+      await shelf.clear(id);
+    }
     await this.#listen();
+    return true;
+  }
+
+  /** Nobody waited for it any more, so it is told where he would look for it. */
+  async #cameToNothing({ id: groupId, name }: Group, id: string, error: unknown): Promise<void> {
+    this.#failed(error);
+    const text = error instanceof Refusal ? error.message : '没发到群里';
+    await this.#home.host.messaging.send({
+      threadId: await conversationWith(this.#home, { deviceId: groupId, name }),
+      idempotencyKey: `cat-friends:nothing:${id}:${Date.now()}`,
+      identity: PLUGIN.id,
+      sender: PLUGIN,
+      payload: { provenance: { epistemicStatus: 'observation' }, elements: elementsOf(id, `刚才那条${text}。`) },
+    }).catch((failure) => this.#failed(failure));
   }
 
   /** So that nobody waits for him, and nobody thinks that something is broken. It names no one, so it wakes no one. */
@@ -223,14 +267,14 @@ export class Calls {
   }
 
   /** Without a cat it is the owner who speaks. An `AirError` leaves open whether it was heard. */
-  async #speak(group: Group, words: string, catId?: string): Promise<void> {
+  async #speak(group: Group, words: string, catId?: string, filePaths: string[] = []): Promise<void> {
     const { air } = this.#home.running();
     const homes = everyoneIn(group);
     const text = spaced(words, homes);
     requireClear(text, homes);
     if (!this.#home.connected) throw new Refusal('现在没连上中继，没有发到群里。过会儿再试');
     const agentId = catId && (await this.#home.signedBy(catId));
-    await air.post(`/groups/${group.id}/messages`, { text, ...(agentId ? { agentId } : {}) });
+    await air.post(`/groups/${group.id}/messages`, { text, ...(filePaths.length ? { filePaths } : {}), ...(agentId ? { agentId } : {}) });
   }
 
   #change<T>(groupId: string, edit: (group: Group) => T): Promise<T | undefined> {
@@ -245,9 +289,9 @@ export class Calls {
   }
 }
 
-function readText(raw: string): string {
+function readText(raw: string, mayBeEmpty = false): string {
   const text = raw.trim();
-  if (!text) throw new Refusal('还没写内容');
+  if (!text && !mayBeEmpty) throw new Refusal('还没写内容');
   if (text.length > MAX_TEXT) throw new Refusal(`群里一次最多说 ${MAX_TEXT} 字`);
   return text;
 }
