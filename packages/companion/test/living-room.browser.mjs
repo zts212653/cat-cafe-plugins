@@ -185,7 +185,7 @@ test('the red dot is your pointer: they run after it and leap at it, each until 
         if (R.dot && R.dot.hit > last) { hits++; last = R.dot.hit; }
         window.__watch();
       });
-      return { dot: true, leaps, hits, jumps: J.jumps.slice(0, 5), two: J.two, rects: J.rects, inside: Object.entries(J.inside).reduce((sum, [who, ms]) => sum + (who.includes('dd') ? 0 : ms), 0) / J.sit };   // 小导演 does not play: who has had enough may lie down before him
+      return { dot: true, leaps, hits, jumps: J.jumps.slice(0, 5), two: J.two, rects: J.rects, inside: Object.values(J.inside).reduce((a, b) => a + b, 0) / J.sit };
     }, [handPath.toString(), SCREEN.width]);
     if (OUT) console.log(JSON.stringify(seen));
     await shot('5-dot');
@@ -330,8 +330,13 @@ test('a cat on a shelf interrupted while the jump sheet reloads keeps his shelf 
     await run(page, 4000);
     const res = await page.evaluate(async () => {
       const R = window.__xxRoom();
-      window.__seat({ xx: { board: 0 } });
       const c = R.cats.find(q => q.id === 'xx');
+      // he picks a board and climbs up to it by himself; till he sits there nobody else goes about, in his way or onto that board
+      R.behavior = false;
+      window.__seat({ xx: 0.72 * R.W, ss: 0.54 * R.W, yy: 0.42 * R.W, dd: 0.28 * R.W });
+      c.want({ name: 'tree', go: () => c.mind.up() }, true);
+      if (!await window.__runAsync(60000, () => c.on && !c.fly && !c.moving && c.hub === 'SS')) return { fail: 'never climbed onto shelf' };
+      R.behavior = true;
       const shelf = c.on;
       const shelfY = shelf.y;
       await window.__runAsync(2000);
@@ -357,6 +362,7 @@ test('a cat on a shelf interrupted while the jump sheet reloads keeps his shelf 
       }
       return { evicted, waitingWithOn, keptAfterCut, walkedInAir, shelfY, endY: c.y, endOn: !!c.on };
     });
+    assert.equal(res.fail, undefined, res.fail);
     assert.equal(res.evicted, true, 'hop-over evicted before down()');
     assert.equal(res.waitingWithOn, true, 'still marked on shelf while waiting for jump sheet');
     assert.equal(res.keptAfterCut, true, 'still marked on shelf after CUT during sheet wait');
