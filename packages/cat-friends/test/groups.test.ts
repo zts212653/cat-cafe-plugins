@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { Air } from '../src/air/program.ts';
 import { envelopeOf, type Home, openHome, textOf } from './fake-home.ts';
 import { asOther, openAir, openGroup, png } from './friend-air.ts';
 import { startRelay, until } from './real-relay.ts';
@@ -376,6 +377,14 @@ test('a long talk while we were away is told short, and read in one go', async (
   await ours.stop();
   for (let i = 1; i <= 100; i++) await ju.says(id, `第 ${i} 句 ${'喵'.repeat(300)}`, { cat: '橘座' });
   await until(async () => (await host.heardFrom(id, ju.deviceId)).length === 100);
+  // The program behind it may get them in several goes, and what is there is told right away. Here it is told of all at once.
+  const { get } = Air.prototype;
+  t.mock.method(Air.prototype, 'get', async function (this: Air, path: string) {
+    const ask = async () => (await get.call(this, path)) as { messages: unknown[] };
+    let now = await ask();
+    if (path.includes('?afterSeq=') && now.messages.length) await until(async () => (now = await ask()).messages.length >= 100);
+    return now;
+  });
   let saved = 0;
   ours.faults.beforeStoring = () => void saved++;
   await ours.refresh();

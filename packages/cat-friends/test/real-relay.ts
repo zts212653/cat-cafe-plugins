@@ -6,17 +6,21 @@ import { newPlace, PROGRAMS } from './place.ts';
 
 /** A relay of our own, which nobody else knows. */
 export async function startRelay() {
-  const [program, directory, port] = await Promise.all([programIn(PROGRAMS, VERSION), newPlace(), freePort()]);
+  const [program, directory] = await Promise.all([programIn(PROGRAMS, VERSION), newPlace()]);
+  let port = 0;
   let child: ChildProcess;
   const relay = {
-    url: `http://127.0.0.1:${port}`,
+    get url() {
+      return `http://127.0.0.1:${port}`;
+    },
     async start() {
       child = spawn(program, ['relay', '--addr', `127.0.0.1:${port}`, '--rooms-dir', join(directory, 'rooms'), '--telemetry-dir', 'off'], {
         cwd: directory,
         env: { HOME: directory, PATH: '/usr/bin:/bin', DO_NOT_TRACK: '1' },
         stdio: 'ignore',
       });
-      await until(() => fetch(relay.url).then(() => true, () => false));
+      await until(() => child.exitCode !== null || fetch(relay.url).then(() => true, () => false));
+      return child.exitCode === null;
     },
     stop: () =>
       new Promise<void>((resolve) => {
@@ -25,7 +29,9 @@ export async function startRelay() {
         child.kill('SIGKILL');
       }),
   };
-  await relay.start();
+  // Somebody else may take the port just before it gets there.
+  do port = await freePort();
+  while (!(await relay.start()));
   return relay;
 }
 export type Relay = Awaited<ReturnType<typeof startRelay>>;

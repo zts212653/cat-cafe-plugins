@@ -1,8 +1,9 @@
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { goAhead } from './air/go-ahead.ts';
-import { Air, freePort, launch } from './air/program.ts';
+import { Air, launch } from './air/program.ts';
 import { programIn } from './air/release.ts';
 import type { AirAgent, AirGroup, AirMessage, AirPeople, AirTopic } from './air/shapes.ts';
 import { CatFriends } from './friends.ts';
@@ -46,6 +47,16 @@ function stage(dataPath: string, relayUrl: string) {
   const caller: Caller = { userId: OWNER, threadId: HERE, catId: 'cat', originTriggerMessageId: 'm', ownerAuthProvenance: 'strict', assertCurrent: async () => {} };
   return { host, sent, caller };
 }
+
+/** A relay does not say which port it took. */
+const freePort = () =>
+  new Promise<number>((resolve, reject) => {
+    const probe = createServer().once('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const { port } = probe.address() as { port: number };
+      probe.close(() => resolve(port));
+    });
+  });
 
 /**
  * Tries out a version of clowder-ai between two homes that nobody knows, over a relay of their own: this plugin with that

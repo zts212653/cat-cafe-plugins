@@ -1,6 +1,5 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { chmod, mkdir, realpath, writeFile } from 'node:fs/promises';
-import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
 
 type Log = (level: 'debug' | 'info' | 'warn' | 'error', message: string, fields?: Record<string, unknown>) => void;
@@ -77,15 +76,6 @@ export function launch(own: string, program: string, args: string[], shelf?: str
   });
 }
 
-export const freePort = () =>
-  new Promise<number>((resolve, reject) => {
-    const probe = createServer().once('error', reject);
-    probe.listen(0, '127.0.0.1', () => {
-      const { port } = probe.address() as { port: number };
-      probe.close(() => resolve(port));
-    });
-  });
-
 /** clowder-ai running in the background, for as long as this object says so, and the way to talk to it. */
 export class Air {
   readonly #log: Log;
@@ -114,13 +104,19 @@ export class Air {
     await writeFile(join(own, 'data/plugins/ourcat/clowder-plugin.json'), JSON.stringify(HARNESS));
     await writeFile(join(own, 'bin/ourcat'), QUIET_CAT);
     await chmod(join(own, 'bin/ourcat'), 0o755);
-    const port = await freePort();
-    const child = launch(own, itself, ['serve', '--addr', `127.0.0.1:${port}`, '--data', join(own, 'data/clowder.db')], files);
+    // It takes a port itself, and says which. One that we had found free could be somebody else's by the time it gets there.
+    const child = launch(own, itself, ['serve', '--addr', '127.0.0.1:0', '--data', join(own, 'data/clowder.db')], files);
     let last = '';
-    child.stderr?.on('data', (piece) => (last = (last + piece).slice(-2000)));
+    this.#url = '';
+    child.stderr?.on('data', (piece) => {
+      const said = last + piece;
+      last = said.slice(-2000);
+      if (this.#url || this.#child !== child) return;
+      const [, at] = /listening on (http:\/\/127\.0\.0\.1:\d+)\s/.exec(said) ?? [];
+      if (at) this.#url = `${at}/api/v1`;
+    });
     child.once('error', (error) => (last += String(error)));
     const ended = new Promise<void>((resolve) => child.once('close', () => resolve()));
-    this.#url = `http://127.0.0.1:${port}/api/v1`;
     this.#child = child;
     void ended.then(() => {
       if (this.#child !== child) return;
@@ -131,10 +127,10 @@ export class Air {
     });
     for (const end = Date.now() + STARTS_WITHIN_MS; ; await new Promise((resolve) => setTimeout(resolve, 50))) {
       if (this.#child !== child) throw new Error('后台程序没能启动');
-      if (await this.get('/health').then(() => true, () => false)) break;
+      if (this.#url && (await this.get('/health').then(() => true, () => false))) break;
       if (Date.now() < end) continue;
       await this.stop();
-      throw new Error('后台程序启动太久没有回应');
+      throw new Error(this.#url ? '后台程序启动太久没有回应' : '后台程序没说它用了哪个端口');
     }
     this.#listening = new AbortController();
     void this.#listen(this.#listening.signal);
