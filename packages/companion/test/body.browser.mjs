@@ -39,9 +39,11 @@ test('the built body page draws him on the floor of the work area, repaints only
       Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
       document.dispatchEvent(new Event('visibilitychange'));
     });
-    const hidden = await page.evaluate(() => ({ draws: window.__draws, frames: window.__frames, cat: JSON.stringify(window.__xxCat()) }));
+    // a drawing that was on its way may still come in
+    const still = () => page.evaluate(() => ({ draws: window.__draws, frames: window.__frames, cat: JSON.stringify({ ...window.__xxCat(), sheets: null }) }));
+    const hidden = await still();
     await page.waitForTimeout(600);
-    assert.deepEqual(await page.evaluate(() => ({ draws: window.__draws, frames: window.__frames, cat: JSON.stringify(window.__xxCat()) })), hidden,
+    assert.deepEqual(await still(), hidden,
       'hidden: his clock stops and nothing is drawn');
 
     await page.setViewportSize({ width: 1000, height: 600 });

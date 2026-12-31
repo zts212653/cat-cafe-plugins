@@ -79,7 +79,7 @@ if (!window.clowderCompanion) {
   const controls = bindPetControls(placement, {
     activate: () => { const handled = callControlsPresentation?.activate() ?? false; if (handled) void controls.show('actions'); return handled; },
     escape: panel => callControlsPresentation?.escape(panel) ?? false,
-    error: (error, context) => status(context?.panel === 'settings' && error?.code === 'invalid_request' ? '这个 Host 版本还不支持猫旁设置。原来的设置入口会继续保留。' : explainError(error)),
+    error: (error, context) => showBriefly(context?.panel === 'settings' && error?.code === 'invalid_request' ? '这个 Host 版本还不支持猫旁设置。原来的设置入口会继续保留。' : explainError(error)),
     changed: panel => {
       callControlsPresentation?.setPanel(panel);
       desk.setVisible(panel === 'desk');
@@ -109,9 +109,9 @@ if (!window.clowderCompanion) {
       if (kind === 'speaker') conversation.muteSpeaker();
       if (kind === 'share') toggleScreen();
       if (kind === 'documents') void conversation.documents(conversation.identity?.documentsAllowed === false);
-      if (kind === 'hide') void client.hide().catch(error => status(explainError(error)));
+      if (kind === 'hide') void client.hide().catch(error => showBriefly(explainError(error)));
       if (kind === 'size-toggle') {
-        if (!settingsValues) { status('大小设置仍在读取'); return; }
+        if (!settingsValues) { showBriefly('大小设置仍在读取'); return; }
         void settingsView.controller.requestUpdate('ballSize', compactSizeAction(settingsValues.ballSize).value);
       }
       if (kind === 'transcript-return') void controls.show('actions');
@@ -165,13 +165,19 @@ if (!window.clowderCompanion) {
     const asked = await client.updateSetting('skin', LIVING_SKIN).catch(() => undefined);
     if (asked?.outcome !== 'saved') showBriefly('没叫出来，请再点一次');
   }
-  // the conversation's own message outlives the state refresh each second; a few seconds later it is as before
+  // Only the conversation's own message outlives the state refresh each second: whatever else is said goes through here, and a few
+  // seconds later it is as before. status() is for render().
+  // With ms 0 it stands till the function it gives back is called. Either way a message that came later is left alone, also when it
+  // reads the same: a call that begins or ends says so itself, and what stood there before that is over.
   let lasting;
-  function showBriefly(text) {
-    const before = conversation.message === lasting?.text ? lasting.before : conversation.message;
-    const shown = lasting = { text, before };
+  const stands = said => said && conversation.message === said.text && conversation.generation === said.generation;
+  function showBriefly(text, ms = 4000) {
+    const before = stands(lasting) ? lasting.before : conversation.message;
+    const shown = lasting = { text, before, generation: conversation.generation };
     conversation.show(text);
-    setTimeout(() => { if (lasting === shown && conversation.message === text) conversation.show(before); }, 4000);
+    const takeBack = () => { if (lasting === shown && stands(shown)) conversation.show(before); };
+    if (ms) setTimeout(takeBack, ms);
+    return takeBack;
   }
   callControlsPresentation = new CallControlsPresentation({
     document, root: $('actions'), pet: $('pet'), input: $('lite-call-message'),
@@ -181,6 +187,7 @@ if (!window.clowderCompanion) {
     accepted: () => { void conversationSurface.readHistory(); },
     changed: () => controls.remeasure(),
   });
+  let acceptedIn;
   const appAssist = new AppAssistController({
     client,
     changed: value => {
@@ -190,8 +197,9 @@ if (!window.clowderCompanion) {
       void controls.setAmbient(ambientPanel(previousPhase !== 'idle'));
     },
     accepted: () => {
-      status('提示已收起。请先点“语音通话”，连上后再点“共享画面”。');
-      $('menu-status').hidden = false;
+      // the answer may be long on its way: a call begun since then, even one that has already failed, has more to say than this
+      if (conversation.active || conversation.generation !== acceptedIn) return;
+      showBriefly('提示已收起。请先点“语音通话”，连上后再点“共享画面”。', 8000);
       void controls.show('menu');
     },
   });
@@ -209,6 +217,7 @@ if (!window.clowderCompanion) {
     displayName: () => conversation.identity?.displayName ?? '猫猫',
     reducedMotion: () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true,
   });
+  let askedToPick;
   const screen = new ScreenShare({
     screenRequest: () => client.screenPick(), screenStart: (selectionId, name) => client.screenOpen(selectionId, name),
     screenFrame: (selectionId, frame) => client.screenFrame(selectionId, {
@@ -226,16 +235,20 @@ if (!window.clowderCompanion) {
     $('share-badge').hidden = !sharing && !pendingScreen;
     $('share-badge').title = sharing ? `正在共享：${value.label}，点此停止` : '正在选屏，点此取消';
     $('share-badge').setAttribute('aria-label', sharing ? `停止共享：${value.label}` : '取消选屏');
-    if (value.message && value.message !== '未共享屏幕' && (wasActive || pendingScreen)) status(value.message);
+    // the picker is open as long as it is open, and then nobody is asked to choose any more
+    askedToPick?.(); askedToPick = undefined;
+    if (value.message && value.message !== '未共享屏幕' && (wasActive || pendingScreen)) {
+      if (pendingScreen) askedToPick = showBriefly(value.message, 0);
+      else showBriefly(value.message);
+    }
   });
   function toggleScreen() {
     if (conversation.phase !== 'talking') {
-      status('先开始语音通话，连上后可选择窗口或屏幕');
-      $('status').hidden = false;
+      showBriefly('先开始语音通话，连上后可选择窗口或屏幕');
       void controls.show('actions');
       return;
     }
-    void (sharing || pendingScreen ? screen.stop('屏幕共享已停止') : screen.start()).catch(error => status(explainError(error)));
+    void (sharing || pendingScreen ? screen.stop('屏幕共享已停止') : screen.start()).catch(error => showBriefly(explainError(error)));
   }
   const conversation = new CompanionConversation({
     client, createPeer: callback => new VoicePeer(callback, client), stopScreen: () => screen.stop(),
@@ -350,11 +363,10 @@ if (!window.clowderCompanion) {
     },
   });
   $('app-assist-dismiss').onclick = () => { void appAssist.settle('dismiss'); };
-  $('app-assist-start').onclick = () => { void appAssist.settle('accept'); };
+  $('app-assist-start').onclick = () => { acceptedIn = conversation.generation; void appAssist.settle('accept'); };
   conversationSurface = new ConversationSurface({
     document, client, controls, bubble, transcript,
     retryLegacy: text => conversation.send(text),
-    status,
     letters: () => !gangCard.active,
     scheduleInterval: setInterval,
     cancelInterval: clearInterval,

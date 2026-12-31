@@ -172,3 +172,26 @@ test('小导演 falls as himself, whomever you pick up and drop meanwhile', asyn
     assert.deepEqual(g.errors, []);
   } finally { await g.page.close(); }
 });
+
+test('the place you took somebody away from stays free, though a friend lies at its edge', async () => {
+  const g = await openQuiet();
+  try {
+    await g.seat('xx', { x: 160, clear: [1000] });
+    const from = await g.grab('xx', UPPER);
+    await g.drag(from, [1000, 400], 320);
+    await g.letGo('xx');
+    // ss lies down beside it, and yy leaps over him, into it
+    const over = await g.page.evaluate(async () => {
+      window.__seat({ yy: 430, ss: 290, xx: 1000, dd: 1250 });
+      const R = window.__xxRoom(), [yy, ss] = ['yy', 'ss'].map(id => R.cats.find(c => c.id === id)), there = () => R.held.shuns(yy.x, 0.5 * yy.tall);
+      let sat = 0;
+      ss.want({ name: 'lie', *go() { yield* ss.to('LOAF'); for (;;) yield 1000; } }, true);
+      await window.__runAsync(3000);
+      yy.want({ name: 'over', go: () => yy.mind.across(ss) }, true);
+      await window.__runAsync(60000, null, () => { if (there() && !yy.moving && !yy.fly) sat += 16; });
+      return { sat, there: there(), x: Math.round(yy.x) };
+    });
+    assert.ok(over.sat > 0 && over.sat < 4000 && !over.there, `he came down in it, and went on past his friend (${JSON.stringify(over)})`);
+    assert.deepEqual(g.errors, []);
+  } finally { await g.page.close(); }
+});

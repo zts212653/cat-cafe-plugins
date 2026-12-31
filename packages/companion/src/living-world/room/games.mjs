@@ -180,14 +180,18 @@ function* over(m) {
     yield* gaze(c);
     if (!c.on) yield* c.face(-c.facing);
     yield* gaze(c);
-  } else if (c.id === 'xx') {
-    if (!c.on && rnd() < 0.5) yield* m.tumble();
-    yield* c.to('FS'); // nothing has happened
-    yield* c.rest();
-  } else {
-    yield* c.to('LOAF');
-    yield* c.rest();
+    return;
   }
+  if (c.id === 'xx' && !c.on && rnd() < 0.5) yield* m.tumble();
+  if (!c.on && m.inTheWay()) return; // he lies down in nobody: first he makes room, as at any other time
+  // the game is over for him: a rest like any other, so that he gets up again when somebody comes to sit in him
+  c.next ??= {
+    name: 'rest',
+    *go() {
+      yield* c.to(c.id === 'xx' ? 'FS' : 'LOAF'); // 宪宪: nothing has happened
+      yield* c.rest();
+    },
+  };
 }
 
 // ---------------------------------------------------------------- the tin

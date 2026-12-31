@@ -17,6 +17,11 @@ CATS = {"dd": "xianxian-director", "xx": "xianxian-base", "yy": "yanyan", "ss": 
 TOP = 0.22  # of his standing height
 THICK = (0.26, 0.2, 0.14)  # so thick is a head, seen from the side or low a little less
 FRONT = 0.55  # on his feet his back can be as high as his head: there only what lies before this counts
+# on all fours like in his walk, and lower: his back or his tail is the highest of him, and still no head
+LOW = set(
+    "hub-CROUCH ws-to-crouch crouch-wait launch ball-pounce pounce-to-ss leap-catch gallop run skid brake jump-down "
+    "ws-to-climb-down climb-down-to-ws SS_IDLE_STRETCH hop-over carry-put".split()
+)
 
 
 def around(marks, size):
@@ -36,7 +41,7 @@ def heads(skin):
     world = json.loads((folder / "world.json").read_text())
     sheets = [np.asarray(Image.open(folder / name).convert("RGBA"))[:, :, 3] > 100 for name in world["atlases"]]
     stand = world["standH"] * world["scale"]
-    clips = [clip for clip in world["clips"].values() if clip.get("kind") == "walk" or clip.get("hub") == "ST"]
+    clips = [clip for name, clip in world["clips"].items() if clip.get("kind") == "walk" or clip.get("hub") == "ST" or name in LOW]
     afoot = {frame for clip in clips for frame in clip["frames"]}
     letters = []
     for at, (x, y, w, h, _ox, _oy, *sheet) in enumerate(world["frames"]):

@@ -272,6 +272,7 @@ button:disabled { opacity: .45; cursor: default; }
 .chat-feedback button { color: #8f4730; font-size: 11px; }
 #chat-connection-status, #chat-scope { color: var(--cafe-text-muted); font-size: 10px; padding: 0 14px 10px; }
 #chat-connection-status:empty { display: none; }
+#history-status:not(:empty) { display: block; margin-top: 4px; }
 .reply-sent { align-items: center; gap: 5px; background: transparent; padding: 0; }
 .reply-sent:not([hidden]) { display: flex; flex-direction: column; }
 .reply-sent > svg { width: 36px; height: 27px; flex: none; overflow: visible; }

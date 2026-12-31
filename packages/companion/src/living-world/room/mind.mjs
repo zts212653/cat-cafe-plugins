@@ -51,11 +51,11 @@ export class Mind {
       }; // up there he stays a while
     if (c.leaving) return { name: 'home', go: () => this.home() };
     this.tired = clamp(this.tired + 0.04, 0, 1);
-    if (!c.asleep && !c.on && (this.crowded() || r.held.shuns(c.x, 0.5 * c.tall))) return { name: 'space', go: () => this.space() };
+    if (!c.asleep && !c.on && this.inTheWay()) return { name: 'space', go: () => this.space() };
     const letter = r.mail.of(c.id);
     if (letter?.read) return { name: 'mail', go: () => this.mail() };
     if (!r.behavior) return { name: 'rest', go: () => this.stay() };
-    if (c.yours && r.t - r.rest.t < 15000 && !r.can && !r.wand?.held) return { name: 'rest', go: () => c.rest() }; // your hand is on him: he does not walk off, till it has lain there a while
+    if (this.stays()) return { name: 'rest', go: () => c.rest() };
     if (r.dot && this.free('dot')) add(30, 'dot', () => chase(this));
     if (r.can?.at.has(c)) add(30, 'can', () => dine(this, r.can));
     if (letter && !o.length) return { name: 'mail', go: () => this.mail() }; // what you wrote to him lies before him: he stays by it
@@ -166,11 +166,22 @@ export class Mind {
       return Math.abs(c.mid - q.mid) < 0.8 * n;
     });
   }
+  /** your hand is on him: he does not walk off, till it has lain there a while */
+  stays() {
+    const { cat: c, room: r } = this;
+    return c.yours && r.t - r.rest.t < 15000 && !r.can && !r.wand?.held;
+  }
+  /** he cannot stay here: he sits in somebody, or where you want the place for yourself */
+  inTheWay() {
+    const c = this.cat;
+    return !this.stays() && (this.crowded() || this.room.held.shuns(c.x, 0.5 * c.tall));
+  }
   *space() {
     const c = this.cat,
       p = this.place(c.x, c.y);
-    if (p && Math.abs(p.x - c.x) < c.least) yield* this.shift(p.x, p.y);
-    else if (p) yield* this.go(p.x, p.y);
+    if (!p) return yield* this.wander(); // nothing free near by: past whoever sits beside him, to anywhere
+    if (Math.abs(p.x - c.x) < c.least) yield* this.shift(p.x, p.y);
+    else yield* this.go(p.x, p.y);
     yield* c.to('SS');
     yield* c.rest();
   }
@@ -330,7 +341,7 @@ export class Mind {
     const d = Math.sign(o.mid - this.cat.x);
     this.tireless('over', rr(20000, 45000));
     yield* this.go(o.mid + d * (o.half + 1.25 * this.room.S), o.y, { sit: false });
-    if (this.crowded()) yield* this.space();
+    if (this.inTheWay()) yield* this.space();
     else {
       yield* this.cat.to('SS');
       yield* this.cat.rest();

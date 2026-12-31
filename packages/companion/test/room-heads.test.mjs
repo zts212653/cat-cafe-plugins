@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
+import { headIn } from '../src/living-world/room/heads.mjs';
 
 test('every drawing of the four has its head measured (scripts/measure-heads.py after an atlas changes)', async () => {
   const text = await readFile(new URL('../src/living-world/room/heads.mjs', import.meta.url), 'utf8');
@@ -22,5 +23,13 @@ test('宪宪 walks with the head up, start to stop', async () => {
   for (const [name, clip] of Object.entries(clips).filter(([, c]) => (c.alt ?? c.look) != null)) {
     const from = top(clips.walk.frames[clip.alt ?? clip.look]), first = top(clip.frames[0]);
     assert.ok(Math.abs(first - from) <= 6, `${name}: ${from} to ${first} where it begins`);
+  }
+});
+
+// low on all fours his back and his tail stand higher than his head; what he says stood over them while 小导演 went for the paper ball
+test('crouching, pouncing and at a run his head is in the front half of him', async () => {
+  for (const [cat, skin, names] of [['dd', 'xianxian-director', ['crouch-wait', 'launch', 'ball-pounce', 'gallop', 'skid']], ['xx', 'xianxian-base', ['hop-over', 'carry-put']], ['yy', 'yanyan', ['hop-over', 'carry-put']]]) {
+    const { clips } = JSON.parse(await readFile(new URL(`../assets/skins/${skin}/world.json`, import.meta.url), 'utf8'));
+    for (const name of names) for (const [i, frame] of clips[name].frames.entries()) assert.ok(headIn(cat, frame) >= 0.6, `${cat} ${name} ${i}: ${headIn(cat, frame)}`);
   }
 });
