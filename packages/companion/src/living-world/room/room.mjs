@@ -31,6 +31,9 @@ const HIS = new Set(['ball', 'plane', 'box', 'draft']),
   CELL = 46,
   DOT_REST = 25000, // the dot goes out when your hand has lain still so long
   CAN_FOR = 26000; // and so long they sit round the tin
+/** he only sits or lies there, at the end of whatever brought him, and nothing keeps him in that place: no toy, no letter, no hand */
+const IDLY = new Set(['rest', 'wander', 'over', 'visit', 'down', 'enter', 'space']);
+const idles = c => !c.moving && !c.on && !c.leaving && IDLY.has(c.busy) && ['hub', 'idle'].includes(c.C[c.clip]?.kind);
 const PAD = 6,
   G = 26; // G: falling, of his heights a s²
 export const SHELVES = 6,
@@ -1155,7 +1158,7 @@ export function createRoom({ art, guests = [], give = () => false, tidy = () => 
     if (!R.still && R.behavior)
       for (const c of R.cats) {
         // somebody has sat down in him: he makes room soon, not when he has finished his nap
-        const tight = !c.moving && !c.on && !c.leaving && c.busy === 'rest' && c.mind.crowded();
+        const tight = idles(c) && c.mind.crowded();
         c.tight = tight ? (c.tight || 0) + dt : 0;
         if (c.tight > 700 && !c.next) c.want({ name: 'space', go: () => c.mind.space() });
       }

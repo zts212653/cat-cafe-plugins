@@ -18,8 +18,9 @@ export class AppAssistController {
     this.client = client;
     this.changed = changed;
     this.accepted = accepted;
-    this.scheduleTimeout = scheduleTimeout;
-    this.cancelTimeout = cancelTimeout;
+    // a browser's own setTimeout refuses to be called as somebody else's method
+    this.scheduleTimeout = (...args) => Reflect.apply(scheduleTimeout, globalThis, args);
+    this.cancelTimeout = (...args) => Reflect.apply(cancelTimeout, globalThis, args);
     this.timeoutMs = timeoutMs;
     this.operation = 0;
     this.timer = null;

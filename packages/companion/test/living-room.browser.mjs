@@ -201,6 +201,47 @@ test('the red dot is your pointer: they run after it and leap at it, each until 
   } finally { await page.close(); }
 });
 
+test('who has had enough of the dot lies down in nobody', async () => {
+  const { page, errors } = await openRoom();
+  try {
+    await run(page, 4000);
+    const both = await page.evaluate(async () => {
+      const R = window.__xxRoom(), yy = R.cats.find(c => c.id === 'yy'), dd = R.guests[0];
+      window.__seat({ yy: 400, dd: 900 });
+      // he goes for a dot, and it is out before he has taken a step: he is done with it, right where he is, in 小导演
+      R.dot = { x: 1200, y: R.T };
+      let game; do game = yy.mind.choose(); while (game.name !== 'dot');
+      R.dot = null;
+      window.__seat({ yy: 700, dd: 700, ss: 200, xx: 1200 });
+      yy.want(game, true);
+      let ms = 0;
+      await window.__runAsync(20000, null, () => { if (!yy.moving && !yy.fly && Math.abs(yy.mid - dd.mid) < 0.5 * dd.half) ms += 16; });
+      return ms;
+    });
+    assert.ok(both > 0 && both < 6000, `he sits in him for ${both} ms, then makes room`);
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+});
+
+test('who only sits there makes room for who sits in him, whatever brought him to that place', async () => {
+  const { page, errors } = await openRoom();
+  try {
+    await run(page, 4000);
+    const both = await page.evaluate(async () => {
+      const R = window.__xxRoom(), yy = R.cats.find(c => c.id === 'yy'), dd = R.guests[0], all = {};
+      for (const name of ['rest', 'visit', 'wander', 'over', 'down', 'enter', 'space']) {
+        window.__seat({ yy: 700, dd: 700, ss: 200, xx: 1200 });
+        yy.want({ name, *go() { yield* yy.to('SS'); for (;;) yield* yy.rest(); } }, true);
+        all[name] = 0;
+        await window.__runAsync(20000, () => Math.abs(yy.mid - dd.mid) > 0.8 * (yy.half + dd.half), () => { all[name] += 16; });
+      }
+      return all;
+    });
+    for (const [name, ms] of Object.entries(both)) assert.ok(ms < 12000, `after ${name} he stays in him: ${JSON.stringify(both)}`);
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+});
+
 test('the tin brings everybody into one row; the cup does not stay on its shelf', async () => {
   const { page, errors, shot, sent } = await openRoom();
   try {

@@ -155,12 +155,28 @@ test('candidate application assistance settles explicitly without minting call o
     assert.deepEqual(await actionPage.evaluate(() => window.__requests.find(value => value.kind === 'app-assist.settle')), {
       kind: 'app-assist.settle', scopeRef: 'fixture-view-a', offerRef: 'fixture-only-1', action: 'accept',
     });
-    await actionPage.waitForTimeout(600);
+    await actionPage.waitForTimeout(1_500);
+    assert.equal(await actionPage.locator('#menu-status').textContent(),
+      '提示已收起。请先点“语音通话”，连上后再点“共享画面”。', 'it is there to be read: the state read once a second does not take it away');
     const protectedKinds = await actionPage.evaluate(() => window.__requestKinds.filter(kind =>
       ['prepare', 'audio.connect', 'screen.pick', 'screen.open', 'screen.frame'].includes(kind)));
     assert.deepEqual(protectedKinds, [], 'settlement is not a call, user activation or media grant');
   } finally {
     await actionPage.close();
+  }
+});
+
+test('nobody answers the application assistance: after its fifteen seconds it goes by itself, and nothing is reported as broken', async () => {
+  const page = await openPreview({ width: 520, height: 720 }, { appAssist: true });
+  try {
+    await page.waitForFunction(() => !document.getElementById('app-assist').hidden);
+    await page.waitForFunction(() => document.getElementById('app-assist').hidden, null, { timeout: 25_000 });
+    assert.deepEqual(await page.evaluate(() => window.__requests.filter(value => value.kind === 'app-assist.settle')), [{
+      kind: 'app-assist.settle', scopeRef: 'fixture-view-a', offerRef: 'fixture-only-1', action: 'timeout',
+    }]);
+    assert.doesNotMatch(await page.locator('#menu-status').textContent(), /连接暂时不可用/u);
+  } finally {
+    await page.close();
   }
 });
 

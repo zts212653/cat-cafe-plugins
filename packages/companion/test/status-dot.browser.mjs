@@ -104,6 +104,11 @@ async function readVisibleHalo(page) {
 test('real call headers breathe from connected through recovering and settle when disconnected', async () => {
   const page = await openRenderer();
   try {
+    // the call is put through when the test has seen it connecting
+    await page.evaluate(() => {
+      const bridge = window.clowderCompanion, request = bridge.request.bind(bridge);
+      bridge.request = async command => { if (command.kind === 'audio.connect') await new Promise(go => { window.__putThrough = go; }); return request(command); };
+    });
     await page.click('#pet');
     await page.click('#begin');
     await page.waitForFunction(() => document.getElementById('call-state')?.textContent === '正在连接');
@@ -115,6 +120,8 @@ test('real call headers breathe from connected through recovering and settle whe
       assert.equal(dot.haloAnimation, 'none', dot.id);
     }
 
+    await page.waitForFunction(() => window.__putThrough);
+    await page.evaluate(() => window.__putThrough());
     await page.waitForFunction(() => document.getElementById('call-state')?.textContent === '通话中');
 
     const connected = await readCallDots(page);
