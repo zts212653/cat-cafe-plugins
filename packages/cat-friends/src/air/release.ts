@@ -9,7 +9,7 @@ const RELEASES = 'https://github.com/zts212653/clowder-ai/releases';
 const SYSTEMS: Record<string, string> = { 'darwin/arm64': 'darwin_arm64', 'linux/x64': 'linux_amd64', 'linux/arm64': 'linux_arm64' };
 
 /** The version of clowder-ai, unchanged and as its own project builds it, that this plugin was made with. A home may be further than that. */
-export const VERSION = '2.1.1';
+export const VERSION = '2.1.2';
 
 /** A preview, like 2.1.2-beta.2, comes before the release it leads to. */
 const inOrder = (version: string) => (version.includes('-') ? version : `${version}-zz`);

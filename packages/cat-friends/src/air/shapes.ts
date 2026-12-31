@@ -42,6 +42,8 @@ export interface AirGroup {
   myCatIds: string[];
   /** Who there may wake our cats and, from 2.1.2 on, whether it asks its owner before anything we say there leaves. */
   wakePolicy: string;
+  /** A room for two friends, as it says from 2.1.3 on. */
+  isDirect?: boolean;
   /** Us among them. Empty until it has asked the relay. */
   members: { deviceId: string; displayName: string; cats: AirCat[] }[];
   createdAt: string;

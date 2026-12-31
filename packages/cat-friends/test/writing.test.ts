@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { Air } from '../src/air/program.ts';
 import type { AirGroup } from '../src/air/shapes.ts';
 import { callsOwner, opening, spaced } from '../src/called.ts';
 import type { State } from '../src/state.ts';
@@ -197,6 +198,20 @@ test('what went into the room without an answer is found there, and otherwise st
   await until(() => theirs.letters.length === 4);
   await ours.hourPasses();
   assert.deepEqual((await ours.actions['catFriends.list']({})).drafts.map((d) => [d.text, d.state]), [['丢了', 'unknown'], ['好的', 'unknown']]);
+});
+
+test('what that program keeps back for a yes from its owner has not left, and goes once it is let out', async (t) => {
+  const { ours, theirs } = await twoFriends(t);
+  const { deviceId } = (await ours.actions['catFriends.list']({})).friends[0] ?? assert.fail();
+  const { patch } = Air.prototype;
+  const mocked = t.mock.method(Air.prototype, 'patch', function (this: Air, path: string, body: object) {
+    return patch.call(this, path, 'wakePolicy' in body ? { wakePolicy: 'confirm' } : body);
+  });
+  assert.equal((await ours.page.press('write', deviceId, '在路上了')).result?.result, 'offline');
+  mocked.mock.restore();
+  await ours.hourPasses();
+  await until(() => theirs.letters.length === 1);
+  assert.deepEqual(theirs.letters.map(textOf), ['@yanyan大名 在路上了']);
 });
 
 test('an answer goes into the room only after the relay has said who is in it now', async (t) => {

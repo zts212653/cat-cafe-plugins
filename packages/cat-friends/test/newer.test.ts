@@ -15,7 +15,7 @@ import { sees, STATE, write } from './two-friends.ts';
 
 const run = promisify(execFile);
 /** A release of theirs that is newer than what this plugin was made with. Not a preview: those are taken down once the release is out. */
-const NEWER = '2.1.2';
+const NEWER = '2.1.3';
 
 /** A home with friends and a group that has not looked for a newer version since yesterday, when there is one. */
 async function yesterday(t: TestContext, newer: string) {
