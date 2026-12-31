@@ -119,6 +119,11 @@ test('what a friend asks for leaves too, from his own conversation and from one 
   const [round] = await ours.hourPasses();
   const inFriendThread = ours.wokenBy(round ?? assert.fail());
 
+  // He is not told that it will wait, as it will not.
+  ours.config.autoReply = 'true';
+  await ours.refresh();
+  await sees(theirs, true);
+  await assert.rejects(ours.actions['catFriends.reply']({ replyTo: ours.letters[0]?.messageId ?? '', text: '给你账本', files: [draft] }, inFriendThread), /cat_friends_write.*直接寄走.*ask/s);
   const fileInFriend = await ours.actions['catFriends.write']({ friend: US, text: '给你账本', files: [draft] }, inFriendThread);
   assert.equal(fileInFriend.result, 'delivered');
   await until(() => theirs.letters.length === 1);

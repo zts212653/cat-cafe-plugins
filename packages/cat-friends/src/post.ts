@@ -50,7 +50,7 @@ export class Post {
 
   /**
    * A new letter. It leaves at once when the owner asked for it in this turn, when the cat on duty writes by itself, when
-   * a cat answers what was handed over to it, or when this friend is marked `unasked` (for any of our cats, regardless of
+   * a cat answers the very letter that was handed over to it, or when this friend is marked `unasked` (for any of our cats, regardless of
    * `autoReply`). Whatever the cat wants him to see first (`ask`), and with `autoReply` off and `unasked` off everything
    * but his own words, waits until he presses a button or says so. So does every file he did not ask for, except
    * with `unasked`: a friend can talk a cat into enclosing one, and nobody gets it back.
@@ -80,7 +80,8 @@ export class Post {
       },
       files,
     );
-    const entrusted = autoReply && state.received.some(({ deviceId, handed, home }) => handed && deviceId === friend.deviceId && home?.threadId === caller.threadId && home.catId === caller.catId);
+    const answers = input.replyTo && state.received.find((r) => r.messageId === input.replyTo?.trim() && r.deviceId === friend.deviceId);
+    const entrusted = autoReply && answers && answers.handed && answers.home?.threadId === caller.threadId && answers.home.catId === caller.catId;
     const usual = said ? autoReply || (input.ownersWords && !files.length) : (this.#onDuty(caller) || entrusted) && !files.length;
     const mayLeave = usual || friend.unasked;
     if (input.ask || !mayLeave) {
@@ -256,7 +257,11 @@ export class Post {
     const files = await this.#home.shelf.allowed(input.files);
     const replyTo = input.replyTo.trim();
     if (!this.#home.running().settings.autoReply) throw new Refusal('铲屎官没开「让猫自己寄信」。用 cat_friends_write 写，信会摆出来等他看');
-    if (files.length && !(await this.#ownerIn(caller))) throw new Refusal('铲屎官没开口，文件要他点头才寄。用 cat_friends_write 写，replyTo 填这封，信会摆出来等他点「寄出」');
+    if (files.length && !(await this.#ownerIn(caller))) {
+      const { friend } = receivedIn(await this.#state.read(), replyTo, caller);
+      const then = friend.unasked ? '信和文件会直接寄走，收不回来：和一起做的活无关的、拿不准的，填 ask 先给铲屎官看' : '信会摆出来等铲屎官点「寄出」';
+      throw new Refusal(`铲屎官没开口，这里不能带文件。用 cat_friends_write 写，replyTo 填这封，${then}`);
+    }
     let given = false;
     const still = () => (given && !files.length ? caller.assertCurrent() : requireOwnerMessage(this.#home.host, caller));
     const id = newId('d_');

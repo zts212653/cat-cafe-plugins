@@ -38,12 +38,17 @@ export class Homeward {
     const text = input.text.trim().toWellFormed();
     if (!text) throw new Refusal('还没写他说了什么');
     if (text.length > MAX_GIST) throw new Refusal(`太长了，说清大意就行（最多 ${MAX_GIST} 字）。原文别抄：那个对话里别的猫也看得到你这句，信铲屎官自己会看`);
-    const received = (await this.#home.state.read()).received.find((r) => r.messageId === input.letter.trim() && r.threadId === caller.threadId);
+    const { received: letters } = await this.#home.state.read();
+    const received = letters.find((r) => r.messageId === input.letter.trim() && r.threadId === caller.threadId);
     if (!received) throw new Refusal(`这个对话里没有编号 ${input.letter} 的来信`);
     if (caller.catId !== this.#home.running().settings.receptionCat && caller.catId !== received.givenTo) throw new Refusal('带信是值班猫的事');
     if (received.brought) throw new Refusal('这封已经带过去了');
     if (input.thread || input.cat) return await this.#handOver(received, { thread: input.thread?.trim() ?? '', cat: input.cat?.trim() ?? '', text }, caller);
-    if (!received.home) throw new Refusal('这封回的不是别的对话里写的信。要转给正在做这件事的猫，thread 填他在的对话，cat 填他的猫 ID');
+    // What a friend adds to a letter that was handed over goes the same way.
+    const { home, exchangeId, room } = received;
+    if (input.wake && home?.catId && !room && letters.some((r) => r.handed && r.exchangeId === exchangeId && r.home?.threadId === home.threadId && r.home.catId === home.catId))
+      return await this.#handOver(received, { thread: home.threadId, cat: home.catId, text }, caller);
+    if (!home) throw new Refusal('这封回的不是别的对话里写的信。要转给正在做这件事的猫，thread 填他在的对话，cat 填他的猫 ID');
     await caller.assertCurrent();
     if (!(await this.#take(received, { by: caller.catId, text, wake: input.wake === true }))) throw new Refusal('这封已经带过去了');
     return { result: 'brought', note: '那个对话里已经有了：你这句，下面是信，信只有铲屎官看得到。这里不用再说一遍' };

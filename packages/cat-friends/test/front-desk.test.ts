@@ -123,12 +123,18 @@ test('what a friend wants of our work goes to the cat who does it, and he answer
   assert.equal((await ours.actions['catFriends.write']({ friend: THEM, text: '是 42。', replyTo: letter }, sonnet)).result, 'delivered');
   await until(() => theirs.letters.length === 1);
   assert.deepEqual([textOf(theirs.letters[0]), envelopeOf(theirs.letters[0])?.from], ['是 42。', 'sonnet大名']);
+  // He may answer that letter. Whatever else he has to say to them waits for the owner, now and later.
+  const later = { ...sonnet, originTriggerMessageId: 'something else' };
+  for (const [more, by] of [[{}, sonnet], [{ replyTo: 'new' }, sonnet], [{}, later], [{ replyTo: 'new' }, later]] as const)
+    assert.equal((await ours.actions['catFriends.write']({ friend: THEM, text: '对了，另外一件事', ...more }, by)).result, 'waiting');
 
-  // What they add to it, the cat on duty takes there without looking for the place again.
+  // What they add to it, the cat on duty takes there without looking for the place again, and it is handed over like the first.
   await wakes(theirs, 1);
   await theirs.actions['catFriends.reply']({ replyTo: last(theirs.letters).messageId, text: '第四组呢' }, theirs.wokenBy(last(theirs.rounds)));
   await wakes(ours, 3);
   assert.match(textOf(last(ours.rounds)), /回的是别的对话里写的信/);
-  await ours.actions['catFriends.bring']({ letter: last(ours.letters).messageId, text: '还想要第四组的。', wake: true }, ours.wokenBy(last(ours.rounds)));
+  const more = last(ours.letters).messageId;
+  assert.equal((await ours.actions['catFriends.bring']({ letter: more, text: '还想要第四组的。', wake: true }, ours.wokenBy(last(ours.rounds)))).result, 'handed');
   assert.deepEqual([last(ours.rounds).threadId, last(ours.rounds).wake.catId], ['work', 'sonnet']);
+  assert.equal((await ours.actions['catFriends.write']({ friend: THEM, text: '43。', replyTo: more }, ours.wokenBy(last(ours.rounds)))).result, 'delivered');
 });

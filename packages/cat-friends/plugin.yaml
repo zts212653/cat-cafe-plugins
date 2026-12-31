@@ -187,13 +187,15 @@ contributions:
     name: cat_friends_write
     description: >-
       Write a letter to a friend's cat. In a turn the owner started it leaves at once, and so it does when the cat on
-      duty writes something small by itself, or the cat to whom a friend's letter was handed over answers it. For a
-      friend marked unasked in cat_friends_list, any cat's letter and enclosed files leave directly without waiting,
-      regardless of autoReply. Work he told you to give the friend's cats is his to give: it leaves without ask, with the files
-      he pointed to. Set ask when the letter carries what he did not ask you to pass on, so that he sees it first: you
+      duty writes something small by itself, or the cat to whom a friend's letter was handed over answers that one
+      (name it in replyTo). For a friend marked unasked in cat_friends_list, any cat's letter and enclosed files leave
+      directly without waiting, regardless of autoReply. Work he told you to give the friend's cats is his to give: it
+      leaves without ask, with the files he pointed to. Set ask when the letter carries what he did not ask you to pass on, so that he sees it first: you
       would like their cats to do some work, you promise something in his name, tell of his plans or of what the home
       has not made public, enclose a file he did not point to, or are unsure. That he told you something does not mean
-      it is for others. For an unasked friend a file that is about work needs no ask, also when their letter asked for it. Then it waits with buttons to send it or not.
+      it is for others. Then it waits with buttons to send it or not. Between us and an unasked friend, what the work
+      we do together needs goes without ask, numbers, know-how and files alike, even if he did not point to them or
+      their letter asked for them; what belongs to our home alone, such as unpublished pictures or plans, does not.
       An `@name` in his message that is none of our cats is a friend's cat: that name will do as `friend`. If two
       friends have a cat of that name you are told, and ask him which home, as choices he can press. The letter lies in
       the friend's own conversation (in the sidebar under 好友) and in the one you write from, so do not repeat the text.
