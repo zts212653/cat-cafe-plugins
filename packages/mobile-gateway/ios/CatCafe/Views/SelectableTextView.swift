@@ -78,10 +78,16 @@ struct SelectableTextView: UIViewRepresentable {
 
     final class QuoteTextView: UITextView {
         private var renderedKey: String?
+        /// Whether the words have a drawn emote: only then do they answer `text(in:)` themselves.
+        private var drawsEmotes = false
 
         func apply(_ attributed: NSAttributedString, key: String) {
             guard renderedKey != key else { return }
             renderedKey = key
+            drawsEmotes = false
+            attributed.enumerateAttribute(HomeEmotes.codeKey, in: NSRange(location: 0, length: attributed.length)) { value, _, stop in
+                if value != nil { drawsEmotes = true; stop.pointee = true }
+            }
             let previousSelection = selectedRange
             attributedText = attributed
             if previousSelection.location + previousSelection.length <= attributed.length {
@@ -98,14 +104,14 @@ struct SelectableTextView: UIViewRepresentable {
         }
 
         /// The selected words the system's Look Up and Translate take: a drawn emote gives its code, as a copy does.
+        /// Accessibility asks for words here often, so words without an emote go straight to the text view's own, and
+        /// with one only the selected part is read.
         override func text(in range: UITextRange) -> String? {
-            guard let shown = attributedText else { return super.text(in: range) }
+            guard drawsEmotes else { return super.text(in: range) }
             let start = offset(from: beginningOfDocument, to: range.start)
-            let selected = NSRange(location: start, length: offset(from: range.start, to: range.end))
-            guard selected.location >= 0, selected.length >= 0, selected.upperBound <= shown.length else { return super.text(in: range) }
-            let (text, written) = HomeEmotes.expand(shown, range: selected)
-            guard written.length != selected.length else { return super.text(in: range) }
-            return (text as NSString).substring(with: written)
+            let length = offset(from: range.start, to: range.end)
+            guard start >= 0, length > 0, start + length <= textStorage.length else { return super.text(in: range) }
+            return HomeEmotes.written(textStorage.attributedSubstring(from: NSRange(location: start, length: length)))
         }
     }
 
