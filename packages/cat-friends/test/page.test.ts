@@ -95,7 +95,8 @@ test('a request is the first letter: it lies where all the others will, with the
   const { ours, theirs } = await twoStrangers(t);
   assert.equal((await ours.page.press('add', '', '随便写点什么')).why, 'no-code');
   assert.equal((await ours.page.press('add', '', await ours.ourId())).why, 'own-code');
-  const { result } = await ours.page.press('add', '', `我的猫咖号 ${await theirs.ourId()}，来玩`);
+  const { result, reason } = await ours.page.press('add', '', `我的猫咖号 ${await theirs.ourId()}，来玩`);
+  assert.equal(reason, undefined);
   const waiting = await only(ours);
   assert.deepEqual([result?.threadId, waiting.mark, waiting.quiet], [waiting.threadId, '等对方同意', true]);
   assert.deepEqual(await footOf(ours, ours.shown[0]), ['等对方同意', 'withdraw']);
