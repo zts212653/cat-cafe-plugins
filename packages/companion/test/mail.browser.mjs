@@ -23,14 +23,10 @@ async function open() {
     return window.__runAsync(most, () => { const R = window.__xxRoom(); return is(R.mail.items.find(i => i.id === id)?.m ?? null, R.cats.find(i => i.id === id) ?? R.guests[0]); });
   }, [ID[who], test, ms]);
   /** everybody sits still in a place of his own */
-  const settle = async () => {
+  const settle = async at => {
     await g.emit({ kind: 'body-preferences', behaviorEnabled: false });
-    await g.run(20000);
-    await g.page.evaluate(() => {
-      const R = window.__xxRoom(), dd = R.guests[0], free = [0.15, 0.35, 0.55, 0.75].map(u => u * R.W).sort((a, b) => Math.abs(b - dd.x) - Math.abs(a - dd.x));
-      R.cats.forEach((c, i) => { Object.assign(c, { x: free[i], y: R.T + 0.5 * (R.B - R.T), on: null, fly: null, air: 0, glide: null, moving: false, hub: 'SS', facing: c.x > R.W / 2 ? -1 : 1 }); c.show('hub-SS', 0); c.want({ name: 'rest', go: () => c.mind.stay() }, true); });
-      R.basket.x = R.W - 70;
-    });
+    await g.page.evaluate(() => { const R = window.__xxRoom(); R.basket.x = R.W - 70; });
+    await g.seat(at, { clear: [SCREEN.width - 70] });
     await g.run(500);
   };
   const near = async (who, name) => { const h = await g.head(ID[who]); await shot(g.page, name, { x: Math.max(0, Math.min(SCREEN.width - 380, h.x - 190)), y: SCREEN.height - 300, width: 380, height: 300 }); };
@@ -200,12 +196,8 @@ for (const [who, part] of [['naigai', 0.25], ['xianxian', 0.75], ['yanyan', 0.25
     const g = await open();
     try {
       await g.settle();
-      const from = await g.still(ID[who]), on = [from.x, from.y + part * from.h];
-      const under = await g.page.evaluate(([id, x, y]) => { const R = window.__xxRoom(), c = R.all.find(q => q.id === id), r = c.rect(); for (const du of [0, -8, 8, -16, 16, -24, 24]) if (c.hit(x + du, y) && y < r.y + r.h) return [x + du, y]; return null; }, [ID[who], ...on]);
-      assert.ok(under, 'a place on him');
       await g.emit({ kind: 'body-line', who, name: '宪宪', text: '这里有我呢。' });
-      await g.page.mouse.move(...under);
-      await g.run(400);
+      const under = await g.reach(ID[who], [part]), from = await g.head(ID[who]);
       await g.page.mouse.down();
       await g.run(400);
       const held = () => g.page.evaluate(() => { const R = window.__xxRoom(); return R.held.cat && { id: R.held.cat.id, ...R.held.cat.held.rect }; });
@@ -216,7 +208,7 @@ for (const [who, part] of [['naigai', 0.25], ['xianxian', 0.75], ['yanyan', 0.25
       for (let i = 1; i <= 20; i++) { await g.page.mouse.move(under[0] + (to[0] - under[0]) * i / 20, under[1] + (to[1] - under[1]) * i / 20); await g.run(16); assert.ok(await astray() < 4, `his words go with him (${i})`); if (i === 12 && OUT) await shot(g.page, `carry-${who}-1`, { x: Math.max(0, (await held()).x - 160), y: Math.max(0, (await held()).y - 120), width: 420, height: 420 }); }
       const now = await g.state();
       assert.ok(now.hits.some(r => to[0] > r.x && to[0] < r.x + r.width && to[1] > r.y && to[1] < r.y + r.height), 'your hand has him');
-      assert.ok(!now.hits.some(r => on[0] > r.x && on[0] < r.x + r.width && on[1] > r.y && on[1] < r.y + r.height), 'and what was under him can be pressed already');
+      assert.ok(!now.hits.some(r => under[0] > r.x && under[0] < r.x + r.width && under[1] > r.y && under[1] < r.y + r.height), 'and what was under him can be pressed already');
       await g.run(400); // from under his rump he comes up to your hand more slowly than it moves
       const [words] = await g.line();
       assert.ok(Math.abs(words.x + words.w / 2 - to[0]) < 0.6 * STAND && words.y < 430 && await astray() < 4, 'up at your hand, and his words with him');
@@ -247,18 +239,16 @@ test('from the cat tree and onto it; a light click is still a call', async () =>
   try {
     await g.settle();
     const board = await g.page.evaluate(() => { const R = window.__xxRoom(), s = R.shelves.toSorted((a, b) => b.y - a.y).find(q => !R.taken().includes(q)); return { x: s.x, y: s.y, side: s.side }; });
-    const from = await g.still('ss');
-    await g.page.mouse.move(from.x, from.y + 0.5 * from.h);
-    await g.run(300);
+    const from = await g.reach('ss', [0.5, 0.6, 0.4]);
     await g.page.mouse.down();
-    await g.page.mouse.move(from.x + 12, from.y + 0.5 * from.h - 12);
+    await g.page.mouse.move(from[0] + 12, from[1] - 12);
     await g.run(32);
     assert.equal(await g.page.evaluate(() => window.__xxRoom().held.cat?.id), 'ss', 'a press that moves lifts him at once');
     await g.page.mouse.move(board.x, board.y - 60, { steps: 8 });
     await g.run(200);
     await g.page.mouse.up();
     await g.run(2500);
-    const up = await g.page.evaluate(() => { const c = window.__xxRoom().cats.find(q => q.id === 'ss'); return { on: !!c.on, y: c.y, x: c.x, w: c.rect() }; });
+    const up = await g.page.evaluate(() => { const c = window.__xxRoom().cats.find(q => q.id === 'ss'); return { on: !!c.on, y: c.y, x: c.x }; });
     assert.ok(up.on && Math.abs(up.y - board.y) < 2, `he stands on the board (${JSON.stringify([up, board])})`);
     if (OUT) await shot(g.page, 'tree', { x: board.side > 0 ? SCREEN.width - 420 : 0, y: Math.max(0, board.y - 250), width: 420, height: 400 });
     // and a letter finds him up there
@@ -266,8 +256,7 @@ test('from the cat tree and onto it; a light click is still a call', async () =>
     assert.equal(await g.until('naigai', 'q?.stamped != null', 9000), true);
     await g.run(2500);
     if (OUT) await shot(g.page, 'tree-letter', { x: board.side > 0 ? SCREEN.width - 420 : 0, y: Math.max(0, board.y - 250), width: 420, height: 400 });
-    const r = up.w;
-    await g.press(r.x + r.w / 2, r.y + 0.6 * r.h);
+    await g.pressOn('ss');
     assert.equal((await g.sent('body.gang.menu')).at(-1)?.who, 'naigai');
     assert.deepEqual(g.errors, []);
   } finally { await g.page.close(); }
