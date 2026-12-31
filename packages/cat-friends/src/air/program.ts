@@ -112,7 +112,7 @@ export class Air {
       const said = last + piece;
       last = said.slice(-2000);
       if (this.#url || this.#child !== child) return;
-      const [, at] = /listening on (http:\/\/127\.0\.0\.1:\d+)/.exec(said) ?? [];
+      const [, at] = /listening on (http:\/\/127\.0\.0\.1:\d+)\s/.exec(said) ?? [];
       if (at) this.#url = `${at}/api/v1`;
     });
     child.once('error', (error) => (last += String(error)));
@@ -130,7 +130,7 @@ export class Air {
       if (this.#url && (await this.get('/health').then(() => true, () => false))) break;
       if (Date.now() < end) continue;
       await this.stop();
-      throw new Error('后台程序启动太久没有回应');
+      throw new Error(this.#url ? '后台程序启动太久没有回应' : '后台程序没说它用了哪个端口');
     }
     this.#listening = new AbortController();
     void this.#listen(this.#listening.signal);

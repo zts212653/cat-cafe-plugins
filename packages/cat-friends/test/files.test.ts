@@ -139,6 +139,7 @@ test('what he said or wrote about something else does not let a file leave', asy
   const { draftId = '' } = await ours.actions['catFriends.write']({ ...input, ask: true }, now);
   await assert.rejects(ours.actions['catFriends.send']({ draftId }, now), /还没看过/);
   assert.equal((await ours.actions['catFriends.send']({ draftId }, ours.says('work'))).result, 'delivered');
+  await until(() => theirs.letters.length === 1);
 
   // He takes back what he said while the answer is on its way out.
   await theirs.actions['catFriends.write']({ friend: '河边的猫咖', text: '报告呢' }, theirs.says('work'));

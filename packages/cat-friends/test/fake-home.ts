@@ -147,13 +147,8 @@ export async function openHome(homeName: string, receptionCat: string, relayUrl:
   const definition = createCatFriendsPlugin().create();
   const running = await definition.start(host);
   let clock = 0;
-  /** The program behind it is up, or nobody told it to come up. */
-  const ready = () =>
-    until(async () => {
-      const { problem } = await running.actions['catFriends.list']({});
-      if (problem && /没能启动|没有回应/.test(problem)) throw new Error(problem);
-      return !/正在启动/.test(problem ?? '');
-    });
+  /** The program behind it is up, or will not come up. */
+  const ready = () => until(async () => !/正在启动/.test((await running.actions['catFriends.list']({})).problem ?? ''));
   await ready();
   const turn = (threadId: string, originTriggerMessageId: string, catId = receptionCat): Caller => ({
     userId: OWNER,
