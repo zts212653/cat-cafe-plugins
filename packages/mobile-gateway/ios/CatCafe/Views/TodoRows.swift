@@ -56,6 +56,8 @@ struct TodoMentionRowView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                // The whole row opens it, not only the letters: a short ask left most of the row dead to a tap.
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("todoMentionToggle-\(item.id)")

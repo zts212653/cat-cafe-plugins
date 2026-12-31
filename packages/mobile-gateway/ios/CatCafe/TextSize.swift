@@ -43,6 +43,9 @@ enum ReadingText {
     /// In points at `size`, for text laid out by UIKit or drawn by hand, and for what is measured from it.
     func points(_ size: DynamicTypeSize) -> CGFloat { font(size).pointSize }
 
+    /// The font itself, for what is drawn to sit in its words (an emote in a SwiftUI `Text`).
+    func uiFont(_ size: DynamicTypeSize) -> UIFont { font(size) }
+
     /// How high one line of it stands.
     func line(_ size: DynamicTypeSize) -> CGFloat { font(size).lineHeight }
 

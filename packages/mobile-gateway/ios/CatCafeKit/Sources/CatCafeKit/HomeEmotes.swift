@@ -60,6 +60,16 @@ public enum HomeEmotes {
         return found.filter { match in !spans.contains { NSIntersectionRange($0, match.range).length > 0 } }
     }
 
+    /// `text` with `emote`'s code written over `selected` (UTF-16 units, as the composer counts its selection), and
+    /// where the caret goes: after the code. The desktop's picker writes at the caret, over what is selected; a
+    /// selection outside `text` writes at its end.
+    public static func inserting(_ emote: HomeEmote, into text: String, over selected: NSRange) -> (text: String, caret: Int) {
+        let ns = text as NSString
+        let range = selected.location != NSNotFound && selected.upperBound <= ns.length
+            ? selected : NSRange(location: ns.length, length: 0)
+        return (ns.replacingCharacters(in: range, with: emote.code), range.location + (emote.code as NSString).length)
+    }
+
     /// Set on the one character a drawn emote takes, holding its code (`[捂脸]`).
     public static let codeKey = NSAttributedString.Key("CatCafeHomeEmoteCode")
 
