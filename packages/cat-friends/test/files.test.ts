@@ -7,6 +7,7 @@ import { Air } from '../src/air/program.ts';
 import { Shelf } from '../src/shelf.ts';
 import { cardsIn, envelopeOf, footOf, readIn, textOf } from './fake-home.ts';
 import { asOther, type FriendAir, openAir, openGroup, png } from './friend-air.ts';
+import { desk } from './place.ts';
 import { sees, twoFriends, twoStrangers, until } from './two-friends.ts';
 
 const THEM = '桥下的猫咖';
@@ -23,15 +24,6 @@ async function withAir(t: Test) {
   await air.befriend(us);
   await ours.greeted();
   return { relay, ours, air, us: us.deviceId };
-}
-
-/** Where a cat of ours works. */
-async function desk(t: Test, files: Record<string, Buffer>) {
-  const place = await mkdtemp(join(tmpdir(), 'cat-friends-desk-'));
-  t.after(() => rm(place, { recursive: true, force: true }));
-  const paths = Object.keys(files).map((name) => join(place, name));
-  await Promise.all(Object.values(files).map((bytes, i) => writeFile(paths[i] ?? '', bytes)));
-  return { place, paths };
 }
 
 /** What came with a letter of ours, as the friend's home has it. */
@@ -181,7 +173,7 @@ test('what a friend sent can go on to another, and nothing else that this plugin
   const shelf = new Shelf(join(ours.host.dataPath, '.home'));
   await shelf.put('d_1', 0, '表.csv', PAGE);
   const [{ path = '' } = {}] = await shelf.of('d_1');
-  assert.deepEqual(await shelf.allowed([path]), [await realpath(path)]);
+  assert.deepEqual(await shelf.allowed([path]), [{ path: await realpath(path), name: '表.csv' }]);
 });
 
 test('what must not leave, or cannot, is turned down before anything is written', async (t) => {

@@ -64,6 +64,17 @@ export async function show(home: Home, letter: Letter, arrivedAt?: number): Prom
   await home.state.note(letter.id, { shown: true });
 }
 
+/** A line of ours in the conversation with a home or a group, where he looks for what he sent there. It wakes nobody. */
+export async function tell(home: Home, place: { deviceId: string; name: string }, key: string, text: string): Promise<void> {
+  await home.host.messaging.send({
+    threadId: await conversationWith(home, place),
+    idempotencyKey: `cat-friends:told:${key}`,
+    identity: PLUGIN.id,
+    sender: PLUGIN,
+    payload: { provenance: { epistemicStatus: 'observation' }, elements: elementsOf('told', text) },
+  });
+}
+
 export const requestId = ({ deviceId, at }: Request) => `r_${deviceId}_${at}`;
 
 /** A request is the first letter between two homes, and lies where all the others will. */

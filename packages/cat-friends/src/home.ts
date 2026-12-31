@@ -36,6 +36,8 @@ export class Home {
   problem: string | null = '还没启动';
   /** What a home goes by where our owner found it. A relay from 2.1.2 on does not say, and it may be away. */
   readonly foundAs = new Map<string, string>();
+  /** Letters, and what the owner says in a group, that are on their way out right now. */
+  readonly leaving = new Set<string>();
   /** Which of our cats has spoken outside under a name, since we started. */
   readonly spokeAs = new Map<string, string>();
   #listing: Promise<unknown> = Promise.resolve();

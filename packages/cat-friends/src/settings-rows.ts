@@ -60,7 +60,7 @@ export async function letterRows(friends: CatFriends) {
   const rows = drafts.map((d) => ({
     key: d.draftId,
     label: `给${d.to}的信`,
-    detail: `${STATUS[d.state]} · ${d.text}`,
+    detail: `${STATUS[d.state]} · ${d.text || '（没写字，只有文件）'}`,
     actions: [{ action: 'discard', input: { draftId: d.draftId }, confirm: '删掉这封信？删了就找不回来了。' }],
   }));
   return page(rows, '没有留着的信');

@@ -6,6 +6,7 @@ import type { Home } from './home.ts';
 import { isAnswered, statusOf } from './letters.ts';
 import { sameName } from './names.ts';
 import { comesAt } from './rounds.ts';
+import { TAKES } from './shelf.ts';
 import type { Friend, Letter, Member, Received, Request, State } from './state.ts';
 import { wordsIn } from './words.ts';
 
@@ -45,6 +46,8 @@ const FOR_CATS =
 /** One conversation with another home or a group, for the sidebar, the title above it, and the letters in it. */
 export interface Conversation {
   threadId: string;
+  /** What the home or the group is called, like the conversation. */
+  name: string;
   by: string;
   face: string;
   online?: boolean;
@@ -54,7 +57,18 @@ export interface Conversation {
   came?: { at: number; words: string };
   card?: string;
   /** For what he writes himself. `usual` where that is what he types there, unless he calls a cat at home. */
-  write?: { to: string; hint: string; path: string; body: { act: string; id: string }; calls?: Call[]; usual?: true };
+  write?: {
+    to: string;
+    hint: string;
+    path: string;
+    body: { act: string; id: string };
+    calls?: Call[];
+    usual?: true;
+    /** What it takes along, in bytes: the Host adds `files`, each a `path` and a `name`, and a `key` by which it knows this one again. */
+    files: typeof TAKES;
+    /** How many homes get it, in a group. */
+    homes?: number;
+  };
   faces: Record<string, string>;
   letters: Record<string, News>;
 }
@@ -80,9 +94,9 @@ export async function conversations(home: Home, language: unknown): Promise<Conv
       const known = defaultCat(who.cats);
       const news: Record<string, News> = {};
       for (const { id, deviceId, at, end } of state.fates) if (deviceId === who.deviceId) news[id] = end ? { note: words.end[end], quiet: end !== 'friends' } : { at };
-      const base = { threadId, by: known, face: faces.get(who.deviceId) ?? '', faces: {}, letters: news };
+      const base = { threadId, name: who.name, by: known, face: faces.get(who.deviceId) ?? '', faces: {}, letters: news };
       if ('by' in who) return [{ ...base, ...asking(who, words), letters: { ...news, [requestId(who)]: aboutRequest(who, words) } }];
-      for (const letter of letters) if (letter.deviceId === who.deviceId) news[letter.id] = aboutLetter(letter, state.friends, words);
+      for (const letter of letters) if (letter.deviceId === who.deviceId) news[letter.id] = home.leaving.has(letter.id) ? { note: words.leaving } : aboutLetter(letter, state.friends, words);
       const written = state.received.filter((r) => r.deviceId === who.deviceId);
       // What is taken to another conversation of his is seen there.
       const newest = written.findLast((r) => !r.home || !(r.prompt || r.brought));
@@ -96,7 +110,7 @@ export async function conversations(home: Home, language: unknown): Promise<Conv
           online: home.online.has(who.deviceId),
           ...(newest ? { came: { at: newest.at, words: words.wrote(newest.fromCat || who.name) } } : {}),
           card: `page/friend?id=${who.deviceId}`,
-          write: { to: who.name, hint: words.ownWords(onDuty), path: 'page/act', body: { act: 'write', id: who.deviceId }, calls: [...callsIn({ [who.deviceId]: who }, (_, name) => name), ...ownerCall] },
+          write: { to: who.name, hint: words.ownWords(onDuty), path: 'page/act', body: { act: 'write', id: who.deviceId }, calls: [...callsIn({ [who.deviceId]: who }, (_, name) => name), ...ownerCall], files: TAKES },
           faces: othersOf(who, written.map((r) => r.fromCat), words.owner, base.face),
         },
       ];
@@ -108,11 +122,12 @@ export async function conversations(home: Home, language: unknown): Promise<Conv
     return [
       {
         threadId,
+        name: group.name,
         by: words.homes(Object.keys(group.homes).length + 1),
         face: groupFace(),
         ...(group.came ? { came: { at: group.came.at, words: group.came.answered ? words.answered(onDuty, group.came.by) : words.called(group.came.by, onDuty) } } : {}),
         card: `page/group?id=${group.id}`,
-        write: { to: words.toGroup, hint: words.ownWords(onDuty), path: 'page/act', body: { act: 'say', id: group.id }, calls: callsIn(group.homes, faceKey, everyoneIn(group)), usual: true },
+        write: { to: words.toGroup, hint: words.ownWords(onDuty), path: 'page/act', body: { act: 'say', id: group.id }, calls: callsIn(group.homes, faceKey, everyoneIn(group)), usual: true, files: TAKES, homes: Object.keys(group.homes).length },
         faces: facesIn(group, friends, faces, words.owner),
         letters: Object.fromEntries(group.asks.map(({ id }) => [id, { note: words.dozes(onDuty), acts: [press(words.answerOnce, 'answer', id)] }])),
       },

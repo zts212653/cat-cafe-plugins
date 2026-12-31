@@ -1,10 +1,10 @@
-import { basename } from 'node:path';
 import { goAhead } from './air/go-ahead.ts';
 import { AirError } from './air/program.ts';
 import type { AirGroup, AirTopic } from './air/shapes.ts';
 import { callable, calledIn, callsOwner, opening, spaced } from './called.ts';
-import { settled, show } from './envelope.ts';
+import { settled, show, tell } from './envelope.ts';
 import { defaultCat } from './faces.ts';
+import { type Enclosure, type HandedIn, idFor, Once, soon, Unsure } from './handed.ts';
 import type { Caller } from './host.ts';
 import type { Home } from './home.ts';
 import { newId } from './ids.ts';
@@ -19,7 +19,7 @@ const MAX_TEXT = 20_000;
 /** How long the cat on duty lets a friend's letters lie when he has had enough of talking. */
 const NAP_MS = 60 * 60_000;
 
-/** What became of a letter, for the cat that sent it. */
+/** What became of a letter, for the cat that sent it. `leaving` while it is still on its way out. */
 type Sent = { result: string; to: string; toCat?: string; draftId?: string; note?: string };
 
 interface Clearance {
@@ -30,8 +30,6 @@ interface Clearance {
 
 /** It has certainly not left, and can go later. */
 class Away extends Error {}
-/** It says itself that nothing left: the friend is not there, someone else came into the room, or it asks its owner first. */
-const stayed = (error: unknown): boolean => error instanceof AirError && (error.status === 409 || error.status === 202);
 /** It can never go where it was meant to. */
 class RoomGone extends Refusal {}
 
@@ -42,8 +40,7 @@ const toRoom = ({ catId, exchange }: Letter): boolean => !catId || Boolean(excha
 export class Post {
   readonly #home: Home;
   readonly #state: StateStore;
-  /** Letters a cat is sending right now, which the timer must leave alone. */
-  readonly #inHand = new Set<string>();
+  readonly #handedIn = new Once<Sent>();
 
   constructor(home: Home) {
     this.#home = home;
@@ -111,19 +108,17 @@ export class Post {
     return `铲屎官在这个对话里看得到这封信，不用再抄一遍。对方一回，${cat}就把信带到这里，说一两句大意；原文铲屎官在这里看得到，你看不到，也别自己去「${to}」的对话里看，朋友的信只给铲屎官和${cat}看。你要接着做的话他会叫你，不用等着`;
   }
 
-  async #keep(friend: Friend, words: Pick<Letter, 'toCat' | 'catId' | 'text' | 'exchange' | 'threadId' | 'ask'>, files: string[] = []): Promise<Letter> {
-    const id = newId('d_');
+  async #keep(friend: Friend, words: Pick<Letter, 'toCat' | 'catId' | 'text' | 'exchange' | 'threadId' | 'ask'>, files: Enclosure[] = [], id = newId('d_')): Promise<Letter> {
     return await this.#withFiles(id, files, (more) => this.#state.addLetter(() => ({ id, state: 'draft', deviceId: friend.deviceId, to: friend.name, at: Date.now(), ...words, ...more })));
   }
 
   /** Copied before the letter is kept, so it never lies there without them. */
-  async #withFiles<T>(id: string, files: string[], keep: (more: Pick<Letter, 'files'>) => Promise<T>): Promise<T> {
-    const { shelf } = this.#home;
+  async #withFiles<T>(id: string, files: Enclosure[], keep: (more: Pick<Letter, 'files'>) => Promise<T>): Promise<T> {
+    await this.#home.shelf.enclose(id, files);
     try {
-      for (const [index, path] of files.entries()) await shelf.put(id, index, basename(path), path);
       return await keep(files.length ? { files: files.length } : {});
     } catch (error) {
-      await shelf.clear(id);
+      await this.#home.shelf.clear(id);
       throw error;
     }
   }
@@ -154,9 +149,25 @@ export class Post {
     );
   }
 
-  /** He pressed "send" under it himself. */
+  /** He pressed "send" under it himself. If it takes long he is not kept waiting: it lies in the conversation, and says there how it goes. */
   async sendNow(id: string): Promise<Sent> {
-    return await this.#alone(id, () => this.#deliver(id, { still: async () => {} }));
+    const sending = this.#alone(id, () => this.#deliver(id, { still: async () => {} }));
+    const failed = (error: unknown) => this.#home.host.log('warn', 'cat friends: a letter did not leave after all', { error: String(error) });
+    const sent = await soon(sending, (error) => {
+      failed(error);
+      return this.#tellWhy(id, error).catch(failed);
+    });
+    if (sent) return sent;
+    const letter = await this.#state.letter(id);
+    if (letter) await show(this.#home, toRoom(letter) ? { ...letter, exchange: linkTo('', true) } : letter);
+    return { result: 'leaving', to: letter?.to ?? '' };
+  }
+
+  /** It lies there with its buttons again, and nobody waited to hear why. */
+  async #tellWhy(id: string, error: unknown): Promise<void> {
+    const letter = await this.#state.letter(id);
+    const friend = letter && (await this.#state.read()).friends.find((f) => f.deviceId === letter.deviceId);
+    if (friend && error instanceof Refusal) await tell(this.#home, friend, `${id}:${Date.now()}`, `刚才那封${error.message}。`);
   }
 
   /** He pressed "send, and don't ask again" under it: remember first, then send (even if it ends up queued). */
@@ -194,21 +205,44 @@ export class Post {
     };
   }
 
-  /** What he wrote to a friend himself, past the cats. It is for `cat`, or the one he calls in it, or else whoever wrote last. */
-  async writeOwn(deviceId: string, raw: string, threadId: string, cat?: string): Promise<Sent> {
+  /**
+   * What he wrote to a friend himself, past the cats. It is for `cat`, or the one he calls in it, or else whoever wrote
+   * last. What he shares is for the friend: he picked a person, and wakes no cat unless he calls one.
+   */
+  async writeOwn(deviceId: string, raw: string, threadId: string, cat?: string, { files, key }: HandedIn = {}): Promise<Sent> {
+    const id = idFor('d_', deviceId, key);
+    return await this.#handedIn.do(id, async () => (key && (await this.#since(id))) || (await this.#writeOwn(id, deviceId, raw, threadId, cat, files)));
+  }
+
+  /** How it went with one that is handed in again. Null if it is new, or came to nothing. */
+  async #since(id: string): Promise<Sent | null> {
+    const letter = await this.#state.letter(id);
+    if (!letter) {
+      const fate = (await this.#state.read()).fates.findLast((f) => f.id === id);
+      if (fate?.end === 'kept') throw new Refusal('这封你在对话里点过「不寄」了。想寄就重新转一次');
+      return fate?.at ? { result: 'posted', to: '' } : null;
+    }
+    const { to } = letter;
+    if (this.#home.leaving.has(id)) return { result: 'leaving', to };
+    if (letter.state === 'unknown') return { result: 'unknown', to };
+    return letter.queued ? { result: 'offline', to } : await this.sendNow(id);
+  }
+
+  async #writeOwn(id: string, deviceId: string, raw: string, threadId: string, cat?: string, enclosed?: HandedIn['files']): Promise<Sent> {
+    const files = await this.#home.shelf.allowed(enclosed);
     const state = await this.#state.read();
     const friend = state.friends.find((f) => f.deviceId === deviceId);
     if (!friend) throw new Refusal('这位好友刚被删掉了');
     const writtenBy = state.received.findLast((r) => r.deviceId === deviceId)?.fromCat;
     const theirs = { [deviceId]: friend };
-    const text = spaced(readText(raw), theirs, [friend.name]);
+    const text = spaced(readText(raw, files.length > 0), theirs, [friend.name]);
     const [called] = calledIn(text, theirs);
     const toCat =
       friend.cats.find((c) => c.name === cat)?.name ??
       called?.catName ??
-      (callsOwner(text, friend.name) ? '' : (writtenBy ?? defaultCat(friend.cats)));
-    const letter = await this.#keep(friend, { toCat, catId: '', text, exchange: null, threadId });
-    return await this.sendNow(letter.id);
+      (files.length || callsOwner(text, friend.name) ? '' : (writtenBy ?? defaultCat(friend.cats)));
+    await this.#keep(friend, { toCat, catId: '', text, exchange: null, threadId }, files, id);
+    return await this.sendNow(id);
   }
 
   /** It does not leave after all: he pressed so under it. */
@@ -240,12 +274,12 @@ export class Post {
   }
 
   async #alone<T>(id: string, work: () => Promise<T>): Promise<T> {
-    if (this.#inHand.has(id)) throw new Refusal('这封信正在发');
-    this.#inHand.add(id);
+    if (this.#home.leaving.has(id)) throw new Refusal('这封信正在发');
+    this.#home.leaving.add(id);
     try {
       return await work();
     } finally {
-      this.#inHand.delete(id);
+      this.#home.leaving.delete(id);
     }
   }
 
@@ -309,10 +343,13 @@ export class Post {
     await this.#state.deleteLetter(letter.id);
   }
 
-  /** Words of ours turned up in the room we share with a friend: if nobody had confirmed them, they are now. */
-  async foundInRoom({ deviceId }: Friend, words: string): Promise<void> {
-    const letter = (await this.#state.letters()).find((l) => l.state === 'unknown' && l.deviceId === deviceId && !this.#inHand.has(l.id) && l.said === words);
-    if (letter) await this.#arrived(letter, null);
+  /** Something of ours turned up in the room we share with a friend: if nobody had confirmed it, it is now. Without words it is known by its files. */
+  async foundInRoom({ deviceId }: Friend, words: string, files: string[]): Promise<void> {
+    const same = (await this.#state.letters()).filter((l) => l.state === 'unknown' && l.deviceId === deviceId && !this.#home.leaving.has(l.id) && l.said === words);
+    for (const letter of same) {
+      const its = words ? [] : (await this.#home.shelf.of(letter.id)).map(({ name }) => name);
+      if (words || its.sort().join('/') === files.toSorted().join('/')) return await this.#arrived(letter, null);
+    }
   }
 
   /** Letters already cleared to leave that can go now. */
@@ -321,7 +358,7 @@ export class Post {
     const { friends } = await this.#state.read();
     for (const letter of await this.#state.letters()) {
       const reachable = toRoom(letter) ? this.#home.connected : this.#home.online.has(letter.deviceId);
-      if (statusOf(letter, friends) !== 'queued' || this.#inHand.has(letter.id) || !reachable) continue;
+      if (statusOf(letter, friends) !== 'queued' || this.#home.leaving.has(letter.id) || !reachable) continue;
       await this.#alone(letter.id, () => this.#deliver(letter.id, { still: async () => {} })).catch((error) => {
         // Another attempt took it first, or the owner just deleted it.
         if (!(error instanceof Refusal)) this.#home.host.log('error', 'cat friends: a waiting letter did not go out', { error: String(error) });
@@ -370,6 +407,8 @@ export class Post {
       // Everything else happened before the letter left.
       const away = error instanceof Away || error instanceof AirError;
       const kept = await this.#state.release(letter, away);
+      // What he shared lies there with its buttons, so that he can also try again where he looks for it.
+      if (!away && kept && !letter.catId && letter.files) await show(this.#home, letter);
       if (!away) throw error;
       if (!toRoom(letter)) this.#home.online.delete(friend.deviceId);
       if (kept) await show(this.#home, letter);
@@ -386,7 +425,7 @@ export class Post {
     await admit();
     const body = { friend: letter.deviceId, cat: letter.toCat, text: letter.text, agentId, ...files, ...(letter.exchange ? { threadId: letter.exchange.id } : {}) };
     const { threadId, targetCat } = await air.post<{ threadId: string; targetCat?: string }>('/friends/send', body).catch((error) => {
-      if (stayed(error)) throw new Away();
+      if (error instanceof AirError && error.stayed) throw new Away();
       if (error instanceof AirError && error.status === 404) throw new Refusal('这位好友刚被删掉了，信没有发');
       throw error;
     });
@@ -407,7 +446,7 @@ export class Post {
     const others = (room?.members ?? []).filter((m) => m.deviceId !== deviceId);
     if (!room || others.length !== 1 || others[0]?.deviceId !== friend.deviceId) {
       await this.#state.change((s) => s.friends.filter((f) => f.last?.id === id).forEach((f) => delete f.last));
-      throw new RoomGone('这个两人小群里不再只有我们和他：他退出了，或者拉了别人进来。信没有寄出去。还想说，就用 cat_friends_write 另起一封，replyTo 填 new');
+      throw new RoomGone('这个两人小群里不再只有我们和他：他退出了，或者拉了别人进来。信没有寄出去' + (letter.catId ? '。还想说，就用 cat_friends_write 另起一封，replyTo 填 new' : ''));
     }
     await goAhead(air, [], [room]);
     const homes = Object.fromEntries(room.members.map((m) => [m.deviceId, { name: m.displayName, cats: readCats(m.cats) }]));
@@ -419,7 +458,9 @@ export class Post {
     await this.#state.note(letter.id, { said: text });
     await admit();
     await air.post(`/groups/${id}/messages`, { text, ...files, ...(agentId ? { agentId } : {}) }).catch((error) => {
-      throw stayed(error) ? new Away() : error;
+      if (!(error instanceof AirError)) throw error;
+      if (error.stayed) throw new Away();
+      throw error.spoiled ? new Refusal(`没寄出去：${error.spoiled}`) : error;
     });
     return { last: linkTo(id, true), toCat: letter.toCat };
   }
@@ -454,8 +495,8 @@ function wantedIn(s: State, letters: Letter[], replyTo: string, caller: Caller) 
   return { friend, givenTo: received.givenTo, done: isAnswered(received, letters), exchange: linkTo(received.exchangeId, received.room), writtenBy: received.fromCat };
 }
 
-function readText(raw: string): string {
+function readText(raw: string, mayBeEmpty = false): string {
   const text = raw.trim().toWellFormed();
-  if (!text || text.length > MAX_TEXT) throw new Refusal('信是空的，或者太长了');
+  if (!(text || mayBeEmpty) || text.length > MAX_TEXT) throw new Refusal('信是空的，或者太长了');
   return text;
 }

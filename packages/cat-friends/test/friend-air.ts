@@ -95,8 +95,8 @@ export async function asOther(home: Home) {
     deviceId,
     async accept(from: string) {
       await until(async () => (await home.actions['catFriends.list']({})).requests.some((r) => r.deviceId === from));
-      const { ok } = await home.page.press('accept', from);
-      if (!ok) throw new Error('could not accept');
+      const { ok, reason } = await home.page.press('accept', from);
+      if (!ok) throw new Error(`could not accept: ${reason}`);
       await home.greeted();
     },
   };

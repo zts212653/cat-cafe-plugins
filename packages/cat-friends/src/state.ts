@@ -191,6 +191,8 @@ export interface State {
   /** By exchange, or by the room for two. */
   origins: Record<string, Origin>;
   fates: Fate[];
+  /** What the owner shared in a group, by its ID, and how it went. It is never said twice. */
+  shared: Record<string, { group: string; went: 'leaving' | 'left' | 'unsure' }>;
   /** The program behind this plugin: which version of it our home belongs to, and when we last looked for a newer one. */
   air?: { version: string; lookedAt: number; refused?: { version: string; why: string } };
 }
@@ -203,8 +205,8 @@ const LETTER = 'cat-friends.letter.v1.';
 /** Where a picture is, until the Host has fetched it. The relay throws those of a group away after a week. */
 const PICTURE = 'cat-friends.picture.v1.';
 const PICTURE_LIFE_MS = 7 * 24 * 60 * 60_000;
-const LIMITS = { received: 500, letters: 200, requests: 50, asks: 20, fates: 300, threads: 500, origins: 200 };
-const EMPTY: State = { friends: [], received: [], requests: [], groups: [], read: {}, lastRoundAt: 0, threads: {}, origins: {}, fates: [] };
+const LIMITS = { received: 500, letters: 200, requests: 50, asks: 20, fates: 300, threads: 500, origins: 200, shared: 200 };
+const EMPTY: State = { friends: [], received: [], requests: [], groups: [], read: {}, lastRoundAt: 0, threads: {}, origins: {}, fates: [], shared: {} };
 
 /** Serializes every read-change-write; the plugin has one running instance. */
 export class StateStore {
@@ -322,6 +324,7 @@ export class StateStore {
     state.requests = state.requests.slice(-LIMITS.requests);
     for (const group of state.groups) group.asks = group.asks.slice(-LIMITS.asks);
     state.fates = state.fates.slice(-LIMITS.fates);
+    state.shared = Object.fromEntries(Object.entries(state.shared).slice(-LIMITS.shared));
     state.threads = Object.fromEntries(Object.entries(state.threads).slice(-LIMITS.threads));
     state.origins = Object.fromEntries(Object.entries(state.origins).sort(([, a], [, b]) => a.at - b.at).slice(-LIMITS.origins));
     await this.#storage.set(KEY, state);

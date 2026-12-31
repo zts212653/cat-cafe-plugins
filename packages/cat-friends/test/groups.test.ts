@@ -260,7 +260,7 @@ test('cats speak there when the owner says so, and so does he; nobody else gets 
 
   const again = noAnswerTo(t, `/groups/${id}/messages`, false);
   assert.equal((await say({ text: '断线' }, ours.says(threadId))).result, 'unknown');
-  assert.match((await ours.page.press('say', id, '断线')).reason ?? '', /没连上中继/);
+  assert.match((await ours.page.press('say', id, '断线')).reason ?? '', /断线/);
   again();
 });
 
