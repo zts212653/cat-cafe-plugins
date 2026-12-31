@@ -85,6 +85,7 @@ export interface Received {
   messageId: string;
   deviceId: string;
   threadId: string;
+  /** Empty for what he said one to one: it belongs to no exchange, so nothing follows from the next one having none either. */
   exchangeId: string;
   room?: true;
   fromCat: string;

@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Air } from '../src/air/program.ts';
-import type { AirGroup, AirMessage, AirTopic } from '../src/air/shapes.ts';
+import type { AirGroup } from '../src/air/shapes.ts';
 import { callsOwner, opening, spaced } from '../src/called.ts';
 import type { State } from '../src/state.ts';
 import { envelopeOf, footOf, textOf } from './fake-home.ts';
 import { asOther, openAir } from './friend-air.ts';
-import { noAnswerTo, placeOf, sees, STATE, twoFriends, twoStrangers, until, write } from './two-friends.ts';
+import { noAnswerTo, placeOf, saysDirectly, sees, STATE, twoFriends, twoStrangers, until, write } from './two-friends.ts';
 
 const US = '河边的猫咖';
 const THEM = '山上的猫咖';
@@ -322,42 +321,10 @@ test('he can call a friend himself without waking their cats, and replies withou
 test('a direct 1-on-1 message from a friend reads human vs cat from title metadata instead of topicKey', async (t) => {
   const { ours } = await twoFriends(t);
   const friend = (await ours.actions['catFriends.list']({})).friends[0] ?? assert.fail();
-  const topicId = 'topic-direct-1';
-  const messages: AirMessage[] = [
-    {
-      id: 'fd-1',
-      seq: 1,
-      senderType: 'event',
-      content: '本人直聊你好',
-      eventMeta: { eventType: 'friend_direct', topicKey: 'via=relay', title: `kind=human|owner=${THEM}|cat=|dev=${friend.deviceId}` },
-    },
-    {
-      id: 'fd-2',
-      seq: 2,
-      senderType: 'event',
-      content: '猫直聊你好',
-      eventMeta: { eventType: 'friend_direct', topicKey: 'via=relay', title: `kind=cat|owner=${THEM}|cat=年糕|dev=${friend.deviceId}` },
-    },
-    {
-      id: 'fd-3',
-      seq: 3,
-      senderType: 'event',
-      content: '还是我本人',
-      eventMeta: { eventType: 'friend_direct', topicKey: 'via=relay', title: `kind=cat|owner=${THEM}|cat=${THEM}|dev=${friend.deviceId}` },
-    },
-  ];
-  const { get } = Air.prototype;
-  t.mock.method(Air.prototype, 'get', async function (this: Air, path: string) {
-    if (path === '/topics') {
-      const told = (await get.call(this, path)) as { topics: AirTopic[] };
-      return { topics: [...told.topics, { id: topicId, externalKey: `clowder:friend:${friend.deviceId}` }] };
-    }
-    if (path.startsWith(`/topics/${topicId}/messages`)) {
-      const after = Number(new URLSearchParams(path.split('?')[1]).get('afterSeq') ?? 0);
-      return { messages: messages.filter((m) => m.seq > after) };
-    }
-    return await get.call(this, path);
-  });
+  const says = saysDirectly(t, friend.deviceId);
+  says('本人直聊你好', `kind=human|owner=${THEM}|cat=`);
+  says('猫直聊你好', `kind=cat|owner=${THEM}|cat=年糕`);
+  says('还是我本人', `kind=cat|owner=${THEM}|cat=${THEM}`);
   await ours.tick(Date.now());
   await until(() => ours.letters.length === 3);
   assert.deepEqual(ours.letters.map((m) => [textOf(m), envelopeOf(m)?.from]), [

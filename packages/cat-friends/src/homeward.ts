@@ -46,7 +46,7 @@ export class Homeward {
     if (input.thread || input.cat) return await this.#handOver(received, { thread: input.thread?.trim() ?? '', cat: input.cat?.trim() ?? '', text }, caller);
     // What a friend adds to a letter that was handed over goes the same way.
     const { home, exchangeId, room } = received;
-    if (input.wake && home?.catId && !room && letters.some((r) => r.handed && r.exchangeId === exchangeId && r.home?.threadId === home.threadId && r.home.catId === home.catId))
+    if (input.wake && home?.catId && exchangeId && !room && letters.some((r) => r.handed && r.exchangeId === exchangeId && r.home?.threadId === home.threadId && r.home.catId === home.catId))
       return await this.#handOver(received, { thread: home.threadId, cat: home.catId, text }, caller);
     if (!home) throw new Refusal('这封回的不是别的对话里写的信。要转给正在做这件事的猫，thread 填他在的对话，cat 填他的猫 ID');
     await caller.assertCurrent();
@@ -69,9 +69,10 @@ export class Homeward {
     const note = (one: Pick<Received, 'home' | 'handed'>, origin: Origin | undefined) =>
       state.change((s) => {
         for (const r of s.received) if (r.receipt === receipt) Object.assign(r, one);
-        // What the friend adds to it belongs there too. In the room for two they talk about anything.
-        if (origin && !room) s.origins[exchangeId] = origin;
-        else if (!room) delete s.origins[exchangeId];
+        // What the friend adds to it belongs there too. In the room for two, and one to one, he talks about anything.
+        if (room || !exchangeId) return;
+        if (origin) s.origins[exchangeId] = origin;
+        else delete s.origins[exchangeId];
       });
     const home = { threadId: thread, catId: cat };
     // Before he is woken: he may answer sooner than we are done here.

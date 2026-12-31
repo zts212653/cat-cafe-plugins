@@ -61,7 +61,7 @@ function lastFrom({ origins, received }: State, { deviceId }: Friend, threadId: 
 /** Records a letter that left, or may have. */
 export function noteSent(state: State, letter: Letter, last: Link | null): void {
   for (const r of state.received) if (r.messageId === letter.answers) Object.assign(r, { answered: true, waiting: false });
-  if (!last) return;
+  if (!last?.id) return;
   const { deviceId, threadId, catId, at } = letter;
   for (const f of state.friends) if (f.deviceId === deviceId) f.last = last;
   // What the cat on duty answers by himself does not change where the talk is held.

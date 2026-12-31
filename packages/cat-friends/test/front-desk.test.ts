@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { envelopeOf, footOf, type Home, openHome, textOf } from './fake-home.ts';
-import { befriend, placeOf, twoStrangers, until, write } from './two-friends.ts';
+import { befriend, noAnswerTo, placeOf, saysDirectly, twoStrangers, until, write } from './two-friends.ts';
 
 const US = '河边的猫咖';
 const THEM = '山上的猫咖';
@@ -137,4 +137,30 @@ test('what a friend wants of our work goes to the cat who does it, and he answer
   assert.equal((await ours.actions['catFriends.bring']({ letter: more, text: '还想要第四组的。', wake: true }, ours.wokenBy(last(ours.rounds)))).result, 'handed');
   assert.deepEqual([last(ours.rounds).threadId, last(ours.rounds).wake.catId], ['work', 'sonnet']);
   assert.equal((await ours.actions['catFriends.write']({ friend: THEM, text: '43。', replyTo: more }, ours.wokenBy(last(ours.rounds)))).result, 'delivered');
+});
+
+test('one letter handed over does not take along all that a friend says to us one to one', async (t) => {
+  for (const lost of [false, true]) {
+    const { ours } = await homes(t);
+    const [{ deviceId } = assert.fail()] = (await ours.actions['catFriends.list']({})).friends;
+    const says = saysDirectly(t, deviceId);
+    says('第三组是多少？', `kind=cat|owner=${THEM}|cat=yanyan大名`);
+    await ours.tick(Date.now());
+    await wakes(ours, 1);
+    const [first] = ours.letters;
+    assert.equal((await ours.actions['catFriends.bring']({ letter: first?.messageId ?? '', text: '想要第三组的数。', thread: 'work', cat: 'sonnet' }, ours.wokenBy(last(ours.rounds)))).result, 'handed');
+    const sonnet = ours.wokenBy(last(ours.rounds));
+    const answered = lost ? noAnswerTo(t, '/friends/send', true) : () => {};
+    assert.equal((await ours.actions['catFriends.write']({ friend: THEM, text: '42。', replyTo: first?.messageId ?? '' }, sonnet)).result, lost ? 'unknown' : 'delivered');
+    answered();
+
+    says('下周有空吗？', `kind=cat|owner=${THEM}|cat=yanyan大名`);
+    await ours.tick(Date.now());
+    await wakes(ours, 3);
+    const other = last(ours.letters).messageId;
+    assert.doesNotMatch(textOf(last(ours.rounds)), /回的是别的对话里写的信/);
+    await assert.rejects(ours.actions['catFriends.bring']({ letter: other, text: '问下周。', wake: true }, ours.wokenBy(last(ours.rounds))), /thread 填他在的对话/);
+    assert.equal((await ours.actions['catFriends.write']({ friend: THEM, text: '有空。', replyTo: other }, sonnet)).result, 'waiting');
+    t.mock.restoreAll();
+  }
 });

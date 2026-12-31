@@ -1,5 +1,6 @@
 import type { TestContext } from 'node:test';
 import { Air, AirError } from '../src/air/program.ts';
+import type { AirMessage, AirTopic } from '../src/air/shapes.ts';
 import { type Home, openHome } from './fake-home.ts';
 import { startRelay, until } from './real-relay.ts';
 
@@ -65,4 +66,26 @@ export function noAnswerTo(t: { mock: TestContext['mock'] }, path: string, done:
     return answer;
   });
   return () => mocked.mock.restore();
+}
+
+/** A friend speaks to us one to one. The release these tests run has no such thing yet, so its newer form is put in here. */
+export function saysDirectly(t: { mock: TestContext['mock'] }, deviceId: string) {
+  const topicId = 'topic-direct';
+  const messages: AirMessage[] = [];
+  const { get } = Air.prototype;
+  t.mock.method(Air.prototype, 'get', async function (this: Air, path: string) {
+    if (path === '/topics') {
+      const told = (await get.call(this, path)) as { topics: AirTopic[] };
+      return { topics: [...told.topics, { id: topicId, externalKey: `clowder:friend:${deviceId}` }] };
+    }
+    if (path.startsWith(`/topics/${topicId}/messages`)) {
+      const after = Number(new URLSearchParams(path.split('?')[1]).get('afterSeq') ?? 0);
+      return { messages: messages.filter((m) => m.seq > after) };
+    }
+    return await get.call(this, path);
+  });
+  return (content: string, title: string) => {
+    const seq = messages.length + 1;
+    messages.push({ id: `fd-${seq}`, seq, senderType: 'event', content, eventMeta: { eventType: 'friend_direct', topicKey: 'via=relay', title: `${title}|dev=${deviceId}` } });
+  };
 }
