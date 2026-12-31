@@ -141,11 +141,11 @@ export async function openBody(read, viewport = AREA, { deferRead = false, hasTo
   const cat = () => page.evaluate(() => window.__xxCat());
   const region = async () => {
     // his hand-passing rule (room.mjs) may take him out of the region for a moment: wait till he is in it
-    const [body, box] = await until(() => {
+    const { anchor, own: [body, box] } = await until(() => {
       const at = window.__sent.findLast(command => command.kind === 'body.anchor')?.rect, list = window.__own();
-      return at && ['x', 'y', 'width', 'height'].every(key => list[0]?.[key] === at[key]) && list;
+      return at && ['x', 'y', 'width', 'height'].every(key => list[0]?.[key] === at[key]) && { anchor: at, own: list };
     });
-    return { body, box, center: rect => [rect.x + rect.width / 2, rect.y + rect.height / 2] };
+    return { body, box, anchor, center: rect => [rect.x + rect.width / 2, rect.y + rect.height / 2] };
   };
   return { page, errors, sent, cat, region, until };
 }

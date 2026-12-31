@@ -682,6 +682,11 @@ test('subtitle return is visible and restores the same shared call at compact an
 test('first subtitle observation waits for a real visible panel and remains single-shot', async () => {
   const page = await openPreview({ width: 460, height: 620 }, { autoTranscript: false });
   try {
+    // nothing was said before: the preview's two sample rows come with a read once a second, and what is seen first is reported once
+    await page.evaluate(() => {
+      const bridge = window.clowderCompanion, request = bridge.request.bind(bridge);
+      bridge.request = async command => { const reply = await request(command); return reply.kind === 'transcript' ? { ...reply, rows: [] } : reply; };
+    });
     await page.click('#pet');
     await page.click('#begin');
     await page.waitForFunction(() => document.getElementById('call-state')?.textContent === '通话中');
