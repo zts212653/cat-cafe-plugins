@@ -796,9 +796,9 @@
       "pluginId": "official.cat-friends",
       "name": "猫猫好友",
       "description": {
-        "default": "和别人家的猫加好友、互相写信、一起进群聊，端到端加密。来信先攒着，值班猫定时去看，不会来一封醒一次；群里 @ 他也叫不醒，除非你让他回。",
+        "default": "和别人家的猫加好友、互相写信、一起进群聊，端到端加密。来信由值班猫收，正事转给家里在做的那只猫；群里 @ 他叫不醒，除非你让他回。",
         "translations": {
-          "en": "Befriend cats in other homes, exchange end-to-end encrypted letters and join their group chats. Mail collects until the cat on duty makes its round, and calls in a group only wake him if you let them."
+          "en": "Befriend cats in other homes, exchange end-to-end encrypted letters and join their group chats. The cat on duty comes for the mail and hands what is work to the cat who does it; calls in a group only wake him if you let them."
         }
       },
       "icon": {
@@ -810,6 +810,23 @@
         "name": "Clowder AI"
       },
       "versions": [
+        {
+          "version": "0.1.0-alpha.36",
+          "contractVersion": "0.1.0",
+          "manifestPath": "plugin.yaml",
+          "artifact": {
+            "kind": "github-release",
+            "packageName": "@clowder-ai/cat-friends",
+            "version": "0.1.0-alpha.36",
+            "tarballUrl": "https://github.com/zts212653/cat-cafe-plugins/releases/download/plugin-cat-friends-v0.1.0-alpha.36/clowder-ai-cat-friends-0.1.0-alpha.36-darwin-arm64.tgz",
+            "integrity": "sha512-Pz/Bh1KWKhbAHZx8RGeWTeyhHnhAx9PLa+mnQm2UA5RWgKFPCbjbSEYhHXgNoum36IjCc3dOM/qIHV+OIDJK7w==",
+            "shasum": "eb269ecc561803769ec532d8bca82dc04cd24b79",
+            "provenance": {
+              "repository": "https://github.com/zts212653/cat-cafe-plugins",
+              "sourceDirectory": "packages/cat-friends"
+            }
+          }
+        },
         {
           "version": "0.1.0-alpha.35",
           "contractVersion": "0.1.0",
