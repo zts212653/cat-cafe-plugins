@@ -106,5 +106,13 @@ final class MessageReactionsTests: XCTestCase {
         } catch GatewayError.http(let status, _, _) {
             XCTAssertEqual(status, 400)
         }
+
+        ReactionStub.answer = { method, path, _ in
+            asked.append("\(method) \(path)")
+            return (200, #"{"reactions":[{"key":"👍","actorKind":"owner","actorId":"default-user","createdAt":12}]}"#)
+        }
+        let read = try await client.reactions(conversationId: "t1", messageId: "m1")
+        XCTAssertEqual(asked.last, "GET /v1/conversations/t1/messages/m1/reactions", "read again on the same path")
+        XCTAssertEqual(read, [MessageReaction(key: "👍", createdAt: 12)])
     }
 }

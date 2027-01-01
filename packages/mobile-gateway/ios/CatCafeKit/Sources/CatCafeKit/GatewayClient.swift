@@ -210,6 +210,14 @@ public final class GatewayClient: @unchecked Sendable {
         return try decode(ReactionToggle.self, data)
     }
 
+    /// A cat message's stickers as the Mac has them now (`GET` on the same path), read when answers and events crossed.
+    public func reactions(conversationId: String, messageId: String) async throws -> [MessageReaction] {
+        struct Read: Decodable { var reactions: [MessageReaction] }
+        let (data, _) = try await perform("GET", path: ["v1", "conversations", conversationId, "messages", messageId, "reactions"],
+                                          timeout: 15)
+        return try decode(Read.self, data).reactions
+    }
+
     /// The fixed record of one matter write, read by a memory receipt row's `matterWriteRef`
     /// (`GET /v1/memory/matters/:id/write-receipt` → the host's write receipt, as the web card reads it).
     public func matterWriteReceipt(matterId: String, actorKey: String, requestId: String) async throws -> MatterWriteSnapshot {

@@ -768,7 +768,10 @@ emoji list is `ios/CatCafeKit/Sources/CatCafeKit/Resources/message-reactions.jso
 - SSE `reactions` `{conversationId, messageId, reactions}`: stuck or peeled anywhere (host socket
   `message_reactions_updated`), the message's stickers as they are now. It does not move the conversation. These
   events come in the order the host made the changes; an answer or a page is what the host held when it was read, so
-  the phone takes one for a message only when no event changed that message after the request went out.
+  the phone takes one for a message only when nothing (an event, a page) came in for that message after the request
+  went out, and reads the message again when an answer crossed something.
+- `GET /v1/conversations/:id/messages/:messageId/reactions`: that message's stickers as the host has them now
+  (`{reactions}`, read by id; empty for a message that is not a cat's, `404 message_not_found` for none).
 - `GET /v1/stickers/<id>`: a catalogue sticker's picture (`GET /api/message-stickers/<id>`), cached no longer than the
   host allows (its `no-store` is passed on, as for media). An id the host does not have is `404 sticker_not_found`.
 

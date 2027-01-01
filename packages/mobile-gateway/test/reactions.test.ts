@@ -81,9 +81,31 @@ test('POST …/reactions sticks or peels through the host toggle, always saying 
       assert.equal((await call(g.port, 'POST', path(MAIN, 'msg_demo_cat'), { key: g.key, body })).status, 400, JSON.stringify(body));
     }
     assert.equal((await call(g.port, 'POST', path('thread_demo_missing', 'msg_demo_cat'), { key: g.key, body: { key: '❤️', active: true } })).status, 404);
-    assert.equal((await call(g.port, 'GET', path(MAIN, 'msg_demo_cat'), { key: g.key })).status, 405);
+    assert.equal((await call(g.port, 'DELETE', path(MAIN, 'msg_demo_cat'), { key: g.key })).status, 405);
     assert.equal((await call(g.port, 'POST', path(MAIN, 'msg_demo_cat'), { body: { key: '❤️', active: true } })).status, 401);
     assert.equal(g.upstream.todoCalls.length, calls, 'refused requests never reach the host');
+  } finally {
+    await g.close();
+  }
+});
+
+test('GET …/reactions reads the message\'s stickers from the host by id, for when the phone cannot tell which is newer', async () => {
+  const s = state();
+  const reply = msg(MAIN, 'opus55', 1_800_000_000_000, { id: 'msg_demo_stuck', reactions: [heart, facepalm] });
+  const mine = msg(MAIN, 'owner', 1_800_000_000_100, { id: 'msg_demo_mine', reactions: [heart] });
+  s.messages.set(MAIN, [...(s.messages.get(MAIN) ?? []), reply, mine]);
+  const g = await paired(s);
+  try {
+    const path = (conversation: string, message: string) => `/v1/conversations/${encodeURIComponent(conversation)}/messages/${encodeURIComponent(message)}/reactions`;
+    const read = await call(g.port, 'GET', path(MAIN, 'msg_demo_stuck'), { key: g.key });
+    assert.equal(read.status, 200);
+    assert.deepEqual(read.body.reactions.map((r: { key: string }) => r.key), ['❤️', 'emote:facepalm']);
+    assert.equal('seenAt' in read.body.reactions[1], false);
+    assert.deepEqual(g.upstream.messageReads.at(-1)?.messageIds, ['msg_demo_stuck'], 'read by id, not a page');
+    assert.deepEqual((await call(g.port, 'GET', path(MAIN, 'msg_demo_mine'), { key: g.key })).body, { reactions: [] }, 'only cat replies carry stickers');
+    assert.equal((await call(g.port, 'GET', path(MAIN, 'msg_demo_gone'), { key: g.key })).body.code, 'message_not_found');
+    assert.equal((await call(g.port, 'GET', path('thread_demo_missing', 'msg_demo_stuck'), { key: g.key })).status, 404);
+    assert.equal((await call(g.port, 'GET', path(MAIN, 'msg_demo_stuck'), {})).status, 401);
   } finally {
     await g.close();
   }

@@ -70,8 +70,8 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
   device; answers its id.
 - POST /dev/choices {"conversationId"?}: choices a cat asks (alone, a pair answered together, a whisper, a card grid,
   one bound to a runtime decision); answers their message ids. PATCH …/messages/<id>/block-state saves an answer.
-- POST …/messages/<id>/reactions {key, active} sticks or peels on a cat's message and pushes SSE `reactions`; GET
-  /v1/stickers/<id> serves a catalogue sticker (--stickers folder, else a made-up card). POST /dev/reactions
+- POST …/messages/<id>/reactions {key, active} sticks or peels on a cat's message and pushes SSE `reactions` (GET on the
+  same path reads them); GET /v1/stickers/<id> serves a catalogue sticker (--stickers folder, else a made-up card). POST /dev/reactions
   {conversationId, messageId, key, active?, cat?} does the same as the desktop (or a cat) would. POST /dev/new-message
   with "unfinished": true plants a reply still being written; POST /dev/finish-message {conversationId, messageId}
   finishes it live.
@@ -3222,6 +3222,14 @@ class Handler(BaseHTTPRequestHandler):
         STATE.log_request("GET", request_path, None)
         if not self.authorized():
             return
+        if len(parts) == 6 and parts[:2] == ["v1", "conversations"] and parts[3] == "messages" and parts[5] == "reactions":
+            # A cat message's stickers as they are now, read again when answers and events crossed.
+            with STATE.lock:
+                msg = next((m for m in STATE.messages.get(parts[2], []) if m["id"] == parts[4]), None)
+                stuck = list(msg.get("reactions", [])) if msg and msg["author"].get("kind") == "cat" else []
+            if msg is None:
+                return self.error(404, "message_not_found", "没有这条消息")
+            return self.send_json(200, {"reactions": stuck})
         if parts == ["v1", "home"]:
             body = STATE.home_body()
             delay, STATE.home_delay_ms = STATE.home_delay_ms, 0

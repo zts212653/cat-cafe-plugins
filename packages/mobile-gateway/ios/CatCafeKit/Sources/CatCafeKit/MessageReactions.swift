@@ -124,11 +124,15 @@ public enum MessageReactions {
     }
 }
 
-/// Keeps the stickers shown in the Mac's order when its answers, its events and the pages read from it arrive out of
-/// order. The events come in the order the Mac made the changes, so each one is taken. A toggle's answer or a page is
-/// what the Mac held when it was read: it is taken for a message only when nothing changed that message here after the
-/// request went out; otherwise what shows is at least as new, and the event for anything newer is on its way (a
-/// page read after the events stop brings the rest).
+/// Keeps the stickers shown in step with the Mac when its answers, its events and the pages read from it arrive out
+/// of order. Everything the phone learns about a message's stickers is recorded with a count, whether the message is
+/// on screen yet or not, and whether or not it changed anything:
+/// - an event comes in the order the Mac made the changes, so it is always taken;
+/// - what a read found (a page, or the message read again by id) is taken only when nothing was recorded for that
+///   message after the read went out; otherwise what was recorded since stands (the events for anything newer are on
+///   their way, and a page read after they stop brings the rest);
+/// - a toggle's answer is taken the same way; when something was recorded since its ask went out, the phone cannot
+///   tell which is newer and reads the message again.
 public struct ReactionLedger: Sendable, Equatable {
     /// A stick (`active`) or peel of `key` on a message, sent when the ledger stood at `sentAt`.
     public struct Ask: Sendable, Equatable {
@@ -138,26 +142,46 @@ public struct ReactionLedger: Sendable, Equatable {
         public let sentAt: Int
     }
 
-    /// Counts the changes made here; each message remembers the count at its last one.
+    /// What to do with the Mac's answer to an ask.
+    public enum Answer: Sendable, Equatable {
+        /// Show these: nothing was recorded for the message since the ask went out.
+        case show([MessageReaction])
+        /// Answers and events crossed: read the message's stickers again (`read(_:on:readAt:)`).
+        case readAgain
+    }
+
+    /// Counts what was recorded; each message remembers the count at its last record and what it said.
     private var clock = 0
-    private var lastChange: [String: Int] = [:]
+    private var lastRecord: [String: Int] = [:]
+    private var known: [String: [MessageReaction]] = [:]
     /// The asks still out, by message and key (true: a stick): one per key at a time.
     public private(set) var pending: [String: [String: Bool]] = [:]
 
     public init() {}
 
-    /// Where the ledger stands: give it to `changed(_:since:)` when what a request read comes back.
+    /// Where the ledger stands: note it when a read goes out, and give it back with what the read found.
     public var now: Int { clock }
 
-    /// Whether `messageId`'s stickers changed here after a request sent at `sentAt`.
+    /// Whether anything was recorded for `messageId` after a request sent at `sentAt`.
     public func changed(_ messageId: String, since sentAt: Int) -> Bool {
-        (lastChange[messageId] ?? 0) > sentAt
+        (lastRecord[messageId] ?? 0) > sentAt
     }
 
-    /// `messageId`'s stickers changed here (from an event, an answer or a page).
-    public mutating func note(_ messageId: String) {
-        clock += 1
-        lastChange[messageId] = clock
+    /// The stickers last recorded for `messageId`, nil when nothing was.
+    public func known(_ messageId: String) -> [MessageReaction]? { known[messageId] }
+
+    /// The Mac's event: the message's stickers as they are now, taken even when they are what shows, or the message
+    /// is not on screen yet (a page on its way is corrected by it).
+    public mutating func event(_ reactions: [MessageReaction], on messageId: String) {
+        record(reactions, on: messageId)
+    }
+
+    /// What a read sent at `readAt` found for `messageId`: the stickers to show, its own when nothing was recorded for
+    /// the message since (they are recorded, the same ones included), else the ones recorded since.
+    public mutating func read(_ reactions: [MessageReaction], on messageId: String, readAt: Int) -> [MessageReaction] {
+        if changed(messageId, since: readAt), let newer = known[messageId] { return newer }
+        record(reactions, on: messageId)
+        return reactions
     }
 
     /// A stick, or a peel when he has `key` stuck in `current`; nil while an ask for that key is out.
@@ -168,11 +192,12 @@ public struct ReactionLedger: Sendable, Equatable {
         return Ask(messageId: messageId, key: key, active: active, sentAt: clock)
     }
 
-    /// The Mac took `ask`. Whether the stickers in its answer are to be shown: not when the message changed here since
-    /// it went out, as they may be older than what shows.
-    public mutating func answered(_ ask: Ask) -> Bool {
+    /// The Mac took `ask` and answered the message's stickers.
+    public mutating func answered(_ ask: Ask, with reactions: [MessageReaction]) -> Answer {
         settle(ask)
-        return !changed(ask.messageId, since: ask.sentAt)
+        guard !changed(ask.messageId, since: ask.sentAt) else { return .readAgain }
+        record(reactions, on: ask.messageId)
+        return .show(reactions)
     }
 
     /// `ask` got no answer, or a refusal. Whether what shows (`current`) already has it done, brought by an event, so
@@ -182,23 +207,27 @@ public struct ReactionLedger: Sendable, Equatable {
         return MessageReactions.ownerHas(ask.key, in: current) == ask.active
     }
 
-    /// Messages read from the Mac going in over `held`. A message already held keeps the stickers it shows when they
-    /// may be newer than the ones read: always for a message from an event (`readAt` nil: stickers change only by
-    /// their own events), and for a page read by a request sent at `readAt` when the message changed here since.
-    /// Stickers a page changes are noted, so an older answer still on its way does not undo them.
+    /// Messages read from the Mac going in over `held`, with the stickers each is to show: for a page read by a request
+    /// sent at `readAt`, as `read(_:on:readAt:)` decides (a message not on screen yet included); for a message from an
+    /// event (`readAt` nil), the ones recorded or shown already, as stickers change only by their own events.
     public mutating func takePage(_ incoming: [Message], over held: [Message], readAt: Int?) -> [Message] {
         var shown: [String: [MessageReaction]] = [:]
         for message in held where shown[message.id] == nil { shown[message.id] = message.reactions }
         return incoming.map { message in
-            guard let kept = shown[message.id] else { return message }
-            if let readAt, !changed(message.id, since: readAt) {
-                if kept != message.reactions { note(message.id) }
-                return message
-            }
             var message = message
-            message.reactions = kept
+            if let readAt {
+                message.reactions = read(message.reactions, on: message.id, readAt: readAt)
+            } else if let kept = known[message.id] ?? shown[message.id] {
+                message.reactions = kept
+            }
             return message
         }
+    }
+
+    private mutating func record(_ reactions: [MessageReaction], on messageId: String) {
+        clock += 1
+        lastRecord[messageId] = clock
+        known[messageId] = reactions
     }
 
     private mutating func settle(_ ask: Ask) {

@@ -1009,8 +1009,10 @@ export function createRoutes(s: RouteServices) {
     }
     const reactionMatch = path.match(/^\/v1\/conversations\/([^/]+)\/messages\/([^/]+)\/reactions$/);
     if (reactionMatch) {
+      const [threadId, messageId] = [decodeURIComponent(reactionMatch[1]!), decodeURIComponent(reactionMatch[2]!)];
+      if (method === 'GET') return reactions.read(threadId, messageId, res);
       if (method !== 'POST') throw new HttpError(405, 'method_not_allowed', 'Method not allowed');
-      return reactions.toggle(decodeURIComponent(reactionMatch[1]!), decodeURIComponent(reactionMatch[2]!), req, res);
+      return reactions.toggle(threadId, messageId, req, res);
     }
     const blockState = path.match(/^\/v1\/conversations\/([^/]+)\/messages\/([^/]+)\/block-state$/);
     if (blockState) {

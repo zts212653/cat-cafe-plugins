@@ -584,6 +584,7 @@ final class ConversationStore: TodoMentionReplySender {
             liveSubagents = [:]
             apply(detail: detail, replacing: false, snapshot: snapshot, readAt: readAt)
             app?.disk.write(raw, key: "conversation-\(id)")
+            for messageId in unsettledStickers where messages.contains(where: { $0.id == messageId }) { readStickersAgain(on: messageId) }
             loadState = .loaded
         } catch {
             app?.handle(error)
@@ -611,7 +612,7 @@ final class ConversationStore: TodoMentionReplySender {
         }
         if processViewWrites == 0 { processView = detail.processView }
         let olderThanPage = messages.first.map { first in detail.messages.first.map { first.at < $0.at } ?? false } ?? false
-        let read = keepingStickers(detail.messages, readAt: readAt)
+        let read = reconciled(detail.messages, readAt: readAt)
         if replacing || messages.isEmpty {
             messages = Timeline.sorted(read)
             hasMore = detail.hasMore
@@ -648,7 +649,7 @@ final class ConversationStore: TodoMentionReplySender {
             await ready()
             // Started over in the meantime (applyLatestPage): put in now, the page would leave a hole after it.
             guard messages.first?.id == oldest.id else { return .outdated }
-            merge(keepingStickers(page.messages, readAt: readAt))
+            merge(reconciled(page.messages, readAt: readAt))
             hasMore = page.hasMore && !page.messages.isEmpty
             return messages.first?.id == oldest.id ? .nothing : .wentIn
         } catch {
@@ -1413,9 +1414,12 @@ final class ConversationStore: TodoMentionReplySender {
 
     // MARK: Stickers
 
-    /// The stickers' order against the Mac (ReactionLedger), and what he asked to stick or peel that the Mac has not
-    /// answered yet, shown faint.
+    /// What the phone learned about each message's stickers and when (ReactionLedger), and what he asked to stick or
+    /// peel that the Mac has not answered yet, shown faint.
     private(set) var reactionLedger = ReactionLedger()
+    /// Messages whose stickers are to be read again once the Mac answers: an ask that got no answer, or a read again
+    /// that failed. The next page read from the Mac reads them.
+    @ObservationIgnored private var unsettledStickers: Set<String> = []
 
     /// The strip under a cat's message: the Mac's stickers, with his unanswered asks shown faint.
     func shownReactions(_ message: Message) -> [ShownReaction] {
@@ -1423,9 +1427,10 @@ final class ConversationStore: TodoMentionReplySender {
     }
 
     /// Sticks `key` on a cat's message, or peels it when he has it stuck there, through the Mac's toggle (the desktop
-    /// picker's route, so the cat is not woken). It shows faint until the Mac answers. The answer's stickers go in only
-    /// when no event changed the message meanwhile (they may be older); when the Mac cannot be reached or refuses,
-    /// nothing changed and a notice says so, unless an event already showed it done.
+    /// picker's route, so the cat is not woken). It shows faint until the Mac answers. When an event or a page came in
+    /// while the ask was out, the answer may be older than them and the message is read again instead. When the Mac
+    /// cannot be reached or refuses, nothing changed and a notice says so (unless an event already showed it done);
+    /// a stick the Mac never answered is read again once it answers.
     func toggleReaction(_ key: String, on messageId: String) {
         guard let client, let message = messages.first(where: { $0.id == messageId }), !message.unfinished,
               let ask = reactionLedger.ask(key, on: messageId, current: message.reactions)
@@ -1433,36 +1438,60 @@ final class ConversationStore: TodoMentionReplySender {
         Task {
             do {
                 let result = try await client.setReaction(conversationId: id, messageId: messageId, key: key, active: ask.active)
-                if reactionLedger.answered(ask) { setReactions(result.reactions, on: messageId) }
+                switch reactionLedger.answered(ask, with: result.reactions) {
+                case .show(let reactions): show(reactions, on: messageId)
+                case .readAgain: readStickersAgain(on: messageId)
+                }
             } catch {
                 app?.handle(error)
+                let refused = if case GatewayError.http(let status, _, _) = error, (400..<500).contains(status) { true } else { false }
+                if !refused { unsettledStickers.insert(messageId) }
                 let shown = messages.first { $0.id == messageId }?.reactions ?? []
                 guard !reactionLedger.failed(ask, current: shown) else { return }
-                let refused = if case GatewayError.http(let status, _, _) = error, (400..<500).contains(status) { true } else { false }
                 let what = ask.active ? "Not stuck" : "Not peeled"
                 toast = refused ? "\(what): the Mac refused it" : "\(what): the Mac did not answer"
             }
         }
     }
 
-    /// Stuck or peeled anywhere (the desktop, this phone): the message's stickers as they are now, in the Mac's order.
+    /// Stuck or peeled anywhere (the desktop, this phone): the message's stickers as they are now, in the Mac's order,
+    /// kept even for a message not on screen yet.
     func apply(reactions event: ReactionsEvent) {
-        setReactions(event.reactions, on: event.messageId)
+        reactionLedger.event(event.reactions, on: event.messageId)
+        show(event.reactions, on: event.messageId)
     }
 
-    private func setReactions(_ reactions: [MessageReaction], on messageId: String) {
+    /// Reads a message's stickers from the Mac again, taken as a page's are.
+    private func readStickersAgain(on messageId: String) {
+        guard let client else { return }
+        unsettledStickers.remove(messageId)
+        let readAt = reactionLedger.now
+        Task {
+            do {
+                let read = try await client.reactions(conversationId: id, messageId: messageId)
+                show(reactionLedger.read(read, on: messageId, readAt: readAt), on: messageId)
+            } catch {
+                unsettledStickers.insert(messageId)
+            }
+        }
+    }
+
+    private func show(_ reactions: [MessageReaction], on messageId: String) {
         guard let index = messages.firstIndex(where: { $0.id == messageId }), messages[index].reactions != reactions else { return }
         let appeared = messages[index].reactions.isEmpty != reactions.isEmpty
         messages[index].reactions = reactions
-        reactionLedger.note(messageId)
         // A strip that appears or goes makes the message taller or shorter: the end of the conversation moves.
         if appeared { version += 1 }
     }
 
-    /// Messages read from the Mac, with the stickers already shown kept where they may be newer (ReactionLedger):
-    /// `readAt` is where the ledger stood when the page was asked for, nil for messages from an event.
-    private func keepingStickers(_ incoming: [Message], readAt: Int?) -> [Message] {
-        reactionLedger.takePage(incoming, over: messages, readAt: readAt)
+    /// Messages read from the Mac going in: a message already held is merged as Timeline does (a finished reply is not
+    /// turned back into the words so far), and its stickers are decided by the ledger. `readAt` is where the ledger
+    /// stood when the page was asked for, nil for a message from an event.
+    private func reconciled(_ incoming: [Message], readAt: Int?) -> [Message] {
+        var held: [String: Message] = [:]
+        for message in messages where held[message.id] == nil { held[message.id] = message }
+        let merged = incoming.map { page in held[page.id].map { Timeline.mergeMessage($0, incoming: page) } ?? page }
+        return reactionLedger.takePage(merged, over: messages, readAt: readAt)
     }
 
     func apply(message event: MessageEvent) {
@@ -1484,7 +1513,7 @@ final class ConversationStore: TodoMentionReplySender {
                 )
             }
         }
-        merge(keepingStickers([event.message], readAt: nil))
+        merge(reconciled([event.message], readAt: nil))
         reconcilePending()
         if event.message.author.kind == .user || event.message.author.kind == .cat {
             refreshDefaultRecipients()

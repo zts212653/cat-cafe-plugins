@@ -60,7 +60,6 @@ final class PhoneReactionsUITests: XCTestCase {
         more.tap()
         let facepalm = app.buttons["reactionEmote-facepalm"]
         wait(facepalm)
-        wait(app.buttons["reactionCat-😺"])
         XCTAssertFalse(app.buttons["reactionEmote-iced-coffee"].exists, "the hidden one is not offered")
         XCTAssertEqual(more.label, "Fewer stickers")
         Thread.sleep(forTimeInterval: 2) // the pictures arrive from the gateway: the shot shows them, not blanks
@@ -69,6 +68,16 @@ final class PhoneReactionsUITests: XCTestCase {
         waitGone(element("reactionPicker"), "picking one puts the picker away")
         let emote = element("reaction-\(id)-emote:facepalm")
         wait(emote)
+
+        // The cat faces come after the household's cats, as on the desktop: further down the panel.
+        app.buttons["stickMessage-\(id)"].tap()
+        wait(more)
+        more.tap()
+        let face = app.buttons["reactionCat-😺"]
+        for _ in 0..<8 where !face.isHittable { element("reactionMorePanel").swipeUp() }
+        face.tap()
+        waitGone(element("reactionPicker"), "picking one puts the picker away")
+        wait(element("reaction-\(id)-😺"))
 
         desktop(id, "❤️")
         desktop(id, "sticker:opus55-action")

@@ -1,6 +1,8 @@
 import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from 'node:http';
+import { classifyMessage } from '../model/messages.js';
 import { reactionsOf } from '../model/reactions.js';
 import { UpstreamTooLarge, type RawResponse } from '../upstream/http.js';
+import { readMessagesById } from '../upstream/reads.js';
 import { HttpError, readJson, safeId, sendJson, sendUpstreamRaw, str, upstreamFailure } from './io.js';
 import type { RouteServices } from './routes.js';
 
@@ -21,8 +23,10 @@ const imageType = (headers: IncomingHttpHeaders): boolean =>
  * - `POST /v1/conversations/:id/messages/:messageId/reactions` `{key, active}`: the host's
  *   `POST /api/messages/:messageId/reactions/toggle`. `active` is always sent, so a request sent again after a lost
  *   answer sticks (or peels) once instead of undoing itself. Answers `{active, reactions}`.
+ * - `GET` on the same path: the message's stickers as the host has them now, read by id. The phone asks when answers
+ *   and events crossed and it cannot tell which is newer.
  * - `GET /v1/stickers/<id>`: a catalogue sticker's picture (`GET /api/message-stickers/<id>`), for one stuck from the
- *   desktop. Kept by the phone for a day.
+ *   desktop, cached no longer than the host allows.
  */
 export function createReactionRoutes(s: RouteServices, requireConversation: (threadId: string) => Promise<unknown>) {
   async function toggle(threadId: string, rawMessageId: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -51,6 +55,19 @@ export function createReactionRoutes(s: RouteServices, requireConversation: (thr
     sendJson(res, 200, { active: answer.active === true, reactions: reactionsOf(answer.reactions) });
   }
 
+  async function read(threadId: string, rawMessageId: string, res: ServerResponse): Promise<void> {
+    const messageId = safeId(rawMessageId, 'message id', 200);
+    await requireConversation(threadId);
+    let found;
+    try {
+      found = (await readMessagesById(s.upstream, threadId, [messageId])).find((m) => m.id === messageId);
+    } catch (error) {
+      throw upstreamFailure(error);
+    }
+    if (!found) throw new HttpError(404, 'message_not_found', 'No such message in this conversation');
+    sendJson(res, 200, { reactions: classifyMessage(found) === 'cat' ? reactionsOf(found.reactions) : [] });
+  }
+
   async function sticker(id: string, res: ServerResponse): Promise<void> {
     if (!STICKER_ID.test(id)) throw new HttpError(404, 'sticker_not_found', 'No such sticker');
     let got: RawResponse;
@@ -72,5 +89,5 @@ export function createReactionRoutes(s: RouteServices, requireConversation: (thr
     res.end(got.body);
   }
 
-  return { toggle, sticker };
+  return { toggle, read, sticker };
 }
