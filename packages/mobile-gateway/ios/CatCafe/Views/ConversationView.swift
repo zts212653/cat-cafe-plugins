@@ -202,6 +202,8 @@ struct ConversationScreen: View {
             if !embeddedInWorkSheet { ConversationInboxBanner(conversationId: store.id) }
         }
         .toast($store.toast)
+        // A cat reply's sticker button and strip stick and peel through the conversation's store.
+        .environment(store)
         // Links in Markdown: in-app ones push a conversation or group, the rest open Safari.
         .environment(\.openURL, OpenURLAction { url in
             if let link = InAppLink(url) {

@@ -200,6 +200,16 @@ public final class GatewayClient: @unchecked Sendable {
                               body: body, timeout: 15)
     }
 
+    /// `POST /v1/conversations/:id/messages/:messageId/reactions`: sticks (`active`) or peels `key` on a cat's message
+    /// through the host's toggle, the desktop picker's route. `active` is always said, so sending it again after a lost
+    /// answer does the same thing once. The host refuses with 4xx a key it does not have or a message not a cat's.
+    public func setReaction(conversationId: String, messageId: String, key: String, active: Bool) async throws -> ReactionToggle {
+        let body = try JSONSerialization.data(withJSONObject: ["key": key, "active": active] as [String: Any])
+        let (data, _) = try await perform("POST", path: ["v1", "conversations", conversationId, "messages", messageId, "reactions"],
+                                          body: body, timeout: 15)
+        return try decode(ReactionToggle.self, data)
+    }
+
     /// The fixed record of one matter write, read by a memory receipt row's `matterWriteRef`
     /// (`GET /v1/memory/matters/:id/write-receipt` → the host's write receipt, as the web card reads it).
     public func matterWriteReceipt(matterId: String, actorKey: String, requestId: String) async throws -> MatterWriteSnapshot {

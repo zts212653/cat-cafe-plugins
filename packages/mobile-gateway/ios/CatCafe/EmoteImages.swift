@@ -19,10 +19,14 @@ final class EmoteImages {
             let client = client
             bytes.connect(client.map { client in { src in try await client.media(src) } })
             asked = []
+            askedStickers = []
         }
     }
     /// Read by the views that draw emotes: a picture arriving draws them again.
     private(set) var pictures: [String: EmotePicture] = [:]
+    /// Catalogue stickers stuck on a cat's message from the desktop (`GET /v1/stickers/<id>`), by id.
+    private(set) var stickers: [String: UIImage] = [:]
+    @ObservationIgnored private var askedStickers: Set<String> = []
     /// Each picture as drawn beside letters of one size (`drawn`), by `<id>|<points>`.
     @ObservationIgnored private var drawnCache: [String: UIImage] = [:]
     @ObservationIgnored private var asked: Set<String> = []
@@ -72,11 +76,33 @@ final class EmoteImages {
         }
     }
 
+    /// A catalogue sticker's picture, asked for when it is not here yet; nil until it is (the strip shows a soft square).
+    func sticker(_ id: String) -> UIImage? {
+        if let hit = stickers[id] { return hit }
+        guard client != nil, askedStickers.insert(id).inserted else { return nil }
+        let generation = bytes.generation
+        Task {
+            do {
+                guard let data = try await bytes.data("/v1/stickers/\(id)"), generation == bytes.generation,
+                      let image = UIImage(data: data)
+                else { return }
+                stickers[id] = image
+            } catch GatewayError.http(404, _, _) {
+                // The Mac has no such sticker: the soft square stays.
+            } catch {
+                if generation == bytes.generation { askedStickers.remove(id) }
+            }
+        }
+        return nil
+    }
+
     /// Unpaired: the pictures go with the pairing, as the others do.
     func clear() {
         pictures = [:]
+        stickers = [:]
         drawnCache = [:]
         asked = []
+        askedStickers = []
         bytes.clear()
     }
 }

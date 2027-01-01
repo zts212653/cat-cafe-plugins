@@ -1407,6 +1407,54 @@ final class ConversationStore: TodoMentionReplySender {
         if let index = messages.firstIndex(where: { $0.id == event.messageId }) { messages[index].subagents = event.subagents }
     }
 
+    // MARK: Stickers
+
+    /// What he asked to stick (true) or peel (false) on a cat's message and the Mac has not answered yet, by message
+    /// and key. One ask per key at a time.
+    private(set) var pendingReactions: [String: [String: Bool]] = [:]
+
+    /// The strip under a cat's message: the Mac's stickers, with his unanswered asks shown faint.
+    func shownReactions(_ message: Message) -> [ShownReaction] {
+        MessageReactions.shown(message.reactions, pending: pendingReactions[message.id] ?? [:])
+    }
+
+    /// Sticks `key` on a cat's message, or peels it when he has it stuck there, through the Mac's toggle (the desktop
+    /// picker's route, so the cat is not woken). It shows faint until the Mac answers with the message's stickers; when
+    /// the Mac cannot be reached or refuses, nothing changed and a notice says so.
+    func toggleReaction(_ key: String, on messageId: String) {
+        guard let client, pendingReactions[messageId]?[key] == nil,
+              let message = messages.first(where: { $0.id == messageId })
+        else { return }
+        let active = !MessageReactions.ownerHas(key, in: message.reactions)
+        pendingReactions[messageId, default: [:]][key] = active
+        Task {
+            do {
+                let result = try await client.setReaction(conversationId: id, messageId: messageId, key: key, active: active)
+                setReactions(result.reactions, on: messageId)
+            } catch {
+                app?.handle(error)
+                let refused = if case GatewayError.http(let status, _, _) = error, (400..<500).contains(status) { true } else { false }
+                let what = active ? "Not stuck" : "Not peeled"
+                toast = refused ? "\(what): the Mac refused it" : "\(what): the Mac did not answer"
+            }
+            pendingReactions[messageId]?[key] = nil
+            if pendingReactions[messageId]?.isEmpty == true { pendingReactions[messageId] = nil }
+        }
+    }
+
+    /// Stuck or peeled anywhere (the desktop, this phone): the message's stickers as they are now.
+    func apply(reactions event: ReactionsEvent) {
+        setReactions(event.reactions, on: event.messageId)
+    }
+
+    private func setReactions(_ reactions: [MessageReaction], on messageId: String) {
+        guard let index = messages.firstIndex(where: { $0.id == messageId }), messages[index].reactions != reactions else { return }
+        let appeared = messages[index].reactions.isEmpty != reactions.isEmpty
+        messages[index].reactions = reactions
+        // A strip that appears or goes makes the message taller or shorter: the end of the conversation moves.
+        if appeared { version += 1 }
+    }
+
     func apply(message event: MessageEvent) {
         liveSubagents[event.message.id] = nil
         let hadCatReplies = messages.contains { $0.author.kind == .cat }

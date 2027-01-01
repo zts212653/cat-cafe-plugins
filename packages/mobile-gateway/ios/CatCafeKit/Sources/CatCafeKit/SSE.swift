@@ -163,6 +163,7 @@ public enum GatewayEvent: Hashable, Sendable {
     case delta(DeltaEvent)
     case subagents(SubagentsEvent)
     case message(MessageEvent)
+    case reactions(ReactionsEvent)
     case home(HomeResponse)
     case attention(AttentionChangedEvent)
     case threadAttentionChanged
@@ -177,6 +178,7 @@ public enum GatewayEvent: Hashable, Sendable {
         case "delta": self = .delta(try decoder.decode(DeltaEvent.self, from: data))
         case "subagents": self = .subagents(try decoder.decode(SubagentsEvent.self, from: data))
         case "message": self = .message(try decoder.decode(MessageEvent.self, from: data))
+        case "reactions": self = .reactions(try decoder.decode(ReactionsEvent.self, from: data))
         case "home": self = .home(try decoder.decode(HomeResponse.self, from: data))
         case "attention": self = .attention(try decoder.decode(AttentionChangedEvent.self, from: data))
         case "thread_attention_changed": self = .threadAttentionChanged

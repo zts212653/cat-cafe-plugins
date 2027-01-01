@@ -70,6 +70,9 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
   device; answers its id.
 - POST /dev/choices {"conversationId"?}: choices a cat asks (alone, a pair answered together, a whisper, a card grid,
   one bound to a runtime decision); answers their message ids. PATCH …/messages/<id>/block-state saves an answer.
+- POST …/messages/<id>/reactions {key, active} sticks or peels on a cat's message and pushes SSE `reactions`; GET
+  /v1/stickers/<id> serves a catalogue sticker (--stickers folder, else a made-up card). POST /dev/reactions
+  {conversationId, messageId, key, active?, cat?} does the same as the desktop (or a cat) would.
 - POST /dev/widgets {"conversationId"?, "set"?}: HTML widgets a cat made (a short one with a button, a tall one past
   720 px; with "set": "height", one whose height follows the box's and one whose button hides most of it, seeded once
   per conversation); answers their message ids. GET …/messages/<id>/widgets/<blockId> reads a widget's page as the host's block route does.
@@ -214,6 +217,26 @@ def shift_times(node, delta):
 
 def now_ms():
     return int(time.time() * 1000)
+
+
+def reaction_emojis():
+    """The emojis a cat's message can be stuck with (the App's list, synced from the host's message-reactions.ts)."""
+    table = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "CatCafeKit", "Sources", "CatCafeKit",
+                         "Resources", "message-reactions.json")
+    with open(table, encoding="utf-8") as f:
+        lists = json.load(f)
+    return set(lists["quick"]) | set(lists["cats"])
+
+
+def reaction_key_ok(key):
+    """A key the host takes: one of its emojis, a known emote, or a catalogue sticker's id."""
+    if not isinstance(key, str):
+        return False
+    if key.startswith("emote:"):
+        return key[len("emote:"):] in emote_ids()
+    if key.startswith("sticker:"):
+        return re.fullmatch(r"[a-z0-9][a-z0-9-]{0,79}", key[len("sticker:"):]) is not None
+    return key in reaction_emojis()
 
 
 def emote_ids():
@@ -1706,6 +1729,28 @@ figcaption{{font-size:13px;color:#5F5D57;margin-top:6px}}img{{display:block;widt
             self.add_message(msg)
         self.height_widgets[cid] = {"screen": screen["id"], "shrink": shrink["id"]}
         return self.height_widgets[cid]
+
+    def set_reaction(self, cid, mid, key, active, actor="owner"):
+        """POST …/reactions (and /dev/reactions): sticks or peels key on a cat's message as the host's toggle does,
+        and tells every phone the message's stickers as they are now (SSE `reactions`)."""
+        if not reaction_key_ok(key):
+            return 400, {"code": "bad_request", "message": "Unsupported sticker or emoji"}
+        with self.lock:
+            msg = next((m for m in self.messages.get(cid, []) if m["id"] == mid), None)
+            if msg is None:
+                return 404, {"code": "not_found", "message": "Message not found"}
+            if msg["author"].get("kind") != "cat":
+                return 400, {"code": "bad_request", "message": "Stickers can only be placed on a cat message"}
+            stuck = [r for r in msg.get("reactions", []) if not (r["key"] == key and r["actorKind"] == actor)]
+            if active:
+                stuck.append({"key": key, "actorKind": actor, "actorId": "default-user" if actor == "owner" else "opus55", "createdAt": now_ms()})
+            if stuck:
+                msg["reactions"] = stuck
+            else:
+                msg.pop("reactions", None)
+            reactions = list(stuck)
+        self.emit("reactions", {"conversationId": cid, "messageId": mid, "reactions": reactions})
+        return 200, {"active": bool(active), "reactions": reactions}
 
     def save_choice(self, cid, mid, body):
         """PATCH …/block-state: the host's answered state on the choice, as the web's patchBlockState leaves it."""
@@ -3430,6 +3475,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.avatar(parts[2])
         if len(parts) == 3 and parts[:2] == ["v1", "emotes"]:
             return self.emote(parts[2])
+        if len(parts) == 3 and parts[:2] == ["v1", "stickers"]:
+            return self.sticker(parts[2])
         if len(parts) == 3 and parts[:2] == ["v1", "faces"]:
             face = outside.found(parts[2])
             if not face:
@@ -3673,6 +3720,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, STATE.seed_original_approvals(
                 body.get("version", 2), body.get("failFirstRejection", False)
             ))
+        if parts == ["dev", "reactions"]:
+            # Stuck or peeled on the desktop: {"conversationId", "messageId", "key", "active"?, "cat"?: bool}.
+            status, answer = STATE.set_reaction(body.get("conversationId", "thread_demo_reading"), body.get("messageId", ""),
+                                                body.get("key"), body.get("active", True), "cat" if body.get("cat") else "owner")
+            return self.send_json(status, answer) if status == 200 else self.error(status, answer["code"], answer["message"])
         if parts == ["dev", "inbox-arrival"]:
             now = now_ms()
             with STATE.lock:
@@ -3751,6 +3803,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {"hold": STATE.prepare_gate is not None})
         if not self.authorized():
             return
+        if len(parts) == 6 and parts[:2] == ["v1", "conversations"] and parts[3] == "messages" and parts[5] == "reactions":
+            if not isinstance(body.get("active"), bool):
+                return self.error(400, "bad_request", "active must be true (stick) or false (peel)")
+            status, answer = STATE.set_reaction(parts[2], parts[4], body.get("key"), body["active"])
+            return self.send_json(status, answer) if status == 200 else self.error(status, answer["code"], answer["message"])
         if parts[:2] == ["v1", "accounts"]:
             return self.accounts("POST", parts[2:], {}, body)
         if parts == ["v1", "speech", "input", "start"]:
@@ -4643,6 +4700,25 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def sticker(self, sticker_id):
+        # Like the gateway: a catalogue sticker's picture. The household's art is not in this repo: --stickers <folder
+        # of <id>.png> serves it, else a made-up tall card stands in.
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,79}", sticker_id):
+            return self.error(404, "sticker_not_found", "没有这张贴纸")
+        path = os.path.join(ARGS.stickers, f"{sticker_id}.png") if ARGS.stickers else None
+        if path and os.path.exists(path):
+            with open(path, "rb") as f:
+                data = f.read()
+        else:
+            shade = int(hashlib.sha256(sticker_id.encode()).hexdigest()[:2], 16)
+            data = demo_png(96, 112, (240, shade, 120), (120, 200, shade))
+        self.send_response(200)
+        self.send_header("Content-Type", "image/png")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "private, max-age=86400")
+        self.end_headers()
+        self.wfile.write(data)
+
     def avatar(self, cat_id):
         with STATE.lock:
             found = ("image/png", STATE.dev_avatars[cat_id]) if cat_id in STATE.dev_avatars else None
@@ -5091,6 +5167,7 @@ def main():
     parser.add_argument("--host-name", default="localhost", help="h= in the link, normally <mac>.local")
     parser.add_argument("--avatars", default=None, help="folder with <catId>.jpg/.png served at /v1/avatars/")
     parser.add_argument("--emotes", default=None, help="folder with <emote id>.webp served at /v1/emotes/ (else made-up squares)")
+    parser.add_argument("--stickers", default=None, help="folder with <sticker id>.png served at /v1/stickers/ (else made-up cards)")
     parser.add_argument("--background", default=None, help="a picture served for every background (/v1/background)")
     parser.add_argument("--page-size", type=int, default=10, help="page size of the full list (the gateway uses 50)")
     parser.add_argument("--cert-dir", default=os.path.join(tempfile.gettempdir(), "catcafe-devmock-cert"),

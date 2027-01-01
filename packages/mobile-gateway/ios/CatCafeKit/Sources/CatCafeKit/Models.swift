@@ -1041,13 +1041,15 @@ public struct Message: Codable, Hashable, Sendable, Identifiable {
     public var whisperCats: [CatRef]?
     /// The whisper was made public afterwards: its label says so instead of whom it went to.
     public var whisperRevealed: Bool
+    /// Cat replies only: the stickers and emojis stuck on it, in the host's order; empty on older gateways.
+    public var reactions: [MessageReaction]
 
     public init(id: String, clientId: String? = nil, conversationId: String, author: Author, text: String,
                 at: EpochMs, quote: Quote? = nil, notes: [MessageNote] = [], notesOnly: Bool = false,
                 blocks: [MessageBlock] = [], earlier: [EarlierPart] = [],
                 bubbles: [String] = [], process: ProcessSummary? = nil, subagents: ReplySubagents? = nil,
                 replyTurn: ReplyTurn? = nil, whisperTo: [String]? = nil, whisperCats: [CatRef]? = nil,
-                whisperRevealed: Bool = false, thinking: String? = nil) {
+                whisperRevealed: Bool = false, thinking: String? = nil, reactions: [MessageReaction] = []) {
         self.id = id
         self.clientId = clientId
         self.conversationId = conversationId
@@ -1067,11 +1069,12 @@ public struct Message: Codable, Hashable, Sendable, Identifiable {
         self.whisperCats = whisperCats
         self.whisperRevealed = whisperRevealed
         self.thinking = thinking
+        self.reactions = reactions
     }
 
     enum CodingKeys: String, CodingKey {
         case id, clientId, conversationId, author, text, at, quote, notes, notesOnly, blocks, earlier, bubbles, process, subagents, bodyPositions, replyTurn, whisperTo
-        case whisperCats, whisperRevealed, thinking
+        case whisperCats, whisperRevealed, thinking, reactions
     }
 
     public init(from decoder: Decoder) throws {
@@ -1099,6 +1102,7 @@ public struct Message: Codable, Hashable, Sendable, Identifiable {
         let named: [CatRef]? = whisperTo == nil ? nil : ((try? c.decodeIfPresent([CatRef].self, forKey: .whisperCats)) ?? nil)
         whisperCats = named?.isEmpty == false ? named : nil
         whisperRevealed = whisperTo != nil && ((try? c.decodeIfPresent(Bool.self, forKey: .whisperRevealed)) ?? nil) == true
+        reactions = (try? c.decodeIfPresent([MessageReaction].self, forKey: .reactions)) ?? []
     }
 }
 

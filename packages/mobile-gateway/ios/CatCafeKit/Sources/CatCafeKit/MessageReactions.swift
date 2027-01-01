@@ -1,0 +1,125 @@
+import Foundation
+
+/// One sticker or emoji stuck on a cat's message (gateway `reactions`, F124), as the desktop's strip under a reply.
+/// `key` is one of the host's emojis (`❤️`), `emote:<id>` (a household cat emote) or `sticker:<id>` (a catalogue
+/// sticker, picture at `/v1/stickers/<id>`).
+public struct MessageReaction: Codable, Hashable, Sendable {
+    public var key: String
+    /// `owner` (he stuck it, and can peel it) or `cat`.
+    public var actorKind: String
+    public var actorId: String
+    public var createdAt: EpochMs
+
+    public init(key: String, actorKind: String = "owner", actorId: String = "default-user", createdAt: EpochMs = 0) {
+        self.key = key
+        self.actorKind = actorKind
+        self.actorId = actorId
+        self.createdAt = createdAt
+    }
+
+    public var isOwner: Bool { actorKind == "owner" }
+}
+
+/// SSE `reactions`: a message's stickers as they are now, stuck or peeled anywhere (the desktop, this phone).
+public struct ReactionsEvent: Codable, Hashable, Sendable {
+    public var conversationId: String
+    public var messageId: String
+    public var reactions: [MessageReaction]
+
+    public init(conversationId: String, messageId: String, reactions: [MessageReaction]) {
+        self.conversationId = conversationId
+        self.messageId = messageId
+        self.reactions = reactions
+    }
+}
+
+/// The answer of `POST …/reactions`: whether the key is stuck now, and the message's stickers.
+public struct ReactionToggle: Codable, Hashable, Sendable {
+    public var active: Bool
+    public var reactions: [MessageReaction]
+}
+
+/// What a key draws as.
+public enum ReactionKind: Hashable, Sendable {
+    case emoji(String)
+    case emote(HomeEmote)
+    /// A catalogue sticker's id: its picture is `/v1/stickers/<id>`.
+    case sticker(String)
+    /// `emote:` with an id the phone's table does not have: shown as the host wrote it.
+    case unknown(String)
+
+    public init(key: String) {
+        if key.hasPrefix(Self.emotePrefix) {
+            let id = String(key.dropFirst(Self.emotePrefix.count))
+            self = HomeEmotes.all.first { $0.id == id }.map(ReactionKind.emote) ?? .unknown(key)
+        } else if key.hasPrefix(Self.stickerPrefix) {
+            let id = String(key.dropFirst(Self.stickerPrefix.count))
+            self = id.range(of: #"^[a-z0-9][a-z0-9-]{0,79}$"#, options: .regularExpression) != nil ? .sticker(id) : .unknown(key)
+        } else {
+            self = .emoji(key)
+        }
+    }
+
+    public static let emotePrefix = "emote:"
+    public static let stickerPrefix = "sticker:"
+
+    public static func key(for emote: HomeEmote) -> String { emotePrefix + emote.id }
+
+    /// What a reader hears for it: the emote's English name, "Sticker" for a catalogue one (its label stays on the
+    /// Mac), the emoji itself.
+    public var label: String {
+        switch self {
+        case .emoji(let emoji): emoji
+        case .emote(let emote): emote.enName
+        case .sticker: "Sticker"
+        case .unknown(let key): key
+        }
+    }
+}
+
+/// The emojis a message can be stuck with, as the desktop's picker offers them (synced from the host's
+/// `message-reactions.ts` by `scripts/sync-message-reactions.mjs`; never written by hand).
+public enum MessageReactionCatalog {
+    private struct Table: Decodable {
+        let quick: [String]
+        let cats: [String]
+    }
+
+    private static let table: Table = {
+        guard let url = Bundle.module.url(forResource: "message-reactions", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let table = try? JSONDecoder().decode(Table.self, from: data)
+        else { return Table(quick: [], cats: []) }
+        return table
+    }()
+
+    /// The row shown first: ❤️ 👍 😹 👀 🎉 🐾.
+    public static var quick: [String] { table.quick }
+    /// Under "+", after the household cats: the cat faces.
+    public static var cats: [String] { table.cats }
+}
+
+/// A sticker as the strip shows it: stuck, or on its way to being stuck or peeled (`pending`).
+public struct ShownReaction: Hashable, Sendable {
+    public var key: String
+    public var isOwner: Bool
+    public var pending: Bool
+}
+
+public enum MessageReactions {
+    /// Whether he has `key` stuck on the message.
+    public static func ownerHas(_ key: String, in reactions: [MessageReaction]) -> Bool {
+        reactions.contains { $0.isOwner && $0.key == key }
+    }
+
+    /// The strip: the host's stickers in its order, with what he asked for and the Mac has not answered yet
+    /// (`pending`, key → stick or peel) shown faint: a sticker on its way on after the others, one on its way off
+    /// where it was. Nothing looks stuck that the Mac has not taken.
+    public static func shown(_ reactions: [MessageReaction], pending: [String: Bool] = [:]) -> [ShownReaction] {
+        var out = reactions.map { ShownReaction(key: $0.key, isOwner: $0.isOwner, pending: $0.isOwner && pending[$0.key] == false) }
+        for (key, active) in pending.sorted(by: { $0.key < $1.key }) where active && !ownerHas(key, in: reactions) {
+            out.append(ShownReaction(key: key, isOwner: true, pending: true))
+        }
+        return out
+    }
+}
