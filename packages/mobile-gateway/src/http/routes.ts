@@ -24,6 +24,7 @@ import { readThreadInto, takeThreadAnswer } from '../state/thread-reads.js';
 import { createAccountsRoutes } from './accounts-routes.js';
 import { createBackgroundRoutes } from './background-routes.js';
 import { createEmoteRoutes } from './emote-routes.js';
+import { createReactionRoutes } from './reaction-routes.js';
 import { createAvatarRoute, type AvatarResizer } from './avatars.js';
 import { createFaceRoute } from './faces.js';
 import { createHomeHappeningRoutes } from './home-happening-routes.js';
@@ -730,6 +731,7 @@ export function createRoutes(s: RouteServices) {
   const face = createFaceRoute(s);
   const background = createBackgroundRoutes(s);
   const emotes = createEmoteRoutes(s);
+  const reactions = createReactionRoutes(s, requireConversation);
   const home = createHomeRoutes(s, { requireNotRevoked, requireConversation });
   const homeHappening = createHomeHappeningRoutes(s, { requireNotRevoked, requireConversation });
   const homeSettings = createHomeSettingsRoutes(s, { requireNotRevoked, requireConversation });
@@ -850,6 +852,11 @@ export function createRoutes(s: RouteServices) {
     if (emote) {
       if (method !== 'GET') throw new HttpError(405, 'method_not_allowed', 'Method not allowed');
       return emotes.image(decodeSegment(emote[1]!), res);
+    }
+    const sticker = path.match(/^\/v1\/stickers\/([^/]+)$/);
+    if (sticker) {
+      if (method !== 'GET') throw new HttpError(405, 'method_not_allowed', 'Method not allowed');
+      return reactions.sticker(decodeSegment(sticker[1]!), res);
     }
     if (path === '/v1/ui/shell-copy') {
       if (method !== 'GET') throw new HttpError(405, 'method_not_allowed', 'Method not allowed');
@@ -999,6 +1006,11 @@ export function createRoutes(s: RouteServices) {
     if (widgetMatch) {
       if (method !== 'GET') throw new HttpError(405, 'method_not_allowed', 'Method not allowed');
       return widget.read(decodeSegment(widgetMatch[1]!), decodeSegment(widgetMatch[2]!), decodeSegment(widgetMatch[3]!), res);
+    }
+    const reactionMatch = path.match(/^\/v1\/conversations\/([^/]+)\/messages\/([^/]+)\/reactions$/);
+    if (reactionMatch) {
+      if (method !== 'POST') throw new HttpError(405, 'method_not_allowed', 'Method not allowed');
+      return reactions.toggle(decodeURIComponent(reactionMatch[1]!), decodeURIComponent(reactionMatch[2]!), req, res);
     }
     const blockState = path.match(/^\/v1\/conversations\/([^/]+)\/messages\/([^/]+)\/block-state$/);
     if (blockState) {

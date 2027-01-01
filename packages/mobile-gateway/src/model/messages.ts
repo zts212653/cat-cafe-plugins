@@ -20,6 +20,7 @@ import { replyTurnOf } from './reply-turn.js';
 import { subagentsOf } from './subagents.js';
 import { thinkingOf } from './thinking.js';
 import { notesOf } from './work-notes.js';
+import { reactionsOf } from './reactions.js';
 import type { Message, MessageAuthor } from './protocol.js';
 
 export interface UpstreamFrom {
@@ -70,6 +71,8 @@ export interface UpstreamMessage {
   /** The helpers this reply sent off, as the host counts them (`include=subexecutions`). */
   readonly subexecutions?: unknown;
   readonly replyPreview?: { readonly content?: string; readonly deleted?: boolean; readonly kind?: string };
+  /** Stickers and emojis stuck on it (host `item.reactions`, cat replies only). */
+  readonly reactions?: unknown;
 }
 
 /**
@@ -271,6 +274,7 @@ export function mapMessage(
   const earlier = split ? split.earlier.map((e) => ({ text: e.text })) : [];
   const replyTurn = cls === 'cat' ? replyTurnOf(m, text) : undefined;
   const whisperTo = m.visibility === 'whisper' && Array.isArray(m.whisperTo) ? m.whisperTo.filter((id) => typeof id === 'string' && id) : [];
+  const reactions = cls === 'cat' ? reactionsOf(m.reactions) : [];
   const whisperCats = whisperTo.map((id) => {
     const { name, model } = cats(id);
     return { id, name, ...(model ? { model } : {}) };
@@ -296,6 +300,7 @@ export function mapMessage(
     ...(replyTurn ? { replyTurn } : {}),
     ...(whisperTo.length ? { whisperTo, whisperCats } : {}),
     ...(whisperTo.length && typeof m.revealedAt === 'number' && m.revealedAt > 0 ? { whisperRevealed: true as const } : {}),
+    ...(reactions.length ? { reactions } : {}),
   };
 }
 

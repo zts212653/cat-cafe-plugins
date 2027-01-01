@@ -548,6 +548,20 @@ export interface Message {
   readonly whisperCats?: readonly WhisperCat[];
   /** The whisper was made public afterwards: the label says so instead of whom it went to. */
   readonly whisperRevealed?: true;
+  /** Cat replies: the stickers and emojis stuck on it, in the host's order (see reactions.ts); left out when none. */
+  readonly reactions?: readonly MessageReaction[];
+}
+
+/**
+ * One sticker or emoji stuck on a cat's message (F124). `key` is one of the host's emojis (`❤️`), `emote:<id>` (a
+ * household cat emote) or `sticker:<id>` (a catalogue sticker, picture at `/v1/stickers/<id>`). The owner sticks and
+ * peels his own; `actorKind: 'cat'` is one a cat stuck.
+ */
+export interface MessageReaction {
+  readonly key: string;
+  readonly actorKind: 'owner' | 'cat';
+  readonly actorId: string;
+  readonly createdAt: number;
 }
 
 export interface WhisperCat {

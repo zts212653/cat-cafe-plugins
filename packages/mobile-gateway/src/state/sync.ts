@@ -27,6 +27,7 @@ import { OutsideSync } from './outside-sync.js';
 import type { LabelKeeper } from './label-keeper.js';
 import { Coalescer, guard, KeyedDebounce, restAfter, SingleFlight, type Logger } from './schedule.js';
 import { readThreadInto } from './thread-reads.js';
+import { reactionsOf } from '../model/reactions.js';
 import { type GatewayStore, type UpstreamThread } from './store.js';
 
 // The gateway shares the API process and starts with it, when the host is busiest. Cat replies carry
@@ -642,7 +643,8 @@ export class Sync {
   onUpstreamEvent(name: UpstreamEventName, payload: unknown): void {
     const p = (payload ?? {}) as Record<string, unknown>;
     const threadId = typeof p.threadId === 'string' ? p.threadId : undefined;
-    if (threadId && name !== 'agent_message') this.outside.moved(threadId);
+    // A sticker stuck on a message is no news of the conversation: it does not move it among the others.
+    if (threadId && name !== 'agent_message' && name !== 'message_reactions_updated') this.outside.moved(threadId);
     switch (name) {
       case 'agent_message':
         if (threadId) this.#agentMessage(threadId, p as AgentEvent);
@@ -685,6 +687,13 @@ export class Sync {
         this.homeData.settingsChanged();
         this.#o.hub.publish('thread_attention_changed', {});
         return;
+      case 'message_reactions_updated': {
+        // Stuck or peeled anywhere (the desktop, the phone): every phone shows the message's stickers as they are now.
+        const messageId = typeof p.messageId === 'string' ? p.messageId : undefined;
+        if (!threadId || !messageId) return;
+        this.#o.hub.publish('reactions', { conversationId: threadId, messageId, reactions: reactionsOf(p.reactions) });
+        return;
+      }
     }
   }
 
