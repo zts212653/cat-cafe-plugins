@@ -147,11 +147,19 @@ final class PhoneWorkPictureAnnotationsUITests: XCTestCase {
         XCTAssertNotNil(msgPost, "sending held chips must POST /v1/conversations/:id/messages")
         let sentNotes = msgPost?.body?["notes"] as? [[String: Any]]
         XCTAssertEqual(sentNotes?.count, 2, "must send both staged picture notes together")
-        let noteCard = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'messageNoteCard-'")).firstMatch
+        // This send's own card: an earlier test on the same mock may have left its card in this conversation.
+        let sentId = try XCTUnwrap(sentNotes?.first?["annotationId"] as? String)
+        let noteCard = element("messageNoteCard-\(sentId)")
         must(noteCard, 10, tag: "chat-note-card")
         shot("f342-07-chat-note-cards-zh")
 
         // 5. Tap chat note card -> jumps straight back to work & opens Picture Viewer focused on that spot!
+        // Once the cat has answered: while the reply is written the list moves, and a tap lands where the card was.
+        XCTAssertTrue(app.buttons["stopButton"].waitForNonExistence(timeout: 20), "the demo reply has ended")
+        for _ in 0..<4 where !noteCard.isHittable {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65)))
+        }
         noteCard.tap()
         must(element("workPictureViewer"), 10, tag: "jump-back-from-chat")
         must(element("workNotePaper"), 8, tag: "jump-back-paper")
@@ -328,7 +336,8 @@ final class PhoneWorkPictureAnnotationsUITests: XCTestCase {
         app.buttons["tabHome"].tap()
         must(element("star-thread_demo_main"), 10)
         element("star-thread_demo_main").tap()
-        let noteCard = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'messageNoteCard-'")).firstMatch
+        let sentId = try XCTUnwrap(sentNotes?.first?["annotationId"] as? String)
+        let noteCard = element("messageNoteCard-\(sentId)")
         must(noteCard, 10, tag: "large-chat-note-card")
         shot("f342-10b-large-3mb-chat-zh")
     }
