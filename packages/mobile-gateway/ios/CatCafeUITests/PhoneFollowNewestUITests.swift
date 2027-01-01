@@ -99,8 +99,8 @@ final class PhoneFollowNewestUITests: XCTestCase {
         }
         XCTAssertTrue(element("star-thread_demo_main").waitForExistence(timeout: 20))
         element("star-thread_demo_main").tap()
-        XCTAssertTrue(element("childrenRow").waitForExistence(timeout: 12))
-        element("childrenRow").tap()
+        XCTAssertTrue(element("familyButton").waitForExistence(timeout: 12))
+        element("familyButton").tap()
         XCTAssertTrue(app.buttons["row-\(conversation)"].waitForExistence(timeout: 12))
         app.buttons["row-\(conversation)"].tap()
         XCTAssertTrue(element("composerField").waitForExistence(timeout: 12))

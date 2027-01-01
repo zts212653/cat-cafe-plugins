@@ -104,10 +104,8 @@ struct RootView: View {
                         .id(work.id)
                         .interactiveDismissDisabled(true)
                 }
-                .sheet(isPresented: $app.showMore) {
-                    MoreSheet { groupId, name in
-                        app.path.append(.group(id: groupId, name: name))
-                    }
+                .sheet(isPresented: $app.showScheduled) {
+                    ScheduledSheet()
                 }
                 .sheet(isPresented: $app.showSettings) {
                     SettingsSheet()

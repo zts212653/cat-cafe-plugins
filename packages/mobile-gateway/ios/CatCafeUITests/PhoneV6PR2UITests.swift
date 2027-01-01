@@ -21,6 +21,7 @@ final class PhoneV6PR2UITests: XCTestCase {
         app = XCUIApplication()
         // The shared copy follows the device language; this suite asserts the Chinese words.
         app.launchArguments = ["-AppleLanguages", "(zh-Hans,en)", "-AppleLocale", "zh_CN"]
+        app.launchEnvironment["CATCAFE_UI_LANGUAGE"] = "zh"
         app.launch()
 
         if element("pairLinkField").waitForExistence(timeout: 5) {
@@ -154,21 +155,16 @@ final class PhoneV6PR2UITests: XCTestCase {
         app.buttons["workViewerClose"].tap()
         must(workCard, 8)
 
-        // Open `⋯` menu -> 「重命名」 and verify PATCH /v1/conversations/:id.
+        // `⋯` opens the page about it: its name is changed in place, and verify PATCH /v1/conversations/:id.
         let moreBtn = app.buttons["conversationMore"]
         must(moreBtn, 6)
         let seqBeforeRename = mock.requests().last?.seq ?? 0
         moreBtn.tap()
-        let renameBtn = app.buttons["重命名对话"]
-        must(renameBtn, 5)
-        renameBtn.tap()
-        let renameAlert = app.alerts["重命名对话"]
-        must(renameAlert, 5)
-        let renameField = renameAlert.textFields.firstMatch
+        must(app.buttons["conversationName"], 5)
+        app.buttons["conversationName"].tap()
+        let renameField = element("conversationNameField")
         must(renameField, 5)
-        renameField.tap()
-        renameField.typeText(" v2")
-        renameAlert.buttons["保存"].tap()
+        renameField.typeText(" v2\n")
         sleep(1)
         let renameReqs = mock.requests(since: seqBeforeRename)
         XCTAssertTrue(
@@ -176,10 +172,8 @@ final class PhoneV6PR2UITests: XCTestCase {
             "saving conversation rename must send PATCH /v1/conversations/:id"
         )
 
-        // Open `⋯` menu -> 「这条线里的任务」.
-        must(moreBtn, 6)
-        moreBtn.tap()
-        let tasksBtn = app.buttons["毛线球"]
+        // From the same page to 「这条线里的任务」, which takes its place.
+        let tasksBtn = app.buttons["pageTasks"]
         must(tasksBtn, 5)
         tasksBtn.tap()
         let reviewTaskRow = element("taskRow-task_demo_review")

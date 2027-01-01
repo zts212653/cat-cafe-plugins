@@ -330,6 +330,97 @@ public enum MobileOnlyCopy {
             reason: "Mobile switches work revisions directly from the note paper when a picture changed.",
             en: "Open version %d"
         ),
+        MobileCopyEntry(
+            key: "mobile.reply.workedFor",
+            platform: .ios,
+            scene: "The grey line above a reply: how long the cat worked before it answered",
+            reason: "The desktop puts this in its execution record; the phone has one line for it.",
+            en: "Worked for %@"
+        ),
+        MobileCopyEntry(
+            key: "mobile.effort.title",
+            platform: .ios,
+            scene: "The page about a conversation and the card of a cat: how hard the cat thinks here",
+            reason: "The desktop sets it from the composer menu, where a tooltip names the cat.",
+            en: "Effort"
+        ),
+        MobileCopyEntry(
+            key: "mobile.effort.onlyHere",
+            platform: .ios,
+            scene: "Under the levels: where the pick counts",
+            reason: "The phone lists several cats on one page, so each pick says where it counts.",
+            en: "Only in this conversation"
+        ),
+        MobileCopyEntry(
+            key: "mobile.effort.saveFailed",
+            platform: .ios,
+            scene: "The Mac did not take the level he picked",
+            reason: "The phone shows the pick at once and has to say why it went back.",
+            en: "Couldn't change it: %@"
+        ),
+        MobileCopyEntry(
+            key: "mobile.conversation.from",
+            platform: .ios,
+            scene: "The page about a conversation: the one it was opened from",
+            reason: "The desktop names it in the header row.",
+            en: "From"
+        ),
+        MobileCopyEntry(
+            key: "mobile.conversation.catsHere",
+            platform: .ios,
+            scene: "The page about a conversation: the cats that write in it",
+            reason: "The desktop shows them in its side panel without a heading.",
+            en: "Cats here"
+        ),
+        MobileCopyEntry(
+            key: "mobile.conversation.looks",
+            platform: .ios,
+            scene: "The page about a conversation: text, background and view",
+            reason: "The desktop keeps these in separate menus.",
+            en: "How it looks"
+        ),
+        MobileCopyEntry(
+            key: "mobile.conversation.onHome",
+            platform: .ios,
+            scene: "The page about a conversation: pinned, and the Main one",
+            reason: "The phone's Home and its Main tab.",
+            en: "On Home"
+        ),
+        MobileCopyEntry(
+            key: "mobile.conversation.more",
+            platform: .ios,
+            scene: "The page about a conversation: what is not about it",
+            reason: "Leads on to the settings of the whole app.",
+            en: "More"
+        ),
+        MobileCopyEntry(
+            key: "mobile.conversation.allSettings",
+            platform: .ios,
+            scene: "The page about a conversation: the settings of the whole app",
+            reason: "On the phone they open inside this page, so back leads here.",
+            en: "All settings"
+        ),
+        MobileCopyEntry(
+            key: "mobile.look.title",
+            platform: .ios,
+            scene: "How big he reads and what is behind the pages, set over the conversation",
+            reason: "The desktop has no text size of its own.",
+            en: "Text and background"
+        ),
+        MobileCopyEntry(
+            key: "mobile.look.everywhere",
+            platform: .ios,
+            scene: "Under that title: it is not for this conversation alone",
+            reason: "It opens from one conversation and changes them all.",
+            en: "All conversations on this phone"
+        ),
+        MobileCopyEntry(
+            key: "mobile.scheduled.empty",
+            platform: .ios,
+            scene: "The list of what is set to happen later, when there is nothing",
+            reason: "The desktop hides the group; the phone opens it as a page.",
+            en: "Nothing scheduled"
+        ),
     ]
 
     public static let entriesByKey: [String: MobileCopyEntry] = Dictionary(

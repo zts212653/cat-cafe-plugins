@@ -232,6 +232,7 @@ final class GatewayClientTests: XCTestCase {
         StubProtocol.answer(status: 200, body: #"{"catId":"opus55","options":["low","max"],"override":null,"inherited":"max","effective":"max","isParticipant":true}"#)
         let row = try await client().setMemberEffort("thread_demo_main", catId: "opus55", level: nil)
         XCTAssertEqual(row.effective, "max")
+        StubProtocol.answer(status: 200, body: #"{"catId":"opus55","options":["low","max"],"override":"low","inherited":"max","effective":"low","isParticipant":true}"#)
         _ = try await client().setMemberEffort("thread_demo_main", catId: "opus55", level: "low")
 
         let sent = StubProtocol.recorded

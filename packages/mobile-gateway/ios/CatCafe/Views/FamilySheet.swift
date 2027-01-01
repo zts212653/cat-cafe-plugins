@@ -9,6 +9,8 @@ struct FamilySheet: View {
     let conversation: Conversation
     let parent: ConversationParent?
     let summary: ChildrenSummary?
+    var worksCount = 0
+    var onWorks: () -> Void = {}
     var onPick: (Conversation) -> Void
     var onParent: (ConversationParent) -> Void
 
@@ -21,10 +23,11 @@ struct FamilySheet: View {
     var body: some View {
         NavigationStack(path: $pages) {
             VStack(spacing: 0) {
+                if total > 0 { heading }
                 map
                     .frame(maxWidth: .infinity)
                     .frame(height: layout.size.height)
-                if total > layout.children.count { allButton }
+                if hasFoot { foot }
             }
             .padding(.top, Self.grabber)
             .frame(maxHeight: .infinity, alignment: .top)
@@ -45,7 +48,8 @@ struct FamilySheet: View {
     // MARK: The map
 
     private static let grabber: CGFloat = 18
-    private static let allHeight: CGFloat = 52
+    private static let headingHeight: CGFloat = 52
+    private static let footHeight: CGFloat = 52
 
     private var family: Family? {
         if case .loaded(let list) = load { Family(of: conversation.id, in: list) } else { nil }
@@ -57,7 +61,7 @@ struct FamilySheet: View {
     }
 
     private var mapDetent: PresentationDetent {
-        .height(Self.grabber + layout.size.height + (total > layout.children.count ? Self.allHeight : 0))
+        .height(Self.grabber + layout.size.height + (total > 0 ? Self.headingHeight : 0) + (hasFoot ? Self.footHeight : 0))
     }
 
     private var total: Int {
@@ -78,19 +82,52 @@ struct FamilySheet: View {
         }
     }
 
-    private var allButton: some View {
-        Button { pages = [.list] } label: {
-            Text(app.todo.t("headerCountsCopy.allSubThreads", args: [.number(Double(total))]))
+    /// How many, and what runs in them: the count beside the planet has room for one number only.
+    private var heading: some View {
+        VStack(spacing: 2) {
+            Text(app.todo.childrenTitle(total)).font(.headline).foregroundStyle(Palette.ink)
+            if let runs = app.todo.happening.coloured(summary?.runs) { runs.font(.footnote) }
+        }
+        .monospacedDigit()
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .frame(maxWidth: .infinity)
+        .frame(height: Self.headingHeight)
+        .padding(.horizontal, 16)
+        .barTextSize()
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("familyHeading")
+    }
+
+    private var hasMore: Bool { total > layout.children.count }
+    private var hasFoot: Bool { hasMore || worksCount > 0 }
+
+    private var foot: some View {
+        HStack(spacing: 0) {
+            if hasMore {
+                footButton(app.todo.t("headerCountsCopy.allSubThreads", args: [.number(Double(total))]), id: "childrenAll") { pages = [.list] }
+            }
+            if hasMore && worksCount > 0 { Rectangle().fill(Palette.hairline).frame(width: 1, height: 22) }
+            if worksCount > 0 {
+                footButton("\(app.todo.t("headerCountsCopy.works")) \(worksCount)", id: "familyWorks", action: onWorks)
+            }
+        }
+        .barTextSize()
+        .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
+    }
+
+    private func footButton(_ words: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(words)
                 .font(.subheadline)
+                .monospacedDigit()
                 .foregroundStyle(Palette.body)
                 .frame(maxWidth: .infinity)
-                .frame(height: Self.allHeight)
+                .frame(height: Self.footHeight)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .barTextSize()
-        .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
-        .accessibilityIdentifier("childrenAll")
+        .accessibilityIdentifier(id)
     }
 
     // MARK: The list

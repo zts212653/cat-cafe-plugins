@@ -1,8 +1,8 @@
 import XCTest
 
-/// What a cat thought, and file links, as the desktop shows them (Task 640): thinking folds to one line 「Thinking」 with
-/// the start of the text, first in the process card or where it would be, and under the words in the plain
-/// presentation; a tap on a file link says the file opens on the desktop and offers its path. Pictures are taken
+/// What a cat did before it answered, and file links (Task 640, and the one grey line of 01-01): thinking is first in
+/// what 「Worked for 34s」 opens, or folds to a line of its own 「Thinking」 with the start of the text where the cat ran
+/// nothing, above the words in both presentations; a tap on a file link says the file opens on the desktop and offers its path. Pictures are taken
 /// before each check, so a run on the old app gives the before pictures.
 final class PhoneThinkingUITests: XCTestCase {
     private let app = XCUIApplication()
@@ -55,26 +55,31 @@ final class PhoneThinkingUITests: XCTestCase {
 
     private let thought = "First look at how the demo file is laid out.\n\nThen decide which part to change, and check the tests still pass."
 
-    func testThinkingSitsFirstInTheProcessCardAndOpensWhole() throws {
+    func testThinkingSitsFirstInWhatTheGreyLineOpens() throws {
         try launch()
         let id = try says("thread_demo_main", "Changed it; the demo tests pass.", thinking: thought, earlier: ["Reading the demo file first."])
         element("star-thread_demo_main").tap()
         wait(messageText("Changed it; the demo tests pass."))
-        let row = element("thinking-" + id)
-        _ = row.waitForExistence(timeout: 8)
-        try shot("640B-thinking-card-closed")
-        wait(row)
-        XCTAssertTrue(element("process-" + id).exists)
-        XCTAssertTrue(row.label.contains("Thinking"), row.label)
-        XCTAssertTrue(row.label.contains("First look at how the demo file"), row.label)
+        let line = app.buttons["process-" + id]
+        wait(line)
+        XCTAssertTrue(line.label.hasPrefix("Worked for "), line.label)
+        try shot("640B-process-closed")
         XCTAssertFalse(element("thinkingText-" + id).exists, "folded until he taps it")
-        row.tap()
+        XCTAssertFalse(messageText("Reading the demo file first.").exists, "what it said on the way is behind the line too")
+        let top = line.frame.minY
+        line.tap()
         wait(element("thinkingText-" + id))
-        try shot("640B-thinking-card-open")
-        XCTAssertFalse(element("thinkingFold-" + id).exists, "a short thought has no second fold button")
+        let said = messageText("Reading the demo file first.")
+        wait(said)
+        XCTAssertLessThan(element("thinkingText-" + id).frame.minY, said.frame.minY)
+        XCTAssertEqual(line.frame.minY, top, accuracy: 4, "it opens where it stands")
+        try shot("640B-process-open")
+        XCTAssertFalse(element("processFold-" + id).exists, "little enough to fold from the top")
+        line.tap()
+        XCTAssertTrue(element("thinkingText-" + id).waitForNonExistence(timeout: 5))
     }
 
-    func testWithoutAProcessCardThinkingHasALineOfItsOwn() throws {
+    func testWithoutStepsThinkingHasALineOfItsOwn() throws {
         try launch()
         let id = try says("thread_demo_main", "Done, nothing to run.", thinking: thought)
         element("star-thread_demo_main").tap()
@@ -85,7 +90,7 @@ final class PhoneThinkingUITests: XCTestCase {
         XCTAssertFalse(element("process-" + id).exists)
     }
 
-    func testThePlainPresentationShowsThinkingUnderTheWords() throws {
+    func testThePlainPresentationShowsThinkingAboveTheWords() throws {
         try launch()
         let long = (1...8).map { "Step \($0) of a longer made-up thought." }.joined(separator: "\n")
         let id = try says("thread_demo_cards", "The card rules are updated.", thinking: long)
@@ -96,7 +101,7 @@ final class PhoneThinkingUITests: XCTestCase {
         _ = row.waitForExistence(timeout: 8)
         try shot("640B-thinking-plain")
         wait(row)
-        XCTAssertGreaterThan(row.frame.minY, words.frame.minY, "under the words, as the desktop's plain reply")
+        XCTAssertLessThan(row.frame.minY, words.frame.minY, "above the words, where a reply's process always is")
         row.tap()
         let fold = element("thinkingFold-" + id)
         wait(fold)

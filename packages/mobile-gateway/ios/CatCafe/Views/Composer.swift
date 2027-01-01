@@ -46,6 +46,9 @@ struct ComposerBar: View {
     var onRemoveNote: ((String) -> Void)? = nil
     var onClearQuote: (() -> Void)? = nil
     var onNotice: ((String) -> Void)? = nil
+    /// Set while a cat is at work here: with nothing to send, the send button stops it.
+    var onStop: (() -> Void)? = nil
+    var stopping = false
     /// Reports whether any photo/camera pick is currently preparing asynchronously.
     var onPreparingChanged: ((Bool) -> Void)? = nil
     var onSend: () -> Void
@@ -338,19 +341,11 @@ struct ComposerBar: View {
                 .disabled(dictation.state == .finishing || busy)
                 .accessibilityLabel(app.todo.t(dictation.state == .idle ? "chatComposerCopy.voice" : "chatComposerCopy.stopRecording"))
                 .accessibilityIdentifier("macDictation")
-                Button(action: send) {
-                    Image(systemName: "arrow.up")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(canSend ? Palette.canvas : Palette.muted)
-                        .frame(width: 36, height: 36)
-                        .background(canSend ? Palette.primary : Palette.surface3, in: Circle())
+                if let onStop, !hasContent, !offline, dictation.state == .idle {
+                    stopButton(onStop)
+                } else {
+                    sendButton
                 }
-                .buttonStyle(.plain)
-                .barTextSize()
-                .padding(.bottom, buttonLift)
-                .disabled(!canSend)
-                .accessibilityLabel(app.todo.t("chatComposerCopy.send"))
-                .accessibilityIdentifier("composerSend")
             }
             if busy {
                 HStack(spacing: 6) {
@@ -399,6 +394,42 @@ struct ComposerBar: View {
         .background(Palette.canvas, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Palette.hairlineStrong))
         .shadow(color: Palette.ink.opacity(0.08), radius: 14, y: 6)
+    }
+
+    private var sendButton: some View {
+        Button(action: send) {
+            Image(systemName: "arrow.up")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(canSend ? Palette.canvas : Palette.muted)
+                .frame(width: 36, height: 36)
+                .background(canSend ? Palette.primary : Palette.surface3, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .barTextSize()
+        .padding(.bottom, buttonLift)
+        .disabled(!canSend)
+        .accessibilityLabel(app.todo.t("chatComposerCopy.send"))
+        .accessibilityIdentifier("composerSend")
+    }
+
+    private func stopButton(_ stop: @escaping () -> Void) -> some View {
+        Button(action: stop) {
+            ZStack {
+                if stopping {
+                    ProgressView().controlSize(.small).tint(Palette.canvas)
+                } else {
+                    Image(systemName: "stop.fill").font(.subheadline).foregroundStyle(Palette.canvas)
+                }
+            }
+            .frame(width: 36, height: 36)
+            .background(Palette.ink, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .barTextSize()
+        .padding(.bottom, buttonLift)
+        .disabled(stopping)
+        .accessibilityLabel(app.todo.t("chatComposerCopy.stop"))
+        .accessibilityIdentifier("stopButton")
     }
 
     private var dictationStatus: String {

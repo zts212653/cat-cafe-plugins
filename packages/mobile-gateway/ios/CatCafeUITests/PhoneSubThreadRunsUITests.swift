@@ -58,12 +58,14 @@ final class PhoneSubThreadRunsUITests: XCTestCase {
     private func check(language: String, strip: [String], rows: [String: String]) throws {
         try launch(language: language)
         element("star-thread_demo_main").tap()
-        for words in strip { waitForLabel(element("childrenRow"), containing: words) }
-        let inStrip = try violet(element("childrenRow"))
-        XCTAssertGreaterThan(inStrip, 20, "the strip shows that a command runs")
-        try shot("sub-threads-strip-\(language)")
+        // Beside the planet: how many there are to look at. What else runs is said aloud, and above the map.
+        for words in strip { waitForLabel(element("familyButton"), containing: words) }
+        try shot("sub-threads-planet-\(language)")
 
-        app.buttons["childrenRow"].firstMatch.tap()
+        app.buttons["familyButton"].firstMatch.tap()
+        for words in strip { waitForLabel(element("familyHeading"), containing: words) }
+        let inHeading = try violet(element("familyHeading"))
+        XCTAssertGreaterThan(inHeading, 20, "the heading shows that a command runs")
         // What runs is on the map first, in the same order; the rest of it is on the full list.
         let onMap = ["thread_demo_silent", "thread_demo_reconnect", "thread_demo_command", "thread_demo_avatars"].map { app.buttons["row-\($0)"] }
         XCTAssertTrue(onMap[0].waitForExistence(timeout: 12))
@@ -73,8 +75,8 @@ final class PhoneSubThreadRunsUITests: XCTestCase {
         try shot("sub-threads-map-\(language)")
         app.buttons["childrenAll"].tap()
         for words in strip.dropFirst() { waitForLabel(element("childrenRuns"), containing: words) }
-        // The sheet has room for the count whole; cut to "1…", the strip shows about a third of its colour.
-        XCTAssertGreaterThan(inStrip * 10, try violet(element("childrenRuns")) * 7, "the strip does not cut the count of commands short")
+        // The list has room for the count whole; cut to "1…", the heading shows about a third of its colour.
+        XCTAssertGreaterThan(inHeading * 10, try violet(element("childrenRuns")) * 7, "the heading does not cut the count of commands short")
         for (id, words) in rows { waitForLabel(app.buttons["row-\(id)"], containing: words) }
         XCTAssertGreaterThan(try violet(app.buttons["row-thread_demo_command"]), 20, "so does its row")
         // What to look at comes first, then cats at work, then the command, then the rest.

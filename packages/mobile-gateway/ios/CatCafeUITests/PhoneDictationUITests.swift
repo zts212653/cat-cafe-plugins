@@ -81,7 +81,8 @@ final class PhoneDictationUITests: XCTestCase {
         must(element("star-thread_demo_main"), 20, tag: "home")
         element("star-thread_demo_main").tap()
 
-        let works = app.buttons["conversationWorks"]
+        app.buttons["conversationMore"].tap()
+        let works = app.buttons["pageWorks"]
         must(works, 10, tag: "works")
         works.tap()
         let document = element("workRow-entry:" + String(repeating: "dd44", count: 16))

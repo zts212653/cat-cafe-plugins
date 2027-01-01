@@ -1,7 +1,7 @@
 import CatCafeKit
 import SwiftUI
 
-/// v6 Screen 2: slide-over drawer from the left edge (search, 「更多」, 置顶, 全部, bottom 新对话 + 设置).
+/// v6 Screen 2: slide-over drawer from the left edge (search, scheduled, usage, 置顶, 对话分组, 全部, bottom 新对话 + 设置).
 struct DrawerOverlay: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -67,7 +67,7 @@ struct DrawerOverlay: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if trimmedQuery.isEmpty {
-                        moreRow
+                        scheduledRow
                         accountsRow
                     }
                     let pinned = filteredPinned
@@ -76,6 +76,10 @@ struct DrawerOverlay: View {
                         ForEach(pinned) { conversation in
                             drawerRow(conversation, prefix: "drawerPinned")
                         }
+                    }
+                    if trimmedQuery.isEmpty, !groups.isEmpty {
+                        sectionHeader(String(ui: "对话分组"))
+                        ForEach(groups) { groupRow($0) }
                     }
                     sectionHeader(trimmedQuery.isEmpty ? String(ui: "全部") : String(ui: "搜索结果"))
                     if !trimmedQuery.isEmpty {
@@ -173,41 +177,26 @@ struct DrawerOverlay: View {
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.hairline))
     }
 
-    private var moreRow: some View {
-        Button {
-            closeDrawer()
-            app.showMore = true
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "circle.grid.2x2")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Palette.body)
-                    .frame(width: 20)
-                Text("更多")
-                    .font(.body)
-                    .foregroundStyle(Palette.ink)
-                Spacer(minLength: 6)
-                Text("记忆、定时任务")
-                    .font(.footnote)
-                    .foregroundStyle(Palette.faint)
-                    .lines(1)
-            }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 10)
-            .contentShape(Rectangle())
+    private var scheduledRow: some View {
+        placeRow(app.todo.t("happeningCopy.groups.scheduled"), id: "drawerScheduled") { app.showScheduled = true } icon: {
+            Image(systemName: "clock").font(.subheadline.weight(.medium)).foregroundStyle(Palette.body).frame(width: 20)
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("drawerMore")
     }
 
     private var accountsRow: some View {
+        placeRow(app.todo.t("quotaPinCopy.title"), id: "drawerAccounts") { app.showAccounts = true } icon: {
+            AccountBarsIcon(families: app.accounts.usage?.families ?? [])
+        }
+    }
+
+    private func placeRow<Icon: View>(_ title: String, id: String, open: @escaping () -> Void, @ViewBuilder icon: () -> Icon) -> some View {
         Button {
             closeDrawer()
-            app.showAccounts = true
+            open()
         } label: {
             HStack(spacing: 10) {
-                AccountBarsIcon(families: app.accounts.usage?.families ?? [])
-                Text(app.todo.t("quotaPinCopy.title"))
+                icon()
+                Text(title)
                     .font(.body)
                     .foregroundStyle(Palette.ink)
                 Spacer(minLength: 6)
@@ -217,7 +206,35 @@ struct DrawerOverlay: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("drawerAccounts")
+        .accessibilityIdentifier(id)
+    }
+
+    /// The groups of conversations he made.
+    private var groups: [GroupSlot] {
+        (app.home?.talking ?? []).compactMap { if case .group(let group) = $0 { group } else { nil } }
+    }
+
+    private func groupRow(_ group: GroupSlot) -> some View {
+        Button {
+            closeDrawer()
+            app.path.append(.group(id: group.id, name: group.name))
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "square.stack").font(.subheadline).foregroundStyle(Palette.muted).frame(width: 22)
+                Text(group.name)
+                    .font(.body.weight(group.unread > 0 ? .semibold : .regular))
+                    .foregroundStyle(Palette.ink)
+                    .lines(1)
+                Spacer(minLength: 4)
+                Text("\(group.conversationCount) 条").font(.footnote).foregroundStyle(Palette.muted).fixedSize()
+                if group.unread > 0 { Circle().fill(Palette.primary).frame(width: 7, height: 7) }
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 8.5)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("drawerGroup-\(group.id)")
     }
 
     private func sectionHeader(_ title: String) -> some View {
@@ -436,181 +453,6 @@ struct DrawerOverlay: View {
             searchError = AppModel.describe(error)
             searchNextCursor = nil
             searchCompletedQuery = term
-        }
-    }
-}
-
-/// Secondary hub opened from the drawer's 「更多」 row: low-frequency entries (记忆、定时任务)
-/// plus direct access to 放了一周以上, 猫说不用你做的 and 对话分组.
-struct MoreSheet: View {
-    @Environment(AppModel.self) private var app
-    @Environment(\.dismiss) private var dismiss
-
-    var onOpenGroup: (String, String) -> Void
-
-    private var groups: [GroupSlot] {
-        (app.home?.talking ?? []).compactMap { if case .group(let g) = $0 { g } else { nil } }
-    }
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                        comingSoonTile(icon: "brain.head.profile", title: String(ui: "记忆"), note: String(ui: "手机查看即将上线"))
-                        comingSoonTile(icon: "clock", title: String(ui: "定时任务"), note: String(ui: "手机管理即将上线"))
-                    }
-
-                    if !groups.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("对话分组")
-                                .font(Fonts.section)
-                                .foregroundStyle(Palette.muted)
-                                .padding(.horizontal, 4)
-                            ForEach(groups) { group in
-                                Button {
-                                    dismiss()
-                                    onOpenGroup(group.id, group.name)
-                                } label: {
-                                    GroupRowView(group: group)
-                                        .background(Palette.canvas, in: RoundedRectangle(cornerRadius: 12))
-                                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.hairline))
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("moreGroup-\(group.id)")
-                            }
-                        }
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 12)
-                .padding(.bottom, 28)
-            }
-            .pageBackground()
-            .navigationTitle("更多")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("完成") { dismiss() }.accessibilityIdentifier("moreDone")
-                }
-            }
-        }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-        .presentationBackground(Palette.surface1)
-    }
-
-    private func comingSoonTile(icon: String, title: String, note: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: icon)
-                .font(.title3.weight(.medium))
-                .foregroundStyle(Palette.primary)
-            Text(title)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(Palette.ink)
-            Text(note)
-                .font(.footnote)
-                .foregroundStyle(Palette.faint)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .background(Palette.canvas, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.hairline))
-    }
-}
-
-/// Settings sheet opened from the drawer's bottom-right gear button:
-/// Mac pairing / reconnect, Apple Watch pairing, and read-only unsent drafts from earlier pairings.
-struct SettingsSheet: View {
-    @Environment(AppModel.self) private var app
-    @Environment(\.dismiss) private var dismiss
-    @State private var confirmUnpair = false
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    TextSizeSection()
-                    BackgroundSection()
-                    macSection
-                    if app.linesShown { LinesSection() }
-                    EarlierPairingSection()
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 12)
-                .padding(.bottom, 30)
-            }
-            .pageBackground()
-            .onAppear { app.refreshEarlier() }
-            .navigationTitle("设置")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("完成") { dismiss() }.accessibilityIdentifier("settingsDone")
-                }
-            }
-            .toast(Bindable(app).toast)
-        }
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
-        .presentationBackground(Palette.surface1)
-        .confirmationDialog("和这台 Mac 断开？", isPresented: $confirmUnpair, titleVisibility: .visible) {
-            Button("断开并重新配对", role: .destructive) {
-                if app.disconnect() { dismiss() }
-            }
-        } message: {
-            Text("断开后要重新扫 Mac 上的配对码。还没发到 Mac 的草稿、消息和图片留在手机上：重新连上同一台 Mac 后原样还在，换了 Mac 也能在「设置」里看到。")
-        }
-    }
-
-    private var macSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("连接与设备")
-                .font(Fonts.section)
-                .foregroundStyle(Palette.muted)
-                .padding(.horizontal, 4)
-
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(app.paired?.endpoint.displayName ?? "Mac")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Palette.ink)
-                        .lines(1)
-                    if let host = app.paired?.endpoint.tunnelHost ?? app.paired?.endpoint.host {
-                        Text(host)
-                            .font(.footnote)
-                            .foregroundStyle(Palette.faint)
-                            .lines(1)
-                    }
-                }
-                Spacer()
-                Button("重新配对") { confirmUnpair = true }
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Palette.primaryActive)
-                    .accessibilityIdentifier("macRepair")
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .background(Palette.canvas, in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.hairline))
-
-            if app.watchInstalled || app.watchAsked {
-                HStack {
-                    Text(app.watchAsked ? "Apple Watch 连不上" : "Apple Watch")
-                        .font(.subheadline)
-                        .foregroundStyle(Palette.ink)
-                        .lines(1)
-                    Spacer()
-                    Button("重新配对") { Task { await app.connectWatch() } }
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Palette.primaryActive)
-                        .accessibilityIdentifier("watchRepair")
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .background(Palette.canvas, in: RoundedRectangle(cornerRadius: 12))
-                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.hairline))
-            }
         }
     }
 }

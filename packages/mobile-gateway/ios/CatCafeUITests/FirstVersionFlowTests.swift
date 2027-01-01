@@ -5,9 +5,9 @@ import XCTest
 /// pairing by the paste field; home with the host's stars and the folded "更多"; a long press
 /// peeking at a cat's @ and Not now by swiping left (every other answer: `PhoneHomeAsksUITests`);
 /// pulling down into the sky and pushing back up;
-/// a lead conversation as bubbles with process cards, runs of one cat's replies, and the
-/// 看原对话 switch; every state of a conversation; links, groups, the children sheet; offline;
-/// the corner list; the home composer; the process card's 简略 / 细节 remembered on the host,
+/// a lead conversation as bubbles under one grey line each, runs of one cat's replies, and the
+/// group chat view; every state of a conversation; links, groups, the children sheet; offline;
+/// the corner list; the home composer; the steps behind a grey line,
 /// a choice writing into the composer without sending, and the composer's words staying on this phone (a send
 /// leaves the host draft alone, a draft another device changes is not shown, the words outlive a restart);
 /// pinning to home from the peek card's "⋯" and from the full list; and home with no stars or
@@ -23,7 +23,7 @@ final class FirstVersionFlowTests: XCTestCase {
     private let main = "thread_demo_main"
     /// The fixture's star past the first twelve: folded under "更多" until pinned.
     private let foldedId = "thread_demo_shop"
-    /// A lead line whose (mock) history has a reply in three bubbles with a process card and a
+    /// A lead line whose (mock) history has a reply in three bubbles with its steps and a
     /// card with two choices, then a run of two replies from the same cat.
     private let leadId = "thread_demo_lead_inference"
     private let bubblesReply = "msg_demo_erence_1"
@@ -43,6 +43,7 @@ final class FirstVersionFlowTests: XCTestCase {
         app = XCUIApplication()
         // A waiting line reads the shared copy in the device language; this flow asserts the Chinese words.
         app.launchArguments = ["-AppleLanguages", "(zh-Hans,en)", "-AppleLocale", "zh_CN"]
+        app.launchEnvironment["CATCAFE_UI_LANGUAGE"] = "zh"
         app.launch()
 
         // 1. Pairing by the paste field.
@@ -150,15 +151,14 @@ final class FirstVersionFlowTests: XCTestCase {
         XCTAssertTrue(waitForDisappearance(sky, timeout: 3), "pushed back up to the list")
         must(mainLine, 5)
 
-        // 4–6. A lead conversation: the process folded into a brief card above the bubbles, one
-        // name plate per run of a cat's replies, then 看原对话 shows it plainly.
+        // 4–6. A lead conversation: what the cat did on one grey line above the bubbles, one
+        // name plate per run of a cat's replies, then the group chat view shows it plainly.
         mainLine.tap()
-        let card = element("process-msg_demo_0203")
+        let card = app.buttons["process-msg_demo_0203"]
         must(card, 10)
         must(text(containing: "目标是单卡 18 ms 以内"), 5)
-        XCTAssertTrue(text(containing: "4 次工具调用 · 42 秒").exists)
-        XCTAssertTrue(text(containing: "我去推理优化那条线看一下最新的对照").exists, "brief: the cat's own line")
-        XCTAssertTrue(app.buttons["processBrief-msg_demo_0203"].isSelected, "brief by default")
+        XCTAssertEqual(card.label, "Worked for 42s")
+        XCTAssertFalse(text(containing: "我去推理优化那条线看一下最新的对照").exists, "what it said on the way is behind the line")
         sleep(2)
         shot("04-lead-bubbles-process")
         // Shown on screen at the end with the app in front: the phone tells the Mac which messages he saw.
@@ -177,7 +177,7 @@ final class FirstVersionFlowTests: XCTestCase {
         for _ in 0..<3 { app.swipeUp(velocity: .fast) }
         sleep(1)
         // 4b. A sheet over the conversation: what arrives under it is not read until he sees it.
-        app.buttons["childrenRow"].firstMatch.tap()
+        app.buttons["familyButton"].firstMatch.tap()
         must(app.buttons["childrenAll"], 10)
         app.buttons["childrenAll"].tap()
         must(app.buttons["childrenDone"], 10)
@@ -196,13 +196,13 @@ final class FirstVersionFlowTests: XCTestCase {
         sleep(1)
         shot("05-lead-reply-run")
         app.swipeUp(velocity: .slow)
-        app.buttons["originalToggle"].tap()
-        sleep(1)
-        XCTAssertFalse(card.exists, "the original conversation shows no process cards")
-        XCTAssertTrue(text(containing: "我去推理优化那条线看一下最新的对照").exists, "earlier parts in full")
-        shot("06-original-conversation")
-        app.buttons["originalToggle"].tap()
+        groupChat()
+        XCTAssertTrue(element("namePlate-msg_demo_0203").waitForNonExistence(timeout: 5), "no bubbles and plates")
+        XCTAssertTrue(element("authorLine-msg_demo_0203").exists, "its face and name all the same")
         must(card, 5)
+        shot("06-group-chat-view")
+        groupChat()
+        must(element("namePlate-msg_demo_0203"), 5)
 
         // 7–9. A slow reply: thinking, words streaming in, then stop it.
         send("慢慢说：今晚能装上吗？")
@@ -269,7 +269,7 @@ final class FirstVersionFlowTests: XCTestCase {
         shot("13-link-target")
 
         // 14. Children sheet.
-        app.buttons["childrenRow"].firstMatch.tap()
+        app.buttons["familyButton"].firstMatch.tap()
         must(app.buttons["childrenAll"], 10)
         app.buttons["childrenAll"].tap()
         must(app.buttons["childrenDone"], 10)
@@ -332,7 +332,7 @@ final class FirstVersionFlowTests: XCTestCase {
         app.buttons["tabHome"].tap()
         must(mainLine, 10)
 
-        // 21. Another lead conversation: a reply in three bubbles under its brief process card,
+        // 21. Another lead conversation: a reply in three bubbles under its grey line,
         // a card whose actions are choices, and a run of two replies with one name plate.
         let leadLine = element("star-\(leadId)")
         must(leadLine, 10)
@@ -341,46 +341,48 @@ final class FirstVersionFlowTests: XCTestCase {
         for bubble in ["今天推进了两件。", "A 队的对照跑完了，比上一轮快了 0.4 ms。", "B 队还在待命，等 A 队的结论再动。"] {
             XCTAssertTrue(text(containing: bubble).exists, "bubble 「\(bubble)」")
         }
-        XCTAssertTrue(text(containing: "7 次工具调用 · 1 分 40 秒").exists)
-        XCTAssertTrue(text(containing: "A 队的数出来了，我再看一眼 B 队").exists, "brief lines")
-        XCTAssertTrue(text(containing: "运行命令 ×2 · 读文件 ×1").exists, "the mechanical brief line")
-        XCTAssertTrue(app.buttons["processBrief-\(toolsOnlyReply)"].isSelected)
+        XCTAssertEqual(app.buttons["process-\(bubblesReply)"].label, "Worked for 1m 40s")
         XCTAssertTrue(app.buttons["choice-现在就开跑"].exists)
         XCTAssertTrue(app.buttons["cardLink-A 队的对照"].exists, "依据 links back")
         XCTAssertTrue(element("namePlate-\(runStart)").exists)
         XCTAssertFalse(element("namePlate-\(toolsOnlyReply)").exists, "one plate per run")
         sleep(1)
-        shot("21-lead-bubbles-process-brief")
+        shot("21-lead-bubbles-process-line")
 
-        // 22–23. 细节 on one card switches every card in the conversation; each fetches its steps
-        // once (a spinner, then the steps and 「已收起 N 条」; a failed fetch offers 重试).
+        // 22–23. The line opens where it stands: what the cat said on the way, then its steps, fetched once (a spinner,
+        // then the steps and 「已收起 N 条」; a failed fetch offers 重试). Another reply's line stays as it is.
         _ = mock.call("POST", "dev/process-fail", body: ["messageId": toolsOnlyReply])
-        app.buttons["processDetail-\(toolsOnlyReply)"].tap()
+        reveal(app.buttons["process-\(toolsOnlyReply)"])
+        app.buttons["process-\(toolsOnlyReply)"].tap()
         let retry = app.buttons["processRetry-\(toolsOnlyReply)"]
         must(retry, 5)
         dismissKeyboard()
-        shot("22-process-detail-retry")
+        shot("22-process-steps-retry")
+        reveal(retry)
         retry.tap()
         must(element("processStep-\(toolsOnlyReply)-3"), 5)
+        XCTAssertFalse(element("processBody-\(bubblesReply)").exists, "each reply's line on its own")
+        reveal(app.buttons["process-\(bubblesReply)"])
+        app.buttons["process-\(bubblesReply)"].tap()
         must(element("processStep-\(bubblesReply)-5"), 5)
+        XCTAssertTrue(text(containing: "A 队的数出来了，我再看一眼 B 队").exists, "what it said on the way")
         XCTAssertFalse(element("processStep-\(bubblesReply)-6").exists, "the mock sends 5 of the 7")
         XCTAssertEqual(element("processMore-\(bubblesReply)").label, "已收起 2 条")
-        XCTAssertTrue(app.buttons["processDetail-\(bubblesReply)"].isSelected, "one switch for the conversation")
         reveal(element("processStep-\(bubblesReply)-1"))
         sleep(1)
-        shot("23-process-detail")
-        let viewWrites = mock.requests().filter { $0.method == "PUT" && $0.path == "/v1/conversations/\(leadId)/process-view" }
-        XCTAssertEqual(viewWrites.compactMap { $0.body?["view"] as? String }, ["detail"], "remembered on the host")
+        shot("23-process-steps")
 
-        // 24. Leave and come back: still 细节, from the host.
+        // 24. Leave and come back: what he opened is still open, without another fetch.
+        let beforeBack = mock.lastSeq()
         back()
         must(leadLine, 10)
         leadLine.tap()
-        must(element("process-\(bubblesReply)"), 10)
-        sleep(3) // the conversation fetch lands
-        XCTAssertTrue(app.buttons["processDetail-\(toolsOnlyReply)"].isSelected, "still 细节 after reopening")
+        must(app.buttons["process-\(bubblesReply)"], 10)
         must(element("processStep-\(toolsOnlyReply)-1"), 5)
-        shot("24-reopened-still-detail")
+        XCTAssertFalse(mock.requests(since: beforeBack).contains { $0.path.hasSuffix("/process") }, "the steps are kept")
+        shot("24-reopened-still-open")
+        app.buttons["process-\(toolsOnlyReply)"].tap()
+        XCTAssertTrue(element("processStep-\(toolsOnlyReply)-1").waitForNonExistence(timeout: 5))
 
         // 25. A choice writes 「<card title>：选「<label>」」 into the composer, replacing what was typed
         // (with 撤销), and sends nothing. The composer is this phone's: nothing goes to the host draft.
@@ -440,16 +442,13 @@ final class FirstVersionFlowTests: XCTestCase {
         sleep(2)
         back()
 
-        // 29–30. The process view chosen in step 22 is still 细节 after the app starts again (from the host),
-        // and the words typed in step 27 are still in the composer (from this phone's disk).
+        // 29–30. The words typed in step 27 are still in the composer after the app starts again (from this phone's disk).
         app.terminate()
         app.launch()
         must(mainLine, 20)
         sleep(2)
         leadLine.tap()
         must(element("process-\(bubblesReply)"), 10)
-        sleep(3)
-        XCTAssertTrue(app.buttons["processDetail-\(toolsOnlyReply)"].isSelected, "still 细节 after the app starts again")
         XCTAssertEqual(element("composerField").value as? String, local, "the phone's words outlive a restart")
         back()
 
@@ -818,6 +817,16 @@ final class FirstVersionFlowTests: XCTestCase {
             sleep(1)
         }
         XCTAssertTrue(element.exists && element.isHittable, "never scrolled to \(element)", file: file, line: line)
+    }
+
+    /// Turns the group chat view on or off, on the page about the conversation.
+    private func groupChat(file: StaticString = #filePath, line: UInt = #line) {
+        app.buttons["conversationMore"].tap()
+        let group = app.switches["pageGroupChat"].switches.firstMatch
+        XCTAssertTrue(group.waitForExistence(timeout: 8), file: file, line: line)
+        group.tap()
+        app.buttons["conversationPageDone"].tap()
+        XCTAssertTrue(element("conversationPage").waitForNonExistence(timeout: 6), file: file, line: line)
     }
 
     private func back() {

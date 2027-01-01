@@ -22,6 +22,7 @@ final class PhoneV6PR1UITests: XCTestCase {
         app = XCUIApplication()
         // The shared copy follows the device language; this suite asserts the Chinese words.
         app.launchArguments = ["-AppleLanguages", "(zh-Hans,en)", "-AppleLocale", "zh_CN"]
+        app.launchEnvironment["CATCAFE_UI_LANGUAGE"] = "zh"
         app.launch()
 
         // Pair if needed.
@@ -56,14 +57,16 @@ final class PhoneV6PR1UITests: XCTestCase {
         XCTAssertTrue(app.buttons["drawerRow-thread_demo_lead_inference"].waitForExistence(timeout: 5)
                       || app.buttons["drawerPinned-thread_demo_lead_inference"].exists)
         shot("v6-02b-drawer-search")
-        // Clear search so 「更多」 row reappears, then open More sheet.
-        XCTAssertFalse(app.buttons["drawerMore"].exists, "更多 row hides while searching")
+        // Clear search so the scheduled row reappears, then open what is scheduled.
+        XCTAssertFalse(app.buttons["drawerScheduled"].exists, "it hides while searching")
         app.buttons["清空搜索"].tap()
-        must(app.buttons["drawerMore"], 5)
-        app.buttons["drawerMore"].tap()
-        must(app.buttons["moreDone"], 5)
-        shot("v6-02c-more-sheet")
-        app.buttons["moreDone"].tap()
+        must(app.buttons["drawerScheduled"], 5)
+        app.buttons["drawerScheduled"].tap()
+        must(element("scheduledSheet"), 5)
+        must(app.navigationBars["定时"], 8)
+        shot("v6-02c-scheduled")
+        app.navigationBars.buttons["关闭"].tap()
+        XCTAssertTrue(waitForDisappearance(element("scheduledSheet"), timeout: 5))
 
         // Open Settings sheet from drawer bottom-right gear.
         app.buttons["drawerButton"].tap()
@@ -156,12 +159,13 @@ final class PhoneV6PR1UITests: XCTestCase {
         sleep(2)
         shot("v6-05a-conversation")
 
-        // Check top-right `⋯` menu contains 置顶 & 设为「总」.
+        // `⋯` opens the page about it, with 置顶 & 设为「总」.
         app.buttons["conversationMore"].tap()
-        must(app.buttons["设为「总」"], 5)
-        shot("v6-05b-conversation-menu")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
-        sleep(1)
+        must(element("pagePin"), 5)
+        must(app.buttons["pageSetMain"], 5)
+        shot("v6-05b-conversation-page")
+        app.buttons["conversationPageDone"].tap()
+        XCTAssertTrue(waitForDisappearance(element("conversationPage"), timeout: 5))
 
         // Select text inside a read-only UITextView message bubble -> native edit menu must include 「引用回复」.
         // The reply itself, brought on screen (the light row under each reply makes the conversation taller); never
@@ -251,6 +255,7 @@ final class PhoneV6PR1UITests: XCTestCase {
         app = XCUIApplication()
         // The shared copy follows the device language; this suite asserts the Chinese words.
         app.launchArguments = ["-AppleLanguages", "(zh-Hans,en)", "-AppleLocale", "zh_CN"]
+        app.launchEnvironment["CATCAFE_UI_LANGUAGE"] = "zh"
         app.launch()
         if element("pairLinkField").waitForExistence(timeout: 5) {
             let field = element("pairLinkField")

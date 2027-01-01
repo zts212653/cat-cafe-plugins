@@ -496,14 +496,6 @@ public final class GatewayClient: @unchecked Sendable {
         return try decode(SubagentReports.self, data)
     }
 
-    /// Remembers the process card view for a conversation on the host.
-    @discardableResult
-    public func setProcessView(_ conversationId: String, view: ProcessView) async throws -> SetProcessViewResponse {
-        let body = try encoder.encode(SetProcessViewRequest(view: view))
-        let (data, _) = try await perform("PUT", path: ["v1", "conversations", conversationId, "process-view"], body: body)
-        return try decode(SetProcessViewResponse.self, data)
-    }
-
     /// Replaces the text of the host draft if it is still at `expectedRevision`; otherwise
     /// returns the host draft as it is now (`409 draft_changed`).
     public func saveDraft(_ conversationId: String, text: String, expectedRevision: Int) async throws -> DraftSaveResult {

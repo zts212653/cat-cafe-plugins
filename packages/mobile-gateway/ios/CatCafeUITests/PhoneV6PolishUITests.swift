@@ -25,6 +25,7 @@ final class PhoneV6PolishUITests: XCTestCase {
         app = XCUIApplication()
         // The receipts read shared copy in the device language (#363); this suite asserts the Chinese words.
         app.launchArguments = ["-AppleLanguages", "(zh-Hans,en)", "-AppleLocale", "zh_CN"]
+        app.launchEnvironment["CATCAFE_UI_LANGUAGE"] = "zh"
         app.launch()
 
         if element("pairLinkField").waitForExistence(timeout: 5) {
@@ -82,15 +83,15 @@ final class PhoneV6PolishUITests: XCTestCase {
         // --- 4. Sub-threads header strip & sheet renamed to 「子对话」 ---
         must(element("star-thread_demo_main"), 10, tag: "home-main")
         element("star-thread_demo_main").tap()
-        let childrenRow = element("childrenRow")
-        must(childrenRow, 10, tag: "subthreads-row")
-        XCTAssertTrue(childrenRow.label.contains("子对话"), "children strip must say 子对话, saw: \(childrenRow.label)")
-        XCTAssertFalse(childrenRow.label.contains("它开出去的"), "legacy copy 它开出去的 must be gone")
+        let familyButton = element("familyButton")
+        must(familyButton, 10, tag: "subthreads-row")
+        XCTAssertTrue(familyButton.label.contains("子对话"), "the planet must say 子对话, saw: \(familyButton.label)")
+        XCTAssertFalse(familyButton.label.contains("它开出去的"), "legacy copy 它开出去的 must be gone")
         sleep(1)
         shot("polish-04-subthreads-header")
 
         // Open the full list and confirm its title uses 「子对话」.
-        childrenRow.tap()
+        familyButton.tap()
         must(app.buttons["childrenAll"], 6, tag: "family-map")
         app.buttons["childrenAll"].tap()
         let childrenDone = app.buttons["childrenDone"]
@@ -101,7 +102,7 @@ final class PhoneV6PolishUITests: XCTestCase {
             "children sheet title must say 子对话"
         )
         childrenDone.tap()
-        must(childrenRow, 6)
+        must(familyButton, 6)
         popBack()
 
         // --- 5. Non-lead cat actively running in top bar + composer placeholder from host defaultRecipients ---

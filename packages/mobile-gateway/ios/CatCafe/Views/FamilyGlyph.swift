@@ -24,18 +24,6 @@ private struct FamilyPlanet: Shape {
 }
 
 struct FamilyGlyph: View {
-    /// A menu takes a picture, not a view.
-    static let menuImage: Image = {
-        let side: CGFloat = 22
-        let picture = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { context in
-            let path = FamilyPlanet().path(in: CGRect(x: 0, y: 0, width: side, height: side))
-                .strokedPath(StrokeStyle(lineWidth: side * 1.75 / 24, lineCap: .round, lineJoin: .round))
-            context.cgContext.addPath(path.cgPath)
-            context.cgContext.fillPath()
-        }
-        return Image(uiImage: picture.withRenderingMode(.alwaysTemplate))
-    }()
-
     /// Grows with the words it stands beside.
     @ScaledMetric(relativeTo: .subheadline) private var side: CGFloat = 19
 

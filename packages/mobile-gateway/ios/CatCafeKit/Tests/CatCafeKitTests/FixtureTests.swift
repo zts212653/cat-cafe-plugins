@@ -177,21 +177,18 @@ final class FixtureTests: XCTestCase {
 
     func testLeadConversationDecodesBubblesProcessAndDraft() throws {
         let detail = try decoder.decode(ConversationDetail.self, from: Fixtures.data("conversation.json"))
-        XCTAssertEqual(detail.processView, .brief)
         XCTAssertEqual(detail.draft, Draft(text: "", revision: 0))
 
         let away = detail.messages[0]
         XCTAssertEqual(away.bubbles, ["你不在的这 3 小时，家里有三件事："])
         XCTAssertEqual(away.bubbles.joined(separator: "\n\n"), away.text, "joining the bubbles gives the text back")
-        XCTAssertEqual(away.process, ProcessSummary(toolCalls: 6, durationMs: 95000,
-                                                    brief: ["我先读一下这几条线的现状页。", "读完了，手机线和推理优化线都有新进展。"]))
-        XCTAssertEqual(away.process?.headline, "6 次工具调用 · 1 分 35 秒")
+        XCTAssertEqual(away.process, ProcessSummary(toolCalls: 6, durationMs: 95000))
 
         let owner = detail.messages[1]
         XCTAssertEqual(owner.bubbles, [], "owner messages have no bubbles")
         XCTAssertNil(owner.process)
         XCTAssertEqual(detail.messages[2].process?.toolCalls, 4)
-        XCTAssertEqual(detail.messages[2].process?.headline, "4 次工具调用 · 42 秒")
+        XCTAssertEqual(detail.messages[2].process?.durationMs, 42000)
     }
 
     func testAGuestKeepsItsNameAndAnUnknownAuthorItsKind() throws {
@@ -222,37 +219,41 @@ final class FixtureTests: XCTestCase {
          "children":{"total":0,"running":0},"hasMore":false,"messages":[]}
         """
         let decoded = try decoder.decode(ConversationDetail.self, from: Data(detail.utf8))
-        XCTAssertEqual(decoded.processView, .brief, "a missing view is brief")
         XCTAssertEqual(decoded.draft, .empty)
 
         let odd = """
         {"conversation":{"id":"thread_demo_x","title":"x","cat":null,"status":{"kind":"idle","text":""}},
          "children":{"total":0,"running":0},"hasMore":false,"messages":[],
-         "processView":"global","draft":{"text":"半句"}}
+         "processView":"detail","draft":{"text":"半句"}}
         """
         let oddDetail = try decoder.decode(ConversationDetail.self, from: Data(odd.utf8))
-        XCTAssertEqual(oddDetail.processView, .brief, "a value this build does not know is brief")
         XCTAssertEqual(oddDetail.draft, Draft(text: "半句", revision: 0))
 
         let process = try decoder.decode(ProcessSummary.self, from: Data(#"{"toolCalls":3,"durationMs":null}"#.utf8))
-        XCTAssertEqual(process.brief, [])
-        XCTAssertEqual(process.headline, "3 次工具调用", "no duration when it is unknown")
-        XCTAssertEqual(ProcessSummary(toolCalls: 0, durationMs: 12_000, brief: ["先想一想"]).headline, "过程记录 · 12 秒",
-                       "earlier parts without tool calls")
-        XCTAssertEqual(ProcessSummary(toolCalls: 0, brief: ["先想一想"]).headline, "过程记录")
+        XCTAssertNil(process.durationMs)
         let steps = try decoder.decode(ProcessDetail.self, from: Data(#"{"messageId":"m","steps":[{"tool":"画图","summary":"","status":"queued"}]}"#.utf8))
         XCTAssertEqual(steps.more, 0)
         XCTAssertEqual(steps.steps[0].status, .unknown("queued"))
     }
 
-    func testProcessDurationsAndChoiceSentences() {
-        XCTAssertEqual(ProcessSummary.durationText(ms: 400), "1 秒")
-        XCTAssertEqual(ProcessSummary.durationText(ms: 42_000), "42 秒")
-        XCTAssertEqual(ProcessSummary.durationText(ms: 100_000), "1 分 40 秒")
-        XCTAssertEqual(ProcessSummary.durationText(ms: 120_000), "2 分")
-        XCTAssertEqual(ProcessSummary.durationText(ms: 3_900_000), "1 小时 5 分")
-        XCTAssertEqual(ProcessSummary.durationText(ms: 7_200_000), "2 小时")
+    func testWhatACatSaidOnTheWayIsTheAnswerWhenNothingCameAfterIt() {
+        func reply(_ text: String, earlier: [String], process: ProcessSummary? = nil) -> Message {
+            var m = Message(id: "m", conversationId: "c", author: Author(kind: .cat, catId: "x"), text: text, at: 1)
+            m.earlier = earlier.map(EarlierPart.init)
+            m.process = process
+            return m
+        }
+        let answered = reply("Done.", earlier: ["Let me look."], process: ProcessSummary(toolCalls: 2, durationMs: 9000))
+        XCTAssertFalse(answered.earlierIsTheAnswer)
+        XCTAssertTrue(answered.hasProcess)
+        let cutShort = reply(" ", earlier: ["Here is what I found so far."])
+        XCTAssertTrue(cutShort.earlierIsTheAnswer, "read in full, never behind a line")
+        XCTAssertFalse(cutShort.hasProcess, "nothing else to open")
+        XCTAssertTrue(reply("", earlier: ["So far."], process: ProcessSummary(toolCalls: 1)).hasProcess, "its steps still open")
+        XCTAssertFalse(reply("Hi.", earlier: []).hasProcess)
+    }
 
+    func testChoiceSentences() {
         let card = MessageBlock.Card(title: "下一步", body: nil, tone: nil, fields: nil, links: nil,
                                      actions: [MessageBlock.Action(label: "等 A 队的结论")])
         XCTAssertEqual(card.draftSentence(for: card.actions![0]), "下一步：选「等 A 队的结论」")

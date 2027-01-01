@@ -57,8 +57,8 @@ final class PhoneSubagentsUITests: XCTestCase {
     /// A conversation one cat leads, in the plain presentation.
     private func openPlain() {
         element("star-thread_demo_main").tap()
-        wait(element("childrenRow"))
-        element("childrenRow").tap()
+        wait(element("familyButton"))
+        element("familyButton").tap()
         wait(app.buttons["row-thread_demo_avatars"])
         app.buttons["row-thread_demo_avatars"].tap()
         wait(element("composerField"))

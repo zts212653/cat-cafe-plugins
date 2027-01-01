@@ -27,7 +27,7 @@ struct TextSizeSection: View {
                 }
                 .tint(Palette.primary)
                 .accessibilityIdentifier("textSizeFollow")
-                slider
+                TextSizeSlider(dragged: $dragged)
                 Divider()
                 sample.dynamicTypeSize(setting.step == nil && dragged == nil ? typeSize : TextSizeSetting.steps[step])
             }
@@ -37,14 +37,39 @@ struct TextSizeSection: View {
         }
     }
 
-    private var slider: some View {
+    private var sample: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            MarkdownView(text: app.todo.mobileText("mobile.textSize.sample"))
+            Text(app.todo.mobileText("mobile.textSize.sampleBeside")).font(.subheadline).foregroundStyle(Palette.muted)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("textSizeSample")
+    }
+}
+
+/// From iOS's standard size up. Used alone over a conversation, it shows what it does there once he lets go.
+struct TextSizeSlider: View {
+    @Environment(AppModel.self) private var app
+    @Environment(TextSizeSetting.self) private var setting
+    /// The step under his finger, for a sample beside it to follow.
+    var dragged: Binding<Int?>?
+    @State private var held: Int?
+
+    private var step: Int { held ?? setting.step ?? TextSizeSetting.phoneStep }
+
+    private func hold(_ next: Int?) {
+        held = next
+        dragged?.wrappedValue = next
+    }
+
+    var body: some View {
         HStack(spacing: 12) {
             Text(verbatim: "A").font(.footnote)
-            Slider(value: Binding(get: { Double(step) }, set: { dragged = Int($0.rounded()) }),
+            Slider(value: Binding(get: { Double(step) }, set: { hold(Int($0.rounded())) }),
                    in: 0...Double(TextSizeSetting.steps.count - 1), step: 1) { editing in
-                guard !editing, let dragged else { return }
-                setting.choose(dragged)
-                self.dragged = nil
+                guard !editing, let held else { return }
+                setting.choose(held)
+                hold(nil)
             }
             .tint(Palette.primary)
             .accessibilityLabel(app.todo.mobileText("mobile.textSize.title"))
@@ -55,14 +80,5 @@ struct TextSizeSection: View {
         .foregroundStyle(Palette.muted)
         // The two letters show the way, not the size.
         .dynamicTypeSize(.large)
-    }
-
-    private var sample: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            MarkdownView(text: app.todo.mobileText("mobile.textSize.sample"))
-            Text(app.todo.mobileText("mobile.textSize.sampleBeside")).font(.subheadline).foregroundStyle(Palette.muted)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("textSizeSample")
     }
 }

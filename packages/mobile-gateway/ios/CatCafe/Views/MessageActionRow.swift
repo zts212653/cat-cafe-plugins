@@ -10,6 +10,8 @@ struct MessageActionRow: View {
     /// The conversation's store, where stickers are stuck and peeled; nil outside a conversation (no stickers there).
     @Environment(ConversationStore.self) private var store: ConversationStore?
     let message: Message
+    /// Off under a reply the same cat went on from: its stickers still show.
+    var showsIcons = true
     var onQuote: ((QuoteSelection) -> Void)?
     @State private var copied = false
     @State private var picking = false
@@ -18,14 +20,14 @@ struct MessageActionRow: View {
 
     var body: some View {
         let text = message.text
-        let hasWords = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasIcons = showsIcons && message.hasLastWord
         let stickers = reactable ? store?.shownReactions(message) ?? [] : []
-        if hasWords || !stickers.isEmpty {
+        if hasIcons || !stickers.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 if !stickers.isEmpty {
                     ReactionStrip(items: stickers, messageId: message.id) { key in store?.toggleReaction(key, on: message.id) }
                 }
-                if hasWords { icons(text) }
+                if hasIcons { icons(text) }
             }
         }
     }
@@ -94,5 +96,12 @@ struct MessageActionRow: View {
         .buttonStyle(.plain)
         .accessibilityLabel(label)
         .accessibilityIdentifier(id)
+    }
+}
+
+extension View {
+    /// A tap that leaves links, buttons and the selection of words as they are.
+    func onTapAlongside(_ action: (() -> Void)?) -> some View {
+        simultaneousGesture(TapGesture().onEnded { action?() }, including: action == nil ? .subviews : .all)
     }
 }
