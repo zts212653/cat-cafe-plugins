@@ -1,5 +1,6 @@
 import CatCafeKit
 import SwiftUI
+import UIKit
 
 /// Long message bodies he opened, remembered while the app runs, so a reply that scrolls out of the lazy list and
 /// back stays open (the desktop keeps the same per message).
@@ -18,6 +19,34 @@ final class OpenedBodies {
     }
 }
 
+/// The conversation keeps a body in place while it opens or closes (`FoldPlace`): given where the body is, whether
+/// it opens, and the change itself. Outside a conversation there is none, and the body just opens.
+struct FoldToggle {
+    let run: (_ anchor: UIView?, _ opening: Bool, _ toggle: @escaping () -> Void) -> Void
+}
+
+extension EnvironmentValues {
+    @Entry var foldToggle: FoldToggle? = nil
+}
+
+/// A point of UIKit at the body's top, for where the body is in the list's scroll view.
+private final class FoldAnchorBox {
+    weak var view: UIView?
+}
+
+private struct FoldAnchor: UIViewRepresentable {
+    let box: FoldAnchorBox
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        box.view = view
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) { box.view = view }
+}
+
 /// A message body folded as on the desktop (`CollapsibleMarkdown.tsx`): past 20 lines (`TextFold`) the first
 /// 320 points show, fading out over the last 36, with 「展开（还有 N 行）」 under them; 「收起」 folds it again.
 /// Cat replies, letters and his own bubbles all fold, as they do there.
@@ -28,6 +57,8 @@ struct FoldedBody<Content: View>: View {
     /// Which body this is, for remembering it open: a message id, or a part of one.
     let key: String
     @ViewBuilder var content: Content
+    @Environment(\.foldToggle) private var foldToggle
+    @State private var anchor = FoldAnchorBox()
 
     var body: some View {
         if let hidden = TextFold.hiddenLines(text) {
@@ -42,7 +73,12 @@ struct FoldedBody<Content: View>: View {
                     .contentShape(Rectangle())
                     .mask { if open { Rectangle() } else { fade } }
                 Button {
-                    OpenedBodies.shared.toggle(key)
+                    let key = key
+                    if let foldToggle {
+                        foldToggle.run(anchor.view, !open) { OpenedBodies.shared.toggle(key) }
+                    } else {
+                        OpenedBodies.shared.toggle(key)
+                    }
                 } label: {
                     Text(open ? app.todo.t("replyBodyCopy.showLess")
                          : app.todo.t("replyBodyCopy.showMore", args: [.int(hidden)]))
@@ -54,6 +90,7 @@ struct FoldedBody<Content: View>: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("bodyFold-\(key)")
             }
+            .background(alignment: .topLeading) { FoldAnchor(box: anchor).frame(width: 1, height: 1) }
         } else {
             content
         }

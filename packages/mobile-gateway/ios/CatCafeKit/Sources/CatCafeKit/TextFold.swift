@@ -25,3 +25,22 @@ public enum TextFold {
         text.unicodeScalars.reduce(1) { $1 == "\n" ? $0 + 1 : $0 }
     }
 }
+
+/// Where a long body stays on screen while it opens or closes under his finger (01-01: a tap on 「Show more」 sent the
+/// list down into blank space). Positions are in points, measured from the top of the list's frame.
+public enum FoldPlace {
+    /// Where the body's top belongs after the change. Opening keeps it where it was, so the lines he was reading stay
+    /// put and the rest comes in below them. Closing keeps it too, unless it was above the visible part of the list,
+    /// where the folded body would be out of sight: then it comes to just inside the top.
+    public static func top(was top: Double, opening: Bool, visibleTop: Double) -> Double {
+        opening ? top : max(top, visibleTop + 8)
+    }
+
+    /// The scroll offset that puts a point of the content (`contentY`) at `screenY`, within what the list can reach.
+    public static func offset(contentY: Double, at screenY: Double, insetTop: Double, insetBottom: Double,
+                              contentHeight: Double, frameHeight: Double) -> Double {
+        let lowest = -insetTop
+        let highest = max(lowest, contentHeight + insetBottom - frameHeight)
+        return min(max(contentY - screenY, lowest), highest)
+    }
+}
