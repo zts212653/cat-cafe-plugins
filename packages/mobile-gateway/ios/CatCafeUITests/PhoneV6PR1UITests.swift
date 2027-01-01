@@ -328,7 +328,8 @@ final class PhoneV6PR1UITests: XCTestCase {
             "files": [["name": "report.txt", "type": "text/plain", "data": reportB64]],
             "quote": ["messageId": "msg_demo_0203", "text": "目标是单卡 18 ms 以内", "senderCatId": "opus55"]
         ]]
-        mock.call("POST", "dev/outbox", body: ["conversationId": bounceThread, "messages": seededOutbox])
+        let seeded = mock.call("POST", "dev/outbox", body: ["conversationId": bounceThread, "messages": seededOutbox]) as? [String: Any]
+        XCTAssertEqual(seeded?["written"] as? Int, 1, "start the mock with --sim <simulator udid>")
         app.launch()
         must(element("star-\(bounceThread)"), 20)
         element("star-\(bounceThread)").tap()
