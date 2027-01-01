@@ -17,11 +17,26 @@ struct TodoMentionRowView: View {
 
     private var todo: TodoStore { app.todo }
 
+    private var hasDraft: Bool {
+        !(todo.mentionDrafts[item.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     /// Writing a reply, with the keyboard or the emote panel up, or words in it: the mailbox keeps the item as it is.
+    /// One being sent keeps what the send set.
     private func noteEditing() {
         guard !todo.writingItemIds.contains(item.id) else { return }
-        let hasText = !(todo.mentionDrafts[item.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        todo.setEditing(item.id, editing: replyFocused || emotesOpen || hasText)
+        todo.setEditing(item.id, editing: replyFocused || emotesOpen || hasDraft)
+    }
+
+    /// The reply went away (the row folded, another opened, the mailbox closed, the item was settled): its panel,
+    /// pick and keyboard go with it, and only words in it keep the item. The controls that would say so are gone
+    /// with the reply, so their own `onChange` does not run.
+    private func replyGone() {
+        emotesOpen = false
+        pickedEmote = nil
+        replyFocused = false
+        guard !todo.writingItemIds.contains(item.id) else { return }
+        todo.setEditing(item.id, editing: hasDraft)
     }
 
     var body: some View {
@@ -98,8 +113,7 @@ struct TodoMentionRowView: View {
                         set: { next in
                             guard !todo.writingItemIds.contains(item.id) else { return }
                             todo.setMentionDraft(item.id, text: next)
-                            let hasText = !next.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                            todo.setEditing(item.id, editing: replyFocused || emotesOpen || hasText)
+                            noteEditing()
                         }
                     )
                     VStack(alignment: .leading, spacing: 6) {
@@ -133,16 +147,14 @@ struct TodoMentionRowView: View {
                             let trimmed = replyText.trimmingCharacters(in: .whitespacesAndNewlines)
                             if !trimmed.isEmpty {
                                 Button {
+                                    emotesOpen = false
                                     Task {
                                         let ok = await todo.sendMentionReply(
                                             for: item,
                                             conversationStore: app.store(for: threadId),
                                             client: app.client
                                         )
-                                        if ok {
-                                            replyFocused = false
-                                            emotesOpen = false
-                                        }
+                                        if ok { replyFocused = false }
                                     }
                                 } label: {
                                     Text(busy ? todo.t("mailboxV2Copy.sending") : todo.t("mailboxV2Copy.reply"))
@@ -159,9 +171,11 @@ struct TodoMentionRowView: View {
                         }
                         if emotesOpen {
                             ComposerEmotePanel(maxHeight: .infinity, idPrefix: "todoReplyEmote") { pickedEmote = $0 }
+                                .disabled(busy)
                                 .transition(.move(edge: .top).combined(with: .opacity))
                         }
                     }
+                    .onDisappear(perform: replyGone)
                 }
             }
 

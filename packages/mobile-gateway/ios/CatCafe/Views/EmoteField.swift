@@ -4,39 +4,50 @@ import UIKit
 
 /// A comment field (a note on a work, a quick reply from the mailbox) that writes a picked emote where its caret is, as
 /// the composer's field does (`Composer.insert`): setting `pick` writes that emote's code over the selection, puts the
-/// caret after it and clears `pick`. A selection taken in other words (the text changed since, by dictation or a send)
-/// is not used: the code goes last.
+/// caret after it and clears `pick`. Unlike the composer's, this field gives its place to the emote panel, so the pick
+/// goes where the caret was when he left the field. A selection taken in other words (the text changed since, by
+/// dictation or a send) is not used: the code goes last. A field that refuses the words (sending, dictating) keeps its
+/// caret.
 struct CaretTextField: View {
     let title: String
     @Binding var text: String
     @Binding var pick: HomeEmote?
 
     @State private var selection: TextSelection?
-    /// The words `selection` was taken in.
-    @State private var selectionText = ""
+    /// The last caret or selection the field reported, kept when it reports none on leaving.
+    @State private var caret: TextSelection?
+    /// The words `caret` was taken in.
+    @State private var caretText = ""
 
     var body: some View {
         TextField(title, text: $text, selection: $selection, axis: .vertical)
-            .onChange(of: selection) { _, _ in selectionText = text }
+            .onChange(of: selection) { _, now in
+                guard let now else { return }
+                caret = now
+                caretText = text
+            }
             .onChange(of: text) { _, now in
-                if selectionText != now { selection = nil }
+                if caretText != now { caret = nil; selection = nil }
             }
             .onChange(of: pick) { _, emote in
                 guard let emote else { return }
                 pick = nil
                 let picked = HomeEmotes.inserting(emote, into: text, over: selected)
                 text = picked.text
-                selectionText = picked.text
-                if let caret = picked.text.utf16.index(picked.text.utf16.startIndex, offsetBy: picked.caret,
-                                                       limitedBy: picked.text.utf16.endIndex) {
-                    selection = TextSelection(insertionPoint: caret)
-                }
+                guard text == picked.text,
+                      let place = picked.text.utf16.index(picked.text.utf16.startIndex, offsetBy: picked.caret,
+                                                         limitedBy: picked.text.utf16.endIndex)
+                else { return }
+                let after = TextSelection(insertionPoint: place)
+                caretText = picked.text
+                caret = after
+                selection = after
             }
     }
 
-    /// The selection in UTF-16 units; when none is known, a place past the end.
+    /// The caret or selection in UTF-16 units; when none is known, a place past the end.
     private var selected: NSRange {
-        guard let selection, selectionText == text, case .selection(let range) = selection.indices,
+        guard let caret, caretText == text, case .selection(let range) = caret.indices,
               let lower = Self.offset(of: range.lowerBound, in: text),
               let upper = Self.offset(of: range.upperBound, in: text)
         else { return NSRange(location: NSNotFound, length: 0) }
@@ -73,7 +84,8 @@ struct EmoteToggle: View {
 }
 
 /// Words that are not Markdown (a comment, a note on a work, a quoted passage) with the household's emotes drawn in
-/// them as a message draws them, beside letters of `style`'s size. The caller sets the font and color.
+/// them as his own messages draw them (a code in backticks stays words), beside letters of `style`'s size. The caller
+/// sets the font and color.
 struct EmoteWords: View {
     let text: String
     var style: ReadingText = .main
@@ -81,6 +93,6 @@ struct EmoteWords: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        EmoteText.inline(AttributedString(text), font: style.uiFont(typeSize))
+        EmoteText.plain(text, font: style.uiFont(typeSize))
     }
 }

@@ -101,6 +101,12 @@ struct WorkNotePaperView: View {
     @State private var emotesOpen = false
     @State private var pickedEmote: HomeEmote?
 
+    /// The field takes words: not while a note goes out, nor while dictation records or finishes (`fieldBinding`).
+    /// The emote panel writes into it, so it follows the same rule.
+    private var writable: Bool {
+        !busy && (dictation.state == .idle || dictation.state == .starting)
+    }
+
     private var trimmedText: String {
         draftText.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -531,11 +537,12 @@ struct WorkNotePaperView: View {
                 .tint(Palette.primary)
                 .lineLimit(2...5)
                 .focused($inputFocused)
-                .disabled(busy || dictation.state == .recording || dictation.state == .finishing)
+                .disabled(!writable)
                 .accessibilityIdentifier("workNotePaperInput")
 
             if emotesOpen {
                 ComposerEmotePanel(maxHeight: .infinity, idPrefix: "workNoteEmote") { pickedEmote = $0 }
+                    .disabled(!writable)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
 
@@ -639,7 +646,10 @@ struct WorkNotePaperView: View {
             Button {
                 if dictation.state == .recording { dictation.end() }
                 else if dictation.state == .starting { dictation.cancel() }
-                else { startDictation() }
+                else {
+                    emotesOpen = false
+                    startDictation()
+                }
             } label: {
                 Image(systemName: dictation.state == .idle ? "mic" : "stop.fill")
                     .font(.body.weight(.medium))
