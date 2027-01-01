@@ -364,16 +364,32 @@ struct TodoPanelSheet: View {
 
     // Group 3 + 4: @you (`mentions`) + folded week-old asks (`stale_mentions`)
     private func mentionsSection(mentions: [OwnerAttentionItem], stale: [OwnerAttentionItem]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        // Oldest first, as the desktop draws them: the @s and the answers that have a row of their own (「答完就亮」).
+        let rows = mentions.enumerated()
+            .sorted { ($0.element.at ?? 0, $0.offset) < ($1.element.at ?? 0, $1.offset) }
+            .map(\.element)
+        // An answer in a conversation whose @ has a row here is listed without a group: a line under that @.
+        let answersUnder = todo.visibleItems.filter { $0.isAnswer && $0.group == nil }
+        return VStack(alignment: .leading, spacing: 10) {
             groupHeader(todo.t("mailboxV2Copy.groups.mentions"), count: mentions.count + stale.count)
-            ForEach(mentions) { item in
-                TodoMentionRowView(
-                    item: item,
-                    isExpanded: expandedRowId == item.id,
-                    onToggleExpand: { toggleExpand(item.id) },
-                    onOpenThread: openConversation
-                )
-                .id(item.id)
+            ForEach(rows) { item in
+                if item.isAnswer {
+                    TodoAnswerRowView(item: item, onOpenThread: openConversation)
+                        .id(item.id)
+                } else {
+                    VStack(alignment: .leading, spacing: 6) {
+                        TodoMentionRowView(
+                            item: item,
+                            isExpanded: expandedRowId == item.id,
+                            onToggleExpand: { toggleExpand(item.id) },
+                            onOpenThread: openConversation
+                        )
+                        if let answer = Self.answerUnder(item, rows: rows, answers: answersUnder) {
+                            TodoAnswerRowView(item: answer, under: true, onOpenThread: openConversation)
+                        }
+                    }
+                    .id(item.id)
+                }
             }
 
             if !stale.isEmpty {
@@ -450,6 +466,14 @@ struct TodoPanelSheet: View {
                 .background(Palette.surface2.opacity(0.65), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
         }
+    }
+
+    /// The answer drawn under this @: only under the first @ of its conversation in the group.
+    private static func answerUnder(_ item: OwnerAttentionItem, rows: [OwnerAttentionItem], answers: [OwnerAttentionItem]) -> OwnerAttentionItem? {
+        guard let threadId = item.threadId,
+              rows.first(where: { !$0.isAnswer && $0.threadId == threadId })?.id == item.id
+        else { return nil }
+        return answers.first { $0.threadId == threadId }
     }
 
     // Group 5: Drafts (`drafts`)

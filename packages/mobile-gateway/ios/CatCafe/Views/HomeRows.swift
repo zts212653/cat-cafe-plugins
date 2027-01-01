@@ -9,8 +9,10 @@ struct StarRow: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let star: HomeStar
     let nowMs: EpochMs
+    /// What waits for him here, oldest first as the host lists it.
+    var asks: [WaitingItem] = []
     /// The first thing waiting for him here.
-    var waiting: WaitingItem?
+    private var waiting: WaitingItem? { asks.first }
 
     private var running: Bool {
         if let count = star.homeFields?.ownRunningCount { return count > 0 }
@@ -21,6 +23,10 @@ struct StarRow: View {
         return star.lastActiveAt
     }
     private var unread: Bool { star.conversation.unread > 0 }
+    /// A cat's answer he has not seen, unless an @ that waits on him came after it (cat-cafe 「答完就亮」).
+    private var answer: StarAnswer? { star.shownAnswer(over: asks) }
+    /// 「需要你」: something waits on him and the row does not say the answer instead; it is back once the answer is read.
+    private var asksHim: Bool { star.waiting != nil && answer == nil }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -34,7 +40,7 @@ struct StarRow: View {
                             .accessibilityLabel(app.todo.t("homeConstellationCopy.pinned"))
                     }
                     Text(star.name)
-                        .font(.body.weight((star.waiting != nil || star.conversation.status.kind == .error) ? .bold : .medium))
+                        .font(.body.weight((asksHim || star.conversation.status.kind == .error) ? .bold : .medium))
                         .foregroundStyle(Palette.ink)
                         .lines(1)
                         .multilineTextAlignment(.leading)
@@ -81,7 +87,12 @@ struct StarRow: View {
     }
 
     private var line: Text {
-        if star.waiting != nil {
+        if let answer {
+            // 「回答了「你那句话」」: which of his words, as the desktop row says it; the card and the mailbox say the rest.
+            return Text(app.todo.t("homeConstellationCopy.answered", args: [.string(answer.asked)]))
+                .foregroundColor(Palette.body).fontWeight(.medium)
+        }
+        if asksHim {
             // What he is asked, as on the desktop; else where the conversation stands, else the cat's first line.
             let asked = waiting?.ask.flatMap { $0.isEmpty ? nil : $0 }
             let rest = asked ?? star.note?.text ?? waiting.map { MarkdownBlock.plainLine($0.line) }

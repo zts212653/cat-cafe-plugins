@@ -200,6 +200,9 @@ export const droppedByDesktop = new Set([
   'mailboxEntryCopy.accountabilityHint', 'mailboxEntryCopy.accountabilityProject', 'mailboxEntryCopy.accountabilityRequester',
   'mailboxEntryCopy.collectiveResultReady', 'mailboxV2Copy.nonApprovalKinds.collective',
   'mailboxV2Copy.nonApprovalKinds.content_review',
+  // Dropped on the desktop 12-31 and still drawn here until the phone follows: the routing policy line under the
+  // composer (cat-cafe #9283), and two Happening now title counts (#9310, the title no longer repeats each group's count).
+  'composerRoutingCopy.threadPolicy', 'happeningCopy.scope.restart', 'happeningCopy.scope.scheduled',
 ]);
 
 /**

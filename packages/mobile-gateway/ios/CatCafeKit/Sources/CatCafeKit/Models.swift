@@ -302,6 +302,9 @@ public struct HomeStar: Codable, Hashable, Sendable, Identifiable {
     public var why: [HomeReason]
     public var kids: [StarKid]
     public var homeFields: HomeStarFields?
+    /// A cat answered what he said while it was at work, and the turn ended without calling him (cat-cafe 「答完就亮」).
+    /// It asks nothing of him; it leaves once he has read the line on any device.
+    public var answer: StarAnswer?
 
     public var id: String { conversation.id }
     public var homePinned: Bool {
@@ -309,10 +312,10 @@ public struct HomeStar: Codable, Hashable, Sendable, Identifiable {
         set { conversation.homePinned = newValue }
     }
 
-    enum CodingKeys: String, CodingKey { case name, rank, folded, note, waiting, lastActiveAt, why, kids, homeFields }
+    enum CodingKeys: String, CodingKey { case name, rank, folded, note, waiting, lastActiveAt, why, kids, homeFields, answer }
 
     public init(conversation: Conversation, name: String, rank: Int, folded: Bool = false, note: Note? = nil, waiting: Waiting? = nil,
-                lastActiveAt: EpochMs, why: [HomeReason] = [], kids: [StarKid] = []) {
+                lastActiveAt: EpochMs, why: [HomeReason] = [], kids: [StarKid] = [], answer: StarAnswer? = nil) {
         self.conversation = conversation
         self.name = name
         self.rank = rank
@@ -322,6 +325,7 @@ public struct HomeStar: Codable, Hashable, Sendable, Identifiable {
         self.lastActiveAt = lastActiveAt
         self.why = why
         self.kids = kids
+        self.answer = answer
     }
 
     public init(from decoder: Decoder) throws {
@@ -336,6 +340,8 @@ public struct HomeStar: Codable, Hashable, Sendable, Identifiable {
         why = try c.decodeIfPresent([HomeReason].self, forKey: .why) ?? []
         kids = try c.decodeIfPresent([StarKid].self, forKey: .kids) ?? []
         homeFields = try c.decodeIfPresent(HomeStarFields.self, forKey: .homeFields)
+        // One answer that does not read leaves the row without it, not the whole home.
+        answer = (try? c.decodeIfPresent(StarAnswer.self, forKey: .answer)) ?? nil
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -350,6 +356,39 @@ public struct HomeStar: Codable, Hashable, Sendable, Identifiable {
         try c.encode(why, forKey: .why)
         try c.encode(kids, forKey: .kids)
         try c.encodeIfPresent(homeFields, forKey: .homeFields)
+        try c.encodeIfPresent(answer, forKey: .answer)
+    }
+
+    /// What the row says of the answer: it, unless an @ that waits on him came after it (the desktop's rule: one line for
+    /// the row, whichever came last; once the answer is read the @ is back). `asks` is every @ waiting in this line; the
+    /// host lists them oldest first, and the newest is the one that counts, as the desktop's `primaryAsk`.
+    public func shownAnswer(over asks: [WaitingItem]) -> StarAnswer? {
+        guard let answer else { return nil }
+        if waiting != nil, let newest = asks.map(\.at).max(), newest > answer.at { return nil }
+        return answer
+    }
+}
+
+/// Which reply answered which of his words, and how it opens (gateway protocol `Star.answer`).
+public struct StarAnswer: Codable, Hashable, Sendable {
+    /// `answer:<reply id>`, also the mailbox item's id.
+    public var id: String
+    /// The reply: opening the conversation lands here, on the answer.
+    public var messageId: String
+    public var cat: CatRef?
+    public var at: EpochMs
+    /// How the answer opens, plain text.
+    public var line: String
+    /// His words it answers; empty when they had no text.
+    public var asked: String
+
+    public init(id: String, messageId: String, cat: CatRef? = nil, at: EpochMs, line: String, asked: String) {
+        self.id = id
+        self.messageId = messageId
+        self.cat = cat
+        self.at = at
+        self.line = line
+        self.asked = asked
     }
 }
 

@@ -299,6 +299,14 @@ export class Presenter {
         running: k.running || this.#running.has(k.threadId),
         waiting: k.waiting,
       })),
+      ...(star.answer ? { answer: {
+        id: star.answer.id,
+        messageId: star.answer.messageId,
+        cat: this.cat(star.answer.catId),
+        at: star.answer.at,
+        line: star.answer.line,
+        asked: star.answer.asked,
+      } } : {}),
     };
   }
 

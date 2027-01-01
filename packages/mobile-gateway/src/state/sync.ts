@@ -117,7 +117,16 @@ export class Sync {
     }, log);
     this.#threadMeta = new KeyedDebounce(500, (id) => this.#refreshThread(id), log);
     this.#executions = new KeyedDebounce(800, () => this.#executionsRead.run(), log);
-    this.homeData = new HomeDataSync({ upstream: options.upstream, store: options.store, log, changed: () => this.changed(), now: this.#now });
+    this.homeData = new HomeDataSync({
+      upstream: options.upstream,
+      store: options.store,
+      log,
+      changed: () => {
+        this.#answersInFront();
+        this.changed();
+      },
+      now: this.#now,
+    });
     this.outside = new OutsideSync({ upstream: options.upstream, store: options.store, log, changed: () => this.changed() });
     // Threads, label ids and pin states: the store tells us whenever they change (whoever changed them).
     options.store.listen(() => this.changed());
@@ -295,6 +304,10 @@ export class Sync {
 
   /** Per conversation: shown message ids waiting to go to the host, in the order the phone said them, and whether one is on its way. */
   readonly #reads = new Map<string, { queue: string[]; running: boolean }>();
+  /** `${threadId} ${messageId}` to send once more although the host has taken it (`#answersInFront`). */
+  readonly #readAgain = new Set<string>();
+  /** Home answers already read once more for a line in front of him. */
+  readonly #answersRead = new Set<string>();
   /** Per conversation: ids the host's read position has reached; asking for them again changes nothing. */
   readonly #readTaken = new Map<string, Set<string>>();
   /** Per conversation: cat message ids locally counted as unread while unfocused, oldest first. */
@@ -316,11 +329,19 @@ export class Sync {
    * again after READ_NOT_YET_MS. Then home is read again.
    */
   markRead(threadId: string, seen: readonly string[]): void {
+    this.#enqueueRead(threadId, seen, false);
+  }
+
+  #enqueueRead(threadId: string, seen: readonly string[], again: boolean): void {
     if (this.#stopped) return;
     let slot = this.#reads.get(threadId);
     if (!slot) this.#reads.set(threadId, (slot = { queue: [], running: false }));
     const taken = this.#readTaken.get(threadId);
-    for (const id of seen) if (!taken?.has(id) && !slot.queue.includes(id)) slot.queue.push(id);
+    for (const id of seen) {
+      if (again && taken?.has(id)) this.#readAgain.add(`${threadId} ${id}`);
+      else if (taken?.has(id)) continue;
+      if (!slot.queue.includes(id)) slot.queue.push(id);
+    }
     if (slot.running) return;
     if (slot.queue.length === 0) {
       this.#reads.delete(threadId);
@@ -331,7 +352,8 @@ export class Sync {
     void (async () => {
       while (running.queue.length && !this.#stopped) {
         const id = running.queue.shift()!;
-        if (!this.#readTaken.get(threadId)?.has(id)) await this.#readUpTo(threadId, id);
+        const again = this.#readAgain.delete(`${threadId} ${id}`);
+        if (again || !this.#readTaken.get(threadId)?.has(id)) await this.#readUpTo(threadId, id);
       }
       this.#reads.delete(threadId);
       this.homeData.soon();
@@ -593,6 +615,26 @@ export class Sync {
   /** Focus changes join the newly open conversation's room right away. */
   focusChanged(): void {
     this.#updateRooms();
+    this.#answersInFront();
+  }
+
+  /**
+   * A home answer (cat-cafe DESIGN 「答完就亮」) leaves once he has its line in front of him: the host puts it away on any
+   * read of the line from him. What the phone shows is read as it comes, but the reply may have been taken as read
+   * before the host wrote the answer down (he watched it end on the phone), and an id taken is not sent again: so while
+   * an iPhone has the line open in the foreground and home shows an answer on it, the answer's message is read once
+   * more, once per answer. A line open only on another kind of device does not count: the desktop reads for itself.
+   */
+  #answersInFront(): void {
+    const open = this.#o.phoneFocused?.();
+    if (!open?.size || this.#stopped) return;
+    for (const star of this.#o.store.homeData?.stars ?? []) {
+      const answer = star.answer;
+      if (!answer || !open.has(star.threadId) || this.#answersRead.has(answer.id)) continue;
+      if (this.#answersRead.size > 1_000) this.#answersRead.clear();
+      this.#answersRead.add(answer.id);
+      this.#enqueueRead(star.threadId, [answer.messageId], true);
+    }
   }
 
   #leadOf(threadId: string): string | null {
