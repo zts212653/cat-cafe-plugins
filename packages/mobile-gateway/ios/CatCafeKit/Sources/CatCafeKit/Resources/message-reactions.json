@@ -1,0 +1,24 @@
+{
+  "source": "cat-cafe packages/shared/src/types/message-reactions.ts",
+  "quick": [
+    "❤️",
+    "👍",
+    "😹",
+    "👀",
+    "🎉",
+    "🐾"
+  ],
+  "cats": [
+    "😺",
+    "😸",
+    "😻",
+    "😼",
+    "😽",
+    "🙀",
+    "😿",
+    "😾",
+    "😈",
+    "🐱",
+    "🐈"
+  ]
+}

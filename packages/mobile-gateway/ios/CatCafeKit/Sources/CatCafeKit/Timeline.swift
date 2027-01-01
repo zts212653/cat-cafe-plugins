@@ -41,7 +41,10 @@ public enum Timeline {
     /// Merges an incoming copy of the same message over an existing one while refusing to regress
     /// a decided proposal card's terminal `resolution` back to pending (`nil`) or unconfirmed
     /// (`.unknown`) if an older GET lands after a live `proposal_updated` push.
+    /// A finished reply never goes back to the words read while it was being written (a page asked for before the
+    /// finished message arrived).
     public static func mergeMessage(_ existing: Message, incoming: Message) -> Message {
+        if existing.id == incoming.id, !existing.unfinished, incoming.unfinished { return existing }
         guard existing.id == incoming.id, existing.blocks.count == incoming.blocks.count else {
             return incoming
         }

@@ -577,12 +577,14 @@ final class ConversationStore: TodoMentionReplySender {
         let snapshot = reappearSnapshot ?? Timeline.newest(messages)
         reappearSnapshot = nil
         do {
+            let readAt = reactionLedger.now
             let (detail, raw) = try await client.conversation(id)
             // The page has the replies still being written, their helpers as of now; news since then comes again.
             // (Only a page from the network resets them, not one from the cache; the draft stays on the phone.)
             liveSubagents = [:]
-            apply(detail: detail, replacing: false, snapshot: snapshot)
+            apply(detail: detail, replacing: false, snapshot: snapshot, readAt: readAt)
             app?.disk.write(raw, key: "conversation-\(id)")
+            readUnsureStickers()
             loadState = .loaded
         } catch {
             app?.handle(error)
@@ -590,7 +592,8 @@ final class ConversationStore: TodoMentionReplySender {
         }
     }
 
-    private func apply(detail: ConversationDetail, replacing: Bool, snapshot: Timeline.Anchor? = nil) {
+    /// `readAt`: where the sticker ledger stood when the page was asked for (0 for the copy kept on the phone).
+    private func apply(detail: ConversationDetail, replacing: Bool, snapshot: Timeline.Anchor? = nil, readAt: Int = 0) {
         let hasCatReplies = detail.messages.contains(where: { $0.author.kind == .cat })
         let awaitingFirstNewMessage = detail.messages.isEmpty && messages.isEmpty && !pending.isEmpty
         conversation = detail.conversation
@@ -609,14 +612,15 @@ final class ConversationStore: TodoMentionReplySender {
         }
         if processViewWrites == 0 { processView = detail.processView }
         let olderThanPage = messages.first.map { first in detail.messages.first.map { first.at < $0.at } ?? false } ?? false
+        let read = reconciled(detail.messages, readAt: readAt)
         if replacing || messages.isEmpty {
-            messages = Timeline.sorted(detail.messages)
+            messages = Timeline.sorted(read)
             hasMore = detail.hasMore
         } else {
             // When the latest page does not reach back to what was held (more than a page arrived
             // while the conversation was closed), the cache is dropped instead of merged, so
             // loading older pages continues from this page and leaves no hole (Timeline.applyLatestPage).
-            let result = Timeline.applyLatestPage(detail.messages, hasMore: detail.hasMore, to: messages, snapshot: snapshot)
+            let result = Timeline.applyLatestPage(read, hasMore: detail.hasMore, to: messages, snapshot: snapshot)
             messages = result.messages
             // Keep the paging state of older pages already loaded.
             if result.startedOver || !olderThanPage { hasMore = detail.hasMore }
@@ -640,11 +644,13 @@ final class ConversationStore: TodoMentionReplySender {
         loadingOlder = true
         defer { loadingOlder = false }
         do {
+            let readAt = reactionLedger.now
             let page = try await client.messages(id, before: oldest.id)
             await ready()
             // Started over in the meantime (applyLatestPage): put in now, the page would leave a hole after it.
             guard messages.first?.id == oldest.id else { return .outdated }
-            merge(page.messages)
+            merge(reconciled(page.messages, readAt: readAt))
+            readUnsureStickers()
             hasMore = page.hasMore && !page.messages.isEmpty
             return messages.first?.id == oldest.id ? .nothing : .wentIn
         } catch {
@@ -1407,6 +1413,93 @@ final class ConversationStore: TodoMentionReplySender {
         if let index = messages.firstIndex(where: { $0.id == event.messageId }) { messages[index].subagents = event.subagents }
     }
 
+    // MARK: Stickers
+
+    /// What the phone heard about each message's stickers and when (ReactionLedger): what he asked to stick or peel
+    /// that the Mac has not answered yet, and the messages it is not sure about, both shown faint.
+    private(set) var reactionLedger = ReactionLedger()
+
+    /// The strip under a cat's message: the Mac's stickers, with his unanswered asks shown faint, all of them faint
+    /// while the phone is not sure what the Mac holds.
+    func shownReactions(_ message: Message) -> [ShownReaction] {
+        MessageReactions.shown(message.reactions, pending: reactionLedger.pending[message.id] ?? [:],
+                               unsure: reactionLedger.unsure[message.id] != nil)
+    }
+
+    /// Sticks `key` on a cat's message, or peels it when he has it stuck there, through the Mac's toggle (the desktop
+    /// picker's route, so the cat is not woken). It shows faint until the Mac answers; the ledger decides whether the
+    /// answer is newer than what came in meanwhile, and when it cannot tell, the message is read again once nothing
+    /// else is out for it. When the Mac refuses, nothing changed; when it cannot be reached, it may have taken it and
+    /// the message is read again too. Either way a notice says so, unless an event already showed it done.
+    func toggleReaction(_ key: String, on messageId: String) {
+        guard let client, let message = messages.first(where: { $0.id == messageId }), !message.unfinished,
+              let ask = reactionLedger.ask(key, on: messageId, current: message.reactions)
+        else { return }
+        Task {
+            do {
+                let result = try await client.setReaction(conversationId: id, messageId: messageId, key: key, active: ask.active)
+                if let reactions = reactionLedger.answered(ask, with: result.reactions) { show(reactions, on: messageId) }
+            } catch {
+                app?.handle(error)
+                let refused = if case GatewayError.http(let status, _, _) = error, (400..<500).contains(status) { true } else { false }
+                let shown = messages.first { $0.id == messageId }?.reactions ?? []
+                if !reactionLedger.failed(ask, current: shown, unanswered: !refused) {
+                    let what = ask.active ? "Not stuck" : "Not peeled"
+                    toast = refused ? "\(what): the Mac refused it" : "\(what): the Mac did not answer"
+                }
+            }
+            readStickersAgain(on: messageId)
+        }
+    }
+
+    /// Stuck or peeled anywhere (the desktop, this phone): the message's stickers as they are now, in the Mac's order,
+    /// kept even for a message not on screen yet.
+    func apply(reactions event: ReactionsEvent) {
+        reactionLedger.event(event.reactions, on: event.messageId)
+        show(event.reactions, on: event.messageId)
+    }
+
+    /// Reads a message's stickers from the Mac again when the ledger says it is due (the phone is not sure of them and
+    /// nothing else is out for the message), and once more when an answer crossed that read. One that fails leaves
+    /// the message faint until the next page read from the Mac.
+    private func readStickersAgain(on messageId: String) {
+        guard let client, messages.contains(where: { $0.id == messageId }),
+              let readAt = reactionLedger.startRead(messageId)
+        else { return }
+        Task {
+            do {
+                let read = try await client.reactions(conversationId: id, messageId: messageId)
+                if let reactions = reactionLedger.read(read, on: messageId, readAt: readAt) { show(reactions, on: messageId) }
+                readStickersAgain(on: messageId)
+            } catch {
+                reactionLedger.readFailed(messageId)
+            }
+        }
+    }
+
+    /// After a page from the Mac: reads again the messages on screen that the phone is still not sure of.
+    private func readUnsureStickers() {
+        for messageId in reactionLedger.unsure.keys.sorted() { readStickersAgain(on: messageId) }
+    }
+
+    private func show(_ reactions: [MessageReaction], on messageId: String) {
+        guard let index = messages.firstIndex(where: { $0.id == messageId }), messages[index].reactions != reactions else { return }
+        let appeared = messages[index].reactions.isEmpty != reactions.isEmpty
+        messages[index].reactions = reactions
+        // A strip that appears or goes makes the message taller or shorter: the end of the conversation moves.
+        if appeared { version += 1 }
+    }
+
+    /// Messages read from the Mac going in: a message already held is merged as Timeline does (a finished reply is not
+    /// turned back into the words so far), and its stickers are decided by the ledger. `readAt` is where the ledger
+    /// stood when the page was asked for, nil for a message from an event.
+    private func reconciled(_ incoming: [Message], readAt: Int?) -> [Message] {
+        var held: [String: Message] = [:]
+        for message in messages where held[message.id] == nil { held[message.id] = message }
+        let merged = incoming.map { page in held[page.id].map { Timeline.mergeMessage($0, incoming: page) } ?? page }
+        return reactionLedger.takePage(merged, over: messages, readAt: readAt)
+    }
+
     func apply(message event: MessageEvent) {
         liveSubagents[event.message.id] = nil
         let hadCatReplies = messages.contains { $0.author.kind == .cat }
@@ -1426,7 +1519,7 @@ final class ConversationStore: TodoMentionReplySender {
                 )
             }
         }
-        merge([event.message])
+        merge(reconciled([event.message], readAt: nil))
         reconcilePending()
         if event.message.author.kind == .user || event.message.author.kind == .cat {
             refreshDefaultRecipients()

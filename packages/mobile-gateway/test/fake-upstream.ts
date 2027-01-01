@@ -56,6 +56,8 @@ export interface FakeState {
   threadReadStatus?: (threadId: string) => number | undefined;
   /** Avatar images served by the web as `image/png`, by path (`/avatars/opus.png` is always a tiny PNG). */
   avatars?: Map<string, Buffer>;
+  /** Catalogue sticker art by id, served as the host does (`/api/message-stickers/:id`: a session, `private, no-store`). */
+  stickers?: Map<string, Buffer>;
   /** `GET /api/config/chat-background` (cat-cafe chatBackgroundResponseSchema); absent: a host older than backgrounds (404). */
   chatBackgrounds?: unknown;
   /** Answer `GET /api/config/chat-background` with this status instead. */
@@ -393,6 +395,14 @@ export async function startFakeUpstream(state: FakeState): Promise<FakeUpstream>
     }
     const token = tokenOf(req);
     if (!token || !valid.has(token)) return json(res, 401, { error: 'Identity required' });
+    const sticker = path.match(/^\/api\/message-stickers\/([^/]+)$/);
+    if (req.method === 'GET' && sticker) {
+      const bytes = state.stickers?.get(decodeURIComponent(sticker[1]!));
+      if (!bytes) return json(res, 404, { error: 'Unknown sticker' });
+      res.writeHead(200, { 'content-type': 'image/png', 'content-length': bytes.length, 'cache-control': 'private, no-store' });
+      res.end(bytes);
+      return;
+    }
     if (req.method === 'GET' && path === '/api/config/chat-background') {
       if (state.chatBackgroundStatus) return json(res, state.chatBackgroundStatus, { error: 'as asked' });
       if (state.chatBackgrounds === undefined) return json(res, 404, { error: 'Not Found' });

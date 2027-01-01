@@ -19,15 +19,8 @@ struct ComposerEmotePanel: View {
 
     var body: some View {
         ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.cell), spacing: Self.spacing)], spacing: Self.spacing) {
-                ForEach(HomeEmotes.visible, id: \.id) { emote in
-                    Button { onPick(emote) } label: { EmoteCell(emote: emote) }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(emote.enName)
-                        .accessibilityIdentifier("composerEmote-\(emote.id)")
-                }
-            }
-            .padding(Self.inset)
+            EmoteGrid(idPrefix: "composerEmote", onPick: onPick)
+                .padding(Self.inset)
         }
         .frame(maxHeight: max(0, min(Self.height, maxHeight)))
         .fixedSize(horizontal: false, vertical: true)
@@ -39,7 +32,30 @@ struct ComposerEmotePanel: View {
     }
 }
 
-/// One emote of the panel: the cat as the messages draw it (without the square's empty margins), or a soft square until
+/// The household's emotes, the hidden one left out, 44 points each in the desktop's order: the composer's panel writes
+/// the picked one's code, the sticker picker sticks it on a message (`pressed`: the ones he has stuck there).
+struct EmoteGrid: View {
+    var idPrefix: String
+    var pressed: (HomeEmote) -> Bool = { _ in false }
+    var onPick: (HomeEmote) -> Void
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 2)], spacing: 2) {
+            ForEach(HomeEmotes.visible, id: \.id) { emote in
+                Button { onPick(emote) } label: {
+                    EmoteCell(emote: emote)
+                        .background(pressed(emote) ? Palette.primary.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(emote.enName)
+                .accessibilityAddTraits(pressed(emote) ? .isSelected : [])
+                .accessibilityIdentifier("\(idPrefix)-\(emote.id)")
+            }
+        }
+    }
+}
+
+/// One emote of a grid: the cat as the messages draw it (without the square's empty margins), or a soft square until
 /// its picture is here.
 private struct EmoteCell: View {
     let emote: HomeEmote

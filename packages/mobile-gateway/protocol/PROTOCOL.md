@@ -749,6 +749,34 @@ the table bundled in the App (`ios/CatCafeKit/Sources/CatCafeKit/Resources/home-
   `cache-control: private, max-age=86400`. An id the host has no picture for (or a host older than emotes) is
   `404 emote_not_found`, and the phone keeps the code as words.
 
+## Stickers on a cat's message
+
+The desktop's strip under a cat reply (F124): emojis, household cat emotes and catalogue stickers stuck on it, shown
+in the host's order. The phone sticks and peels through the host's own route, the one the desktop's picker uses, so a
+sticker never wakes the cat (the host tells it at its next turn). Which keys exist is the host's to say; the App's
+emoji list is `ios/CatCafeKit/Sources/CatCafeKit/Resources/message-reactions.json`, synced from the host's
+`packages/shared/src/types/message-reactions.ts` (`scripts/sync-message-reactions.mjs`).
+
+- A cat reply's `reactions` (left out when none): `[{key, actorKind: 'owner' | 'cat', actorId, createdAt}]`. `key` is
+  one of the host's emojis (`❤️`), `emote:<id>` (see Household cat emotes) or `sticker:<id>`.
+- A cat reply the host is still writing, read in a page opened halfway, has `unfinished: true`: nothing is stuck on it
+  yet, and the finished message (same id, as a `message` event) takes its place.
+- `POST /v1/conversations/:id/messages/:messageId/reactions` `{key, active}`: the host's
+  `POST /api/messages/:messageId/reactions/toggle`. `active` is required (true sticks, false peels), so a request sent
+  again after a lost answer does the same thing once. Answers `{active, reactions}`; the host's refusals (a message
+  that is not a cat's, a key it does not have) come back as the host gave them.
+- SSE `reactions` `{conversationId, messageId, reactions}`: stuck or peeled anywhere (host socket
+  `message_reactions_updated`), the message's stickers as they are now. It does not move the conversation. These
+  events come in the order the host made the changes, so the last one is what the host holds or a newer one is on its
+  way. An HTTP answer (a toggle's, a page, the read below) is what the host held at some moment between the request
+  and its arrival, so the one that lands first is not the newer: the phone takes one for a message when nothing came in
+  for that message after the request went out, lets events heard since stand, and when an answer heard since
+  disagrees, shows the message's stickers faint and reads it again once nothing else is out for it.
+- `GET /v1/conversations/:id/messages/:messageId/reactions`: that message's stickers as the host has them now
+  (`{reactions}`, read by id; empty for a message that is not a cat's, `404 message_not_found` for none).
+- `GET /v1/stickers/<id>`: a catalogue sticker's picture (`GET /api/message-stickers/<id>`), cached no longer than the
+  host allows (its `no-store` is passed on, as for media). An id the host does not have is `404 sticker_not_found`.
+
 ## Dictation through the Mac recognizer
 
 The phone records with its own microphone and dictates through the speech

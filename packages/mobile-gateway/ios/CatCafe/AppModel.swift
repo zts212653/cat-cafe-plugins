@@ -1259,6 +1259,8 @@ final class AppModel {
             stores[s.conversationId]?.apply(subagents: s)
         case .message(let m):
             stores[m.conversationId]?.apply(message: m)
+        case .reactions(let r):
+            stores[r.conversationId]?.apply(reactions: r)
         case .attention(let ev):
             todo.handleAttentionEvent(ev, client: client)
         case .threadAttentionChanged:
