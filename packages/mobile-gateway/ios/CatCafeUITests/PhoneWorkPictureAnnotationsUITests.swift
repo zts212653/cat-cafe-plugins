@@ -154,6 +154,12 @@ final class PhoneWorkPictureAnnotationsUITests: XCTestCase {
         shot("f342-07-chat-note-cards-zh")
 
         // 5. Tap chat note card -> jumps straight back to work & opens Picture Viewer focused on that spot!
+        // Once the cat has answered: while the reply is written the list moves, and a tap lands where the card was.
+        XCTAssertTrue(app.buttons["stopButton"].waitForNonExistence(timeout: 20), "the demo reply has ended")
+        for _ in 0..<4 where !noteCard.isHittable {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65)))
+        }
         noteCard.tap()
         must(element("workPictureViewer"), 10, tag: "jump-back-from-chat")
         must(element("workNotePaper"), 8, tag: "jump-back-paper")
