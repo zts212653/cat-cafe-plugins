@@ -185,10 +185,10 @@ struct HomeView: View {
     /// Tap opens the conversation (at the answer when the row says one); a long press peeks (the cat's @, the answer, or
     /// the status line).
     private func row(_ star: HomeStar, home: HomeResponse) -> some View {
-        let first = home.waiting(in: star.id).first
-        let answerId = star.shownAnswer(over: first)?.messageId
+        let asks = home.waiting(in: star.id)
+        let answerId = star.shownAnswer(over: asks)?.messageId
         return HStack(spacing: 0) {
-            StarRow(star: star, nowMs: app.nowMs, waiting: first)
+            StarRow(star: star, nowMs: app.nowMs, asks: asks)
                 .background(pressed == star.id ? Palette.surface3 : Color.clear)
                 .onTapGesture { app.open(star.conversation, focusMessageId: answerId) }
                 .onLongPressGesture(minimumDuration: 0.38) {

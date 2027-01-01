@@ -9,8 +9,10 @@ struct StarRow: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let star: HomeStar
     let nowMs: EpochMs
+    /// What waits for him here, oldest first as the host lists it.
+    var asks: [WaitingItem] = []
     /// The first thing waiting for him here.
-    var waiting: WaitingItem?
+    private var waiting: WaitingItem? { asks.first }
 
     private var running: Bool {
         if let count = star.homeFields?.ownRunningCount { return count > 0 }
@@ -22,7 +24,7 @@ struct StarRow: View {
     }
     private var unread: Bool { star.conversation.unread > 0 }
     /// A cat's answer he has not seen, unless an @ that waits on him came after it (cat-cafe 「答完就亮」).
-    private var answer: StarAnswer? { star.shownAnswer(over: waiting) }
+    private var answer: StarAnswer? { star.shownAnswer(over: asks) }
     /// 「需要你」: something waits on him and the row does not say the answer instead; it is back once the answer is read.
     private var asksHim: Bool { star.waiting != nil && answer == nil }
 

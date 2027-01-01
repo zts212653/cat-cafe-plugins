@@ -20,10 +20,10 @@ final class HomeAnswerTests: XCTestCase {
         return try decoder.decode(HomeResponse.self, from: JSONSerialization.data(withJSONObject: body))
     }
 
-    private func waitingItem(at: EpochMs, conversationId: String) throws -> WaitingItem {
+    private func waitingItem(at: EpochMs, conversationId: String, messageId: String = "msg_demo_wait") throws -> WaitingItem {
         let json: [String: Any] = [
-            "id": "mention:msg_demo_wait", "kind": "mention", "conversationId": conversationId, "conversationName": "示例",
-            "line": "示例：选一个", "text": "示例：选一个吧", "messageId": "msg_demo_wait", "at": at,
+            "id": "mention:" + messageId, "kind": "mention", "conversationId": conversationId, "conversationName": "示例",
+            "line": "示例：选一个", "text": "示例：选一个吧", "messageId": messageId, "at": at,
         ]
         return try decoder.decode(WaitingItem.self, from: JSONSerialization.data(withJSONObject: json))
     }
@@ -51,12 +51,16 @@ final class HomeAnswerTests: XCTestCase {
         var star = try home(firstStarAnswer: answerJSON).stars[0]
         let answerAt = try XCTUnwrap(star.answer?.at)
         star.waiting = nil
-        XCTAssertEqual(star.shownAnswer(over: nil)?.messageId, "msg_demo_ans")
+        XCTAssertEqual(star.shownAnswer(over: [])?.messageId, "msg_demo_ans")
         star.waiting = HomeStar.Waiting(count: 1, oldestAt: answerAt - 1)
-        XCTAssertEqual(star.shownAnswer(over: try waitingItem(at: answerAt - 1, conversationId: star.id))?.messageId, "msg_demo_ans")
-        XCTAssertNil(star.shownAnswer(over: try waitingItem(at: answerAt + 1, conversationId: star.id)), "an @ after the answer has the row")
+        let older = try waitingItem(at: answerAt - 1, conversationId: star.id, messageId: "msg_demo_older")
+        let newer = try waitingItem(at: answerAt + 1, conversationId: star.id, messageId: "msg_demo_newer")
+        XCTAssertEqual(star.shownAnswer(over: [older])?.messageId, "msg_demo_ans")
+        XCTAssertNil(star.shownAnswer(over: [newer]), "an @ after the answer has the row")
+        // The host lists the @s oldest first; an older one still waiting must not hide a newer one behind the answer.
+        XCTAssertNil(star.shownAnswer(over: [older, newer]), "the newest @ counts, not the first in the host's order")
         star.answer = nil
-        XCTAssertNil(star.shownAnswer(over: nil))
+        XCTAssertNil(star.shownAnswer(over: []))
     }
 
     func testTheMailboxReadsAnAnswerOnItsOwnAndOneUnderAnAt() throws {

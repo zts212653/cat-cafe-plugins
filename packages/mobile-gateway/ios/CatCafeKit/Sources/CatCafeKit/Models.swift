@@ -360,10 +360,11 @@ public struct HomeStar: Codable, Hashable, Sendable, Identifiable {
     }
 
     /// What the row says of the answer: it, unless an @ that waits on him came after it (the desktop's rule: one line for
-    /// the row, whichever came last; once the answer is read the @ is back).
-    public func shownAnswer(over waiting: WaitingItem?) -> StarAnswer? {
+    /// the row, whichever came last; once the answer is read the @ is back). `asks` is every @ waiting in this line; the
+    /// host lists them oldest first, and the newest is the one that counts, as the desktop's `primaryAsk`.
+    public func shownAnswer(over asks: [WaitingItem]) -> StarAnswer? {
         guard let answer else { return nil }
-        if self.waiting != nil, let waiting, waiting.at > answer.at { return nil }
+        if waiting != nil, let newest = asks.map(\.at).max(), newest > answer.at { return nil }
         return answer
     }
 }

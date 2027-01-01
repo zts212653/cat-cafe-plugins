@@ -53,7 +53,7 @@ extension Peek {
             if let answer = star.answer {
                 self.answer = answer
                 answerCat = Self.answerCatName(answer, face: cat)
-                focusMessageId = star.shownAnswer(over: first)?.messageId ?? first.messageId
+                focusMessageId = star.shownAnswer(over: waiting)?.messageId ?? first.messageId
             }
         } else if let answer = star.answer {
             let face = answer.cat ?? conversation.cat
