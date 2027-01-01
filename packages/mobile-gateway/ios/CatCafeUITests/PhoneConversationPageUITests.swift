@@ -122,6 +122,41 @@ final class PhoneConversationPageUITests: XCTestCase {
         wait(element("familyMap"))
     }
 
+    /// What he opens from a panel, or behind the low one, opens once and with the panel gone: a picture full screen, and a
+    /// thread of the family tapped twice.
+    func testWhatHeOpensPastAPanelOpensOnce() throws {
+        try launch()
+        mock.call("POST", "dev/gallery", body: ["conversationId": "thread_demo_cards"])
+        // Words under the pictures, so that they stand above the low panel.
+        _ = try says((1...8).map { "Line \($0)." }.joined(separator: "\n\n"))
+        open("thread_demo_cards")
+        let picture = app.buttons["第一张"].firstMatch
+        wait(picture)
+        openLook()
+        XCTAssertTrue(picture.isHittable, "the pictures stand above the panel")
+        picture.tap()
+        wait(element("pictureViewer"))
+        XCTAssertFalse(element("lookPanel").exists)
+        app.buttons["closePicture"].tap()
+        XCTAssertTrue(element("pictureViewer").waitForNonExistence(timeout: 6))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        wait(element("star-\(main)"))
+
+        open(main)
+        wait(app.buttons["familyButton"])
+        app.buttons["familyButton"].tap()
+        wait(element("familyMap"))
+        sleep(1)
+        let row = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'row-'")).allElementsBoundByIndex.first { $0.isHittable }
+        try XCTUnwrap(row, "a thread in the family").doubleTap()
+        XCTAssertTrue(element("familyMap").waitForNonExistence(timeout: 6))
+        sleep(2)
+        XCTAssertFalse(element("conversationHeader").label.contains("家里的大事"), "the thread he tapped is open")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        sleep(1)
+        XCTAssertTrue(element("conversationHeader").label.contains("家里的大事"), "one step back is where he was: \(element("conversationHeader").label)")
+    }
+
     /// Two of one cat's replies in a row: a name above the first, the icons under the last. A tap on the words of the
     /// first brings its own, and takes them away.
     func testOneRowOfIconsForACatsRepliesInARow() throws {

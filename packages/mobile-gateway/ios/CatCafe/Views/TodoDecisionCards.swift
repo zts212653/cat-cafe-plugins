@@ -5,6 +5,7 @@ import SwiftUI
 /// for unimplemented/mismatched-version producers, or a non-approval decision item (other pending).
 struct TodoDecisionCardView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.leavePanel) private var leavePanel
     let item: OwnerAttentionItem
     let onOpenThread: (String, String?) -> Void
     /// Drawn inside this conversation: no link back to it.
@@ -570,8 +571,10 @@ struct TodoDecisionCardView: View {
         return Button {
             if item.decision?.approval?.sourceFeatureId == "F225" && action.id == "reject" {
                 guard let draft = todo.handoffRejection(for: item) else { return }
-                todo.setEditing(item.id, editing: true)
-                rejectingHandoff = draft
+                leavePanel {
+                    todo.setEditing(item.id, editing: true)
+                    rejectingHandoff = draft
+                }
             } else {
                 Task { await todo.executeCardAction(action, for: item, client: app.client) }
             }

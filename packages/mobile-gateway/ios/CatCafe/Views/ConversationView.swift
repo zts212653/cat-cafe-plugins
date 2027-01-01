@@ -331,7 +331,8 @@ struct ConversationScreen: View {
 
     /// Opens something once what is open here has gone: two cannot stand over the conversation at once.
     private func leavePanel(then open: @escaping () -> Void) {
-        guard panel != nil else { return open() }
+        // A second tap while the panel is still leaving takes the first one's place.
+        guard panel != nil || afterPanel != nil else { return open() }
         afterPanel = open
         panel = nil
     }
