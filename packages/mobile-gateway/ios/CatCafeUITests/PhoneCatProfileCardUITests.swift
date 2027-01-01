@@ -110,9 +110,7 @@ final class PhoneCatProfileCardUITests: XCTestCase {
         app.buttons["composerEmotes"].tap()
         try shot("cat-card-draft-kept")
         // The draft is not left for the next test either.
-        composer.tap()
-        composer.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 30))
-        XCTAssertFalse(((composer.value as? String) ?? "").contains("@"), "cleared")
+        emptyComposer(composer)
     }
 
     // MARK: Helpers

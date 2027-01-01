@@ -87,18 +87,6 @@ final class PhoneLocalDraftUITests: XCTestCase {
         }
     }
 
-    /// The composer's words outlast a relaunch, so an earlier case may have left some: with the field focused, they
-    /// are deleted from the end until only the placeholder is left.
-    private func emptyComposer(_ field: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
-        for _ in 0..<3 {
-            let words = field.value as? String ?? ""
-            if words.isEmpty || words == field.placeholderValue { return }
-            field.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.9)).tap()
-            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: words.count + 1))
-        }
-        XCTFail("the composer still holds \(field.value ?? "")", file: file, line: line)
-    }
-
     /// Taps send once it is enabled (it waits for the line to speak for the current text).
     private func tapSend(file: StaticString = #filePath, line: UInt = #line) {
         let button = app.buttons["composerSend"]
