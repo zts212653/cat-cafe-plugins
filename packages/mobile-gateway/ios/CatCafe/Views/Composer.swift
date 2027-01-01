@@ -65,7 +65,7 @@ struct ComposerBar: View {
     @State private var sentAt = Date.distantPast
     @State private var selection: TextSelection?
     @State private var selectionText = ""
-    /// He has been in the field since this screen opened: a draft left with an `@` in it does not open the picker by itself.
+    /// He has been in the field since this screen opened.
     @State private var wasFocused = false
     /// Set when dictated words reach the draft; focus follows once the field shows as editable again.
     @State private var focusAfterDictation = false
@@ -104,9 +104,15 @@ struct ComposerBar: View {
             && pictureSurplus == 0 && fileSurplus == 0 && totalSurplus == 0 && !bodyTooLarge
     }
 
+    private var inField: Bool { wasFocused || focused.wrappedValue }
+
+    /// Where he is in the field, once he has been in it. Before that the system's own answer for a kept draft is a place
+    /// right after its first `@`: the picker would open there, and an emote would land inside the cat's name.
+    private var caret: TextSelection? { inField && selectionText == text ? selection : nil }
+
     private var cursorUTF16: Int {
-        if let selection, selectionText == text {
-            switch selection.indices {
+        if let caret {
+            switch caret.indices {
             case .selection(let range):
                 if let offset = Self.safeUTF16Offset(of: range.upperBound, in: text) {
                     return offset
@@ -138,7 +144,7 @@ struct ComposerBar: View {
 
     /// The desktop's `@` picker over the same host data; like the desktop, it stays open with no match and says so.
     private var activeMention: (trigger: MentionTrigger, content: MentionPanelContent)? {
-        guard wasFocused || focused.wrappedValue, !app.mentionPanelCats.isEmpty,
+        guard inField, !app.mentionPanelCats.isEmpty,
               let trigger = MentionPicker.detectTrigger(in: text, cursorUTF16: cursorUTF16)
         else { return nil }
         let content = MentionPanel.build(MentionPanelInput(
@@ -489,7 +495,7 @@ struct ComposerBar: View {
 
     /// The field's selection in UTF-16 units; when none is known, a place past the end (the code goes last).
     private var selectedUTF16: NSRange {
-        if let selection, selectionText == text, case .selection(let range) = selection.indices,
+        if let caret, case .selection(let range) = caret.indices,
            let lower = Self.safeUTF16Offset(of: range.lowerBound, in: text),
            let upper = Self.safeUTF16Offset(of: range.upperBound, in: text) {
             return NSRange(location: lower, length: upper - lower)

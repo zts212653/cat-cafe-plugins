@@ -100,10 +100,18 @@ final class PhoneCatProfileCardUITests: XCTestCase {
         sleep(2)
         XCTAssertTrue(((composer.value as? String) ?? "").contains("@gemini-neon"), "the draft is kept")
         XCTAssertFalse(element("mentionPopup").exists, "no picker until he is in the field")
+        // An emote picked without going into the field goes last, not inside the cat's name.
+        app.buttons["composerEmotes"].tap()
+        let emote = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'composerEmote-'")).firstMatch
+        wait(emote)
+        emote.tap()
+        let after = (composer.value as? String) ?? ""
+        XCTAssertTrue(after.hasPrefix("@gemini-neon") && after.hasSuffix("]"), "saw \(after)")
+        app.buttons["composerEmotes"].tap()
         try shot("cat-card-draft-kept")
         // The draft is not left for the next test either.
         composer.tap()
-        composer.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20))
+        composer.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 30))
         XCTAssertFalse(((composer.value as? String) ?? "").contains("@"), "cleared")
     }
 
