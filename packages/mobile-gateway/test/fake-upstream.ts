@@ -976,6 +976,12 @@ export async function startFakeUpstream(state: FakeState): Promise<FakeUpstream>
       if (effortsPath[1] === 'default') return json(res, 400, { error: 'Effort overrides are not available on the shared default thread' });
       return json(res, 200, { threadId: effortsPath[1], members: [{ catId: 'opus55', override: 'high', inherited: 'max' }] });
     }
+    const effortPath = path.match(/^\/api\/threads\/([^/]+)\/members\/([^/]+)\/effort$/);
+    if (req.method === 'PATCH' && effortPath) {
+      const body = await read(req);
+      if (body.effort === 'ultra') return json(res, 400, { error: 'Effort is not supported by this cat model' });
+      return json(res, 200, { catId: effortPath[2], override: body.effort, inherited: 'max', effective: body.effort ?? 'max', options: ['low', 'high', 'max'] });
+    }
     if (path === '/api/plugin-manager/addressed-targets') {
       const targets = [{ kind: 'plugin', id: 'example.dot:dot', pluginId: 'example.dot', alias: 'dot', displayName: 'Dot', icon: 'blocks', addressRevision: 1, lifecycleRevision: 1 }];
       return json(res, 200, { targets, knownTargets: targets });
