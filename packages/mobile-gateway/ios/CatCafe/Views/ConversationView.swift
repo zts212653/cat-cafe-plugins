@@ -1050,13 +1050,12 @@ struct ConversationScreen: View {
                     store.choose(action, on: card)
                     composerFocused = true
                 }
-            } else if let cat = Self.catRef(message.author), let lead = store.leadCatId, cat.id != lead, onlyCatId != cat.id {
-                marked(message) {
-                    OtherCatFold(message: message, cat: cat, highlighted: highlighted, onLink: app.open, onQuote: quoteHandler,
-                                 onSubagents: subagentsHandler)
-                }
             } else {
-                let author = (named || onlyCatId != nil) ? Self.catRef(message.author) : nil
+                // Every cat's reply is shown whole. A cat other than the lead always says who it is; the lead cat
+                // does so when others answer in the same turn or the list shows one cat only.
+                let cat = Self.catRef(message.author)
+                let other = cat != nil && store.leadCatId != nil && cat?.id != store.leadCatId
+                let author = (named || onlyCatId != nil || other) ? cat : nil
                 marked(message) {
                     CatMessageView(message: message, author: Self.sameCat(previous, as: author?.id) ? nil : author, highlighted: highlighted,
                                    onLink: app.open, onQuote: quoteHandler, onSubagents: subagentsHandler, onCatTap: openCatCard)

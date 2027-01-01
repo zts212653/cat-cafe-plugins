@@ -138,6 +138,7 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
   pairs again.
 - POST /dev/cat-card-conversation: seeds `thread_demo_main` with two cats speaking (`opus55` and `gemini-neon`),
   enriched with `personality`, `color.secondary`, and colored avatars for Cat Profile Card UI tests.
+  {"lead": true}: opus55 leads it and gemini-neon's reply has a second paragraph.
 """
 
 import accounts_fixture
@@ -1236,8 +1237,9 @@ v.addEventListener('webkitbeginfullscreen', function () {
                 self.conversations[cid] = convo
                 self.messages.setdefault(cid, [])
 
-    def seed_cat_card_conversation(self, cid="thread_demo_main"):
-        """Seeds a clean two-cat conversation with rich metadata for Cat Profile Card UI verification."""
+    def seed_cat_card_conversation(self, cid="thread_demo_main", lead=False):
+        """Seeds a clean two-cat conversation with rich metadata for Cat Profile Card UI verification.
+        lead=True: opus55 leads the conversation and gemini-neon's reply runs two paragraphs (a cat other than the lead)."""
         now = now_ms()
         personalities = {
             "opus55": ("总设计布偶猫，条理清晰、稳重托底。", "#EFE8FC"),
@@ -1259,8 +1261,11 @@ v.addEventListener('webkitbeginfullscreen', function () {
                 message(cid, "msg_card_owner_1", OWNER, "先各自汇报一下今天的进展吧", now - 240_000),
                 message(cid, "msg_card_opus", author(XIANXIAN), "宪宪汇报：设计稿和验收清单都已经齐了，等代码到位就能合。", now - 180_000),
                 message(cid, "msg_card_owner_2", OWNER, "@gemini-neon 手机这边进度怎么样？", now - 120_000),
-                message(cid, "msg_card_neon", author(NAIGAI), "奶盖汇报：猫卡和单猫筛选都接好了，头像点一下就能弹出来。", now - 60_000),
+                message(cid, "msg_card_neon", author(NAIGAI), "奶盖汇报：猫卡和单猫筛选都接好了，头像点一下就能弹出来。"
+                        + ("\n\n第二段：长按头像还能直接 @ 它，这一段在折叠时是看不见的。" if lead else ""), now - 60_000),
             ]
+            if lead:
+                self.conversations[cid]["cat"] = XIANXIAN
         return {"conversationId": cid, "count": 4}
 
     def seed_picture_annotations_work(self):
@@ -3777,7 +3782,8 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["dev", "todo-fixtures"]:
             return self.send_json(200, STATE.seed_todo_fixtures(int(body.get("roundCards", 2))))
         if parts == ["dev", "cat-card-conversation"]:
-            return self.send_json(200, STATE.seed_cat_card_conversation(body.get("conversationId", "thread_demo_main")))
+            return self.send_json(200, STATE.seed_cat_card_conversation(body.get("conversationId", "thread_demo_main"),
+                                                                         bool(body.get("lead"))))
         if parts == ["dev", "picture-annotations"]:
             return self.send_json(200, STATE.seed_picture_annotations_work())
         if parts == ["dev", "picture-annotations-large"]:
