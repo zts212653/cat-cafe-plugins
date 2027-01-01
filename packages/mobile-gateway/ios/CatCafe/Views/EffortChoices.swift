@@ -23,7 +23,7 @@ final class ConversationEfforts {
 
     func choose(_ level: String, for catId: String, in store: ConversationStore, app: AppModel) async {
         guard !saving.contains(catId), let client = app.client, let at = rows.firstIndex(where: { $0.catId == catId }),
-              rows[at].effective != level else { return }
+              rows[at].effective != level || rows[at].next != nil else { return }
         let before = rows[at]
         rows[at] = before.choosing(level)
         picks += 1

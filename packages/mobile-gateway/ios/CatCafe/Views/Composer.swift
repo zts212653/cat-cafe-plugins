@@ -342,7 +342,7 @@ struct ComposerBar: View {
                 .disabled(dictation.state == .finishing || busy)
                 .accessibilityLabel(app.todo.t(dictation.state == .idle ? "chatComposerCopy.voice" : "chatComposerCopy.stopRecording"))
                 .accessibilityIdentifier("macDictation")
-                if let onStop, !hasContent, !offline, dictation.state == .idle {
+                if let onStop, !hasContent, preparing == 0, !offline, dictation.state == .idle {
                     stopButton(onStop)
                 } else {
                     sendButton

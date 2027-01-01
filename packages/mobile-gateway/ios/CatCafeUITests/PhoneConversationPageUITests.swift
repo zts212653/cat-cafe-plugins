@@ -67,7 +67,7 @@ final class PhoneConversationPageUITests: XCTestCase {
         XCTAssertGreaterThan(words.frame.height, before, "the words behind it grew")
         try shot("5-look-larger")
         element("textSizeSlider").adjust(toNormalizedSliderPosition: 0)
-        // What he opens in the conversation behind takes the panel's place: a cat's card, then his inbox.
+        // What he opens in the conversation behind takes the panel's place: a cat's card, his inbox, the stickers.
         sleep(1)
         let name = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'namePlate-'")).allElementsBoundByIndex.first { $0.isHittable }
         try XCTUnwrap(name, "a cat's name in sight").tap()
@@ -81,6 +81,13 @@ final class PhoneConversationPageUITests: XCTestCase {
         XCTAssertFalse(element("lookPanel").exists)
         app.buttons["todoCloseButton"].tap()
         XCTAssertTrue(app.buttons["todoCloseButton"].waitForNonExistence(timeout: 6))
+        openLook()
+        let sticker = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'stickMessage-'")).allElementsBoundByIndex.first { $0.isHittable }
+        try XCTUnwrap(sticker, "a reply's sticker button in sight").tap()
+        wait(app.buttons["reactionMore"])
+        XCTAssertFalse(element("lookPanel").exists)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+        XCTAssertTrue(app.buttons["reactionMore"].waitForNonExistence(timeout: 6))
         openLook()
         // Back is the page it came from, and All settings is one step further in there.
         app.buttons["lookBack"].tap()

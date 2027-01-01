@@ -15,6 +15,7 @@ struct MessageActionRow: View {
     var onQuote: ((QuoteSelection) -> Void)?
     @State private var copied = false
     @State private var picking = false
+    @Environment(\.leavePanel) private var leavePanel
     /// The sticker face grows with the icons beside it, as an SF Symbol at `.subheadline` would.
     @ScaledMetric(relativeTo: .subheadline) private var faceSide: CGFloat = 18
 
@@ -65,7 +66,7 @@ struct MessageActionRow: View {
 
     /// Opens the sticker picker over the reply, as the desktop's smiley-plus beside a reply does.
     private var stickerButton: some View {
-        Button { picking = true } label: {
+        Button { leavePanel { picking = true } } label: {
             StickerFaceIcon()
                 .stroke(style: StrokeStyle(lineWidth: faceSide * 1.5 / 20, lineCap: .round, lineJoin: .round))
                 .frame(width: faceSide, height: faceSide)

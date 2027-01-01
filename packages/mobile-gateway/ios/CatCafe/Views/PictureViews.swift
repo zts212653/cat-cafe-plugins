@@ -9,6 +9,7 @@ struct ImagesBlockView: View {
     /// The owner's pictures sit at the trailing edge, a cat's at the leading edge.
     var trailing = false
     @State private var opened: PictureViewer.Start?
+    @Environment(\.leavePanel) private var leavePanel
 
     var body: some View {
         VStack(alignment: trailing ? .trailing : .leading, spacing: 6) {
@@ -20,7 +21,7 @@ struct ImagesBlockView: View {
                     .multilineTextAlignment(trailing ? .trailing : .leading)
             }
             PictureGrid(count: images.items.count, alignment: trailing ? .trailing : .leading) { index, single in
-                RemotePicture(item: images.items[index], single: single) { opened = .init(index: index) }
+                RemotePicture(item: images.items[index], single: single) { leavePanel { opened = .init(index: index) } }
             }
         }
         .frame(maxWidth: .infinity, alignment: trailing ? .trailing : .leading)

@@ -1,6 +1,16 @@
 import CatCafeKit
 import SwiftUI
 
+/// Opens something from the conversation behind the low panel, once the panel has made room. Anywhere else, at once.
+struct LeavePanel {
+    var run: (@escaping () -> Void) -> Void = { open in open() }
+    func callAsFunction(then open: @escaping () -> Void) { run(open) }
+}
+
+extension EnvironmentValues {
+    @Entry var leavePanel = LeavePanel()
+}
+
 /// How big he reads and what is behind the pages, set while the conversation shows above the panel: it is not dimmed
 /// and still scrolls. The same settings as in Settings, for every conversation on this phone.
 struct LookPanel: View {

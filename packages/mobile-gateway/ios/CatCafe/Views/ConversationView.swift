@@ -55,10 +55,8 @@ struct ConversationScreen: View {
     @State private var showOriginal = false
     /// The one earlier reply whose icons a tap brought up (`MessageActionRow`).
     @State private var actionsShown: String?
-    @State private var afterSheet: Route?
-    @State private var workAfterSheet: WorkSummary?
-    /// Up the family once its sheet has gone: that may lead back to a screen under this one.
-    @State private var upAfterSheet: ConversationParent?
+    /// What opens once the panel has gone.
+    @State private var afterPanel: (() -> Void)?
     /// Scroll observations feed read receipts, paging and auto-follow. None of
     /// them draws a row. Publishing them back into the layout that produced them
     /// can keep the lazy stack resizing while scrolling to an older message.
@@ -218,14 +216,15 @@ struct ConversationScreen: View {
             }
             if let path = WorkspacePath(url) {
                 composerFocused = false
-                openedPath = path
+                leavePanel { openedPath = path }
                 return .handled
             }
             return url.scheme == "http" || url.scheme == "https" ? .systemAction : .discarded
         })
-        .sheet(item: $panel, onDismiss: pushAfterSheet) { shown in panelView(shown) }
+        .sheet(item: $panel, onDismiss: panelGone) { shown in panelView(shown) }
         // The low panel leaves the conversation in reach: what he opens there takes the panel's place.
-        .onChange(of: openedBehindPanel) { _, opened in if opened, panel == .look { panel = nil } }
+        .environment(\.leavePanel, LeavePanel { open in leavePanel(then: open) })
+        .onChange(of: app.sheetShown) { _, shown in if shown, panel == .look { panel = nil } }
         .onChange(of: app.path.count) { _, _ in if panel == .look { panel = nil } }
         .sheet(item: $openSubagents) { SubagentsSheet(target: $0, store: store) }
         .sheet(item: $openedPath) { WorkspacePathSheet(path: $0) }
@@ -293,10 +292,6 @@ struct ConversationScreen: View {
         return ids
     }
 
-    private var openedBehindPanel: Bool {
-        openSubagents != nil || presentedCat != nil || inspectedExecution != nil || openedPath != nil || app.sheetShown
-    }
-
     private func show(_ next: Panel) {
         composerFocused = false
         panel = next
@@ -315,47 +310,41 @@ struct ConversationScreen: View {
                 FamilySheet(conversation: conversation, parent: store.parent, summary: store.children,
                             worksCount: worksCount, onWorks: { show(.works) }) { picked in
                     app.seed(picked)
-                    afterSheet = .conversation(id: picked.id, focusMessageId: nil)
-                    panel = nil
+                    leavePanel { app.path.append(.conversation(id: picked.id, focusMessageId: nil)) }
                 } onParent: { parent in
-                    upAfterSheet = parent
-                    panel = nil
+                    // Up the family may lead back to a screen under this one.
+                    leavePanel { app.open(parent: parent) }
                 }
             }
         case .works:
             ConversationWorksSheet(works: works.works(in: store.id)) { picked in
-                workAfterSheet = picked
-                panel = nil
+                leavePanel { app.openWork(picked) }
             }
         case .tasks:
             ConversationTasksSheet(conversationId: store.id, conversationTitle: title) { task in
-                afterSheet = .task(id: task.id, title: task.title)
-                panel = nil
+                leavePanel { app.path.append(.task(id: task.id, title: task.title)) }
             }
         case .look:
             LookPanel { show(.page) }
         }
     }
 
-    private func pushAfterSheet() {
-        if let work = workAfterSheet {
-            workAfterSheet = nil
-            app.openWork(work)
-            return
-        }
-        if let parent = upAfterSheet {
-            upAfterSheet = nil
-            app.open(parent: parent)
-            return
-        }
-        guard let next = afterSheet else { return }
-        afterSheet = nil
-        app.path.append(next)
+    /// Opens something once what is open here has gone: two cannot stand over the conversation at once.
+    private func leavePanel(then open: @escaping () -> Void) {
+        guard panel != nil else { return open() }
+        afterPanel = open
+        panel = nil
+    }
+
+    private func panelGone() {
+        let open = afterPanel
+        afterPanel = nil
+        open?()
     }
 
     private func openCatCard(_ cat: CatRef) {
         composerFocused = false
-        presentedCat = PresentedCat(cat: cat)
+        leavePanel { presentedCat = PresentedCat(cat: cat) }
     }
 
     private func openWorkFromNote(contentRef: String, ownerRevision: Int, title: String, annotationId: String) {
@@ -937,7 +926,7 @@ struct ConversationScreen: View {
 
     private func showSubagents(of messageId: String, by cat: CatRef) {
         composerFocused = false
-        openSubagents = SubagentsTarget(messageId: messageId, cat: cat)
+        leavePanel { openSubagents = SubagentsTarget(messageId: messageId, cat: cat) }
     }
 
     private func showSubagents(_ helpers: SubagentsEvent) {
