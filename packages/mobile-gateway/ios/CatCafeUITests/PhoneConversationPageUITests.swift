@@ -59,7 +59,8 @@ final class PhoneConversationPageUITests: XCTestCase {
         XCTAssertLessThan(element("lookPanel").frame.height, app.frame.height * 0.55, "the conversation stays in sight")
         XCTAssertTrue(element("conversationHeader").isHittable, "and is not under a dimmed screen")
         try shot("4-look")
-        let words = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", "目标是单卡")).firstMatch
+        // The newest words: on the smallest phone the older ones are out of sight, and unmeasured.
+        let words = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", "点下面卡片可以直接全屏")).firstMatch
         wait(words)
         let before = words.frame.height
         element("textSizeSlider").adjust(toNormalizedSliderPosition: 0.8)

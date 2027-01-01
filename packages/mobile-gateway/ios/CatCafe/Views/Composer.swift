@@ -65,6 +65,8 @@ struct ComposerBar: View {
     @State private var sentAt = Date.distantPast
     @State private var selection: TextSelection?
     @State private var selectionText = ""
+    /// He has been in the field since this screen opened: a draft left with an `@` in it does not open the picker by itself.
+    @State private var wasFocused = false
     /// Set when dictated words reach the draft; focus follows once the field shows as editable again.
     @State private var focusAfterDictation = false
     @State private var dictation = MacDictation()
@@ -136,7 +138,7 @@ struct ComposerBar: View {
 
     /// The desktop's `@` picker over the same host data; like the desktop, it stays open with no match and says so.
     private var activeMention: (trigger: MentionTrigger, content: MentionPanelContent)? {
-        guard !app.mentionPanelCats.isEmpty,
+        guard wasFocused || focused.wrappedValue, !app.mentionPanelCats.isEmpty,
               let trigger = MentionPicker.detectTrigger(in: text, cursorUTF16: cursorUTF16)
         else { return nil }
         let content = MentionPanel.build(MentionPanelInput(
@@ -198,9 +200,15 @@ struct ComposerBar: View {
         }
         .padding(.top, 6)
         .padding(.bottom, 6)
-        .onDisappear { dictation.finish(notice: nil) }
+        .onDisappear {
+            dictation.finish(notice: nil)
+            wasFocused = false
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { dictation.end() }
+        }
+        .onChange(of: focused.wrappedValue, initial: true) { _, now in
+            if now { wasFocused = true }
         }
         .onChange(of: selection) { _, _ in
             selectionText = text

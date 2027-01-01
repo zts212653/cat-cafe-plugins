@@ -216,6 +216,8 @@ final class PhoneReplyFoldUITests: XCTestCase {
         try launch(textSize: "UICTContentSizeCategoryAccessibilityM")
         element("star-thread_demo_main").tap()
         mock.call("POST", "dev/no-mac", body: ["seconds": 40])
+        let gateway = mock!
+        addTeardownBlock { _ = gateway.call("POST", "dev/no-mac", body: ["seconds": 0]) } // the next test needs its Mac
         let bar = element("offlineBar")
         wait(bar, seconds: 20)
         try shot("640A-offline-two-lines")

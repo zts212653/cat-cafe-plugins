@@ -173,6 +173,7 @@ struct ConversationPage: View {
                 Color.clear.frame(maxWidth: .infinity, maxHeight: 0)
             }
         }
+        .fixedSize(horizontal: false, vertical: true) // as tall as the tallest
         .barTextSize()
     }
 
@@ -192,12 +193,12 @@ struct ConversationPage: View {
                             .background(Palette.warningText, in: Capsule())
                     }
                 }
-                .frame(minHeight: 22)
-                Text(label).font(.subheadline.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.85)
+                .frame(minHeight: 22, maxHeight: .infinity, alignment: .top)
+                Text(label).font(.subheadline.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.7)
                 Text(value).font(.subheadline).monospacedDigit().foregroundStyle(Palette.muted).lineLimit(1)
             }
             .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(Palette.canvas, in: RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.hairline))
             .contentShape(Rectangle())
@@ -251,6 +252,7 @@ struct ConversationPage: View {
                             .foregroundStyle(Palette.muted)
                     }
                 }
+                .padding(.vertical, 6)
                 .frame(minHeight: 48)
                 .contentShape(Rectangle())
             }

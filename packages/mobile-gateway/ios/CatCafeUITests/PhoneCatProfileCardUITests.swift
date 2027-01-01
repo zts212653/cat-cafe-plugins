@@ -89,6 +89,22 @@ final class PhoneCatProfileCardUITests: XCTestCase {
         waitGone(banner, seconds: 8)
         wait(opusMessage, seconds: 10)
         wait(neonMessage, seconds: 8)
+
+        // 5. Coming back to the draft with the `@` in it does not open the cat picker over the conversation.
+        app.terminate()
+        app.launch()
+        let mainStar = element("star-thread_demo_main")
+        wait(mainStar, seconds: 20)
+        mainStar.tap()
+        wait(neonMessage)
+        sleep(2)
+        XCTAssertTrue(((composer.value as? String) ?? "").contains("@gemini-neon"), "the draft is kept")
+        XCTAssertFalse(element("mentionPopup").exists, "no picker until he is in the field")
+        try shot("cat-card-draft-kept")
+        // The draft is not left for the next test either.
+        composer.tap()
+        composer.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20))
+        XCTAssertFalse(((composer.value as? String) ?? "").contains("@"), "cleared")
     }
 
     // MARK: Helpers
