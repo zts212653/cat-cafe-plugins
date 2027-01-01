@@ -1209,9 +1209,11 @@ struct LinkChip: View {
     }
 }
 
-/// Wraps chips onto as many lines as they need.
+/// Wraps chips onto as many lines as they need, each at the top of its line, or centred on it (`centersRows`, the
+/// desktop's sticker bar: a small sticker beside a tall one sits level with its middle).
 struct FlowLayout: Layout {
     var spacing: CGFloat = 8
+    var centersRows = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? .infinity
@@ -1232,17 +1234,28 @@ struct FlowLayout: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX, y = bounds.minY, lineHeight: CGFloat = 0
+        // Lines first (each one's subviews and height), so that a line can be centred once its tallest is known.
+        var lines: [(items: [(subview: LayoutSubview, size: CGSize)], height: CGFloat)] = []
+        var x = bounds.minX
         for subview in subviews {
             let size = subview.sizeThatFits(.unspecified)
-            if x > bounds.minX, x + size.width > bounds.maxX + 0.5 {
-                y += lineHeight + spacing
+            if lines.isEmpty || (x > bounds.minX && x + size.width > bounds.maxX + 0.5) {
+                lines.append(([], 0))
                 x = bounds.minX
-                lineHeight = 0
             }
-            subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+            lines[lines.count - 1].items.append((subview, size))
+            lines[lines.count - 1].height = max(lines[lines.count - 1].height, size.height)
             x += size.width + spacing
-            lineHeight = max(lineHeight, size.height)
+        }
+        var y = bounds.minY
+        for line in lines {
+            var x = bounds.minX
+            for (subview, size) in line.items {
+                let top = centersRows ? y + (line.height - size.height) / 2 : y
+                subview.place(at: CGPoint(x: x, y: top), proposal: ProposedViewSize(size))
+                x += size.width + spacing
+            }
+            y += line.height + spacing
         }
     }
 }

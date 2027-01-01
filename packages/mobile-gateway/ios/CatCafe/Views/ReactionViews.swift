@@ -14,7 +14,8 @@ struct ReactionStrip: View {
     private static let turns: [Double] = [-6, 5, -3, 7, -8, 4]
 
     var body: some View {
-        FlowLayout(spacing: 6) {
+        // Centred on the line, as the desktop's bar (`align-items: center`): an emoji beside a cat sticker sits level.
+        FlowLayout(spacing: 6, centersRows: true) {
             ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                 let kind = ReactionKind(key: item.key)
                 Button { onTap(item.key) } label: { StuckReaction(kind: kind) }
