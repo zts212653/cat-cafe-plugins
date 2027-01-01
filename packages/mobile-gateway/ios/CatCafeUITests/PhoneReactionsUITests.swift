@@ -74,7 +74,16 @@ final class PhoneReactionsUITests: XCTestCase {
         wait(more)
         more.tap()
         let face = app.buttons["reactionCat-😺"]
-        for _ in 0..<8 where !face.isHittable { element("reactionMorePanel").swipeUp() }
+        let panel = element("reactionMorePanel")
+        wait(panel)
+        // Dragged from the app's corner: one of the popover's wrappers reports no size, so a swipe on the panel itself
+        // finds no visible frame (it is on screen: the buttons in it take taps).
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        for _ in 0..<8 where !face.isHittable {
+            let frame = panel.frame
+            origin.withOffset(CGVector(dx: frame.midX, dy: frame.maxY - 24))
+                .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: frame.midX, dy: frame.minY + 24)))
+        }
         face.tap()
         waitGone(element("reactionPicker"), "picking one puts the picker away")
         wait(element("reaction-\(id)-😺"))

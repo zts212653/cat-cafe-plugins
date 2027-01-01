@@ -584,7 +584,7 @@ final class ConversationStore: TodoMentionReplySender {
             liveSubagents = [:]
             apply(detail: detail, replacing: false, snapshot: snapshot, readAt: readAt)
             app?.disk.write(raw, key: "conversation-\(id)")
-            for messageId in unsettledStickers where messages.contains(where: { $0.id == messageId }) { readStickersAgain(on: messageId) }
+            readUnsureStickers()
             loadState = .loaded
         } catch {
             app?.handle(error)
@@ -650,6 +650,7 @@ final class ConversationStore: TodoMentionReplySender {
             // Started over in the meantime (applyLatestPage): put in now, the page would leave a hole after it.
             guard messages.first?.id == oldest.id else { return .outdated }
             merge(reconciled(page.messages, readAt: readAt))
+            readUnsureStickers()
             hasMore = page.hasMore && !page.messages.isEmpty
             return messages.first?.id == oldest.id ? .nothing : .wentIn
         } catch {
@@ -1414,23 +1415,22 @@ final class ConversationStore: TodoMentionReplySender {
 
     // MARK: Stickers
 
-    /// What the phone learned about each message's stickers and when (ReactionLedger), and what he asked to stick or
-    /// peel that the Mac has not answered yet, shown faint.
+    /// What the phone heard about each message's stickers and when (ReactionLedger): what he asked to stick or peel
+    /// that the Mac has not answered yet, and the messages it is not sure about, both shown faint.
     private(set) var reactionLedger = ReactionLedger()
-    /// Messages whose stickers are to be read again once the Mac answers: an ask that got no answer, or a read again
-    /// that failed. The next page read from the Mac reads them.
-    @ObservationIgnored private var unsettledStickers: Set<String> = []
 
-    /// The strip under a cat's message: the Mac's stickers, with his unanswered asks shown faint.
+    /// The strip under a cat's message: the Mac's stickers, with his unanswered asks shown faint, all of them faint
+    /// while the phone is not sure what the Mac holds.
     func shownReactions(_ message: Message) -> [ShownReaction] {
-        MessageReactions.shown(message.reactions, pending: reactionLedger.pending[message.id] ?? [:])
+        MessageReactions.shown(message.reactions, pending: reactionLedger.pending[message.id] ?? [:],
+                               unsure: reactionLedger.unsure[message.id] != nil)
     }
 
     /// Sticks `key` on a cat's message, or peels it when he has it stuck there, through the Mac's toggle (the desktop
-    /// picker's route, so the cat is not woken). It shows faint until the Mac answers. When an event or a page came in
-    /// while the ask was out, the answer may be older than them and the message is read again instead. When the Mac
-    /// cannot be reached or refuses, nothing changed and a notice says so (unless an event already showed it done);
-    /// a stick the Mac never answered is read again once it answers.
+    /// picker's route, so the cat is not woken). It shows faint until the Mac answers; the ledger decides whether the
+    /// answer is newer than what came in meanwhile, and when it cannot tell, the message is read again once nothing
+    /// else is out for it. When the Mac refuses, nothing changed; when it cannot be reached, it may have taken it and
+    /// the message is read again too. Either way a notice says so, unless an event already showed it done.
     func toggleReaction(_ key: String, on messageId: String) {
         guard let client, let message = messages.first(where: { $0.id == messageId }), !message.unfinished,
               let ask = reactionLedger.ask(key, on: messageId, current: message.reactions)
@@ -1438,19 +1438,17 @@ final class ConversationStore: TodoMentionReplySender {
         Task {
             do {
                 let result = try await client.setReaction(conversationId: id, messageId: messageId, key: key, active: ask.active)
-                switch reactionLedger.answered(ask, with: result.reactions) {
-                case .show(let reactions): show(reactions, on: messageId)
-                case .readAgain: readStickersAgain(on: messageId)
-                }
+                if let reactions = reactionLedger.answered(ask, with: result.reactions) { show(reactions, on: messageId) }
             } catch {
                 app?.handle(error)
                 let refused = if case GatewayError.http(let status, _, _) = error, (400..<500).contains(status) { true } else { false }
-                if !refused { unsettledStickers.insert(messageId) }
                 let shown = messages.first { $0.id == messageId }?.reactions ?? []
-                guard !reactionLedger.failed(ask, current: shown) else { return }
-                let what = ask.active ? "Not stuck" : "Not peeled"
-                toast = refused ? "\(what): the Mac refused it" : "\(what): the Mac did not answer"
+                if !reactionLedger.failed(ask, current: shown, unanswered: !refused) {
+                    let what = ask.active ? "Not stuck" : "Not peeled"
+                    toast = refused ? "\(what): the Mac refused it" : "\(what): the Mac did not answer"
+                }
             }
+            readStickersAgain(on: messageId)
         }
     }
 
@@ -1461,19 +1459,27 @@ final class ConversationStore: TodoMentionReplySender {
         show(event.reactions, on: event.messageId)
     }
 
-    /// Reads a message's stickers from the Mac again, taken as a page's are.
+    /// Reads a message's stickers from the Mac again when the ledger says it is due (the phone is not sure of them and
+    /// nothing else is out for the message), and once more when an answer crossed that read. One that fails leaves
+    /// the message faint until the next page read from the Mac.
     private func readStickersAgain(on messageId: String) {
-        guard let client else { return }
-        unsettledStickers.remove(messageId)
-        let readAt = reactionLedger.now
+        guard let client, messages.contains(where: { $0.id == messageId }),
+              let readAt = reactionLedger.startRead(messageId)
+        else { return }
         Task {
             do {
                 let read = try await client.reactions(conversationId: id, messageId: messageId)
-                show(reactionLedger.read(read, on: messageId, readAt: readAt), on: messageId)
+                if let reactions = reactionLedger.read(read, on: messageId, readAt: readAt) { show(reactions, on: messageId) }
+                readStickersAgain(on: messageId)
             } catch {
-                unsettledStickers.insert(messageId)
+                reactionLedger.readFailed(messageId)
             }
         }
+    }
+
+    /// After a page from the Mac: reads again the messages on screen that the phone is still not sure of.
+    private func readUnsureStickers() {
+        for messageId in reactionLedger.unsure.keys.sorted() { readStickersAgain(on: messageId) }
     }
 
     private func show(_ reactions: [MessageReaction], on messageId: String) {

@@ -2,9 +2,9 @@ import Foundation
 import XCTest
 @testable import CatCafeKit
 
-/// The orders in which the Mac's answers, its events and pages can arrive (Astra's reviews of #516, cases A–K): what
-/// shows ends as the Mac has it, an answer settles only its own ask, and a failure an event already undid is not
-/// reported.
+/// The orders in which the Mac's answers, its events, pages and reads again can arrive (Astra's reviews of #516, cases
+/// A–N): what shows ends as the Mac has it, an answer settles only its own ask, a failure an event already undid is not
+/// reported, and while the phone cannot tell which answer is newer the stickers show faint.
 final class ReactionLedgerTests: XCTestCase {
     private let heart = MessageReaction(key: "❤️", createdAt: 4)
     private let thumbs = MessageReaction(key: "👍", createdAt: 7)
@@ -14,17 +14,19 @@ final class ReactionLedgerTests: XCTestCase {
                 at: 1, reactions: reactions, unfinished: unfinished)
     }
 
-    /// The store's glue (ConversationStore's sticker section), with the Mac's stickers (`mac`) for the reads again.
+    /// The store's glue (ConversationStore's sticker section), with the Mac's stickers (`mac`). A read again goes out
+    /// (`startRead`) and comes back (`finishRead`) as two steps, so that other answers can land in between.
     private struct Phone {
         var ledger = ReactionLedger()
         var messages = [reply("m")]
         var mac: [MessageReaction] = []
         var readsAgain = 0
         var shown: [MessageReaction] { messages.first { $0.id == "m" }?.reactions ?? [] }
-        var strip: [ShownReaction] { MessageReactions.shown(shown, pending: ledger.pending["m"] ?? [:]) }
+        var unsure: Bool { ledger.unsure["m"] != nil }
+        var strip: [ShownReaction] { MessageReactions.shown(shown, pending: ledger.pending["m"] ?? [:], unsure: unsure) }
 
-        mutating func show(_ reactions: [MessageReaction], on id: String = "m") {
-            guard let i = messages.firstIndex(where: { $0.id == id }) else { return }
+        mutating func show(_ reactions: [MessageReaction]?, on id: String = "m") {
+            guard let reactions, let i = messages.firstIndex(where: { $0.id == id }) else { return }
             messages[i].reactions = reactions
         }
         /// The Mac changed them and said so (an event): `mac` follows.
@@ -35,18 +37,25 @@ final class ReactionLedgerTests: XCTestCase {
         }
         mutating func ask(_ key: String) -> ReactionLedger.Ask { ledger.ask(key, on: "m", current: shown)! }
         mutating func answer(_ ask: ReactionLedger.Ask, _ reactions: [MessageReaction]) {
-            switch ledger.answered(ask, with: reactions) {
-            case .show(let list): show(list)
-            case .readAgain: readAgain()
-            }
-        }
-        mutating func readAgain() {
-            readsAgain += 1
-            let readAt = ledger.now
-            show(ledger.read(mac, on: "m", readAt: readAt))
+            show(ledger.answered(ask, with: reactions))
         }
         /// true when a notice would say it was not done.
-        mutating func fail(_ ask: ReactionLedger.Ask) -> Bool { !ledger.failed(ask, current: shown) }
+        mutating func fail(_ ask: ReactionLedger.Ask, unanswered: Bool = true) -> Bool {
+            !ledger.failed(ask, current: shown, unanswered: unanswered)
+        }
+        /// A read again goes out when one is due: its count, nil when none is.
+        mutating func startRead() -> Int? {
+            let readAt = ledger.startRead("m")
+            if readAt != nil { readsAgain += 1 }
+            return readAt
+        }
+        mutating func finishRead(_ readAt: Int, _ reactions: [MessageReaction]) {
+            show(ledger.read(reactions, on: "m", readAt: readAt))
+        }
+        /// What the store does once nothing else is out: reads again, one at a time, until the phone is sure.
+        mutating func settle() {
+            for _ in 0..<5 { guard let readAt = startRead() else { return }; finishRead(readAt, mac) }
+        }
         /// A page read at `readAt` (older or newer than what shows) going in as the store takes it.
         mutating func page(_ read: [Message], readAt: Int?) {
             var held: [String: Message] = [:]
@@ -76,6 +85,10 @@ final class ReactionLedgerTests: XCTestCase {
         phone.answer(first, [heart])
         XCTAssertEqual(phone.shown, [heart, thumbs])
         XCTAssertNil(phone.ledger.pending["m"])
+        XCTAssertTrue(phone.unsure, "two answers that crossed and disagree cannot be told apart")
+        phone.settle()
+        XCTAssertEqual(phone.strip.map(\.pending), [false, false])
+        XCTAssertEqual(phone.readsAgain, 1)
     }
 
     func testAnAnswerWithNothingSinceIsShownWithoutReadingAgain() {
@@ -84,6 +97,7 @@ final class ReactionLedgerTests: XCTestCase {
         XCTAssertEqual(phone.strip, [ShownReaction(key: "❤️", isOwner: true, pending: true)], "faint until the Mac answers")
         phone.answer(stick, [heart])
         XCTAssertEqual(phone.strip, [ShownReaction(key: "❤️", isOwner: true, pending: false)])
+        phone.settle()
         XCTAssertEqual(phone.readsAgain, 0)
     }
 
@@ -113,10 +127,14 @@ final class ReactionLedgerTests: XCTestCase {
         let stick = phone.ask("❤️")
         XCTAssertTrue(phone.fail(stick))
         XCTAssertTrue(phone.strip.isEmpty, "never left looking stuck")
+        phone.settle() // the Mac had not taken it
+        XCTAssertEqual(phone.readsAgain, 1)
         phone.event([heart])
         let peel = phone.ask("❤️")
         XCTAssertEqual(phone.strip, [ShownReaction(key: "❤️", isOwner: true, pending: true)], "faint on its way off")
         XCTAssertTrue(phone.fail(peel))
+        XCTAssertEqual(phone.strip, [ShownReaction(key: "❤️", isOwner: true, pending: true)], "faint until it is read again")
+        phone.settle()
         XCTAssertEqual(phone.strip, [ShownReaction(key: "❤️", isOwner: true, pending: false)], "still stuck, as on the Mac")
     }
 
@@ -166,7 +184,11 @@ final class ReactionLedgerTests: XCTestCase {
         phone.page([Self.reply("m")], readAt: phone.ledger.now)
         phone.answer(stick, [heart])
         XCTAssertEqual(phone.shown, [])
+        XCTAssertTrue(phone.unsure)
+        phone.settle()
+        XCTAssertEqual(phone.shown, [])
         XCTAssertEqual(phone.readsAgain, 1)
+        XCTAssertFalse(phone.unsure)
     }
 
     /// H: two peels out at once with no events; the answers come in order.
@@ -177,6 +199,8 @@ final class ReactionLedgerTests: XCTestCase {
         phone.mac = []
         phone.answer(first, [thumbs])
         phone.answer(second, [])
+        XCTAssertEqual(phone.strip, [ShownReaction(key: "👍", isOwner: true, pending: true)], "faint: the second answer crossed the first")
+        phone.settle()
         XCTAssertEqual(phone.shown, [])
         XCTAssertNil(phone.ledger.pending["m"])
     }
@@ -189,6 +213,9 @@ final class ReactionLedgerTests: XCTestCase {
         phone.answer(second, [])
         phone.answer(first, [thumbs])
         XCTAssertEqual(phone.shown, [])
+        phone.settle()
+        XCTAssertEqual(phone.shown, [])
+        XCTAssertFalse(phone.unsure)
     }
 
     func testAPageReadAfterTheEventsIsTakenAndAnOlderAnswerIsReadAgain() {
@@ -200,7 +227,93 @@ final class ReactionLedgerTests: XCTestCase {
         phone.page([Self.reply("m", [thumbs])], readAt: phone.ledger.now)
         XCTAssertEqual(phone.shown, [thumbs])
         phone.answer(peel, [])
-        XCTAssertEqual(phone.shown, [thumbs], "the answer is older than the page")
+        XCTAssertEqual(phone.shown, [thumbs])
+        phone.settle()
+        XCTAssertEqual(phone.shown, [thumbs], "the answer was older than the page")
+    }
+
+    // L–N, the third review.
+
+    /// L: he sticks ❤️, the desktop peels it while the events are lost; the page read on reconnecting goes out, the
+    /// old answer lands first, the page second. Landing first does not make the answer newer.
+    func testAnOldAnswerLandingWhileTheReconnectPageIsOutIsReadAgain() {
+        var phone = Phone()
+        let stick = phone.ask("❤️")
+        phone.mac = []
+        let readAt = phone.ledger.now
+        phone.answer(stick, [heart])
+        phone.page([Self.reply("m")], readAt: readAt)
+        XCTAssertTrue(phone.unsure)
+        XCTAssertEqual(phone.strip, [ShownReaction(key: "❤️", isOwner: true, pending: true)], "not shown stuck")
+        phone.settle()
+        XCTAssertEqual(phone.shown, [])
+        XCTAssertEqual(phone.readsAgain, 1)
+        XCTAssertFalse(phone.unsure)
+    }
+
+    /// M: a read again and a page cross; the one that lands first (the read, []) is not taken as the newer: the page
+    /// says 👍 (stuck on the desktop meanwhile, the event lost), so it is read once more.
+    func testAReadAndAPageThatCrossAreReadOnceMore() {
+        var phone = Phone()
+        phone.event([heart, thumbs])
+        let first = phone.ask("❤️"), second = phone.ask("👍")
+        phone.event([thumbs]) // the first peel's event; the second's is lost
+        phone.mac = []
+        phone.answer(first, [thumbs])
+        phone.answer(second, [])
+        let read = phone.startRead()!
+        XCTAssertNil(phone.startRead(), "one read again at a time")
+        let pageAt = phone.ledger.now
+        phone.mac = [thumbs]
+        phone.finishRead(read, [])
+        XCTAssertEqual(phone.shown, [])
+        phone.page([Self.reply("m", [thumbs])], readAt: pageAt)
+        XCTAssertTrue(phone.unsure)
+        phone.settle()
+        XCTAssertEqual(phone.shown, [thumbs])
+        XCTAssertEqual(phone.readsAgain, 2)
+        XCTAssertFalse(phone.unsure)
+    }
+
+    /// No read again while an ask for the message is out (its answer would cross it); an answer asked for before the
+    /// timeout does not settle what the timeout left open.
+    func testAReadAgainWaitsForTheAsksOut() {
+        var phone = Phone()
+        let stick = phone.ask("❤️"), thumbsUp = phone.ask("👍")
+        XCTAssertTrue(phone.fail(stick))
+        XCTAssertNil(phone.startRead(), "the 👍 ask is still out")
+        phone.mac = [heart, thumbs] // the Mac took the ❤️ after all
+        phone.answer(thumbsUp, [heart, thumbs])
+        XCTAssertTrue(phone.unsure)
+        phone.settle()
+        XCTAssertEqual(phone.strip.map(\.pending), [false, false])
+        XCTAssertEqual(phone.readsAgain, 1)
+    }
+
+    /// N: the read again fails; the stickers stay faint (not solid) until a page read after it settles them.
+    func testAReadThatFailsLeavesTheStickersFaintUntilAPageSettlesThem() {
+        var phone = Phone()
+        phone.event([heart, thumbs])
+        let peel = phone.ask("👍")
+        XCTAssertTrue(phone.fail(peel))
+        XCTAssertEqual(phone.strip.map(\.pending), [true, true])
+        _ = phone.startRead()!
+        phone.ledger.readFailed("m")
+        XCTAssertEqual(phone.strip.map(\.pending), [true, true])
+        phone.page([Self.reply("m", [heart])], readAt: phone.ledger.now) // the Mac had peeled it
+        XCTAssertEqual(phone.strip, [ShownReaction(key: "❤️", isOwner: true, pending: false)])
+        XCTAssertFalse(phone.unsure)
+    }
+
+    /// An answer whose ask is older than everything the message remembers cannot be judged: it is read again.
+    func testAnAnswerOlderThanWhatIsRememberedIsReadAgain() {
+        var phone = Phone()
+        let stick = phone.ask("❤️")
+        for _ in 0..<40 { phone.event([]) }
+        phone.answer(stick, [heart])
+        XCTAssertTrue(phone.unsure)
+        phone.settle()
+        XCTAssertEqual(phone.shown, [])
     }
 
     /// I: the finished reply arrived live; a page asked for before it still has the words so far.
