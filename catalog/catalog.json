@@ -3455,6 +3455,23 @@
       },
       "versions": [
         {
+          "version": "0.1.0-alpha.10",
+          "contractVersion": "0.1.0",
+          "manifestPath": "plugin.yaml",
+          "artifact": {
+            "kind": "github-release",
+            "packageName": "@clowder-ai/mobile-gateway",
+            "version": "0.1.0-alpha.10",
+            "tarballUrl": "https://github.com/zts212653/cat-cafe-plugins/releases/download/plugin-mobile-gateway-v0.1.0-alpha.10/clowder-ai-mobile-gateway-0.1.0-alpha.10-darwin-arm64.tgz",
+            "integrity": "sha512-yJWg1MBHrmCddGGeGmpe63JkDKV9B7rH8QgMbZszY5gdG/9eZhLZl6u87PUFjpjx+yQzdMZG/muhcPtIUjm8PQ==",
+            "shasum": "2b56858410e85dfec4795f6f2ee41f6778922ebc",
+            "provenance": {
+              "repository": "https://github.com/zts212653/cat-cafe-plugins",
+              "sourceDirectory": "packages/mobile-gateway"
+            }
+          }
+        },
+        {
           "version": "0.1.0-alpha.9",
           "contractVersion": "0.1.0",
           "manifestPath": "plugin.yaml",
