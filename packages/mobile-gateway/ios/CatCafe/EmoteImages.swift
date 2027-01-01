@@ -178,25 +178,36 @@ enum EmoteText {
     /// link its words: a picture in a `Text` would drop where it goes.
     /// `font` is the words' own, for the pictures' size and place.
     static func inline(_ text: AttributedString, font: UIFont) -> Text {
-        let plain = String(text.characters)
-        var drawn = Text("")
+        drawn(text, matches: HomeEmotes.matches(in: String(text.characters)), font: font)
+    }
+
+    /// Words that are not Markdown (a comment, a note on a work, a quoted passage) with their emotes drawn, a code in
+    /// backticks kept as words as in his own messages (`SelectableAttributed.plain`).
+    static func plain(_ text: String, font: UIFont) -> Text {
+        drawn(AttributedString(text), matches: HomeEmotes.plainMatches(in: text), font: font)
+    }
+
+    /// `text` with `matches` (ranges of its characters) drawn where their pictures are here.
+    private static func drawn(_ text: AttributedString, matches: [HomeEmotes.Match], font: UIFont) -> Text {
+        let words = String(text.characters)
+        var shown = Text("")
         var start = text.startIndex
         var any = false
-        for match in HomeEmotes.matches(in: plain) {
-            guard let found = Range(match.range, in: plain) else { continue }
-            let lower = text.unicodeScalars.index(text.startIndex, offsetBy: plain.unicodeScalars.distance(from: plain.startIndex, to: found.lowerBound))
-            let upper = text.unicodeScalars.index(lower, offsetBy: plain.unicodeScalars[found].count)
+        for match in matches {
+            guard let found = Range(match.range, in: words) else { continue }
+            let lower = text.unicodeScalars.index(text.startIndex, offsetBy: words.unicodeScalars.distance(from: words.startIndex, to: found.lowerBound))
+            let upper = text.unicodeScalars.index(lower, offsetBy: words.unicodeScalars[found].count)
             guard lower >= start,
                   !text[lower..<upper].runs.contains(where: { $0.inlinePresentationIntent?.contains(.code) == true || $0.link != nil }),
                   let image = EmoteImages.shared.drawn(match.emote, pointSize: font.pointSize)
             else { continue }
-            drawn = drawn + Text(AttributedString(text[start..<lower]))
+            shown = shown + Text(AttributedString(text[start..<lower]))
                 + Text(Image(uiImage: image)).baselineOffset(rise(image, font)).accessibilityLabel(match.emote.enName)
             start = upper
             any = true
         }
         guard any else { return Text(text) }
-        return drawn + Text(AttributedString(text[start..<text.endIndex]))
+        return shown + Text(AttributedString(text[start..<text.endIndex]))
     }
 
     /// How far the picture's bottom sits from the line's baseline: its middle on the middle of the capitals.

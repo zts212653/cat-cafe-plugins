@@ -182,6 +182,100 @@ final class PhoneEmotesUITests: XCTestCase {
         waitGone(element("composerEmotePanel"), "the cat button closes the panel")
     }
 
+    /// A quote with a comment sent from the desktop (the owner's words answering a passage): the comment is his bubble,
+    /// and the quoted passage above it draws its emotes too, as his messages do: a code in backticks stays words.
+    func testAQuoteWithACommentDrawsItsEmotes() throws {
+        try launch()
+        mock.call("POST", "dev/new-message", body: [
+            "conversationId": Self.conversation, "owner": true, "text": "评论也要[猫笑]",
+            "quote": ["text": "这一句[捂脸]好笑 `[猫笑]`", "sourceMessageId": "msg_demo_quoted"],
+        ])
+        open(Self.conversation)
+        waitForValue(messageText("评论也要"), containing: "评论也要\u{FFFC}")
+        let quote = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "这一句")).firstMatch
+        wait(quote)
+        let drawn = expectation(for: NSPredicate(format: "NOT (label CONTAINS %@)", "[捂脸]"), evaluatedWith: quote)
+        XCTAssertEqual(XCTWaiter().wait(for: [drawn], timeout: 15), .completed, "\(quote.label) still has the code as words")
+        XCTAssertTrue(quote.label.contains("`[猫笑]`"), "a code in backticks stays words: \(quote.label)")
+        try shot("comment-emotes-quote")
+    }
+
+    /// An @ folded with the emote panel open and nothing written is not kept once the desktop settles it; one folded
+    /// with words in its reply is (the mailbox keeps a reply being written).
+    func testAnEmptyReplyFoldedWithThePanelOpenLetsTheItemGo() throws {
+        try launch()
+        mock.call("POST", "dev/inbox-arrival", body: ["reset": true])
+        let empty = "msg_emote_fold_empty", written = "msg_emote_fold_written"
+        mock.call("POST", "dev/inbox-arrival", body: ["id": empty, "threadTitle": "Folded empty", "content": "@you 先看看"])
+        mock.call("POST", "dev/inbox-arrival", body: ["id": written, "threadTitle": "Folded written", "content": "@you 回一句"])
+        app.buttons["openTodoButton"].tap()
+        let emptyRow = element("todoMentionToggle-mention:\(empty)")
+        let writtenRow = element("todoMentionToggle-mention:\(written)")
+        wait(emptyRow)
+        wait(writtenRow)
+
+        emptyRow.tap()
+        let button = app.buttons["todoMentionReplyEmotes-mention:\(empty)"]
+        wait(button)
+        button.tap()
+        wait(element("todoReplyEmotePanel"))
+        emptyRow.tap()
+        waitGone(element("todoReplyEmotePanel"), "folding takes the panel with it")
+
+        writtenRow.tap()
+        let field = element("todoMentionReplyInput-mention:\(written)")
+        wait(field)
+        field.tap()
+        field.typeText("留着")
+        writtenRow.tap()
+        waitGone(field, "the row folds")
+
+        mock.call("POST", "dev/inbox-arrival", body: ["reset": true]) // the desktop settled both
+        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: emptyRow)
+        XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 10), .completed, "an @ folded with an empty reply goes")
+        XCTAssertTrue(writtenRow.exists, "an @ with words in its reply stays")
+    }
+
+    /// The inbox's quick reply has the cat button too: the panel takes the keyboard's place, a tap writes the code at
+    /// the caret and the panel stays for the next one; a tap on the field gives the keyboard back, and the reply goes
+    /// out with the codes as written.
+    func testTheInboxReplyWritesEmotesAtTheCaret() throws {
+        try launch()
+        let id = "msg_emote_reply"
+        mock.call("POST", "dev/inbox-arrival", body: ["id": id, "threadTitle": "Emotes", "content": "@you 评论能发表情吗"])
+        app.buttons["openTodoButton"].tap()
+        let toggle = element("todoMentionToggle-mention:\(id)")
+        wait(toggle)
+        toggle.tap()
+        let field = element("todoMentionReplyInput-mention:\(id)")
+        wait(field)
+        field.tap()
+        field.typeText("可以")
+        let button = app.buttons["todoMentionReplyEmotes-mention:\(id)"]
+        wait(button)
+        button.tap()
+        let facepalm = app.buttons["todoReplyEmote-facepalm"]
+        wait(facepalm)
+        waitGone(app.keyboards.firstMatch, "the panel takes the keyboard's place")
+        Thread.sleep(forTimeInterval: 2) // the pictures arrive from the gateway: the shot shows them, not blanks
+        try shot("comment-emotes-inbox-panel")
+        facepalm.tap()
+        app.buttons["todoReplyEmote-smile"].tap()
+        XCTAssertEqual(field.value as? String, "可以[捂脸][猫笑]")
+        XCTAssertTrue(element("todoReplyEmotePanel").exists, "the panel stays open for the next one")
+
+        field.tap()
+        waitGone(element("todoReplyEmotePanel"), "the keyboard coming back puts the panel away")
+        let before = mock.lastSeq()
+        app.buttons["todoMentionReplySend-mention:\(id)"].tap()
+        var sent: String?
+        for _ in 0..<20 where sent == nil {
+            sent = mock.requests(since: before).first { $0.method == "POST" && $0.path.hasSuffix("/messages") }?.body?["text"] as? String
+            if sent == nil { Thread.sleep(forTimeInterval: 0.5) }
+        }
+        XCTAssertEqual(sent, "可以[捂脸][猫笑]")
+    }
+
     private func waitGone(_ element: XCUIElement, _ message: String) {
         let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: element)
         XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 5), .completed, message)

@@ -820,7 +820,7 @@ struct QuoteComposerBar: View {
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(Palette.primaryActive)
                 }
-                Text(quote.text)
+                EmoteWords(text: quote.text, style: .label)
                     .font(.footnote)
                     .foregroundStyle(Palette.body)
                     .lineLimit(2)

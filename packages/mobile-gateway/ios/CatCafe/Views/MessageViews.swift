@@ -425,7 +425,7 @@ struct QuoteBlock: View {
     let text: String
 
     var body: some View {
-        Text(text)
+        EmoteWords(text: text, style: .beside)
             .font(.subheadline)
             .lineSpacing(2)
             .foregroundStyle(Palette.body)
@@ -490,14 +490,14 @@ struct MessageNoteRowView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 if !primaryLine.isEmpty {
-                    Text(primaryLine)
+                    EmoteWords(text: primaryLine, style: .beside)
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(Palette.ink)
                         .lineLimit(3)
                         .multilineTextAlignment(.leading)
                 }
                 if !secondaryLine.isEmpty {
-                    Text(secondaryLine)
+                    EmoteWords(text: secondaryLine, style: .label)
                         .font(.footnote)
                         .foregroundStyle(Palette.muted)
                         .lineLimit(1)
