@@ -97,6 +97,9 @@ struct WorkNotePaperView: View {
     @State private var dragOffset: CGFloat = 0
     @State private var dictation = MacDictation()
     @State private var focusAfterDictation = false
+    /// The emote panel shows in the keyboard's place (`EmoteToggle`).
+    @State private var emotesOpen = false
+    @State private var pickedEmote: HomeEmote?
 
     private var trimmedText: String {
         draftText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -190,6 +193,9 @@ struct WorkNotePaperView: View {
             focusAfterDictation = false
             DispatchQueue.main.async { inputFocused = true }
         }
+        // The panel and the keyboard take the same place: one opening puts the other away.
+        .onChange(of: emotesOpen) { _, open in if open { inputFocused = false } }
+        .onChange(of: inputFocused) { _, focused in if focused { emotesOpen = false } }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("workNotePaper")
     }
@@ -372,7 +378,7 @@ struct WorkNotePaperView: View {
             RoundedRectangle(cornerRadius: 1.5)
                 .fill(Palette.primary)
                 .frame(width: 3)
-            Text(quote)
+            EmoteWords(text: quote, style: .beside)
                 .font(.subheadline)
                 .foregroundStyle(Palette.muted)
                 .lineLimit(2)
@@ -507,7 +513,7 @@ struct WorkNotePaperView: View {
                         .foregroundStyle(Palette.faint)
                 }
             }
-            Text(body)
+            EmoteWords(text: body)
                 .font(.body)
                 .foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
@@ -519,7 +525,7 @@ struct WorkNotePaperView: View {
 
     private var editorCard: some View {
         VStack(alignment: .leading, spacing: 6) {
-            TextField(placeholderText, text: fieldBinding, axis: .vertical)
+            CaretTextField(title: placeholderText, text: fieldBinding, pick: $pickedEmote)
                 .font(.body)
                 .foregroundStyle(Palette.ink)
                 .tint(Palette.primary)
@@ -527,6 +533,11 @@ struct WorkNotePaperView: View {
                 .focused($inputFocused)
                 .disabled(busy || dictation.state == .recording || dictation.state == .finishing)
                 .accessibilityIdentifier("workNotePaperInput")
+
+            if emotesOpen {
+                ComposerEmotePanel(maxHeight: .infinity, idPrefix: "workNoteEmote") { pickedEmote = $0 }
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
 
             recipientSelector
 
@@ -641,11 +652,15 @@ struct WorkNotePaperView: View {
             .accessibilityLabel(app.todo.t(dictation.state == .idle ? "chatComposerCopy.voice" : "chatComposerCopy.stopRecording"))
             .accessibilityIdentifier("workNotePaperMic")
 
+            EmoteToggle(open: $emotesOpen, id: "workNotePaperEmotes")
+                .disabled(busy || dictation.state != .idle)
+
             Spacer(minLength: 4)
 
             if !subject.isExistingSent {
                 Button {
                     inputFocused = false
+                    emotesOpen = false
                     onAddToMessage()
                 } label: {
                     Text(app.todo.t("workNotePaperCopy.stage"))
@@ -661,6 +676,7 @@ struct WorkNotePaperView: View {
 
             Button {
                 inputFocused = false
+                emotesOpen = false
                 onSend()
             } label: {
                 HStack(spacing: 6) {

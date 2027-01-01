@@ -11,8 +11,18 @@ struct TodoMentionRowView: View {
     let onOpenThread: (String, String?) -> Void
 
     @FocusState private var replyFocused: Bool
+    /// The emote panel shows under the reply in the keyboard's place (`EmoteToggle`).
+    @State private var emotesOpen = false
+    @State private var pickedEmote: HomeEmote?
 
     private var todo: TodoStore { app.todo }
+
+    /// Writing a reply, with the keyboard or the emote panel up, or words in it: the mailbox keeps the item as it is.
+    private func noteEditing() {
+        guard !todo.writingItemIds.contains(item.id) else { return }
+        let hasText = !(todo.mentionDrafts[item.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        todo.setEditing(item.id, editing: replyFocused || emotesOpen || hasText)
+    }
 
     var body: some View {
         let mention = item.mention
@@ -89,54 +99,67 @@ struct TodoMentionRowView: View {
                             guard !todo.writingItemIds.contains(item.id) else { return }
                             todo.setMentionDraft(item.id, text: next)
                             let hasText = !next.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                            todo.setEditing(item.id, editing: replyFocused || hasText)
+                            todo.setEditing(item.id, editing: replyFocused || emotesOpen || hasText)
                         }
                     )
-                    HStack(spacing: 8) {
-                        TextField(todo.t("mailboxV2Copy.replyPlaceholder"), text: replyBinding, axis: .vertical)
-                            .font(.body)
-                            .lineLimit(1...4)
-                            .focused($replyFocused)
-                            .disabled(busy)
-                            .onChange(of: replyFocused) { _, focused in
-                                guard !todo.writingItemIds.contains(item.id) else { return }
-                                let hasText = !(todo.mentionDrafts[item.id] ?? "")
-                                    .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                todo.setEditing(item.id, editing: focused || hasText)
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 7)
-                            .background(Palette.surface1, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .strokeBorder(Palette.hairline, lineWidth: 1)
-                            )
-                            .accessibilityIdentifier("todoMentionReplyInput-\(item.id)")
-
-                        let trimmed = replyText.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if !trimmed.isEmpty {
-                            Button {
-                                Task {
-                                    let ok = await todo.sendMentionReply(
-                                        for: item,
-                                        conversationStore: app.store(for: threadId),
-                                        client: app.client
-                                    )
-                                    if ok {
-                                        replyFocused = false
-                                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 8) {
+                            CaretTextField(title: todo.t("mailboxV2Copy.replyPlaceholder"), text: replyBinding, pick: $pickedEmote)
+                                .font(.body)
+                                .lineLimit(1...4)
+                                .focused($replyFocused)
+                                .disabled(busy)
+                                .onChange(of: replyFocused) { _, focused in
+                                    // The panel and the keyboard take the same place: one opening puts the other away.
+                                    if focused { emotesOpen = false }
+                                    noteEditing()
                                 }
-                            } label: {
-                                Text(busy ? todo.t("mailboxV2Copy.sending") : todo.t("mailboxV2Copy.reply"))
-                                    .font(.footnote.weight(.semibold))
-                                    .foregroundStyle(Color.white)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 8)
-                                    .background(Palette.primary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 7)
+                                .background(Palette.surface1, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .strokeBorder(Palette.hairline, lineWidth: 1)
+                                )
+                                .accessibilityIdentifier("todoMentionReplyInput-\(item.id)")
+
+                            EmoteToggle(open: $emotesOpen, id: "todoMentionReplyEmotes-\(item.id)")
+                                .disabled(busy)
+                                .onChange(of: emotesOpen) { _, open in
+                                    if open { replyFocused = false }
+                                    noteEditing()
+                                }
+
+                            let trimmed = replyText.trimmingCharacters(in: .whitespacesAndNewlines)
+                            if !trimmed.isEmpty {
+                                Button {
+                                    Task {
+                                        let ok = await todo.sendMentionReply(
+                                            for: item,
+                                            conversationStore: app.store(for: threadId),
+                                            client: app.client
+                                        )
+                                        if ok {
+                                            replyFocused = false
+                                            emotesOpen = false
+                                        }
+                                    }
+                                } label: {
+                                    Text(busy ? todo.t("mailboxV2Copy.sending") : todo.t("mailboxV2Copy.reply"))
+                                        .font(.footnote.weight(.semibold))
+                                        .foregroundStyle(Color.white)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 8)
+                                        .background(Palette.primary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(busy)
+                                .accessibilityIdentifier("todoMentionReplySend-\(item.id)")
                             }
-                            .buttonStyle(.plain)
-                            .disabled(busy)
-                            .accessibilityIdentifier("todoMentionReplySend-\(item.id)")
+                        }
+                        if emotesOpen {
+                            ComposerEmotePanel(maxHeight: .infinity, idPrefix: "todoReplyEmote") { pickedEmote = $0 }
+                                .transition(.move(edge: .top).combined(with: .opacity))
                         }
                     }
                 }

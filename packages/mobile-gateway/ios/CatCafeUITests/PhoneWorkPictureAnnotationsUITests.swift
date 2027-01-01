@@ -563,6 +563,53 @@ final class PhoneWorkPictureAnnotationsUITests: XCTestCase {
         }
     }
 
+    /// The note paper has the cat button too: the emote panel takes the keyboard's place and writes the code at the
+    /// caret; a tap on the field gives the keyboard back. A reply sent with an emote goes out with its code and is
+    /// drawn in the paper's thread, as a message draws it.
+    func testNotePaperWritesEmotesAndItsThreadDrawsThem() throws {
+        try launch(language: "en", phoneSize: nil)
+        mock.call("POST", "dev/picture-annotations")
+        app.buttons["tabWorks"].tap()
+        let row = element("workRow-\(picWorkRef)")
+        must(row, 10)
+        row.tap()
+        must(element("workViewer"), 10)
+        app.buttons["workPinsBadge"].firstMatch.tap()
+        must(element("annotationRow-1"), 8)
+        element("annotationRow-1").tap()
+        must(element("workNotePaper"), 8, tag: "seeded-paper")
+        let input = element("workNotePaperInput").firstMatch
+        must(input, 6)
+        input.tap()
+        input.typeText("Nice ")
+        app.buttons["workNotePaperEmotes"].firstMatch.tap()
+        let facepalm = app.buttons["workNoteEmote-facepalm"].firstMatch
+        must(facepalm, 8, tag: "note-emote-panel")
+        let keyboardGone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.keyboards.firstMatch)
+        XCTAssertEqual(XCTWaiter().wait(for: [keyboardGone], timeout: 5), .completed, "the panel takes the keyboard's place")
+        sleep(2) // the pictures arrive from the gateway: the shot shows them, not blanks
+        shot("comment-emotes-note-panel")
+        facepalm.tap()
+        XCTAssertEqual(input.value as? String, "Nice [捂脸]")
+        input.tap()
+        let panelGone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: element("workNoteEmotePanel"))
+        XCTAssertEqual(XCTWaiter().wait(for: [panelGone], timeout: 5), .completed, "the keyboard coming back puts the panel away")
+
+        let before = mock.requests().last?.seq ?? 0
+        app.buttons["workNotePaperSend"].firstMatch.tap()
+        var sent: String?
+        for _ in 0..<20 where sent == nil {
+            sent = mock.requests(since: before).first { $0.method == "POST" && $0.path.hasSuffix("/replies") }?.body?["body"] as? String
+            if sent == nil { Thread.sleep(forTimeInterval: 0.5) }
+        }
+        XCTAssertEqual(sent, "Nice [捂脸]")
+        let reply = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Nice")).firstMatch
+        must(reply, 10, tag: "reply-in-thread")
+        let drawn = expectation(for: NSPredicate(format: "NOT (label CONTAINS %@)", "[捂脸]"), evaluatedWith: reply)
+        XCTAssertEqual(XCTWaiter().wait(for: [drawn], timeout: 15), .completed, "\(reply.label) still has the code as words")
+        shot("comment-emotes-note-thread")
+    }
+
     private func openSeededPictureViewerAndPaper(prefix: String) {
         app.buttons["tabWorks"].tap()
         let row = element("workRow-\(picWorkRef)")

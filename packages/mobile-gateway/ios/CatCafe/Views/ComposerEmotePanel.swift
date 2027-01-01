@@ -9,6 +9,8 @@ import UIKit
 struct ComposerEmotePanel: View {
     /// The most height the panel may take; the composer works it out from what the screen has left.
     var maxHeight: CGFloat
+    /// The cells' identifiers start with it, and the panel is `<idPrefix>Panel`: a comment field's panel has its own.
+    var idPrefix = "composerEmote"
     var onPick: (HomeEmote) -> Void
 
     /// Four rows and a half: the half row says there is more below.
@@ -19,7 +21,7 @@ struct ComposerEmotePanel: View {
 
     var body: some View {
         ScrollView {
-            EmoteGrid(idPrefix: "composerEmote", onPick: onPick)
+            EmoteGrid(idPrefix: idPrefix, onPick: onPick)
                 .padding(Self.inset)
         }
         .frame(maxHeight: max(0, min(Self.height, maxHeight)))
@@ -28,7 +30,7 @@ struct ComposerEmotePanel: View {
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Palette.hairlineStrong))
         .shadow(color: Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255, opacity: 0.14), radius: 14, y: 4)
-        .accessibilityIdentifier("composerEmotePanel")
+        .accessibilityIdentifier("\(idPrefix)Panel")
     }
 }
 

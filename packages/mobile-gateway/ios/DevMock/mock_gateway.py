@@ -74,7 +74,8 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
   same path reads them); GET /v1/stickers/<id> serves a catalogue sticker (--stickers folder, else a made-up card). POST /dev/reactions
   {conversationId, messageId, key, active?, cat?} does the same as the desktop (or a cat) would. POST /dev/new-message
   with "unfinished": true plants a reply still being written; POST /dev/finish-message {conversationId, messageId}
-  finishes it live.
+  finishes it live. With "owner": true and "quote": {text, sourceMessageId} it plants his own quote with a comment, as
+  one from the desktop arrives.
 - POST /dev/widgets {"conversationId"?, "set"?}: HTML widgets a cat made (a short one with a button, a tall one past
   720 px; with "set": "height", one whose height follows the box's and one whose button hides most of it, seeded once
   per conversation); answers their message ids. GET …/messages/<id>/widgets/<blockId> reads a widget's page as the host's block route does.
@@ -3535,7 +3536,11 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["dev", "new-message"]:
             # A cat's message arrives in a conversation now (live to a phone that has it open).
             cid = body.get("conversationId") or "thread_demo_main"
-            msg = message(cid, "msg_demo_arrived_%d" % now_ms(), author(XIANXIAN), body.get("text") or "示例：刚到的消息", now_ms())
+            # owner: his own message, as one sent from the desktop; quote: {text, sourceMessageId}, the passage it
+            # answers (a quote with a comment from the desktop arrives this way, the comment as the text).
+            who = OWNER if body.get("owner") else author(XIANXIAN)
+            msg = message(cid, "msg_demo_arrived_%d" % now_ms(), who, body.get("text") or "示例：刚到的消息", now_ms(),
+                          quote=body.get("quote"))
             if body.get("unfinished"):
                 msg["unfinished"] = True  # a reply still being written, as a page opened halfway shows it
             if body.get("workCard"):

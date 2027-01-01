@@ -182,6 +182,63 @@ final class PhoneEmotesUITests: XCTestCase {
         waitGone(element("composerEmotePanel"), "the cat button closes the panel")
     }
 
+    /// A quote with a comment sent from the desktop (the owner's words answering a passage): the comment is his bubble,
+    /// and the quoted passage above it draws its emotes too, as a message does.
+    func testAQuoteWithACommentDrawsItsEmotes() throws {
+        try launch()
+        mock.call("POST", "dev/new-message", body: [
+            "conversationId": Self.conversation, "owner": true, "text": "评论也要[猫笑]",
+            "quote": ["text": "这一句[捂脸]好笑", "sourceMessageId": "msg_demo_quoted"],
+        ])
+        open(Self.conversation)
+        waitForValue(messageText("评论也要"), containing: "评论也要\u{FFFC}")
+        let quote = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "这一句")).firstMatch
+        wait(quote)
+        let drawn = expectation(for: NSPredicate(format: "NOT (label CONTAINS %@)", "[捂脸]"), evaluatedWith: quote)
+        XCTAssertEqual(XCTWaiter().wait(for: [drawn], timeout: 15), .completed, "\(quote.label) still has the code as words")
+        try shot("comment-emotes-quote")
+    }
+
+    /// The inbox's quick reply has the cat button too: the panel takes the keyboard's place, a tap writes the code at
+    /// the caret and the panel stays for the next one; a tap on the field gives the keyboard back, and the reply goes
+    /// out with the codes as written.
+    func testTheInboxReplyWritesEmotesAtTheCaret() throws {
+        try launch()
+        let id = "msg_emote_reply"
+        mock.call("POST", "dev/inbox-arrival", body: ["id": id, "threadTitle": "Emotes", "content": "@you 评论能发表情吗"])
+        app.buttons["openTodoButton"].tap()
+        let toggle = element("todoMentionToggle-mention:\(id)")
+        wait(toggle)
+        toggle.tap()
+        let field = element("todoMentionReplyInput-mention:\(id)")
+        wait(field)
+        field.tap()
+        field.typeText("可以")
+        let button = app.buttons["todoMentionReplyEmotes-mention:\(id)"]
+        wait(button)
+        button.tap()
+        let facepalm = app.buttons["todoReplyEmote-facepalm"]
+        wait(facepalm)
+        waitGone(app.keyboards.firstMatch, "the panel takes the keyboard's place")
+        Thread.sleep(forTimeInterval: 2) // the pictures arrive from the gateway: the shot shows them, not blanks
+        try shot("comment-emotes-inbox-panel")
+        facepalm.tap()
+        app.buttons["todoReplyEmote-smile"].tap()
+        XCTAssertEqual(field.value as? String, "可以[捂脸][猫笑]")
+        XCTAssertTrue(element("todoReplyEmotePanel").exists, "the panel stays open for the next one")
+
+        field.tap()
+        waitGone(element("todoReplyEmotePanel"), "the keyboard coming back puts the panel away")
+        let before = mock.lastSeq()
+        app.buttons["todoMentionReplySend-mention:\(id)"].tap()
+        var sent: String?
+        for _ in 0..<20 where sent == nil {
+            sent = mock.requests(since: before).first { $0.method == "POST" && $0.path.hasSuffix("/messages") }?.body?["text"] as? String
+            if sent == nil { Thread.sleep(forTimeInterval: 0.5) }
+        }
+        XCTAssertEqual(sent, "可以[捂脸][猫笑]")
+    }
+
     private func waitGone(_ element: XCUIElement, _ message: String) {
         let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: element)
         XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 5), .completed, message)

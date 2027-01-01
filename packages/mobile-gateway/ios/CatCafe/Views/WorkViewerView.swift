@@ -2669,12 +2669,12 @@ private struct AnnotationsListSheet: View {
                                                     .foregroundStyle(Palette.muted)
                                                     .lineLimit(1)
                                             } else if !ann.quote.isEmpty {
-                                                Text(ann.quote)
+                                                EmoteWords(text: ann.quote, style: .label)
                                                     .font(.footnote)
                                                     .foregroundStyle(Palette.muted)
                                                     .lineLimit(2)
                                             }
-                                            Text(ann.body)
+                                            EmoteWords(text: ann.body)
                                                 .font(.body)
                                                 .foregroundStyle(Palette.ink)
                                                 .multilineTextAlignment(.leading)
