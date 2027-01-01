@@ -66,11 +66,9 @@ export function createReactionRoutes(s: RouteServices, requireConversation: (thr
     }
     if (GONE.has(got.status)) throw new HttpError(404, 'sticker_not_found', 'No such sticker');
     if (got.status !== 200 || !imageType(got.headers)) throw new HttpError(502, 'upstream_error', `Cat Café answered ${got.status}`);
-    res.writeHead(200, {
-      'content-type': String(got.headers['content-type']),
-      'content-length': got.body.length,
-      'cache-control': 'private, max-age=86400',
-    });
+    // Never looser than the host's (as media.ts): its art is `no-store`, so the phone keeps it only while it runs.
+    const cache = /\bno-store\b/i.test(String(got.headers['cache-control'] ?? '')) ? 'private, no-store' : 'private, no-cache';
+    res.writeHead(200, { 'content-type': String(got.headers['content-type']), 'content-length': got.body.length, 'cache-control': cache });
     res.end(got.body);
   }
 

@@ -2,27 +2,47 @@
 // packages/shared/src/types/message-reactions.ts), the one the desktop's picker shows: never written by hand here.
 // The household cat emotes come from home-emotes.json (sync-home-emotes.mjs); catalogue stickers stay on the Mac.
 // node scripts/sync-message-reactions.mjs <message-reactions.ts> [--check]
-// The host file imports zod and its neighbours, so Node cannot load it as it is: the two lists are read from its text,
-// and anything but a plain list of quoted strings is refused rather than guessed at.
+// The host file imports zod and its neighbours, so Node cannot load it as it is: it is parsed with the package's own
+// TypeScript, and the two exported arrays are read as the compiler sees them (a commented-out old list is not one).
+// Anything but a list of plain quoted strings, an empty slot included, is refused rather than guessed at.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import ts from 'typescript';
 
 const target = new URL('../ios/CatCafeKit/Sources/CatCafeKit/Resources/message-reactions.json', import.meta.url);
 
-function listNamed(source, name) {
-  const found = source.match(new RegExp(`export const ${name} = \\[([^\\]]*)\\] as const;`));
-  if (!found) throw new Error(`No ${name} = [...] as const in that file`);
-  const items = found[1].split(',').map((part) => part.trim()).filter(Boolean);
-  return items.map((item) => {
-    const quoted = item.match(/^'([^'\\]+)'$/);
-    if (!quoted) throw new Error(`${name}: ${item} is not a plain quoted string`);
-    return quoted[1];
+/** The initializers of the file's exported consts, by name. */
+function exportedConsts(source) {
+  const file = ts.createSourceFile('message-reactions.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const found = new Map();
+  for (const statement of file.statements) {
+    if (!ts.isVariableStatement(statement)) continue;
+    if (!statement.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) continue;
+    if (!(statement.declarationList.flags & ts.NodeFlags.Const)) continue;
+    for (const d of statement.declarationList.declarations) {
+      if (ts.isIdentifier(d.name) && d.initializer) found.set(d.name.text, d.initializer);
+    }
+  }
+  return found;
+}
+
+function listNamed(consts, name) {
+  let node = consts.get(name);
+  if (!node) throw new Error(`No exported const ${name} in that file`);
+  // `[...] as const`, or the same in parentheses or with `satisfies`: the array inside.
+  while (ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isParenthesizedExpression(node)) node = node.expression;
+  if (!ts.isArrayLiteralExpression(node)) throw new Error(`${name} is not a list written out in that file`);
+  return node.elements.map((item, index) => {
+    if (ts.isOmittedExpression(item)) throw new Error(`${name}: an empty slot at ${index}`);
+    if (!ts.isStringLiteral(item) || !item.text) throw new Error(`${name}: ${item.getText()} is not a plain quoted string`);
+    return item.text;
   });
 }
 
 export function tableFrom(source) {
-  const quick = listNamed(source, 'MESSAGE_REACTION_QUICK_EMOJIS');
-  const cats = listNamed(source, 'MESSAGE_REACTION_CAT_EMOJIS');
+  const consts = exportedConsts(source);
+  const quick = listNamed(consts, 'MESSAGE_REACTION_QUICK_EMOJIS');
+  const cats = listNamed(consts, 'MESSAGE_REACTION_CAT_EMOJIS');
   if (quick.length === 0 || cats.length === 0) throw new Error('An empty list of reaction emojis');
   const all = [...quick, ...cats];
   if (new Set(all).size !== all.length) throw new Error('An emoji is in both lists');

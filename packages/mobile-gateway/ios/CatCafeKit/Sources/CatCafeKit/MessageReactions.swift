@@ -123,3 +123,86 @@ public enum MessageReactions {
         return out
     }
 }
+
+/// Keeps the stickers shown in the Mac's order when its answers, its events and the pages read from it arrive out of
+/// order. The events come in the order the Mac made the changes, so each one is taken. A toggle's answer or a page is
+/// what the Mac held when it was read: it is taken for a message only when nothing changed that message here after the
+/// request went out; otherwise what shows is at least as new, and the event for anything newer is on its way (a
+/// page read after the events stop brings the rest).
+public struct ReactionLedger: Sendable, Equatable {
+    /// A stick (`active`) or peel of `key` on a message, sent when the ledger stood at `sentAt`.
+    public struct Ask: Sendable, Equatable {
+        public let messageId: String
+        public let key: String
+        public let active: Bool
+        public let sentAt: Int
+    }
+
+    /// Counts the changes made here; each message remembers the count at its last one.
+    private var clock = 0
+    private var lastChange: [String: Int] = [:]
+    /// The asks still out, by message and key (true: a stick): one per key at a time.
+    public private(set) var pending: [String: [String: Bool]] = [:]
+
+    public init() {}
+
+    /// Where the ledger stands: give it to `changed(_:since:)` when what a request read comes back.
+    public var now: Int { clock }
+
+    /// Whether `messageId`'s stickers changed here after a request sent at `sentAt`.
+    public func changed(_ messageId: String, since sentAt: Int) -> Bool {
+        (lastChange[messageId] ?? 0) > sentAt
+    }
+
+    /// `messageId`'s stickers changed here (from an event, an answer or a page).
+    public mutating func note(_ messageId: String) {
+        clock += 1
+        lastChange[messageId] = clock
+    }
+
+    /// A stick, or a peel when he has `key` stuck in `current`; nil while an ask for that key is out.
+    public mutating func ask(_ key: String, on messageId: String, current: [MessageReaction]) -> Ask? {
+        guard pending[messageId]?[key] == nil else { return nil }
+        let active = !MessageReactions.ownerHas(key, in: current)
+        pending[messageId, default: [:]][key] = active
+        return Ask(messageId: messageId, key: key, active: active, sentAt: clock)
+    }
+
+    /// The Mac took `ask`. Whether the stickers in its answer are to be shown: not when the message changed here since
+    /// it went out, as they may be older than what shows.
+    public mutating func answered(_ ask: Ask) -> Bool {
+        settle(ask)
+        return !changed(ask.messageId, since: ask.sentAt)
+    }
+
+    /// `ask` got no answer, or a refusal. Whether what shows (`current`) already has it done, brought by an event, so
+    /// that nothing failed to report.
+    public mutating func failed(_ ask: Ask, current: [MessageReaction]) -> Bool {
+        settle(ask)
+        return MessageReactions.ownerHas(ask.key, in: current) == ask.active
+    }
+
+    /// Messages read from the Mac going in over `held`. A message already held keeps the stickers it shows when they
+    /// may be newer than the ones read: always for a message from an event (`readAt` nil: stickers change only by
+    /// their own events), and for a page read by a request sent at `readAt` when the message changed here since.
+    /// Stickers a page changes are noted, so an older answer still on its way does not undo them.
+    public mutating func takePage(_ incoming: [Message], over held: [Message], readAt: Int?) -> [Message] {
+        var shown: [String: [MessageReaction]] = [:]
+        for message in held where shown[message.id] == nil { shown[message.id] = message.reactions }
+        return incoming.map { message in
+            guard let kept = shown[message.id] else { return message }
+            if let readAt, !changed(message.id, since: readAt) {
+                if kept != message.reactions { note(message.id) }
+                return message
+            }
+            var message = message
+            message.reactions = kept
+            return message
+        }
+    }
+
+    private mutating func settle(_ ask: Ask) {
+        pending[ask.messageId]?[ask.key] = nil
+        if pending[ask.messageId]?.isEmpty == true { pending[ask.messageId] = nil }
+    }
+}

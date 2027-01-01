@@ -24,6 +24,25 @@ test('a cat reply carries its stickers in the host order; the seen time and odd 
   assert.deepEqual(reactionsOf([{ key: 'x'.repeat(101), actorKind: 'owner', actorId: 'a' }]), []);
 });
 
+test('a reply the host is still writing, read halfway, says so; the finished one does not', async () => {
+  const writing = msg(MAIN, 'opus55', 1_800_000_000_000, { id: 'msg_demo_writing', content: '示例：写到一半', lifecycle: { status: 'processing' } });
+  assert.equal(mapMessage(writing as any, MAIN, cats)?.unfinished, true);
+  assert.equal(mapMessage({ ...writing, lifecycle: undefined, isDraft: true } as any, MAIN, cats)?.unfinished, true);
+  assert.equal('unfinished' in mapMessage({ ...writing, lifecycle: { status: 'completed' } } as any, MAIN, cats)!, false);
+
+  const s = state();
+  s.messages.set(MAIN, [...(s.messages.get(MAIN) ?? []), writing]);
+  const g = await paired(s);
+  try {
+    const page = await call(g.port, 'GET', `/v1/conversations/${MAIN}/messages`, { key: g.key });
+    assert.equal(page.status, 200);
+    const shown = (page.body.messages as any[]).find((m) => m.id === 'msg_demo_writing');
+    assert.equal(shown?.unfinished, true, 'the page the phone opens halfway marks it');
+  } finally {
+    await g.close();
+  }
+});
+
 async function paired(s = state()) {
   const g = await boot(s);
   const { code } = await new DeviceRegistry(g.storage).createPairCode();
@@ -92,16 +111,19 @@ test('stuck or peeled on the desktop, the phone hears it as a reactions event, a
   }
 });
 
-test('a sticker stuck from the desktop is the picture the host serves for it, kept by the phone for a day', async () => {
+test('a sticker stuck from the desktop is the picture the host serves for it, cached no longer than the host allows', async () => {
   const s = state();
   const picture = Buffer.from('made-up-sticker-picture');
-  s.avatars = new Map([['/api/message-stickers/xianxian-applied', picture]]);
+  s.stickers = new Map([['xianxian-applied', picture]]);
+  s.avatars = new Map([['/api/message-stickers/opus55-action', Buffer.from('an-older-host')]]);
   const g = await paired(s);
   try {
     const res = await call(g.port, 'GET', '/v1/stickers/xianxian-applied', { key: g.key });
     assert.equal(res.status, 200);
-    assert.equal(res.headers['cache-control'], 'private, max-age=86400');
+    assert.equal(res.headers['cache-control'], 'private, no-store', "the host's no-store is passed on");
     assert.deepEqual(res.body, picture);
+    const unsaid = await call(g.port, 'GET', '/v1/stickers/opus55-action', { key: g.key });
+    assert.equal(unsaid.headers['cache-control'], 'private, no-cache', 'a host that says nothing: asked again each time');
     for (const path of ['/v1/stickers/opus56-orange', '/v1/stickers/..%2Fsecret', '/v1/stickers/Xianxian']) {
       const gone = await call(g.port, 'GET', path, { key: g.key });
       assert.equal(gone.body.code, 'sticker_not_found', path);
@@ -118,6 +140,12 @@ test('the App list of reaction emojis is read from the host file, and anything b
   const host = "export const MESSAGE_REACTION_QUICK_EMOJIS = ['❤️', '👍'] as const;\nexport const MESSAGE_REACTION_CAT_EMOJIS = ['😺'] as const;";
   assert.deepEqual(tableFrom(host), { source: 'cat-cafe packages/shared/src/types/message-reactions.ts', quick: ['❤️', '👍'], cats: ['😺'] });
   assert.throws(() => tableFrom(host.replace("'👍'", 'THUMB')), /not a plain quoted string/);
-  assert.throws(() => tableFrom(host.replace('MESSAGE_REACTION_CAT_EMOJIS', 'OTHER')), /No MESSAGE_REACTION_CAT_EMOJIS/);
+  assert.throws(() => tableFrom(host.replace('MESSAGE_REACTION_CAT_EMOJIS', 'OTHER')), /No exported const MESSAGE_REACTION_CAT_EMOJIS/);
   assert.throws(() => tableFrom(host.replace("'😺'", "'❤️'")), /in both lists/);
+  // What the compiler reads: an old list left in a comment is not the list, and a trailing comma is still one list.
+  const moved = `// export const MESSAGE_REACTION_QUICK_EMOJIS = ['👍', '❤️'] as const;\n${host.replace("'👍']", "'👍',]")}`;
+  assert.deepEqual(tableFrom(moved).quick, ['❤️', '👍']);
+  assert.deepEqual(tableFrom(`/* export const MESSAGE_REACTION_QUICK_EMOJIS = ['👀'] as const; */\n${host}`).quick, ['❤️', '👍']);
+  assert.throws(() => tableFrom(host.replace("'❤️', '👍'", "'❤️',, '👍'")), /an empty slot at 1/);
+  assert.throws(() => tableFrom(host.replace("'👍'", '`👍`')), /not a plain quoted string/);
 });

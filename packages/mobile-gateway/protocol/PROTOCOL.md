@@ -759,14 +759,18 @@ emoji list is `ios/CatCafeKit/Sources/CatCafeKit/Resources/message-reactions.jso
 
 - A cat reply's `reactions` (left out when none): `[{key, actorKind: 'owner' | 'cat', actorId, createdAt}]`. `key` is
   one of the host's emojis (`❤️`), `emote:<id>` (see Household cat emotes) or `sticker:<id>`.
+- A cat reply the host is still writing, read in a page opened halfway, has `unfinished: true`: nothing is stuck on it
+  yet, and the finished message (same id, as a `message` event) takes its place.
 - `POST /v1/conversations/:id/messages/:messageId/reactions` `{key, active}`: the host's
   `POST /api/messages/:messageId/reactions/toggle`. `active` is required (true sticks, false peels), so a request sent
   again after a lost answer does the same thing once. Answers `{active, reactions}`; the host's refusals (a message
   that is not a cat's, a key it does not have) come back as the host gave them.
 - SSE `reactions` `{conversationId, messageId, reactions}`: stuck or peeled anywhere (host socket
-  `message_reactions_updated`), the message's stickers as they are now. It does not move the conversation.
-- `GET /v1/stickers/<id>`: a catalogue sticker's picture (`GET /api/message-stickers/<id>`), kept for a day. An id the
-  host does not have is `404 sticker_not_found`.
+  `message_reactions_updated`), the message's stickers as they are now. It does not move the conversation. These
+  events come in the order the host made the changes; an answer or a page is what the host held when it was read, so
+  the phone takes one for a message only when no event changed that message after the request went out.
+- `GET /v1/stickers/<id>`: a catalogue sticker's picture (`GET /api/message-stickers/<id>`), cached no longer than the
+  host allows (its `no-store` is passed on, as for media). An id the host does not have is `404 sticker_not_found`.
 
 ## Dictation through the Mac recognizer
 

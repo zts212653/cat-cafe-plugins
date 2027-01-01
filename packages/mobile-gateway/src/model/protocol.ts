@@ -550,6 +550,11 @@ export interface Message {
   readonly whisperRevealed?: true;
   /** Cat replies: the stickers and emojis stuck on it, in the host's order (see reactions.ts); left out when none. */
   readonly reactions?: readonly MessageReaction[];
+  /**
+   * A cat's reply the host is still writing (its processing reply, read while the phone opened the conversation
+   * halfway): its words so far. Nothing can be stuck on it yet; the finished message, same id, takes its place.
+   */
+  readonly unfinished?: true;
 }
 
 /**

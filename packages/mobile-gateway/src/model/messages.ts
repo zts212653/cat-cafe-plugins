@@ -298,6 +298,7 @@ export function mapMessage(
     ...(thinking ? { thinking } : {}),
     ...(subagents ? { subagents } : {}),
     ...(replyTurn ? { replyTurn } : {}),
+    ...(cls === 'cat' && isDraft(m) ? { unfinished: true as const } : {}),
     ...(whisperTo.length ? { whisperTo, whisperCats } : {}),
     ...(whisperTo.length && typeof m.revealedAt === 'number' && m.revealedAt > 0 ? { whisperRevealed: true as const } : {}),
     ...(reactions.length ? { reactions } : {}),

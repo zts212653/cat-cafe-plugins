@@ -30,8 +30,9 @@ struct MessageActionRow: View {
         }
     }
 
-    /// A cat's reply in a conversation: the host takes stickers on cat messages only.
-    private var reactable: Bool { store != nil && message.author.kind == .cat }
+    /// A cat's finished reply in a conversation: the host takes stickers on cat messages only, and one still being
+    /// written (opened halfway) gets its button when the finished message takes its place.
+    private var reactable: Bool { store != nil && message.author.kind == .cat && !message.unfinished }
 
     private func icons(_ text: String) -> some View {
         HStack(spacing: 0) {

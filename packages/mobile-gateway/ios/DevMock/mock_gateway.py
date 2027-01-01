@@ -72,7 +72,9 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
   one bound to a runtime decision); answers their message ids. PATCH …/messages/<id>/block-state saves an answer.
 - POST …/messages/<id>/reactions {key, active} sticks or peels on a cat's message and pushes SSE `reactions`; GET
   /v1/stickers/<id> serves a catalogue sticker (--stickers folder, else a made-up card). POST /dev/reactions
-  {conversationId, messageId, key, active?, cat?} does the same as the desktop (or a cat) would.
+  {conversationId, messageId, key, active?, cat?} does the same as the desktop (or a cat) would. POST /dev/new-message
+  with "unfinished": true plants a reply still being written; POST /dev/finish-message {conversationId, messageId}
+  finishes it live.
 - POST /dev/widgets {"conversationId"?, "set"?}: HTML widgets a cat made (a short one with a button, a tall one past
   720 px; with "set": "height", one whose height follows the box's and one whose button hides most of it, seeded once
   per conversation); answers their message ids. GET …/messages/<id>/widgets/<blockId> reads a widget's page as the host's block route does.
@@ -3526,10 +3528,23 @@ class Handler(BaseHTTPRequestHandler):
             # A cat's message arrives in a conversation now (live to a phone that has it open).
             cid = body.get("conversationId") or "thread_demo_main"
             msg = message(cid, "msg_demo_arrived_%d" % now_ms(), author(XIANXIAN), body.get("text") or "示例：刚到的消息", now_ms())
+            if body.get("unfinished"):
+                msg["unfinished"] = True  # a reply still being written, as a page opened halfway shows it
             if body.get("workCard"):
                 msg["blocks"] = [{"kind": "work", "contentRef": DEMO_HTML_REF, "ownerRevision": 2,
                                   "title": "手机端信息架构（最终稿）", "mediaKind": "html"}]
             STATE.add_message(msg)
+            return self.send_json(200, {"id": msg["id"]})
+        if parts == ["dev", "finish-message"]:
+            # The reply planted unfinished is done: the finished message, same id, takes its place live.
+            cid = body.get("conversationId") or "thread_demo_main"
+            with STATE.lock:
+                msg = next((m for m in STATE.messages.get(cid, []) if m["id"] == body.get("messageId")), None)
+                if msg:
+                    msg.pop("unfinished", None)
+            if not msg:
+                return self.error(404, "message_not_found", "没有这条消息")
+            STATE.emit("message", {"conversationId": cid, "message": msg, "replacesStreamId": None})
             return self.send_json(200, {"id": msg["id"]})
         if parts == ["dev", "draft"]:
             return self.desktop_draft(body)
@@ -4715,7 +4730,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "image/png")
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "private, max-age=86400")
+        self.send_header("Cache-Control", "private, no-store")  # the host's art is no-store, and the gateway passes it on
         self.end_headers()
         self.wfile.write(data)
 

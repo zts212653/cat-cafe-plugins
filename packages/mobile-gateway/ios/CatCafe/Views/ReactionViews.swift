@@ -123,11 +123,14 @@ struct ReactionPicker: View {
                     .padding(8)
                 }
                 .frame(maxHeight: 320)
+                .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("reactionMorePanel")
             }
         }
         .frame(width: Self.width)
         .barTextSize()
+        // A container: its buttons keep their own identifiers (an identifier on the stack alone would be theirs too).
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("reactionPicker")
     }
 

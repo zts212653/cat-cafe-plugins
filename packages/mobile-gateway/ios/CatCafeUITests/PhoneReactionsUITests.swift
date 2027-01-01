@@ -3,7 +3,8 @@ import XCTest
 /// Stickers on a cat's reply, as the desktop sticks them: the fourth icon under the reply opens six quick ones and a
 /// "+" for the household cats and the cat faces; one tap sticks it through the Mac and puts the picker away, and a tap
 /// on the stuck one peels it. What the desktop sticks or peels follows live, a desktop sticker drawn as its picture;
-/// a sticker the Mac did not take is never left looking stuck.
+/// a sticker the Mac did not take is never left looking stuck, and a reply still being written takes none. (The order
+/// of answers, events and pages is ReactionLedgerTests.)
 final class PhoneReactionsUITests: XCTestCase {
     private let app = XCUIApplication()
     private var mock: MockGateway!
@@ -113,11 +114,25 @@ final class PhoneReactionsUITests: XCTestCase {
         XCTAssertEqual(try toggle(since: before, on: id)["active"] as? Bool, true)
     }
 
+    /// A reply the host is still writing, opened halfway, takes no sticker; the finished message, taking its place,
+    /// has the button.
+    func testAReplyStillBeingWrittenGetsItsButtonWhenItIsDone() throws {
+        try launch()
+        let id = try plant("Still writing this one.", unfinished: true)
+        open(Self.conversation)
+        wait(app.buttons["copyMessage-\(id)"])
+        XCTAssertFalse(app.buttons["stickMessage-\(id)"].exists, "nothing is stuck on a reply still being written")
+        mock.call("POST", "dev/finish-message", body: ["conversationId": Self.conversation, "messageId": id])
+        wait(app.buttons["stickMessage-\(id)"])
+    }
+
     // MARK: Helpers
 
-    /// A cat's reply arriving live in the conversation; its id.
-    private func plant(_ text: String) throws -> String {
-        let planted = mock.call("POST", "dev/new-message", body: ["conversationId": Self.conversation, "text": text]) as? [String: String]
+    /// A cat's reply arriving live in the conversation (or, `unfinished`, one still being written); its id.
+    private func plant(_ text: String, unfinished: Bool = false) throws -> String {
+        var body: [String: Any] = ["conversationId": Self.conversation, "text": text]
+        if unfinished { body["unfinished"] = true }
+        let planted = mock.call("POST", "dev/new-message", body: body) as? [String: String]
         return try XCTUnwrap(planted?["id"])
     }
 
