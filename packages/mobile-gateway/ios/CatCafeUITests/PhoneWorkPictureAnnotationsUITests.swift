@@ -147,7 +147,9 @@ final class PhoneWorkPictureAnnotationsUITests: XCTestCase {
         XCTAssertNotNil(msgPost, "sending held chips must POST /v1/conversations/:id/messages")
         let sentNotes = msgPost?.body?["notes"] as? [[String: Any]]
         XCTAssertEqual(sentNotes?.count, 2, "must send both staged picture notes together")
-        let noteCard = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'messageNoteCard-'")).firstMatch
+        // This send's own card: an earlier test on the same mock may have left its card in this conversation.
+        let sentId = try XCTUnwrap(sentNotes?.first?["annotationId"] as? String)
+        let noteCard = element("messageNoteCard-\(sentId)")
         must(noteCard, 10, tag: "chat-note-card")
         shot("f342-07-chat-note-cards-zh")
 
@@ -328,7 +330,8 @@ final class PhoneWorkPictureAnnotationsUITests: XCTestCase {
         app.buttons["tabHome"].tap()
         must(element("star-thread_demo_main"), 10)
         element("star-thread_demo_main").tap()
-        let noteCard = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'messageNoteCard-'")).firstMatch
+        let sentId = try XCTUnwrap(sentNotes?.first?["annotationId"] as? String)
+        let noteCard = element("messageNoteCard-\(sentId)")
         must(noteCard, 10, tag: "large-chat-note-card")
         shot("f342-10b-large-3mb-chat-zh")
     }
