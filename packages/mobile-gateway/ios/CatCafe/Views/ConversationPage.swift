@@ -168,6 +168,10 @@ struct ConversationPage: View {
                 tile(app.todo.t("headerCountsCopy.works"), "\(worksCount)", id: "pageWorks", action: onWorks) { Image(systemName: "square.stack") }
             }
             tile(app.todo.t("headerCountsCopy.tasks"), taskCount.map(String.init) ?? " ", id: "pageTasks", action: onTasks) { Image(systemName: "checklist") }
+            // Alone it keeps a tile's width.
+            if worksCount == 0, (store.children?.total ?? 0) == 0, store.parent == nil {
+                Color.clear.frame(maxWidth: .infinity, maxHeight: 0)
+            }
         }
         .barTextSize()
     }
@@ -251,7 +255,8 @@ struct ConversationPage: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(effort == nil)
+            // Nothing to set is no reason to look switched off.
+            .allowsHitTesting(effort != nil)
             .accessibilityIdentifier("pageCat-\(cat.id)")
             if open, let effort {
                 EffortChoices(effort: effort, saving: efforts.saving.contains(cat.id)) { level in Task { await efforts.choose(level, for: cat.id, in: store, app: app) } }

@@ -29,6 +29,9 @@ final class PhoneConversationMenuUITests: XCTestCase {
         wait(send)
         XCTAssertEqual(send.frame.midX, place.midX, accuracy: 2)
         try shot("stop-becomes-send")
+        element("composerField").typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 14))
+        stopButton(shown: true)
+        element("composerField").typeText("one more thing")
         // With a draft waiting, the page is where the cat is stopped, and the draft stays.
         app.buttons["conversationMore"].tap()
         let stop = app.buttons["pageStop"]
@@ -42,10 +45,6 @@ final class PhoneConversationMenuUITests: XCTestCase {
         app.buttons["conversationPageDone"].tap()
         XCTAssertTrue(element("conversationPage").waitForNonExistence(timeout: 6))
         XCTAssertEqual(element("composerField").value as? String, "one more thing")
-        status("replying")
-        element("composerField").tap()
-        element("composerField").typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 14))
-        stopButton(shown: true)
     }
 
     private func hold(from before: String, to after: String) throws {

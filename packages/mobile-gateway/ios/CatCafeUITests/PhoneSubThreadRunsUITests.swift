@@ -75,8 +75,9 @@ final class PhoneSubThreadRunsUITests: XCTestCase {
         try shot("sub-threads-map-\(language)")
         app.buttons["childrenAll"].tap()
         for words in strip.dropFirst() { waitForLabel(element("childrenRuns"), containing: words) }
-        // The list has room for the count whole; cut to "1…", the heading shows about a third of its colour.
-        XCTAssertGreaterThan(inHeading * 10, try violet(element("childrenRuns")) * 7, "the heading does not cut the count of commands short")
+        // The list has room for the count whole. The heading's words are a size smaller and show a half of its colour;
+        // cut to "1…" they would show a fifth.
+        XCTAssertGreaterThan(inHeading * 10, try violet(element("childrenRuns")) * 4, "the heading does not cut the count of commands short")
         for (id, words) in rows { waitForLabel(app.buttons["row-\(id)"], containing: words) }
         XCTAssertGreaterThan(try violet(app.buttons["row-thread_demo_command"]), 20, "so does its row")
         // What to look at comes first, then cats at work, then the command, then the rest.
