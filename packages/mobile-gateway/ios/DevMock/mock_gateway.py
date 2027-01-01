@@ -2811,11 +2811,14 @@ figcaption{{font-size:13px;color:#5F5D57;margin-top:6px}}img{{display:block;widt
             omitted = getattr(self, "todo_mentions_omitted", False)
             visible_items = [it for it in self.todo_items if not (omitted and it.get("group") == "mentions")]
             counts = {"decisions": 0, "other": 0, "mentions": 0, "stale_mentions": 0, "drafts": 0, "reminders": 0, "quiet": 0}
+            answers = 0
             for item in visible_items:
                 g = item.get("group")
                 if g in counts:
                     counts[g] += 1
-            badge_n = counts["decisions"] + counts["other"] + counts["mentions"]
+                    answers += item.get("kind") == "answer"
+            # An answer he has not seen asks nothing of him: in its group, never in what waits on him.
+            badge_n = counts["decisions"] + counts["other"] + counts["mentions"] - answers
             ok = {"status": "ok", "exhaustiveness": "exhaustive"}
             mentions_src = {"status": "unavailable", "exhaustiveness": "unknown"} if omitted else ok
             return {
@@ -2986,7 +2989,51 @@ figcaption{{font-size:13px;color:#5F5D57;margin-top:6px}}img{{display:block;widt
             self.home = home_asks.with_source_hashes(load_fixture("home.json"))
             self.start_asks()
             shift_times(self.home, self.time_shift)
+            self.todo_items = [r for r in self.todo_items if r.get("kind") != "answer"]
         self.emit("home", self.home_body())
+
+    def plant_answer(self, cid, asked, line, cat_ref):
+        """A cat answered what he said mid-turn and ended without calling him (cat-cafe 「答完就亮」): the reply lands in
+        the conversation, its star carries the answer, and the mailbox lists it (as a line under the conversation's @ when
+        one has its row there, as the host does)."""
+        now = now_ms()
+        mid = "msg_demo_answer_%d" % now
+        self.add_message(message(cid, mid, author(cat_ref), line + "\n\n示例：这条回话后面还有别的话。", now))
+        answer = {"id": "answer:" + mid, "messageId": mid, "cat": cat_ref, "at": now, "line": line, "asked": asked}
+        with self.lock:
+            star = next((s for s in self.home["stars"] if s["id"] == cid), None)
+            if star is not None:
+                star["answer"] = answer
+            asking = any(r.get("kind") == "mention" and r.get("group") == "mentions" and r.get("threadId") == cid
+                         for r in self.todo_items)
+            self.todo_items = [r for r in self.todo_items if not (r.get("kind") == "answer" and r.get("threadId") == cid)]
+            self.todo_items.append({
+                "id": answer["id"], "version": "v1", "group": None if asking else "mentions", "kind": "answer",
+                "threadId": cid, "threadTitle": star["name"] if star else cid, "catId": cat_ref["id"], "ask": None,
+                "at": now, "home": None, "answer": {"messageId": mid, "line": line, "asked": asked},
+            })
+            self.todo_snapshot_version += 1
+            ver = self.todo_snapshot_version
+        self.emit("home", self.home_body())
+        self.emit("attention", {"snapshotVersion": ver, "generatedAt": now})
+        return mid
+
+    def answers_seen(self, cid):
+        """He read the line (any read of it, from any device): the host puts its answer away, on the star and in the
+        mailbox."""
+        with self.lock:
+            star = next((s for s in self.home["stars"] if s["id"] == cid), None)
+            had = bool(star is not None and star.pop("answer", None))
+            before = len(self.todo_items)
+            self.todo_items = [r for r in self.todo_items if not (r.get("kind") == "answer" and r.get("threadId") == cid)]
+            had = had or len(self.todo_items) != before
+            if had:
+                self.todo_snapshot_version += 1
+            ver = self.todo_snapshot_version
+        if had:
+            self.emit("home", self.home_body())
+            self.emit("attention", {"snapshotVersion": ver, "generatedAt": now_ms()})
+        return had
 
     def add_message(self, msg, replaces=None):
         if msg["author"].get("kind") == "cat":
@@ -3633,6 +3680,11 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["dev", "reset-home"]:
             STATE.reset_home()
             return self.send_json(200, {})
+        if parts == ["dev", "home-answer"]:
+            who = {c["id"]: c for c in (XIANXIAN, XIAOTAIYANG, XIAOXINGXING, NAIGAI, TANTAN)}.get(body.get("catId") or "opus55", XIANXIAN)
+            mid = STATE.plant_answer(body.get("conversationId") or "thread_demo_main", body.get("asked", "示例：右边怎么没了"),
+                                     body.get("line") or "示例：在右边第二栏，被收起来了。", who)
+            return self.send_json(200, {"messageId": mid})
         if parts == ["dev", "preview-delay"]:
             STATE.preview_delay_ms = int(body.get("ms", 0))
             return self.send_json(200, {})
@@ -4022,6 +4074,7 @@ class Handler(BaseHTTPRequestHandler):
                     STATE.outside_came.discard(parts[2])
             if looked:
                 STATE.emit("home", STATE.home_body())
+            STATE.answers_seen(parts[2])
             return self.send_json(202, {})
         self.error(404, "bad_request", "没有这个口")
 

@@ -492,6 +492,18 @@ public struct OwnerAttentionDraftPayload: Codable, Sendable, Hashable {
     }
 }
 
+/// A cat answered him and its turn ended without calling him (cat-cafe 「答完就亮」): one per conversation, the newest. Nothing
+/// to press on it; it leaves once he has the conversation in front of him. Its item's `group` is nil where an @ of the same
+/// conversation has its row in 「@你」: the answer is then a line of that row.
+public struct OwnerAttentionAnswerPayload: Codable, Sendable, Hashable {
+    /// The reply: opening it lands on the answer.
+    public let messageId: String
+    /// How the answer opens, plain text.
+    public let line: String
+    /// His words it answers; empty when they had no text.
+    public let asked: String
+}
+
 public struct OwnerAttentionReminderPayload: Codable, Sendable, Hashable {
     public let key: String
     public let category: String
@@ -519,9 +531,13 @@ public struct OwnerAttentionItem: Codable, Sendable, Hashable, Identifiable {
     public let mention: OwnerAttentionMentionPayload?
     public let draft: OwnerAttentionDraftPayload?
     public let reminder: OwnerAttentionReminderPayload?
+    public let answer: OwnerAttentionAnswerPayload?
 }
 
 extension OwnerAttentionItem {
+    /// A cat's answer he has not seen (`answer` is set): not an @, asks nothing of him.
+    public var isAnswer: Bool { kind == "answer" && answer != nil }
+
     /// An @ from the conversation `conversationId` (never when it is nil): it is in front of him already, so the
     /// arrival banner over that conversation leaves it out. The mailbox lists it like any other.
     public func isMention(in conversationId: String?) -> Bool {

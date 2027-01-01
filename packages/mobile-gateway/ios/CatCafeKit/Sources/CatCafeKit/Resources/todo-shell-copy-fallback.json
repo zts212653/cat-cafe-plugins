@@ -1,6 +1,6 @@
 {
   "v": 1,
-  "version": "1d9b6299dd63ca205db90514682db2b660fc7d4de305a986ce34cf7d9bc1d5c4",
+  "version": "dd1f57723f747d84fdd3769301b60c3476fcb4605a553f6188f4617c58ca0a98",
   "entries": {
     "approvalEffectCopy.effects.entity-written": {
       "parameters": [],
@@ -3156,45 +3156,6 @@
           {
             "op": "literal",
             "value": "Responsibility was handed over to "
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": ""
-          }
-        ]
-      }
-    },
-    "composerRoutingCopy.threadPolicy": {
-      "parameters": [
-        "names"
-      ],
-      "zh": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": "这条对话的路由规则会交给"
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": ""
-          }
-        ]
-      },
-      "en": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": "This conversation's routing policy selects "
           },
           {
             "op": "arg",
@@ -7664,84 +7625,6 @@
         ]
       }
     },
-    "happeningCopy.scope.restart": {
-      "parameters": [
-        "count"
-      ],
-      "zh": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": ""
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": " 等重启"
-          }
-        ]
-      },
-      "en": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": ""
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": " for restart"
-          }
-        ]
-      }
-    },
-    "happeningCopy.scope.scheduled": {
-      "parameters": [
-        "count"
-      ],
-      "zh": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": ""
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": " 定时"
-          }
-        ]
-      },
-      "en": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": ""
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": " scheduled"
-          }
-        ]
-      }
-    },
     "happeningCopy.scope.working": {
       "parameters": [
         "count"
@@ -8735,6 +8618,80 @@
       "en": {
         "op": "literal",
         "value": "By status"
+      }
+    },
+    "homeConstellationCopy.answered": {
+      "parameters": [
+        "asked"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "回答了"
+          },
+          {
+            "op": "if",
+            "test": {
+              "op": "arg",
+              "index": 0
+            },
+            "yes": {
+              "op": "concat",
+              "args": [
+                {
+                  "op": "literal",
+                  "value": "「"
+                },
+                {
+                  "op": "arg",
+                  "index": 0
+                },
+                {
+                  "op": "literal",
+                  "value": "」"
+                }
+              ]
+            },
+            "no": {
+              "op": "literal",
+              "value": "你"
+            }
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      },
+      "en": {
+        "op": "if",
+        "test": {
+          "op": "arg",
+          "index": 0
+        },
+        "yes": {
+          "op": "concat",
+          "args": [
+            {
+              "op": "literal",
+              "value": "Answered “"
+            },
+            {
+              "op": "arg",
+              "index": 0
+            },
+            {
+              "op": "literal",
+              "value": "”"
+            }
+          ]
+        },
+        "no": {
+          "op": "literal",
+          "value": "Answered you"
+        }
       }
     },
     "homeConstellationCopy.buckets.earlier": {
@@ -16791,6 +16748,134 @@
         "value": "All kinds"
       }
     },
+    "mailboxV2Copy.answered": {
+      "parameters": [
+        "cat",
+        "asked"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": "回答了"
+          },
+          {
+            "op": "if",
+            "test": {
+              "op": "arg",
+              "index": 1
+            },
+            "yes": {
+              "op": "concat",
+              "args": [
+                {
+                  "op": "literal",
+                  "value": "「"
+                },
+                {
+                  "op": "arg",
+                  "index": 1
+                },
+                {
+                  "op": "literal",
+                  "value": "」"
+                }
+              ]
+            },
+            "no": {
+              "op": "literal",
+              "value": "你"
+            }
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "if",
+            "test": {
+              "op": "arg",
+              "index": 0
+            },
+            "yes": {
+              "op": "concat",
+              "args": [
+                {
+                  "op": "literal",
+                  "value": ""
+                },
+                {
+                  "op": "arg",
+                  "index": 0
+                },
+                {
+                  "op": "literal",
+                  "value": " answered"
+                }
+              ]
+            },
+            "no": {
+              "op": "literal",
+              "value": "Answered"
+            }
+          },
+          {
+            "op": "literal",
+            "value": " "
+          },
+          {
+            "op": "if",
+            "test": {
+              "op": "arg",
+              "index": 1
+            },
+            "yes": {
+              "op": "concat",
+              "args": [
+                {
+                  "op": "literal",
+                  "value": "“"
+                },
+                {
+                  "op": "arg",
+                  "index": 1
+                },
+                {
+                  "op": "literal",
+                  "value": "”"
+                }
+              ]
+            },
+            "no": {
+              "op": "literal",
+              "value": "you"
+            }
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      }
+    },
     "mailboxV2Copy.approve": {
       "parameters": [],
       "zh": {
@@ -21302,6 +21387,17 @@
       "en": {
         "op": "literal",
         "value": "Select to forward or export"
+      }
+    },
+    "messageActionsCopy.sticker": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "Add sticker"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Add sticker"
       }
     },
     "messageActionsCopy.stop": {
@@ -33791,11 +33887,11 @@
       "parameters": [],
       "zh": {
         "op": "literal",
-        "value": "最近的工作页"
+        "value": "最近关掉的"
       },
       "en": {
         "op": "literal",
-        "value": "Recent work pages"
+        "value": "Recently closed"
       }
     },
     "workspaceToolsCopy.settings": {
@@ -33807,6 +33903,45 @@
       "en": {
         "op": "literal",
         "value": "Settings"
+      }
+    },
+    "workspaceToolsCopy.showMore": {
+      "parameters": [
+        "count"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Show "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " more"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Show "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " more"
+          }
+        ]
       }
     },
     "workspaceToolsCopy.tasks": {
@@ -34067,6 +34202,123 @@
       "en": {
         "op": "literal",
         "value": "Artifact review"
+      }
+    },
+    "composerRoutingCopy.threadPolicy": {
+      "parameters": [
+        "names"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "这条对话的路由规则会交给"
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "This conversation's routing policy selects "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": ""
+          }
+        ]
+      }
+    },
+    "happeningCopy.scope.restart": {
+      "parameters": [
+        "count"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " 等重启"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " for restart"
+          }
+        ]
+      }
+    },
+    "happeningCopy.scope.scheduled": {
+      "parameters": [
+        "count"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " 定时"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " scheduled"
+          }
+        ]
       }
     }
   }

@@ -10,6 +10,9 @@
  *
  * `ask` (construction plan item 10): what the host's status cat read an @ to ask of him, in one line.
  *
+ * `answer` (cat-cafe DESIGN 「答完就亮」, 2026-12-31): a cat answered what he said while it was at work, and the turn ended
+ * without calling him; the host keeps it on the star until one of his pages marks the line read. Asks nothing of him.
+ *
  * The response is checked here, at the boundary: an entry that does not have the contract's shape is
  * left out, and a body that is not v1 is not used at all. The gateway keeps only the fields it shows;
  * the host's ranking score stays upstream, while the gateway presents pin and run signals from its live view.
@@ -63,6 +66,23 @@ export interface HomeStar {
   /** The status cat's one line on where it stands (`writtenAt` is not shown). */
   readonly status: { readonly text: string; readonly asOf: number } | null;
   readonly kids: readonly HomeKid[];
+  /** The newest answer on this line he has not had in front of him; absent when there is none, or from an older host. */
+  readonly answer?: StarAnswer;
+}
+
+/** The host's `HomeAnswer`: which reply answered which of his words, and how it opens. */
+export interface StarAnswer {
+  /** `answer:<message id of the reply>`, the mailbox item's id too. */
+  readonly id: string;
+  /** The reply: opening the line there lands on the answer, not the top of a long reply. */
+  readonly messageId: string;
+  readonly catId: string | null;
+  /** When the reply ended. */
+  readonly at: number;
+  /** How the answer opens, plain text. */
+  readonly line: string;
+  /** His words it answers; empty when they had no text (the row then says it answered him). */
+  readonly asked: string;
 }
 
 /** Canonical per-row facts used by the Home menu and desktop row words. */
@@ -143,12 +163,26 @@ function kidOf(v: unknown): HomeKid | null {
   };
 }
 
+function answerOf(v: unknown, threadId: string): StarAnswer | null {
+  if (!isObject(v) || !isText(v.id) || !isText(v.messageId) || !isNumber(v.at) || !isText(v.line)) return null;
+  if (v.threadId !== undefined && v.threadId !== threadId) return null;
+  return {
+    id: v.id,
+    messageId: v.messageId,
+    catId: textOrNull(v.catId),
+    at: v.at,
+    line: v.line,
+    asked: typeof v.asked === 'string' ? v.asked : '',
+  };
+}
+
 function starOf(v: unknown): HomeStar | null {
   if (!isObject(v) || !isText(v.threadId) || !isNumber(v.rank) || !isNumber(v.lastActiveAt)) return null;
   const waiting = isObject(v.waiting) && isNumber(v.waiting.count) && isNumber(v.waiting.oldestAt) && v.waiting.count > 0
     ? { count: v.waiting.count, oldestAt: v.waiting.oldestAt }
     : null;
   const status = isObject(v.status) && isText(v.status.text) && isNumber(v.status.asOf) ? { text: v.status.text, asOf: v.status.asOf } : null;
+  const answer = answerOf(v.answer, v.threadId);
   return {
     threadId: v.threadId,
     rank: v.rank,
@@ -172,6 +206,7 @@ function starOf(v: unknown): HomeStar | null {
     why: Array.isArray(v.why) ? v.why.map(whyOf).filter(present) : [],
     status,
     kids: Array.isArray(v.kids) ? v.kids.map(kidOf).filter(present).slice(0, MAX_KIDS) : [],
+    ...(answer ? { answer } : {}),
   };
 }
 

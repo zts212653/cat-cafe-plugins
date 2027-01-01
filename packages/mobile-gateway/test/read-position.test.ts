@@ -12,6 +12,7 @@ import { Sync } from '../src/state/sync.ts';
 import { UpstreamError } from '../src/upstream/http.ts';
 import { boot, LEARN, msg, PLAIN, QUIET, state } from './integration-world.ts';
 import { call, events, until } from './https-client.ts';
+import { hostStar } from './fake-upstream.ts';
 
 async function paired(world = state()) {
   const g = await boot(world);
@@ -218,6 +219,50 @@ test('someone else speaks on a home star: its unread follows the host without wa
   const asked = Date.now();
   await until(async () => (await unreadOf(g, LEARN)) > 0, 3000);
   t.diagnostic(`unread shown ${Date.now() - asked} ms after the message event`);
+});
+
+test('an answer on a line the iPhone has open is read once more, though its reply was read already; once per answer, never for a line not open', async (t) => {
+  const asks: string[] = [];
+  let answerOn: string | null = null;
+  const upstream = {
+    json: async (method: string, url: string, body: any) => {
+      if (method === 'PATCH') {
+        asks.push(`${url} ${body.upToMessageId}`);
+        return { advanced: false, caughtUp: true };
+      }
+      if (url.startsWith('/api/home/constellation')) {
+        const answer = answerOn && { id: `answer:${answerOn}`, threadId: 'thread_demo', messageId: answerOn, catId: 'opus55', at: 1, line: '示例：答案', asked: '示例：问' };
+        return { v: 1, generatedAt: 1, stars: [hostStar('thread_demo', 1, answer ? { answer } : {}), hostStar('thread_other', 2)], waiting: [] };
+      }
+      return null;
+    },
+  };
+  let open = new Set(['thread_demo']);
+  const sync = new Sync({ upstream: upstream as any, store: new GatewayStore(() => Date.now()), hub: { publish() {} } as any, labels: { stop() {} } as any, focused: () => open, phoneFocused: () => open, setRooms() {}, log() {} });
+  t.after(() => sync.stop());
+  // He watched the reply end on the phone: it was read before the host wrote the answer down.
+  sync.markRead('thread_demo', ['msg_reply']);
+  await until(() => asks.length === 1);
+  answerOn = 'msg_reply';
+  await sync.homeData.refresh();
+  await until(() => asks.length === 2);
+  assert.deepEqual(asks, ['/api/threads/thread_demo/read msg_reply', '/api/threads/thread_demo/read msg_reply']);
+  // Once per answer: another home read, or the phone saying it again, sends nothing more.
+  await sync.homeData.refresh();
+  sync.focusChanged();
+  sync.markRead('thread_demo', ['msg_reply']);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(asks.length, 2);
+  // A newer answer on a line he has open elsewhere: nothing until the iPhone opens that line.
+  answerOn = 'msg_reply_2';
+  open = new Set(['thread_other']);
+  await sync.homeData.refresh();
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(asks.length, 2);
+  open = new Set(['thread_demo']);
+  sync.focusChanged();
+  await until(() => asks.length === 3);
+  assert.equal(asks[2], '/api/threads/thread_demo/read msg_reply_2');
 });
 
 test('the phone reads a conversation: home stops showing it unread without waiting for the minute poll', async (t) => {

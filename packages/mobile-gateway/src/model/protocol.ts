@@ -157,6 +157,27 @@ export interface Star extends Conversation {
   readonly lastActiveAt: number;
   readonly why: readonly StarWhy[];
   readonly kids: readonly StarKid[];
+  /**
+   * A cat answered what he said while it was at work, and the turn ended without calling him; left out when there is
+   * none or the host is older. It asks nothing of him: no 「需要你」, no count, no notification. It leaves once he has read
+   * the line on any device (the phone's read of a shown message counts).
+   */
+  readonly answer?: StarAnswer;
+}
+
+/** Which reply answered which of his words, and how it opens. */
+export interface StarAnswer {
+  /** `answer:<reply id>`: also the mailbox item's id. */
+  readonly id: string;
+  /** The reply: open the conversation there, not at the top of a long reply. */
+  readonly messageId: string;
+  /** The cat that answered; null when it is unknown to the gateway. */
+  readonly cat: CatRef | null;
+  readonly at: number;
+  /** How the answer opens, plain text (at most 120 characters). */
+  readonly line: string;
+  /** His words it answers (at most 120 characters); empty when they had no text. */
+  readonly asked: string;
 }
 
 /** The cat that asked, with the @ that reaches it on the host now (null when it cannot be reached). */

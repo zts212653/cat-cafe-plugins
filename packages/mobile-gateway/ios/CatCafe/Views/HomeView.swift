@@ -182,12 +182,15 @@ struct HomeView: View {
         }
     }
 
-    /// Tap opens the conversation; a long press peeks (the cat's @, or the status line).
+    /// Tap opens the conversation (at the answer when the row says one); a long press peeks (the cat's @, the answer, or
+    /// the status line).
     private func row(_ star: HomeStar, home: HomeResponse) -> some View {
-        HStack(spacing: 0) {
-            StarRow(star: star, nowMs: app.nowMs, waiting: home.waiting(in: star.id).first)
+        let first = home.waiting(in: star.id).first
+        let answerId = star.shownAnswer(over: first)?.messageId
+        return HStack(spacing: 0) {
+            StarRow(star: star, nowMs: app.nowMs, waiting: first)
                 .background(pressed == star.id ? Palette.surface3 : Color.clear)
-                .onTapGesture { app.open(star.conversation) }
+                .onTapGesture { app.open(star.conversation, focusMessageId: answerId) }
                 .onLongPressGesture(minimumDuration: 0.38) {
                     pressed = nil
                     peek = Peek(star: star, home: home, nowMs: app.nowMs)
@@ -197,7 +200,7 @@ struct HomeView: View {
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isButton)
-                .accessibilityAction { app.open(star.conversation) }
+                .accessibilityAction { app.open(star.conversation, focusMessageId: answerId) }
                 .accessibilityAction(named: app.todo.t("homeConstellationCopy.peekAction")) { peek = Peek(star: star, home: home, nowMs: app.nowMs) }
                 .accessibilityAction(named: app.todo.t(star.homePinned ? "homeConstellationCopy.unpin" : "homeConstellationCopy.pin")) {
                     Task { await app.setHomePinned(star.id, !star.homePinned) }
@@ -246,7 +249,7 @@ struct HomeView: View {
     private func open(_ card: Peek) {
         peek = nil
         // An approval is decided on its card in the conversation; one that was never posted there, on its To-do row.
-        if let waiting = card.waiting, !waiting.isMention, waiting.messageId == nil {
+        if let waiting = card.waiting, !waiting.isMention, waiting.messageId == nil, card.focusMessageId == nil {
             let parts = waiting.id.split(separator: ":", maxSplits: 2).map(String.init)
             if parts.count == 3, parts[0] == "approval",
                let row = app.todo.approvalItem(producerId: parts[1], proposalId: parts[2]) {

@@ -29,6 +29,10 @@ struct Peek: Identifiable, Equatable {
     var moreWaiting = 0
     /// The sky star this card belongs to, so the sky lifts it above the card.
     var starId: String?
+    /// A cat's answer he has not seen (cat-cafe 「答完就亮」): under the @ when one waits, else what the card says.
+    var answer: StarAnswer?
+    /// The answering cat's name on the answer's line; empty when the card's face is that cat.
+    var answerCat = ""
 
     static func == (a: Peek, b: Peek) -> Bool { a.id == b.id }
 }
@@ -45,6 +49,17 @@ extension Peek {
                       status: Self.statusLine(star.note?.text, beside: first.text),
                       waiting: first, conversationId: star.id, conversationTitle: conversation.title, focusMessageId: first.messageId,
                       homePinned: star.homePinned, moreWaiting: waiting.count - 1, starId: star.id)
+            // The @ and its answers stay on the card, the answer under it; 打开 goes where the row goes: whichever came last.
+            if let answer = star.answer {
+                self.answer = answer
+                answerCat = Self.answerCatName(answer, face: cat)
+                focusMessageId = star.shownAnswer(over: first)?.messageId ?? first.messageId
+            }
+        } else if let answer = star.answer {
+            let face = answer.cat ?? conversation.cat
+            self.init(cat: face, title: star.name, since: TimeText.ago(star.lastActiveAt, nowMs: nowMs), mention: nil,
+                      conversationId: star.id, conversationTitle: conversation.title, focusMessageId: answer.messageId,
+                      homePinned: star.homePinned, starId: star.id, answer: answer, answerCat: Self.answerCatName(answer, face: face))
         } else {
             let latest = star.note?.text ?? (conversation.cat.map { "\($0.name) · " } ?? "") + conversation.status.displayText
             self.init(cat: conversation.cat, title: star.name, since: TimeText.ago(star.lastActiveAt, nowMs: nowMs), mention: nil,
@@ -61,6 +76,12 @@ extension Peek {
                   status: Self.statusLine(star?.note?.text, beside: item.text),
                   waiting: item, conversationId: item.conversationId, conversationTitle: star?.conversation.title ?? item.conversationName,
                   focusMessageId: item.messageId, homePinned: star?.homePinned, starId: star?.id)
+    }
+
+    /// The answering cat, named unless the card's face is that cat already.
+    static func answerCatName(_ answer: StarAnswer, face: CatRef?) -> String {
+        guard let cat = answer.cat, cat.id != face?.id else { return "" }
+        return cat.name
     }
 
     /// The item's ask, unless it is empty or says what the words say.
@@ -155,9 +176,14 @@ struct PeekOverlay: View {
     private var card: some View {
         VStack(alignment: .leading, spacing: 0) {
             header.padding(.bottom, 7)
-            body(text: peek.mention ?? peek.latest)
-                .contentShape(Rectangle())
-                .onTapGesture { dismiss(.trailing) }
+            if peek.mention != nil || peek.answer == nil {
+                body(text: peek.mention ?? peek.latest)
+                    .contentShape(Rectangle())
+                    .onTapGesture { dismiss(.trailing) }
+            }
+            if let answer = peek.answer {
+                answerBody(answer).padding(.top, peek.mention == nil ? 0 : 10)
+            }
             context
             footer.padding(.top, 10)
         }
@@ -266,6 +292,27 @@ struct PeekOverlay: View {
         }
     }
 
+    /// Which of his words a cat answered, then how the answer opens, as the desktop card says it; a tap goes to the answer.
+    private func answerBody(_ answer: StarAnswer) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: app.todo.t("mailboxV2Copy.answered", args: [.string(peek.answerCat), .string(answer.asked)]))
+                .font(.footnote)
+                .foregroundColor(secondary)
+                .lineLimit(2)
+            Text(verbatim: answer.line)
+                .font(.subheadline)
+                .foregroundColor(ink)
+                .lineLimit(4)
+        }
+        .lineSpacing(3)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .onTapGesture { openAnswer(answer) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("peekAnswer")
+    }
+
     /// A cat's @ shown with when it asked: he can say it asks nothing of him. Not an approval.
     private var correctable: Bool { peek.asked != nil && peek.waiting?.isMention == true }
 
@@ -359,14 +406,21 @@ struct PeekOverlay: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? 0 : 0.18)) { onAnswer(item, given) }
     }
 
-    /// Leading = Not now (or close), trailing = open, nil = close without deciding.
-    private func dismiss(_ edge: HorizontalEdge?) {
+    /// The answer's part of the card opens at the answer, whatever 打开 would open.
+    private func openAnswer(_ answer: StarAnswer) {
+        var target = peek
+        target.focusMessageId = answer.messageId
+        dismiss(.trailing, opening: target)
+    }
+
+    /// Leading = Not now (or close), trailing = open (`opening`, else what the card opens), nil = close without deciding.
+    private func dismiss(_ edge: HorizontalEdge?, opening: Peek? = nil) {
         guard !done else { return }
         done = true
         withAnimation(reduceMotion ? nil : .easeIn(duration: 0.22)) {
             if let edge { leaving = edge } else { shown = false }
         }
-        let peek = peek
+        let peek = opening ?? peek
         DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? 0 : 0.22)) {
             switch edge {
             case .leading?:

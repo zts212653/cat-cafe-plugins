@@ -117,6 +117,21 @@ async function boot(fake: FakeState) {
 
 const starOf = (home: any, id: string) => home.stars.find((c: any) => c.id === id);
 
+test('a cat\'s answer to what he said mid-turn goes to the phone on its star, with the cat that answered', async (t) => {
+  const fake = state(true);
+  const answer = { id: 'answer:msg_demo_ans', threadId: MAIN, messageId: 'msg_demo_ans', catId: 'opus55', at: now - MIN, line: '示例：在右边第二栏', asked: '示例：右边怎么没了' };
+  fake.constellation.stars[0] = hostStar(MAIN, 1, { ownerLastAt: now - 10 * MIN, answer });
+  const g = await boot(fake);
+  t.after(g.close);
+  const home = await g.home();
+  const { cat, ...rest } = starOf(home, MAIN).answer;
+  assert.deepEqual(rest, { id: 'answer:msg_demo_ans', messageId: 'msg_demo_ans', at: now - MIN, line: '示例：在右边第二栏', asked: '示例：右边怎么没了' });
+  assert.equal(cat.id, 'opus55');
+  assert.ok(!Object.hasOwn(starOf(home, LEARN), 'answer'));
+  // Nothing waits on him for it.
+  assert.deepEqual([starOf(home, MAIN).waiting, home.waiting], [null, []]);
+});
+
 test('「首页」 pins to home and 「指挥」 leads, switched from the phone', async (t) => {
   const g = await boot(state(true));
   t.after(g.close);

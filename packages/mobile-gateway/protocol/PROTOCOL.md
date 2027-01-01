@@ -432,6 +432,14 @@ What runs in a conversation is the host's call, the groups of Home's "Happening 
     `{"kind": "waiting"}`, `{"kind": "pinned"}`. The app skips kinds it does not know.
   - `kids`: up to 14 conversations opened from it, the sky's moons:
     `{"id", "title", "lastActiveAt", "running", "waiting"}`.
+  - `answer` (left out when there is none, or from a host older than it): he said something to a cat at work there,
+    and the turn ended with the answer and no @ (cat-cafe DESIGN 「答完就亮」). `{"id", "messageId", "cat", "at", "line",
+    "asked"}`: `id` is `answer:<messageId>`, the same as the mailbox item's; `messageId` is the reply, where opening it
+    lands (on the answer, not the top of a long reply); `cat` is the cat that answered, or `null`; `line` is how the answer
+    opens and `asked` his words it answers, plain text of at most 120 characters each (`asked` is empty when his words had
+    no text). It asks nothing of him: it is not in `waiting`, not in any count, and no notification goes out for it. The
+    host keeps it until he reads the line on any device: the phone's read of a shown message (`POST
+    /v1/conversations/:id/read`, forwarded as his read) puts it away, and the next home no longer has it.
   - `cat` is the cat that spoke there last (the host's `leadCatId`), `running` and `status` are
     the gateway's live view as for every `Conversation`.
 - `outside` (left out when there is none): those outside this home he talks with, one line of home for each plugin

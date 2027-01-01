@@ -102,6 +102,29 @@ test('after: how much the conversation moved since the @, passed through as give
   assert.ok(!Object.hasOwn(data.waiting[2]!, 'after'));
 });
 
+test('a cat\'s answer rides on its star as the host gives it; a malformed one, or one for another line, is left out; an older host has none', () => {
+  const answer = { id: 'answer:msg_demo_ans', threadId: 'thread_demo_a', messageId: 'msg_demo_ans', catId: 'opus55', at: AT - 60_000, line: '示例：在右边第二栏', asked: '示例：右边怎么没了' };
+  const data = parseHomeData({
+    v: 1,
+    generatedAt: AT,
+    stars: [
+      hostStar('thread_demo_a', 1, { answer }),
+      hostStar('thread_demo_b', 2, { answer: { ...answer, id: 'answer:msg_demo_b', messageId: 'msg_demo_b', threadId: 'thread_demo_b', catId: null, asked: 7 } }),
+      hostStar('thread_demo_c', 3, { answer: { ...answer, threadId: 'thread_demo_a' } }),
+      hostStar('thread_demo_d', 4, { answer: { ...answer, threadId: 'thread_demo_d', line: '  ' } }),
+      hostStar('thread_demo_e', 5),
+    ],
+    waiting: [],
+  })!;
+  const [a, b, c, d, e] = data.stars;
+  assert.deepEqual(a!.answer, { id: 'answer:msg_demo_ans', messageId: 'msg_demo_ans', catId: 'opus55', at: AT - 60_000, line: '示例：在右边第二栏', asked: '示例：右边怎么没了' });
+  // His words without text: the row then says the cat answered him.
+  assert.deepEqual([b!.answer?.catId, b!.answer?.asked], [null, '']);
+  assert.ok(![c, d, e].some((star) => Object.hasOwn(star!, 'answer')));
+  // It asks nothing of him: no waiting summary, no waiting reason.
+  assert.deepEqual([a!.waiting, a!.why], [null, []]);
+});
+
 test('a body that is not contract v1 is not used', () => {
   for (const body of [null, [], {}, { v: 2, generatedAt: AT, stars: [], waiting: [] }, { v: 1, stars: [], waiting: [] }, { v: 1, generatedAt: AT, stars: {}, waiting: [] }])
     assert.equal(parseHomeData(body), null, JSON.stringify(body));
