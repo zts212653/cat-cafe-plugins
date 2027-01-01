@@ -62,6 +62,7 @@ struct ComposerBar: View {
     @State private var pickerRoom = 1
     /// Picked pictures still being prepared to send.
     @State private var preparing = 0
+    @State private var sentAt = Date.distantPast
     @State private var selection: TextSelection?
     @State private var selectionText = ""
     /// Set when dictated words reach the draft; focus follows once the field shows as editable again.
@@ -413,7 +414,10 @@ struct ComposerBar: View {
     }
 
     private func stopButton(_ stop: @escaping () -> Void) -> some View {
-        Button(action: stop) {
+        Button {
+            // It stands where send was: the second tap of a double one is no stop.
+            if Date.now.timeIntervalSince(sentAt) > 1 { stop() }
+        } label: {
             ZStack {
                 if stopping {
                     ProgressView().controlSize(.small).tint(Palette.canvas)
@@ -508,6 +512,7 @@ struct ComposerBar: View {
     private func send() {
         guard dictation.state == .idle else { return }
         guard canSend else { return }
+        sentAt = .now
         onSend()
         // Picking stays open for the next one; once it is sent the panel steps aside for the reply, the keyboard stays.
         emotesOpen = false

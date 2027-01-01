@@ -6,31 +6,37 @@ import SwiftUI
 @MainActor @Observable
 final class ConversationEfforts {
     private(set) var rows: [MemberEffort] = []
-    private var writes = 0
+    /// The cats whose pick is on its way: the next one waits for the Mac's answer.
+    private(set) var saving: Set<String> = []
+    private var picks = 0
 
     subscript(catId: String) -> MemberEffort? { rows.first { $0.catId == catId } }
 
     func load(_ conversationId: String, app: AppModel) async {
         guard let client = app.client else { return }
         // Without it the cats still show; only their levels are missing.
-        guard let read = try? await client.memberEfforts(conversationId), app.isCurrent(client), writes == 0 else { return }
+        // A read asked for before a pick says what was there before it.
+        let asked = picks
+        guard let read = try? await client.memberEfforts(conversationId), app.isCurrent(client), saving.isEmpty, asked == picks else { return }
         rows = read
     }
 
     func choose(_ level: String, for catId: String, in store: ConversationStore, app: AppModel) async {
-        guard let client = app.client, let at = rows.firstIndex(where: { $0.catId == catId }), rows[at].effective != level else { return }
+        guard !saving.contains(catId), let client = app.client, let at = rows.firstIndex(where: { $0.catId == catId }),
+              rows[at].effective != level else { return }
         let before = rows[at]
         rows[at] = before.choosing(level)
-        writes += 1
-        defer { writes -= 1 }
+        picks += 1
+        saving.insert(catId)
+        defer { saving.remove(catId) }
         do {
             let now = try await client.setMemberEffort(store.id, catId: catId, level: before.request(for: level))
             guard app.isCurrent(client), let at = rows.firstIndex(where: { $0.catId == catId }) else { return }
-            if rows[at].effective == level { rows[at] = now }
+            rows[at] = now
         } catch {
             guard app.isCurrent(client), let at = rows.firstIndex(where: { $0.catId == catId }) else { return }
             app.handle(error)
-            if rows[at].effective == level { rows[at] = before }
+            rows[at] = before
             store.toast = String(format: app.todo.mobileText("mobile.effort.saveFailed"), AppModel.describe(error))
         }
     }
@@ -40,6 +46,7 @@ final class ConversationEfforts {
 struct EffortChoices: View {
     @Environment(AppModel.self) private var app
     let effort: MemberEffort
+    var saving = false
     var onPick: (String) -> Void
 
     var body: some View {
@@ -58,9 +65,16 @@ struct EffortChoices: View {
                             .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
+                    .disabled(saving)
                     .accessibilityAddTraits(on ? .isSelected : [])
                     .accessibilityIdentifier("effort-\(effort.catId)-\(level)")
                 }
+            }
+            if let next = effort.next {
+                Text(String(format: app.todo.mobileText("mobile.effort.next"), MemberEffort.title(next)))
+                    .font(.footnote)
+                    .foregroundStyle(Palette.body)
+                    .accessibilityIdentifier("effortNext-\(effort.catId)")
             }
             Text(app.todo.mobileText("mobile.effort.onlyHere"))
                 .font(.footnote)

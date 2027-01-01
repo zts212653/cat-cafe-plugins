@@ -14,6 +14,13 @@ final class MemberEffortTests: XCTestCase {
         XCTAssertEqual(try row(#"{"catId":"opus55","override":"high","inherited":"max"}"#).effective, "high")
     }
 
+    func testTheCatsOwnNextRunIsReadAndAPickTakesItsPlace() throws {
+        let cat = try row(#"{"catId":"opus55","options":["low","max"],"override":null,"inherited":"max","effective":"max","isParticipant":true,"nextEffort":{"effort":"low","setAt":1}}"#)
+        XCTAssertEqual([cat.next, cat.effective], ["low", "max"])
+        XCTAssertNil(cat.choosing("low").next)
+        XCTAssertNil(try row(#"{"catId":"opus55","override":null,"inherited":"max","nextEffort":null}"#).next)
+    }
+
     func testPickingItsOwnLevelSetsNothing() {
         let cat = MemberEffort(catId: "a", options: ["low", "high"], override: "low", inherited: "high")
         XCTAssertNil(cat.request(for: "high"))

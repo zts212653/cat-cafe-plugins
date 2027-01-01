@@ -224,6 +224,9 @@ struct ConversationScreen: View {
             return url.scheme == "http" || url.scheme == "https" ? .systemAction : .discarded
         })
         .sheet(item: $panel, onDismiss: pushAfterSheet) { shown in panelView(shown) }
+        // The low panel leaves the conversation in reach: what he opens there takes the panel's place.
+        .onChange(of: openedBehindPanel) { _, opened in if opened, panel == .look { panel = nil } }
+        .onChange(of: app.path.count) { _, _ in if panel == .look { panel = nil } }
         .sheet(item: $openSubagents) { SubagentsSheet(target: $0, store: store) }
         .sheet(item: $openedPath) { WorkspacePathSheet(path: $0) }
         .sheet(item: $presentedCat, onDismiss: handleCatCardDismiss) { presented in
@@ -288,6 +291,10 @@ struct ConversationScreen: View {
             ids.append(latest)
         }
         return ids
+    }
+
+    private var openedBehindPanel: Bool {
+        openSubagents != nil || presentedCat != nil || inspectedExecution != nil || openedPath != nil || app.sheetShown
     }
 
     private func show(_ next: Panel) {

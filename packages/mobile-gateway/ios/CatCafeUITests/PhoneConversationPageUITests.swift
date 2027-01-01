@@ -55,11 +55,7 @@ final class PhoneConversationPageUITests: XCTestCase {
     func testTextAndBackgroundAreSetWithTheConversationInSight() throws {
         try launch()
         open(main)
-        app.buttons["conversationMore"].tap()
-        wait(element("pageLook"))
-        element("pageLook").tap()
-        wait(element("lookPanel"))
-        sleep(1)
+        openLook()
         XCTAssertLessThan(element("lookPanel").frame.height, app.frame.height * 0.55, "the conversation stays in sight")
         XCTAssertTrue(element("conversationHeader").isHittable, "and is not under a dimmed screen")
         try shot("4-look")
@@ -71,6 +67,21 @@ final class PhoneConversationPageUITests: XCTestCase {
         XCTAssertGreaterThan(words.frame.height, before, "the words behind it grew")
         try shot("5-look-larger")
         element("textSizeSlider").adjust(toNormalizedSliderPosition: 0)
+        // What he opens in the conversation behind takes the panel's place: a cat's card, then his inbox.
+        sleep(1)
+        let name = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'namePlate-'")).allElementsBoundByIndex.first { $0.isHittable }
+        try XCTUnwrap(name, "a cat's name in sight").tap()
+        wait(element("catCardEffort"))
+        XCTAssertFalse(element("lookPanel").exists)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+        XCTAssertTrue(element("catCardEffort").waitForNonExistence(timeout: 6))
+        openLook()
+        app.buttons["openTodoButton"].firstMatch.tap()
+        wait(app.buttons["todoCloseButton"])
+        XCTAssertFalse(element("lookPanel").exists)
+        app.buttons["todoCloseButton"].tap()
+        XCTAssertTrue(app.buttons["todoCloseButton"].waitForNonExistence(timeout: 6))
+        openLook()
         // Back is the page it came from, and All settings is one step further in there.
         app.buttons["lookBack"].tap()
         wait(element("conversationPage"))
@@ -156,6 +167,14 @@ final class PhoneConversationPageUITests: XCTestCase {
     private func open(_ id: String) {
         element("star-\(id)").tap()
         wait(element("composerField"))
+        sleep(1)
+    }
+
+    private func openLook() {
+        app.buttons["conversationMore"].tap()
+        wait(element("pageLook"))
+        element("pageLook").tap()
+        wait(element("lookPanel"))
         sleep(1)
     }
 

@@ -226,7 +226,11 @@ struct DrawerOverlay: View {
                     .foregroundStyle(Palette.ink)
                     .lines(1)
                 Spacer(minLength: 4)
-                Text("\(group.conversationCount) 条").font(.footnote).foregroundStyle(Palette.muted).fixedSize()
+                if group.needsYou == 0, group.running == 0 {
+                    Text("\(group.conversationCount) 条").font(.footnote).foregroundStyle(Palette.muted).fixedSize()
+                }
+                if group.needsYou > 0 { CountBadge(count: group.needsYou, style: .needsYou) }
+                if group.running > 0 { CountBadge(count: group.running, style: .running) }
                 if group.unread > 0 { Circle().fill(Palette.primary).frame(width: 7, height: 7) }
             }
             .padding(.horizontal, 18)

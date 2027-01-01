@@ -1,8 +1,9 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { DeviceRecord } from '../pairing/devices.js';
+import type { RawResponse } from '../upstream/http.js';
 import type { HomeRouteGuards } from './home-routes.js';
 import { homePathSegment, sendHomeSource } from './home-source.js';
-import { HttpError, readJson } from './io.js';
+import { HttpError, readJson, upstreamFailure } from './io.js';
 import type { RouteServices } from './routes.js';
 
 const EFFORT = /^[a-z]{1,30}$/;
@@ -11,9 +12,12 @@ const EFFORT = /^[a-z]{1,30}$/;
 export function createEffortRoutes(s: RouteServices, guards: HomeRouteGuards) {
   const path = (threadId: string) => `/api/threads/${homePathSegment(threadId)}/members`;
 
+  /** The host's answer passes as it is; no answer is said as such. */
+  const ask = (call: () => Promise<RawResponse>) => call().catch((error) => { throw upstreamFailure(error); });
+
   /** `GET /v1/conversations/:id/efforts` → `GET /api/threads/:id/members/effort`. */
   async function list(threadId: string, res: ServerResponse): Promise<void> {
-    sendHomeSource(res, await s.upstream.forward('GET', `${path(threadId)}/effort`));
+    sendHomeSource(res, await ask(() => s.upstream.forward('GET', `${path(threadId)}/effort`)));
   }
 
   /** `PATCH /v1/conversations/:id/efforts/:catId` `{"effort": "<level>" | null}`; `null` is back to the cat's own. */
@@ -27,7 +31,7 @@ export function createEffortRoutes(s: RouteServices, guards: HomeRouteGuards) {
     guards.requireNotRevoked(device);
     await guards.requireConversation(threadId);
     guards.requireNotRevoked(device);
-    sendHomeSource(res, await s.upstream.forward('PATCH', target, { body: { effort }, headers: { origin: new URL(s.webBase).origin } }));
+    sendHomeSource(res, await ask(() => s.upstream.forward('PATCH', target, { body: { effort }, headers: { origin: new URL(s.webBase).origin } })));
   }
 
   return { list, set };

@@ -353,3 +353,15 @@ test('to-do passthrough: forwards owner-attention, approval-hub, shell-copy ETag
     await g.close();
   }
 });
+
+test('efforts: with Cat Café not answering, the phone hears that and not a fault of the gateway', async (t) => {
+  const g = await boot(state());
+  t.after(g.close);
+  const { key } = await pairDevice(g);
+  assert.equal((await call(g.port, 'GET', `/v1/conversations/${MAIN}/efforts`, { key })).status, 200);
+  await g.upstream.close();
+  const read = await call(g.port, 'GET', `/v1/conversations/${MAIN}/efforts`, { key });
+  assert.deepEqual([read.status, read.body.error?.code ?? read.body.code], [503, 'upstream_unavailable']);
+  const pick = await call(g.port, 'PATCH', `/v1/conversations/${MAIN}/efforts/opus55`, { key, body: { effort: 'low' } });
+  assert.deepEqual([pick.status, pick.body.error?.code ?? pick.body.code], [503, 'upstream_unavailable']);
+});

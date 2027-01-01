@@ -12,13 +12,16 @@ public struct MemberEffort: Decodable, Hashable, Sendable, Identifiable {
     /// What its next run uses.
     public let effective: String
     public let isParticipant: Bool
+    /// What the cat set for its own next run only; a pick here takes its place.
+    public let next: String?
 
     public var id: String { catId }
 
-    private enum Keys: CodingKey { case catId, displayName, options, override, inherited, effective, isParticipant }
+    private enum Keys: CodingKey { case catId, displayName, options, override, inherited, effective, isParticipant, nextEffort }
+    private struct Next: Decodable { let effort: String }
 
     public init(catId: String, displayName: String? = nil, options: [String], override: String? = nil, inherited: String,
-                effective: String? = nil, isParticipant: Bool = true) {
+                effective: String? = nil, isParticipant: Bool = true, next: String? = nil) {
         self.catId = catId
         self.displayName = displayName
         self.options = options
@@ -26,6 +29,7 @@ public struct MemberEffort: Decodable, Hashable, Sendable, Identifiable {
         self.inherited = inherited
         self.effective = effective ?? override ?? inherited
         self.isParticipant = isParticipant
+        self.next = next
     }
 
     public init(from decoder: Decoder) throws {
@@ -38,7 +42,8 @@ public struct MemberEffort: Decodable, Hashable, Sendable, Identifiable {
                   override: chosen,
                   inherited: inherited,
                   effective: try row.decodeIfPresent(String.self, forKey: .effective),
-                  isParticipant: try row.decodeIfPresent(Bool.self, forKey: .isParticipant) ?? false)
+                  isParticipant: try row.decodeIfPresent(Bool.self, forKey: .isParticipant) ?? false,
+                  next: try row.decodeIfPresent(Next.self, forKey: .nextEffort)?.effort)
     }
 
     /// What picking `level` sends: its own level is no setting at all, so the cat follows its own again.

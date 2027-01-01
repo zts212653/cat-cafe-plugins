@@ -155,7 +155,7 @@ struct CatProfileCardSheet: View {
                 Text(app.todo.mobileText("mobile.effort.title"))
                     .font(.footnote)
                     .foregroundStyle(Palette.muted)
-                EffortChoices(effort: effort) { level in Task { await efforts.choose(level, for: cat.id, in: store, app: app) } }
+                EffortChoices(effort: effort, saving: efforts.saving.contains(cat.id)) { level in Task { await efforts.choose(level, for: cat.id, in: store, app: app) } }
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 16)

@@ -352,6 +352,13 @@ public enum MobileOnlyCopy {
             en: "Only in this conversation"
         ),
         MobileCopyEntry(
+            key: "mobile.effort.next",
+            platform: .ios,
+            scene: "Over the levels: the cat set another one for its own next run",
+            reason: "The desktop's words for it stand in its side panel, which the phone's copy does not carry.",
+            en: "Next turn: %@, set by the cat"
+        ),
+        MobileCopyEntry(
             key: "mobile.effort.saveFailed",
             platform: .ios,
             scene: "The Mac did not take the level he picked",

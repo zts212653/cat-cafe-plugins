@@ -21,13 +21,20 @@ struct ConversationPage: View {
     @State private var taskCount: Int?
     @State private var openCat: String?
     @State private var naming: String?
+    /// What it was called when he began: a cat may rename it meanwhile, and leaving the field alone keeps that name.
+    @State private var namedFrom = ""
+    /// The pin he set, until the Mac has answered.
+    @State private var pinning: Bool?
     @FocusState private var nameFocused: Bool
 
     var body: some View {
         NavigationStack(path: $pages) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    name
+                    VStack(alignment: .leading, spacing: 4) {
+                        name
+                        if store.conversation?.status.stoppableRun != nil { atWork }
+                    }
                     places
                     if !cats.isEmpty { catsHere }
                     looks
@@ -83,7 +90,10 @@ struct ConversationPage: View {
                 .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.primary.opacity(0.5)))
                 .accessibilityIdentifier("conversationNameField")
         } else {
-            Button { naming = store.conversation?.title ?? "" } label: {
+            Button {
+                namedFrom = store.conversation?.title ?? ""
+                naming = namedFrom
+            } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(title)
                         .font(.title3.weight(.semibold))
@@ -106,8 +116,42 @@ struct ConversationPage: View {
     private func saveName() {
         guard let next = naming?.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
         naming = nil
-        guard !next.isEmpty, next != title else { return }
+        guard !next.isEmpty, next != namedFrom else { return }
         Task { _ = await app.renameConversation(store.id, title: next) }
+    }
+
+    /// What runs here and the way to stop it: the composer's stop gives way to send while there is a draft.
+    private var atWork: some View {
+        HStack(spacing: 7) {
+            if let status = store.conversation?.status {
+                StatusDot(kind: status.kind)
+                (Text((status.cat ?? store.headerCat).map { $0.name + " · " } ?? "") + Text(status.displayText).foregroundColor(Palette.statusColor(status.kind)))
+                    .font(.subheadline)
+                    .foregroundStyle(Palette.muted)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Button { Task { await store.stop() } } label: {
+                HStack(spacing: 6) {
+                    if store.stopping {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Image(systemName: "stop.fill").font(.footnote)
+                    }
+                    Text(app.todo.t("executionDetailCopy.stop")).font(.subheadline.weight(.medium))
+                }
+                .foregroundStyle(Palette.ink)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 36)
+                .background(Palette.canvas, in: Capsule())
+                .overlay(Capsule().strokeBorder(Palette.hairlineStrong))
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(store.stopping)
+            .accessibilityIdentifier("pageStop")
+        }
+        .padding(.horizontal, 4)
     }
 
     // MARK: Where to go from it
@@ -172,7 +216,8 @@ struct ConversationPage: View {
     }
 
     private var catsHere: some View {
-        section(app.todo.mobileText("mobile.conversation.catsHere"), trailing: app.todo.mobileText("mobile.effort.title")) {
+        section(app.todo.mobileText("mobile.conversation.catsHere"),
+                trailing: efforts.rows.contains { !$0.options.isEmpty } ? app.todo.mobileText("mobile.effort.title") : nil) {
             ForEach(Array(cats.enumerated()), id: \.element.id) { index, cat in
                 if index > 0 { Divider().padding(.leading, 54) }
                 catRow(cat)
@@ -209,7 +254,7 @@ struct ConversationPage: View {
             .disabled(effort == nil)
             .accessibilityIdentifier("pageCat-\(cat.id)")
             if open, let effort {
-                EffortChoices(effort: effort) { level in Task { await efforts.choose(level, for: cat.id, in: store, app: app) } }
+                EffortChoices(effort: effort, saving: efforts.saving.contains(cat.id)) { level in Task { await efforts.choose(level, for: cat.id, in: store, app: app) } }
                     .padding(.leading, 40)
                     .padding(.bottom, 12)
             }
@@ -233,8 +278,14 @@ struct ConversationPage: View {
     private var onHome: some View {
         section(app.todo.mobileText("mobile.conversation.onHome")) {
             toggle("pin", app.todo.t("homeConstellationCopy.pin"), isOn: Binding(
-                get: { store.conversation?.homePinned ?? false },
-                set: { pinned in Task { await app.setHomePinned(store.id, pinned) } }
+                get: { pinning ?? store.conversation?.homePinned ?? false },
+                set: { pinned in
+                    pinning = pinned
+                    Task {
+                        _ = await app.setHomePinned(store.id, pinned)
+                        if pinning == pinned { pinning = nil }
+                    }
+                }
             ), id: "pagePin")
             Divider().padding(.leading, 48)
             if store.conversation?.isGeneral ?? (app.home?.generalConversationId == store.id) {
