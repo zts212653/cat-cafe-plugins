@@ -12,7 +12,12 @@ import {
 } from './native-file-security.ts';
 
 const SHARED_DIRECTORIES = ['brain', 'conversations', 'implicit'];
-const AGY_OAUTH_FILE = 'antigravity-oauth-token';
+/**
+ * `agy` 1.5.30 signs in to `antigravity-oauth-token-unified`; a login made by an older CLI keeps the
+ * legacy file. The CLI reads the name it wrote, so the view carries the preferred file alone under its name.
+ */
+export const AGY_OAUTH_FILES = ['antigravity-oauth-token-unified', 'antigravity-oauth-token'] as const;
+export type AgyOAuthFileName = (typeof AGY_OAUTH_FILES)[number];
 const SHARED_FILES = [
   'conversation_summaries.db',
   'conversation_summaries.db-wal',
@@ -32,6 +37,35 @@ function wrapWin32HardlinkError(error: unknown): Error {
     return new Error('agy_account_view_cross_volume_unsupported');
   }
   return error instanceof Error ? error : new Error(String(error));
+}
+
+/** Credential entries that exist, preferred first. A symlink still counts so its own checks fail closed. */
+export function agyOAuthFiles(credentialHome: string): AgyOAuthFileName[] {
+  return AGY_OAUTH_FILES.filter((fileName) =>
+    lstatSync(join(credentialHome, '.gemini', 'antigravity-cli', fileName), { throwIfNoEntry: false }),
+  );
+}
+
+/**
+ * Removes the view's own alias of a credential that is not the preferred one, including the dangling alias
+ * linked before the first login. An alias is this view's own only while it still leads to the account's
+ * file for that name: a symlink to that path, or a hard link to the file itself (the non-admin Windows
+ * fallback). Anything else under that name, including a hard link whose file has since left the account,
+ * is not ours to touch and refuses the launch.
+ */
+export function retireAgyOAuthAlias(alias: string, target: string): void {
+  const stat = lstatSync(alias, { throwIfNoEntry: false });
+  if (!stat) return;
+  const targetStat = lstatSync(target, { throwIfNoEntry: false });
+  const ours =
+    (stat.isSymbolicLink() && resolve(readlinkSync(alias)) === target) ||
+    (stat.isFile() &&
+      targetStat?.isFile() &&
+      !targetStat.isSymbolicLink() &&
+      stat.dev === targetStat.dev &&
+      stat.ino === targetStat.ino);
+  if (!ours) throw new Error('agy_account_view_link_changed');
+  rmSync(alias);
 }
 
 function assertAgyCredentialHome(home: string): void {
@@ -190,18 +224,31 @@ export function prepareAgyAccountDataView(
     }
     link(target, join(view, name), isDir, { ...linkOpts, allowPromoteToCanonical: !isDir });
   }
-  const oauthTarget = join(account, '.gemini', 'antigravity-cli', AGY_OAUTH_FILE);
-  const oauthStat = lstatSync(oauthTarget, { throwIfNoEntry: false });
-  if (oauthStat) {
-    if (!oauthStat.isFile() || oauthStat.isSymbolicLink()) throw new Error('agy_shared_session_file_unsafe');
+  // Exactly one credential reaches the CLI: the one it reads, unified first, so the Host's status and the
+  // carrier always see the same file. Every credential present in the account must be safe, whichever is
+  // used.
+  const oauthFiles = agyOAuthFiles(account);
+  for (const fileName of oauthFiles) {
+    const oauthTarget = join(account, '.gemini', 'antigravity-cli', fileName);
+    const oauthStat = lstatSync(oauthTarget, { throwIfNoEntry: false });
+    if (!oauthStat.isFile() || oauthStat.isSymbolicLink() || (process.platform !== 'win32' && (oauthStat.mode & 0o077) !== 0))
+      throw new Error('agy_shared_session_file_unsafe');
     if (
       oauthStat.nlink !== 1 &&
-      (process.platform !== 'win32' ||
-        !hasOnlyControlledWin32Hardlinks(oauthTarget, isControlledAgyOAuthAlias(account, AGY_OAUTH_FILE)))
+      (process.platform !== 'win32' || !hasOnlyControlledWin32Hardlinks(oauthTarget, isControlledAgyOAuthAlias(account, fileName)))
     ) {
       throw new Error('agy_shared_session_file_unsafe');
     }
   }
-  link(oauthTarget, join(view, AGY_OAUTH_FILE), false, { ...linkOpts, allowPromoteToCanonical: false });
+  // Every name is reconciled, not only the names the account holds now. An alias left under the other
+  // name outlives the file it was linked to (a hard link keeps its content), so it is retired when it is
+  // provably this view's own and refuses the launch when it is not. Before the first login every name is
+  // linked, so a login made through the view lands in the account.
+  for (const fileName of AGY_OAUTH_FILES) {
+    const oauthTarget = join(account, '.gemini', 'antigravity-cli', fileName);
+    const alias = join(view, fileName);
+    if (oauthFiles.length && fileName !== oauthFiles[0]) retireAgyOAuthAlias(alias, oauthTarget);
+    else link(oauthTarget, alias, false, { ...linkOpts, allowPromoteToCanonical: false });
+  }
   return view;
 }
