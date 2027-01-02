@@ -3331,7 +3331,9 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["dev", "avatar-asks"]:
             with STATE.lock:
                 return self.send_json(200, {"asks": list(STATE.avatar_asks)})
-        request_path = self.path if parts[:3] == ["v1", "home", "portraits"] and parts[-1] == "image" else url.path
+        # Which ones were asked for is in the query: a face's picture, the slips read together.
+        asks = (parts[:3] == ["v1", "home", "portraits"] and parts[-1] == "image") or parts == ["v1", "glance"]
+        request_path = self.path if asks else url.path
         STATE.log_request("GET", request_path, None)
         if not self.authorized():
             return

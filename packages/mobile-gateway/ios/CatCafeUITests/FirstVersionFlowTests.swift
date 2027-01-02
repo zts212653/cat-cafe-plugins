@@ -801,13 +801,15 @@ final class FirstVersionFlowTests: XCTestCase {
         XCTAssertTrue(fgFocusResent(), "after delayed background focus clear fails with 503, latest foreground focus must be sent")
     }
 
-    /// Scrolls a conversation back (towards older messages) until the element is on screen.
+    /// Scrolls a conversation back (towards older messages) until the element is on screen, below the title bar: one
+    /// under it says it can be tapped, and the tap does nothing.
     private func reveal(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
-        for _ in 0..<6 where !(element.exists && element.isHittable) {
+        func inSight() -> Bool { element.exists && element.isHittable && element.frame.minY > 120 }
+        for _ in 0..<6 where !inSight() {
             app.swipeDown(velocity: .slow)
             sleep(1)
         }
-        XCTAssertTrue(element.exists && element.isHittable, "never scrolled to \(element)", file: file, line: line)
+        XCTAssertTrue(inSight(), "never scrolled to \(element)", file: file, line: line)
     }
 
     /// Scrolls the list up until the element is on screen (the full list loads pages as it scrolls).

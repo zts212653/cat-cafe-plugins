@@ -10,6 +10,8 @@ final class PhoneCatProfileCardUITests: XCTestCase {
     private let app = XCUIApplication()
     private var mock: MockGateway!
     private var env: [String: String] { ProcessInfo.processInfo.environment }
+    /// One no other case writes in: the phone keeps what it read, and the two cats would scroll away above it.
+    private static let conversation = "thread_demo_trip"
 
     func testTapCatAvatarOpensCardMentionsAndFiltersSingleCat() throws {
         try openTwoCatConversation()
@@ -93,9 +95,9 @@ final class PhoneCatProfileCardUITests: XCTestCase {
         // 5. Coming back to the draft with the `@` in it does not open the cat picker over the conversation.
         app.terminate()
         app.launch()
-        let mainStar = element("star-thread_demo_main")
-        wait(mainStar, seconds: 20)
-        mainStar.tap()
+        let star = element("star-" + Self.conversation)
+        wait(star, seconds: 20)
+        star.tap()
         wait(neonMessage)
         sleep(2)
         XCTAssertTrue(((composer.value as? String) ?? "").contains("@gemini-neon"), "the draft is kept")
@@ -119,7 +121,7 @@ final class PhoneCatProfileCardUITests: XCTestCase {
         continueAfterFailure = false
         guard let link = env["CATCAFE_PAIR_LINK"], !link.isEmpty else { throw XCTSkip("Requires the local DevMock") }
         mock = try XCTUnwrap(MockGateway(link: link))
-        mock.call("POST", "dev/cat-card-conversation")
+        mock.call("POST", "dev/cat-card-conversation", body: ["conversationId": Self.conversation])
         app.launchArguments = ["-AppleLanguages", "(zh-Hans,en)", "-AppleLocale", "zh_CN"]
         app.launchEnvironment["CATCAFE_UI_LANGUAGE"] = "zh"
         app.launch()
@@ -128,9 +130,9 @@ final class PhoneCatProfileCardUITests: XCTestCase {
             app.open(try XCTUnwrap(URL(string: link)))
             if app.buttons["pairConnect"].waitForExistence(timeout: 5) { app.buttons["pairConnect"].tap() }
         }
-        let mainStar = element("star-thread_demo_main")
-        wait(mainStar, seconds: 20)
-        mainStar.tap()
+        let star = element("star-" + Self.conversation)
+        wait(star, seconds: 20)
+        star.tap()
     }
 
     private func element(_ id: String) -> XCUIElement {

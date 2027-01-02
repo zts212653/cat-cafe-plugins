@@ -72,8 +72,6 @@ struct ComposerBar: View {
     @State private var dictation = MacDictation()
     /// The emote panel is open above the field (`emoteButton`).
     @State private var emotesOpen = false
-    /// The cat face grows with the words, as a symbol at `.body` would.
-    @ScaledMetric(relativeTo: .body) private var faceSide: CGFloat = 26
     @Environment(\.scenePhase) private var scenePhase
 
     private var hasAttachmentsSupport: Bool { onPick != nil || onPickFile != nil }
@@ -470,7 +468,7 @@ struct ComposerBar: View {
     /// shows, over an `@` being typed as well (`emotesShown`).
     private var emoteButton: some View {
         Button { emotesOpen.toggle() } label: {
-            CatEmoteFaceIcon(side: faceSide)
+            DrawnIcon(side: 26, relativeTo: .body) { CatEmoteFaceIcon(side: $0) }
                 .foregroundStyle(emotesShown ? Palette.primary : Palette.ink)
                 .frame(width: 36, height: 38).contentShape(Rectangle())
         }

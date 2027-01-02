@@ -78,6 +78,13 @@ final class PhoneDispatchSlipUITests: XCTestCase {
         XCTAssertTrue(mock.requests().contains { $0.method == "GET" && $0.path == "/v1/home" }, "the app is paired with another gateway")
     }
 
+    /// The conversations the slips were read for, one for each time.
+    private func glances(since: Int) -> [String] {
+        mock.requests(since: since).filter { $0.method == "GET" }.compactMap { URLComponents(string: $0.path) }
+            .filter { $0.path == "/v1/glance" }
+            .flatMap { ($0.queryItems?.first { $0.name == "ids" }?.value ?? "").split(separator: ",").map(String.init) }
+    }
+
     func testEachApprovedCardCarriesItsConversationsSlip() throws {
         try launch()
         let since = mock.lastSeq()
@@ -98,10 +105,10 @@ final class PhoneDispatchSlipUITests: XCTestCase {
         waitForLabel(element("dispatchSlipTitle-" + quiet), containing: "示例：大窗收尾")
         try shot("dispatch-slips")
 
-        // The slips on screen were read together, not one read each.
-        let reads = mock.requests(since: since).filter { $0.method == "GET" && $0.path == "/v1/glance" }
-        XCTAssertFalse(reads.isEmpty)
-        XCTAssertLessThanOrEqual(reads.count, 2, "\(reads.map(\.path))")
+        // Scrolling up brings them in one after another, and each is read as it comes, once.
+        let read = glances(since: since)
+        XCTAssertEqual(read.sorted(), Set(read).sorted())
+        XCTAssertTrue(Set(read).isSuperset(of: [running, waiting, quiet]), "\(read)")
 
         // The same cat goes on working there and says something new: only home's time for it moves, and the slip
         // reads its words again.
@@ -109,7 +116,7 @@ final class PhoneDispatchSlipUITests: XCTestCase {
         mock.call("POST", "dev/dispatch-slip-says", body: ["conversationId": running, "text": "示例：第二句也接上了。"])
         waitForLabel(element("dispatchSlipLatest-" + running), containing: "第二句也接上了")
         waitForLabel(element("dispatchSlipStatus-" + running), containing: "在做")
-        XCTAssertTrue(mock.requests(since: beforeMore).contains { $0.method == "GET" && $0.path == "/v1/glance" })
+        XCTAssertTrue(glances(since: beforeMore).contains(running))
         try shot("dispatch-slip-same-cat-again")
 
         // A saved work opens in the work viewer.

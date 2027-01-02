@@ -76,10 +76,14 @@ final class PhoneFollowNewestUITests: XCTestCase {
     }
 
     /// So many short messages, there before the conversation is opened.
-    private func seed(_ mark: String, _ count: Int) throws {
+    private func seed(_ mark: String, _ count: Int, tall: Bool = false) throws {
         mock = try XCTUnwrap(MockGateway(link: try pairLink()))
-        for n in 1...count { say("\(mark) 第 \(n) 句") }
+        for n in 1...count { say("\(mark) 第 \(n) 句" + (tall ? Self.moreLines : "")) }
     }
+
+    /// Makes a message tall enough that the twelve of one page do not fit a screen: the older page is then asked for by
+    /// a drag, not as the conversation opens. No digits: `goUp` reads a message's number from them.
+    private static let moreLines = "\n示例：第二行。\n示例：第三行。"
 
     private func pairLink() throws -> String {
         guard let link = env["CATCAFE_PAIR_LINK"] else { throw XCTSkip("Requires the local DevMock") }
@@ -152,7 +156,7 @@ final class PhoneFollowNewestUITests: XCTestCase {
     /// waited belongs to messages no longer there, and the reader, still at the top, gets the one before the new list.
     func testAnOlderPageForAListThatStartedOverIsAskedForAnew() throws {
         let held = "前-\(Int.random(in: 1000...9999))"
-        try seed(held, 60)
+        try seed(held, 60, tall: true)
         try open()
         // With an event's id in hand, the phone asks to go on from there and is told that it cannot.
         say("\(held) 第 61 句")
@@ -164,7 +168,7 @@ final class PhoneFollowNewestUITests: XCTestCase {
         DispatchQueue.global().async {
             Thread.sleep(forTimeInterval: 4)
             mock.call("POST", "dev/offline", body: ["seconds": 3])
-            for n in 1...45 { mock.call("POST", "dev/says", body: ["conversationId": conversation, "text": "\(mark) 第 \(n) 句"]) }
+            for n in 1...45 { mock.call("POST", "dev/says", body: ["conversationId": conversation, "text": "\(mark) 第 \(n) 句" + Self.moreLines]) }
             mock.call("POST", "dev/restart", body: ["forget": true])
             away.fulfill()
         }

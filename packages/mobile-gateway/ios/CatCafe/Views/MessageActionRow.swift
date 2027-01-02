@@ -16,8 +16,6 @@ struct MessageActionRow: View {
     @State private var copied = false
     @State private var picking = false
     @Environment(\.leavePanel) private var leavePanel
-    /// The sticker face grows with the icons beside it, as an SF Symbol at `.subheadline` would.
-    @ScaledMetric(relativeTo: .subheadline) private var faceSide: CGFloat = 18
 
     var body: some View {
         let text = message.text
@@ -67,12 +65,14 @@ struct MessageActionRow: View {
     /// Opens the sticker picker over the reply, as the desktop's smiley-plus beside a reply does.
     private var stickerButton: some View {
         Button { leavePanel { picking = true } } label: {
-            StickerFaceIcon()
-                .stroke(style: StrokeStyle(lineWidth: faceSide * 1.5 / 20, lineCap: .round, lineJoin: .round))
-                .frame(width: faceSide, height: faceSide)
-                .foregroundStyle(picking ? Palette.primary : Palette.muted)
-                .frame(width: 36, height: 32)
-                .contentShape(Rectangle())
+            DrawnIcon(side: 18, relativeTo: .subheadline) { side in
+                StickerFaceIcon()
+                    .stroke(style: StrokeStyle(lineWidth: side * 1.5 / 20, lineCap: .round, lineJoin: .round))
+                    .frame(width: side, height: side)
+            }
+            .foregroundStyle(picking ? Palette.primary : Palette.muted)
+            .frame(width: 36, height: 32)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Add sticker")
