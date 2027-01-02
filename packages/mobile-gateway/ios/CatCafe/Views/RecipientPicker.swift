@@ -5,7 +5,8 @@ import SwiftUI
 /// finger is (`RecipientPick`). Held, it follows the finger and lets go with it; opened by a tap it stays.
 struct RecipientPicker: View {
     @Environment(AppModel.self) private var app
-    @ScaledMetric(relativeTo: .subheadline) private var face: CGFloat = 24
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .subheadline) private var scaledFace: CGFloat = 24
     let pick: RecipientPick
     let rowHeight: CGFloat
     var disabled: (String) -> Bool = { _ in false }
@@ -13,6 +14,9 @@ struct RecipientPicker: View {
     /// A place on the level's bar, 0...1; `done` once the finger leaves it.
     let onBar: (_ share: CGFloat, _ done: Bool) -> Void
     let onStep: (_ up: Bool) -> Void
+
+    /// Past this the faces run into each other and leave no room for the names.
+    private var face: CGFloat { min(scaledFace, 36) }
 
     static let inset: CGFloat = 6
 
@@ -65,7 +69,7 @@ struct RecipientPicker: View {
                     AvatarView(cat: cat, size: face)
                     ViewThatFits(in: .horizontal) {
                         Text(cat.nameWithModel).lineLimit(1)
-                        Text(cat.name).lineLimit(1)
+                        Text(cat.name).lineLimit(1).minimumScaleFactor(0.75)
                     }
                     Spacer(minLength: 0)
                 }
@@ -109,7 +113,7 @@ struct RecipientPicker: View {
                 .onChanged { onBar($0.location.x / max(1, space.size.width), false) }
                 .onEnded { onBar($0.location.x / max(1, space.size.width), true) })
         }
-        .frame(minWidth: 64, idealWidth: 110, maxWidth: 110)
+        .frame(width: typeSize.isAccessibilitySize ? 72 : 110)
         .accessibilityElement()
         .accessibilityLabel(app.todo.mobileText("mobile.effort.title"))
         .accessibilityValue(level.map(app.effortTitle) ?? "")

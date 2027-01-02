@@ -105,8 +105,8 @@ final class PhoneConversationPageUITests: XCTestCase {
         XCTAssertEqual(field.value as? String, "@codex61-sol Hi ")
         XCTAssertTrue(picker.exists, "it stays for the level")
         try shot("15-picker-other-cat")
-        // A touch beside it closes it and does nothing else.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
+        // A touch beside it closes it and does nothing else. On the smallest phone that is a thin strip above it.
+        picker.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: -8)).tap()
         XCTAssertTrue(picker.waitForNonExistence(timeout: 5))
         expect(to, label: "小太阳")
         expect(to, value: "High")
@@ -209,9 +209,14 @@ final class PhoneConversationPageUITests: XCTestCase {
         wait(bar)
         bar.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
         expect(bar, value: "Low")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
+        // Another cat with nothing written yet: it stays open for that cat's level until he writes.
+        element("recipientRow-codex61-sol").tap()
+        expect(bar, value: "High")
+        XCTAssertEqual(field.value as? String, "@codex61-sol ")
+        sleep(2) // the host has answered whom it goes to
+        XCTAssertTrue(picker.exists, "it stays for the level")
+        field.typeText("Switch cat")
         XCTAssertTrue(picker.waitForNonExistence(timeout: 5))
-        field.typeText("@codex61-sol Switch cat")
         expect(to, label: "小太阳")
         expect(to, value: "High")
 
@@ -227,7 +232,8 @@ final class PhoneConversationPageUITests: XCTestCase {
         bar.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
         expect(bar, value: "XHigh")
         XCTAssertEqual(field.value as? String, "@codex61-sol Switch cat")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
+        // The picked cat once more closes it.
+        element("recipientRow-codex61-sol").tap()
         XCTAssertTrue(picker.waitForNonExistence(timeout: 5))
         expect(to, value: "XHigh")
 

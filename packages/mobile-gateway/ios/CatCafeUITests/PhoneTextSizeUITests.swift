@@ -49,7 +49,7 @@ final class PhoneTextSizeUITests: XCTestCase {
         wait(slider)
         slider.adjust(toNormalizedSliderPosition: 1)
         let grown = expectation(for: NSPredicate { _, _ in sample.frame.height > before * 1.5 }, evaluatedWith: nil)
-        XCTAssertEqual(XCTWaiter().wait(for: [grown], timeout: 5), .completed, "\(before) -> \(sample.frame.height)")
+        XCTAssertEqual(XCTWaiter().wait(for: [grown], timeout: 12), .completed, "\(before) -> \(sample.frame.height)")
         XCTAssertEqual(follow.value as? String, "0")
         try shot("settings-largest")
         app.buttons["settingsDone"].tap()

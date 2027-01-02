@@ -654,7 +654,8 @@ struct ComposerBar: View {
         guard hasContent else { return writing && !restingRecipients.isEmpty ? .to(restingRecipients) : nil }
         if !noteRecipients.isEmpty && !text.contains("@") { return .to(noteRecipients) }
         switch routing {
-        case nil: return nil
+        // The first words are in and nobody has asked yet: the resting cats stay, so neither the line nor the picker blinks.
+        case nil: return restingRecipients.isEmpty ? nil : .checking
         case .checking: return .checking
         case .unknown: return .unknown
         case .ready(let preview):
@@ -689,7 +690,10 @@ struct ComposerBar: View {
     private func picker(_ pick: RecipientPick) -> some View {
         RecipientPicker(pick: pick, rowHeight: RecipientPicker.rowHeight(typeSize),
                         disabled: { efforts?.isDisabled($0) == true },
-                        onRow: choose,
+                        onRow: { index in
+                            // The picked cat again is his "this one": it closes, as a menu does.
+                            if index == pick.at, !pick.onAll { closePicker() } else { choose(index) }
+                        },
                         onBar: { share, done in
                             self.pick?.setLevel(at: share)
                             if done { settleLevel() }
@@ -740,11 +744,15 @@ struct ComposerBar: View {
             guard let picked = pick, abs(by.width) > 12 || abs(by.height) > height / 2 else { return }
             settleLevel()
             choose(picked.at)
-            withAnimation(.easeOut(duration: 0.14)) { pick = nil }
+            closePicker()
         case .cancelled:
             held = false
             pick = nil
         }
+    }
+
+    private func closePicker() {
+        withAnimation(.easeOut(duration: 0.14)) { pick = nil }
     }
 
     /// A cat's row: the draft goes to it, and its levels open beside it.
