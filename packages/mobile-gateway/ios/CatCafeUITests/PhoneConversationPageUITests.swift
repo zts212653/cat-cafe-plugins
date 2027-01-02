@@ -52,19 +52,29 @@ final class PhoneConversationPageUITests: XCTestCase {
         XCTAssertTrue(header.label.contains("!"), "the line above it has the new name: \(header.label)")
     }
 
-    /// The line over the field, as on the desktop (the owner, 01-01): whom it goes to and how hard that cat thinks, each
-    /// changed where he writes. It is there while he writes, and takes no room before that.
+    /// Under the words, as on the desktop and in the apps he comes from (the owner, 01-02): whom it goes to and how hard
+    /// that cat thinks, each changed where he writes. Before he writes, the box is one line.
     func testWhereHeWritesHePicksTheCatAndHowHardItThinks() throws {
         try launch()
         open(main)
         let field = element("composerField"), to = element("composerRecipient"), effort = element("composerEffort")
-        XCTAssertFalse(to.exists, "nothing over the field before he writes")
+        let plus = app.buttons["composerPlus"]
+        wait(plus)
+        XCTAssertFalse(to.exists, "one line before he writes")
+        XCTAssertGreaterThan(plus.frame.maxY, field.frame.minY, "`+` beside the field")
+        XCTAssertLessThan(plus.frame.minY, field.frame.maxY, "`+` beside the field")
+        let narrow = field.frame.width
         field.tap()
         wait(to)
         wait(effort)
+        sleep(1)
+        XCTAssertGreaterThan(field.frame.width, narrow + 100, "the words have the whole width")
+        for (part, name) in [(plus, "+"), (to, "the cat"), (effort, "its level")] {
+            XCTAssertGreaterThan(part.frame.midY, field.frame.maxY, "\(name) stands under the words")
+        }
+        XCTAssertLessThan(effort.frame.maxX, element("composerEmotes").frame.minX, "nothing runs into the buttons")
         XCTAssertTrue(to.label.contains("宪宪"), to.label)
         XCTAssertEqual(effort.value as? String, "Max", "its own level")
-        sleep(1)
         try shot("12-line-empty")
         effort.tap()
         wait(app.buttons["High"])
@@ -105,7 +115,7 @@ final class PhoneConversationPageUITests: XCTestCase {
         expect(effort, value: "High, Max")
     }
 
-    /// On New Conversation, the line over the field also lets him pick how hard each cat thinks, keeps the pick
+    /// On New Conversation, the box also lets him pick how hard each cat thinks, keeps the pick
     /// with the draft across relaunch, follows desktop `DraftEffort` when switching cats, and sends `memberEfforts`
     /// on `POST /v1/conversations` so the new thread runs at that level from turn one.
     func testNewConversationPicksEffortKeepsDraftAndSendsIt() throws {

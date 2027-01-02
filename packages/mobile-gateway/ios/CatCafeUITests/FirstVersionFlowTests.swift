@@ -521,7 +521,7 @@ final class FirstVersionFlowTests: XCTestCase {
             continueAfterFailure = false
         }
 
-        // 32h. The line over the composer says whom the text goes to, from the host's preview.
+        // 32h. The composer says whom the text goes to, from the host's preview.
         mock.call("POST", "dev/reset-home")
         let music = element("star-thread_demo_music")
         scrollToHittable(music)

@@ -1,8 +1,8 @@
 import CatCafeKit
 import SwiftUI
 
-/// The line over the field, as the desktop's beside its own: whom the words go to, where a tap asks for another cat, and
-/// how hard each of them thinks here, where a tap picks a level (the owner, 01-01: not only on the conversation's page).
+/// Beside `+`, under the words he writes: whom they go to, where a tap asks for another cat, and how hard each of them
+/// thinks here, where a tap picks a level. Both stand as Claude's app has its model: a soft shape, no arrow.
 struct RecipientLine: View {
     enum Words: Equatable {
         /// `why`: the host's reason, for who listens to the line.
@@ -38,46 +38,50 @@ struct RecipientLine: View {
         ViewThatFits(in: .horizontal) {
             row(model: true)
             row(model: false)
-            VStack(alignment: .leading, spacing: 0) {
+            // Several names seldom fit beside their levels: then the faces stand for them.
+            if cats.count > 1 { row(model: false, names: false) }
+            VStack(alignment: .leading, spacing: 4) {
                 who(model: false)
                 effort
             }
         }
         .font(Fonts.meta)
-        .foregroundStyle(Palette.muted)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.leading, 8)
         .onChange(of: words.cats, initial: true) { _, now in
             if let now { last = now }
         }
     }
 
-    private func row(model: Bool) -> some View {
-        HStack(spacing: 10) {
-            who(model: model)
-            Spacer(minLength: 0)
+    private func row(model: Bool, names: Bool = true) -> some View {
+        HStack(spacing: 6) {
+            who(model: model, names: names)
             effort
         }
     }
 
-    private func who(model: Bool) -> some View {
+    private func who(model: Bool, names: Bool = true) -> some View {
         Button(action: onAsk) {
             HStack(spacing: 5) {
                 switch words {
-                case .warning(let warning, _):
-                    Image(systemName: "exclamationmark.circle")
-                    Text(warning).foregroundStyle(Palette.warningText).lineLimit(2)
                 case .unknown:
                     Image(systemName: "questionmark.circle")
                     Text(app.todo.t("composerRoutingCopy.unavailable"))
                 case .checking where last.isEmpty:
                     Text(app.todo.t("composerRoutingCopy.confirming"))
-                case .to, .checking:
-                    names(model: model)
+                case .to, .warning, .checking:
+                    if case .warning = words {
+                        Image(systemName: "exclamationmark.circle").foregroundStyle(Palette.warningText)
+                    }
+                    faces
+                    if names, !cats.isEmpty {
+                        Text(model && cats.count == 1 ? cats[0].nameWithModel : cats.map(\.name).listed).lineLimit(1)
+                    } else if cats.count > 3 {
+                        Text(verbatim: "+\(cats.count - 3)")
+                    }
                 }
             }
-            .frame(minHeight: 32)
-            .contentShape(Rectangle())
+            .foregroundStyle(Palette.body)
+            .soft(Palette.surface2)
         }
         .buttonStyle(.plain)
         .opacity(words == .checking ? 0.45 : 1)
@@ -87,15 +91,10 @@ struct RecipientLine: View {
         .accessibilityIdentifier("composerRecipient")
     }
 
-    @ViewBuilder private func names(model: Bool) -> some View {
-        Text(app.todo.t("composerRoutingCopy.sendTo"))
+    private var faces: some View {
         HStack(spacing: -5) {
             ForEach(cats.prefix(3), id: \.id) { AvatarView(cat: $0, size: face) }
         }
-        Text(model && cats.count == 1 ? cats[0].nameWithModel : cats.map(\.name).listed)
-            .foregroundStyle(Palette.body)
-            .lineLimit(1)
-        Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).imageScale(.small)
     }
 
     private var spoken: String {
@@ -134,17 +133,11 @@ struct RecipientLine: View {
                 }
             } label: {
                 let set = rows.contains { $0.override != nil }
-                HStack(spacing: 4) {
-                    Text(label(rows))
-                    Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).imageScale(.small)
-                }
-                // Grey runs at the cat's own; the accent says he changed it here.
-                .foregroundStyle(set ? Palette.primaryActive : Palette.muted)
-                .padding(.horizontal, 9)
-                .frame(minHeight: 26)
-                .background(set ? Palette.primarySoft : .clear, in: Capsule())
-                .frame(minHeight: 32)
-                .contentShape(Rectangle())
+                // Plain runs at the cat's own; the accent says he changed it here.
+                Text(label(rows))
+                    .lineLimit(1)
+                    .foregroundStyle(set ? Palette.primaryActive : Palette.body)
+                    .soft(set ? Palette.primarySoft : Palette.surface2)
             }
             // The levels stand as they are listed, lowest first, whichever way the menu opens.
             .menuOrder(.fixed)
@@ -177,5 +170,16 @@ struct RecipientLine: View {
         var levels: [String] = []
         for row in rows where !levels.contains(row.upcoming) { levels.append(row.upcoming) }
         return levels.count > 2 ? app.todo.mobileText("mobile.effort.mixed") : levels.map(app.effortTitle).joined(separator: " · ")
+    }
+}
+
+private extension View {
+    /// As tall as `+` beside it.
+    func soft(_ color: Color) -> some View {
+        padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .frame(minHeight: 36)
+            .background(color, in: Capsule())
+            .contentShape(Capsule())
     }
 }
