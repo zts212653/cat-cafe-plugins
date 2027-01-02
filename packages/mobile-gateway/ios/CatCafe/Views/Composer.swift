@@ -665,16 +665,19 @@ struct ComposerBar: View {
     private func askForCat() {
         guard dictation.state == .idle else { return }
         emotesOpen = false
-        wasFocused = true
-        if mentionStart == nil {
-            let at = text.utf16.index(text.utf16.startIndex, offsetBy: cursorUTF16)
-            let asked = text[..<at] + (text[..<at].last.map { $0.isWhitespace } ?? true ? "@" : " @")
-            let caret = asked.utf16.count
-            let now = String(asked + text[at...])
-            text = now
-            selectionText = now
-            selection = TextSelection(insertionPoint: now.utf16.index(now.utf16.startIndex, offsetBy: caret))
+        // Read before he counts as in the field (see `caret`): in a kept draft he has not touched, the new `@` goes last.
+        let asking = inField && mentionStart != nil
+        var words = text, place = cursorUTF16
+        if !asking {
+            let at = words.utf16.index(words.utf16.startIndex, offsetBy: place)
+            let mark = words[..<at].last.map { $0.isWhitespace } ?? true ? "@" : " @"
+            words.insert(contentsOf: mark, at: at)
+            place += mark.utf16.count
         }
+        wasFocused = true
+        text = words
+        selectionText = words
+        selection = TextSelection(insertionPoint: words.utf16.index(words.utf16.startIndex, offsetBy: place))
         focused.wrappedValue = true
     }
 

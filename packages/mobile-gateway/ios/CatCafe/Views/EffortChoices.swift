@@ -28,7 +28,10 @@ final class ConversationEfforts {
         rows[at] = before.choosing(level)
         picks += 1
         saving.insert(catId)
-        defer { saving.remove(catId) }
+        defer {
+            saving.remove(catId)
+            picks += 1 // A read asked for while this was on its way may still say what was there before it.
+        }
         do {
             let now = try await client.setMemberEffort(store.id, catId: catId, level: before.request(for: level))
             guard app.isCurrent(client), let at = rows.firstIndex(where: { $0.catId == catId }) else { return }

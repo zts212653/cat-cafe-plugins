@@ -111,6 +111,12 @@ final class PhoneCatProfileCardUITests: XCTestCase {
         XCTAssertTrue(after.hasPrefix("@gemini-neon") && after.hasSuffix("]"), "saw \(after)")
         app.buttons["composerEmotes"].tap()
         try shot("cat-card-draft-kept")
+        // Nor does the name over the field put its `@` inside that name: it goes last, and the cats open on it.
+        element("composerRecipient").tap()
+        wait(element("mentionPopup"))
+        XCTAssertEqual(composer.value as? String, after + " @")
+        composer.typeText("opus55 ")
+        XCTAssertEqual(composer.value as? String, after + " @opus55 ", "he goes on writing after it")
         // The draft is not left for the next test either.
         emptyComposer(composer)
     }
