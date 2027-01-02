@@ -30,6 +30,8 @@ public struct RecipientPick: Equatable, Sendable {
     public private(set) var at = 0
     /// The level under the finger, for the cat in `at`.
     public private(set) var level: String?
+    /// The finger that opened it is still down.
+    public var held = false
     private var sideways: CGFloat = 0
     /// Every cat's `@`, to know the one a draft begins with.
     private let inserts: [String]
@@ -109,7 +111,8 @@ public struct RecipientPick: Equatable, Sendable {
         let old = inserts.first { other in
             text.hasPrefix(other) && text.dropFirst(other.count).first { !$0.isWhitespace } != "@"
         } ?? ""
-        let shift = insert.utf16.count - old.utf16.count
-        return (insert + text.dropFirst(old.count), max(insert.utf16.count, caret + shift))
+        let words = text.dropFirst(old.count)
+        let shift = insert.utf16.count - (text.utf16.count - words.utf16.count)
+        return (insert + words, max(insert.utf16.count, caret + shift))
     }
 }

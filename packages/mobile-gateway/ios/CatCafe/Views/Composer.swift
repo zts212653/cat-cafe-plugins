@@ -77,9 +77,8 @@ struct ComposerBar: View {
     @State private var dictation = MacDictation()
     /// The emote panel is open above the field (`emoteButton`).
     @State private var emotesOpen = false
-    /// The cats and their levels are open over the box, and the finger that opened them is still down.
+    /// The cats and their levels are open over the box.
     @State private var pick: RecipientPick?
-    @State private var held = false
     /// The draft as the picker last left it: any other change closes it.
     @State private var pickedText = ""
     @Environment(\.scenePhase) private var scenePhase
@@ -220,9 +219,12 @@ struct ComposerBar: View {
         .onDisappear {
             dictation.finish(notice: nil)
             wasFocused = false
+            pick = nil
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background { dictation.end() }
+            guard phase == .background else { return }
+            dictation.end()
+            pick = nil
         }
         .onChange(of: focused.wrappedValue, initial: true) { _, now in
             if now { wasFocused = true }
@@ -704,7 +706,7 @@ struct ComposerBar: View {
                         })
             .background {
                 // Anything he touches beside it closes it, as with a menu.
-                if !held {
+                if !pick.held {
                     Color.clear
                         .contentShape(Rectangle())
                         .padding(-2000)
@@ -733,21 +735,25 @@ struct ComposerBar: View {
         let height = RecipientPicker.rowHeight(typeSize)
         switch phase {
         case .held:
+            guard pick == nil else { return }
             openPicker(cats)
-            held = pick != nil
+            pick?.held = true
         case .moved(let by):
-            if held { pick?.slide(by, rowHeight: height, step: 24) }
+            guard var next = pick, next.held else { return }
+            next.slide(by, rowHeight: height, step: 24)
+            // A level on its way to the host cannot be set again yet: it does not seem to follow the finger.
+            if let row = next.row, efforts?.isDisabled(row.id) == true { next.go(to: next.at) }
+            pick = next
         case .ended(let by):
-            guard held else { return }
-            held = false
+            guard pick?.held == true else { return }
+            pick?.held = false
             // Let go where it went down, nothing is picked yet: it stays for him to tap.
             guard let picked = pick, abs(by.width) > 12 || abs(by.height) > height / 2 else { return }
             settleLevel()
             choose(picked.at)
             closePicker()
         case .cancelled:
-            held = false
-            pick = nil
+            if pick?.held == true { closePicker() }
         }
     }
 

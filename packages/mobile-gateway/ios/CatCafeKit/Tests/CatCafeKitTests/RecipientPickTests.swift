@@ -93,5 +93,8 @@ final class RecipientPickTests: XCTestCase {
         XCTAssertEqual(to("@ab ", "@b @a Hi", 8), ["@ab @b @a Hi", "12"], "of two neither is the one")
         XCTAssertEqual(to("@b ", "@b Hi", 1), ["@b Hi", "1"])
         XCTAssertEqual(to("@b ", "@a Hi", 0), ["@b Hi", "3"], "the caret is never left inside the name")
+        // The same name typed in another Unicode form is longer than the one it is known by.
+        let typed = RecipientPick.readdress("@e\u{301} Hi", to: "@b ", among: ["@\u{e9} ", "@b "], caret: 6)
+        XCTAssertEqual([typed.text, "\(typed.caret)"], ["@b Hi", "5"])
     }
 }
