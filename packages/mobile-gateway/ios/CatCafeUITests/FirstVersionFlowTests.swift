@@ -494,7 +494,10 @@ final class FirstVersionFlowTests: XCTestCase {
             app.buttons["peekMore"].tap()
             must(app.buttons["置顶"], 3)
             app.buttons["置顶"].tap()
-            for _ in 0..<20 where element("peekCard").exists { usleep(200_000) }
+            for _ in 0..<20 {
+                if !element("peekCard").exists { break }
+                usleep(200_000)
+            }
             XCTAssertFalse(element("peekCard").exists)
             settle(pinRow) // pinned, it moves up the list
             pinRow.press(forDuration: 0.8)
@@ -642,8 +645,8 @@ final class FirstVersionFlowTests: XCTestCase {
     }
 
     /// `must` for a step against the clock: waiting costs a second even when the element is already there.
-    private func soon(_ element: XCUIElement) {
-        if !element.exists { must(element, 5) }
+    private func soon(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        if !element.exists { must(element, 5, file: file, line: line) }
     }
 
     private func waitFor(_ element: XCUIElement, labelContaining fragment: String, timeout: TimeInterval = 5) -> Bool {
