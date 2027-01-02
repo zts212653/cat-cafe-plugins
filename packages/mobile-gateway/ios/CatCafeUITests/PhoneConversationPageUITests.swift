@@ -105,8 +105,8 @@ final class PhoneConversationPageUITests: XCTestCase {
         XCTAssertEqual(field.value as? String, "@codex61-sol Hi ")
         XCTAssertTrue(picker.exists, "it stays for the level")
         try shot("15-picker-other-cat")
-        // A touch beside it closes it and does nothing else. On the smallest phone that is a thin strip above it.
-        picker.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: -8)).tap()
+        // A touch beside it closes it and does nothing else. Above it the smallest phone has only the page's header.
+        picker.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: -6, dy: 0)).tap()
         XCTAssertTrue(picker.waitForNonExistence(timeout: 5))
         expect(to, label: "小太阳")
         expect(to, value: "High")
