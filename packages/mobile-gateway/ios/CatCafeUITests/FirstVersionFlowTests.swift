@@ -484,7 +484,7 @@ final class FirstVersionFlowTests: XCTestCase {
         for _ in 0..<3 where !unpinWaited {
             scrollToHittable(pinRow)
             settle(pinRow) // unpinned by the try before, it moves down the list
-            mock.call("POST", "dev/pin-delay", body: ["ms": 8000])
+            mock.call("POST", "dev/pin-delay", body: ["ms": 9000]) // the app gives a request 10 s
             let seqBeforePins = mock.lastSeq()
             func pinsAsked() -> [MockGateway.Request] {
                 mock.requests(since: seqBeforePins).filter { $0.path == "/v1/conversations/thread_demo_garden/home" }
