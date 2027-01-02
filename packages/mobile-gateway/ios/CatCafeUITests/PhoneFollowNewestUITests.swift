@@ -82,7 +82,7 @@ final class PhoneFollowNewestUITests: XCTestCase {
     }
 
     /// Makes a message tall enough that the twelve of one page do not fit a screen: the older page is then asked for by
-    /// a drag, not as the conversation opens. No digits: `goUp` reads a message's number from them.
+    /// a drag, not as the conversation opens. No 0-9 in them: `goUp` reads a message's number from its digits.
     private static let moreLines = "\n示例：第二行。\n示例：第三行。"
 
     private func pairLink() throws -> String {
@@ -132,7 +132,7 @@ final class PhoneFollowNewestUITests: XCTestCase {
     private func goUp(through mark: String, from start: Int? = nil, label: String) throws {
         var reached = start
         for step in 1...60 where (reached ?? .max) > 12 {
-            let numbers = try shown(mark).compactMap { Int($0.words.filter(\.isNumber).dropFirst(4)) }
+            let numbers = try shown(mark).compactMap { Int($0.words.filter { $0.isASCII && $0.isNumber }.dropFirst(4)) }
             guard let first = numbers.min(), let last = numbers.max(), last >= (reached ?? 1) - 1 else {
                 try shot("\(label)-skipped")
                 return XCTFail("step \(step): from \(reached ?? 0) it went on at \(numbers)")

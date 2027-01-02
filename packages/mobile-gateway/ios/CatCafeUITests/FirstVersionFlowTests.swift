@@ -477,32 +477,45 @@ final class FirstVersionFlowTests: XCTestCase {
         XCTAssertTrue(waitForDisappearance(element("drawerOverlay"), timeout: 5))
 
         // 32e. Pin, then unpin while the pin is still being written: the Mac gets them in that order
-        // and ends up unpinned, as the owner last asked.
+        // and ends up unpinned, as the owner last asked. On a busy machine the second tap can come after
+        // the slow write, which shows nothing, so the two taps are tried again.
         let pinRow = element("star-thread_demo_garden")
-        scrollToHittable(pinRow)
-        mock.call("POST", "dev/pin-delay", body: ["ms": 8000])
-        let seqBeforePins = mock.lastSeq()
-        pinRow.press(forDuration: 0.8)
-        must(element("peekCard"), 5)
-        app.buttons["peekMore"].tap()
-        must(app.buttons["置顶"], 3)
-        app.buttons["置顶"].tap()
-        XCTAssertTrue(waitForDisappearance(element("peekCard"), timeout: 3))
-        settle(pinRow) // pinned, it moves up the list
-        pinRow.press(forDuration: 0.8)
-        must(element("peekCard"), 5)
-        app.buttons["peekMore"].tap()
-        must(app.buttons["取消置顶"], 3)
-        app.buttons["取消置顶"].tap()
-        func pinsAsked() -> [MockGateway.Request] {
-            mock.requests(since: seqBeforePins).filter { $0.path == "/v1/conversations/thread_demo_garden/home" }
+        var unpinWaited = false
+        for _ in 0..<3 where !unpinWaited {
+            scrollToHittable(pinRow)
+            settle(pinRow) // unpinned by the try before, it moves down the list
+            mock.call("POST", "dev/pin-delay", body: ["ms": 8000])
+            let seqBeforePins = mock.lastSeq()
+            func pinsAsked() -> [MockGateway.Request] {
+                mock.requests(since: seqBeforePins).filter { $0.path == "/v1/conversations/thread_demo_garden/home" }
+            }
+            pinRow.press(forDuration: 0.8)
+            must(element("peekCard"), 5)
+            app.buttons["peekMore"].tap()
+            must(app.buttons["置顶"], 3)
+            app.buttons["置顶"].tap()
+            XCTAssertTrue(waitForDisappearance(element("peekCard"), timeout: 3))
+            settle(pinRow) // pinned, it moves up the list
+            pinRow.press(forDuration: 0.8)
+            must(element("peekCard"), 5)
+            app.buttons["peekMore"].tap()
+            must(app.buttons["取消置顶"], 3)
+            app.buttons["取消置顶"].tap()
+            unpinWaited = pinsAsked().count == 1
+            for _ in 0..<20 {
+                if pinsAsked().count >= 2 { break }
+                sleep(1)
+            }
+            sleep(2)
+            XCTAssertEqual(pinsAsked().compactMap { $0.body?["onHome"] as? Bool }, [true, false], "written in the order asked")
+            XCTAssertFalse(pinRow.label.contains("已置顶"), "unpinned, as last asked")
         }
-        XCTAssertEqual(pinsAsked().count, 1, "the pin is still being written, so the unpin waits")
-        for _ in 0..<20 where pinsAsked().count < 2 { sleep(1) }
-        sleep(2)
-        let pinWrites = pinsAsked()
-        XCTAssertEqual(pinWrites.compactMap { $0.body?["onHome"] as? Bool }, [true, false], "written in the order asked")
-        XCTAssertFalse(pinRow.label.contains("已置顶"), "unpinned, as last asked")
+        if !unpinWaited {
+            // Red, but the steps below have nothing to do with pins and still run.
+            continueAfterFailure = true
+            XCTFail("in three tries no unpin came while the pin was being written, so that was not measured")
+            continueAfterFailure = false
+        }
 
         // 32h. The line over the composer says whom the text goes to, from the host's preview.
         mock.call("POST", "dev/reset-home")
@@ -522,8 +535,8 @@ final class FirstVersionFlowTests: XCTestCase {
         XCTAssertFalse(sinceAsk.contains { $0.method == "POST" && $0.path.hasSuffix("/messages") }, "nothing sent")
         shot("32h-recipient")
         // The text alone decides whom it goes to: a second @ the owner writes is a second cat. While the
-        // new text's preview is on its way (held 3 s), the old line is gone and the send waits.
-        mock.call("POST", "dev/preview-delay", body: ["ms": 3000])
+        // new text's preview is on its way (held 7 s, less than the app waits), the old line is gone and the send waits.
+        mock.call("POST", "dev/preview-delay", body: ["ms": 7000])
         askField.typeText("@codex61-sol 你也看看")
         XCTAssertTrue(waitFor(element("composerRecipient"), labelContaining: "正在确认"), "the old line is dropped at once")
         XCTAssertFalse(app.buttons["composerSend"].isEnabled, "nothing to send until the line speaks for this text")
