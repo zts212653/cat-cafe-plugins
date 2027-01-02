@@ -247,9 +247,9 @@ enum FileKind: Hashable {
         if case .office(let letter, let color) = self, !faded {
             UIColor(Color(hex: color)).setFill()
             UIBezierPath(roundedRect: rect, cornerRadius: 3).fill()
-            let size = rect.height * (letter.count > 1 ? 0.4 : 0.6)
             let shown = NSAttributedString(string: letter, attributes: [
-                .font: UIFont.systemFont(ofSize: size, weight: .bold), .foregroundColor: UIColor.white,
+                .font: UIFont.systemFont(ofSize: rect.height * (letter.count > 1 ? 0.4 : 0.6), weight: .bold),
+                .foregroundColor: UIColor.white,
             ])
             let fit = shown.size()
             shown.draw(at: CGPoint(x: rect.midX - fit.width / 2, y: rect.midY - fit.height / 2))
