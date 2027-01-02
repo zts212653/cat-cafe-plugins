@@ -168,6 +168,8 @@ unless switched on in the plugin settings (`relayEnabled`; `relayAddress` as `ho
 | `PUT /v1/conversations/:id/home` | `{"onHome": true \| false}`: pin the conversation to home or unpin it (add or remove the 「首页」 label) → `200 {"conversationId", "onHome", "run", "version"}`; every home built after this write in that run has a higher `version`; a `home` event follows once the host ranked it again. The gateway asks the host to do it by the label's name in one step (`PATCH /api/threads/:id` with `labelByName`, the host's per-owner label lock): pinning adds the first 「首页」 only when none is there (creating it when the owner has none), unpinning takes off every 「首页」; other labels, including ones added meanwhile from another device, stay. Needs a host with that write (cat-cafe #7880) |
 | `GET /v1/conversations/:id/messages/:messageId/process` | The steps of one reply, fetched when its line is opened → `{"messageId", "steps": [{"tool", "summary", "status": "ok" \| "error" \| "running", "at"}], "more": <n>}`; at most 80 steps, `more` counts the rest |
 | `GET /v1/conversations/:id/messages/:messageId/subagents/:key` | What one helper of a reply reported (`:key` is the helper's `key`, percent-encoded), fetched when it is opened → `{"messageId", "key", "reports": [{"id", "at", "phase": "final_answer" \| "commentary" \| "unknown", "content" (Markdown), "earlier"?: true}]}`: the one to read first at the front, then the `earlier` ones from the newest back. A helper sent out again has only `earlier` ones until it reports anew; `404 subagent_not_found` |
+| `POST /v1/conversations/:id/messages/:messageId/references` | Resolve 1–64 workspace file references mentioned in that message (`{"references": [...]}`) → `{"results": [{"reference", "target"}]}` (see "Workspace file references in a message") |
+| `GET /v1/conversations/:id/messages/:messageId/references/preview?reference=...` | Read-only preview of one file reference mentioned in that message (line window capped at 24 KB on line boundaries; see "Workspace file references in a message") |
 | `PUT /v1/conversations/:id/process-view` | `{"view": "brief" \| "detail"}` → `200 {"conversationId", "processView"}`. Stored on the host thread (`bubbleCli`: brief = `collapsed`, detail = `expanded`). The app stopped setting and reading it on 2027-01-01 (each reply's line opens on its own); kept for apps installed before |
 | `PUT /v1/conversations/:id/draft` | `{"text", "expectedRevision"}` → `200 {"text", "revision"}`, or `409 {"code": "draft_changed", "draft": {"text", "revision"}}` when the host draft changed since (another device typed). The host draft also holds attachments and a reply target; the gateway keeps them and only replaces the text. An empty `text` clears the text. The phone app does not call it |
 | `GET /v1/conversations/:id/children` | Everything opened from this conversation, all the way down → `{"conversationId", "total", "running", "runs"?, "conversations": [...], "parent", "siblings"}`; each conversation carries `parentId`, the one that opened it, and may carry `run` (see "What runs in a conversation"). What to look at first, then cats at work, then commands on their own, then the rest, newest first within each. `parent` is the conversation this one was opened from (as in `ConversationDetail`, here whole; `null` at the top) and `siblings` its other direct sub-threads in the same order, a dozen at most; a gateway older than them leaves both out. The app draws the family's map from this |
@@ -816,3 +818,36 @@ a message. Phone devices only.
   window, is still accepted.
   `503 speech_unavailable` means the Mac answered but its recognizer is off or
   still loading; `503 upstream_unavailable` means the Mac could not be reached.
+
+## Workspace file references in a message
+
+Like work catalogue entries, the phone never chooses a workspace root or arbitrary path and never receives host
+filesystem coordinates (`absolutePath`, `worktreeId`, `sha256` are never returned). Every lookup is anchored to one
+message in one conversation: a reference is forwarded to the host only when it passes the host's `isChatPathCandidate`
+rule, is not a pure 7–40 hex commit SHA, and — after stripping any trailing `:line` or `:line:col` — the bare path
+or its `encodeURI` form appears verbatim in `message.content` (so `[label](docs/x.md#L12)` authorizes `docs/x.md:12`
+and `[guide](docs/My%20Guide.md#L3)` authorizes `docs/My Guide.md:3`).
+
+- `POST /v1/conversations/:id/messages/:messageId/references` `{"references": [...]}` (1–64 strings, each 1–2048
+  chars): reads the message by id (`404 message_not_found` if not in this conversation), filters and deduplicates
+  allowed references, queries host `POST /api/workspace/chat-references`, and returns `{"results": [{"reference",
+  "target"}]}` in the original request order. Each `target` is:
+  - `{"kind": "file" | "directory", "name", "directory", "line", "mime", "size", "modifiedAt"}` (`name` is the final
+    segment of the host's repo-relative path; `directory` is the repo-relative directory with trailing `/` or `""` at
+    the top level);
+  - `{"kind": "missing"}`; or
+  - `null` (for disallowed entries, `github`, `commit`, `connect-directory`, or unresolved items).
+  Host `503` or unreachable answers `503 workspace_unavailable`.
+- `GET /v1/conversations/:id/messages/:messageId/references/preview?reference=...`: verifies the single `reference`
+  (1–2048 chars) against `message.content` and resolves it via host `POST /api/workspace/chat-references`. Disallowed
+  or non-file/missing results answer `404 reference_not_found`; `missing` answers `200 {"kind": "missing"}`; a
+  directory answers `200 {"kind": "directory", "name", "directory"}`. For a file, reads host
+  `GET /api/workspace/file?worktreeId=&path=` and returns:
+  - text: `{"kind": "file", "name", "directory", "line", "mime", "size", "modifiedAt", "lineCount", "preview":
+    {"startLine", "lines", "truncated"}}` — with `line`, lines `max(1, line - 20)` to `line + 80`; without `line`,
+    the first 120 lines; capped at 24 KB UTF-8 on line boundaries; `truncated` is `true` if any line or host read was
+    truncated; `lineCount` is the total line count or `null` when the host truncated the read;
+  - binary: `{"kind": "file", "name", "directory", "line", "mime", "size", "modifiedAt", "lineCount": null,
+    "preview": null, "reason": "binary"}`.
+  Host file `404` maps to `200 {"kind": "missing"}`, `403` to `403 file_access_denied`, and `503`/unreachable to
+  `503 workspace_unavailable`.
