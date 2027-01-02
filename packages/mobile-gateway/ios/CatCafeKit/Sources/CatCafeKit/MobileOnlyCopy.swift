@@ -442,6 +442,55 @@ public enum MobileOnlyCopy {
             reason: "The desktop hides the group; the phone opens it as a page.",
             en: "Nothing scheduled"
         ),
+        MobileCopyEntry(
+            key: "mobile.filePreview.lines",
+            platform: .ios,
+            scene: "Preview of a file a cat named in a reply, in the line under its name: how long the file is",
+            reason: "The desktop opens the file in its workspace, which counts lines for it; the phone previews it in a sheet.",
+            en: "%d lines"
+        ),
+        MobileCopyEntry(
+            key: "mobile.filePreview.window",
+            platform: .ios,
+            scene: "Under a file preview that shows only part of the file: which lines are shown, of how many",
+            reason: "The phone reads a window of the file (around the named line, or its start), not the whole file.",
+            en: "Lines %d–%d of %d"
+        ),
+        MobileCopyEntry(
+            key: "mobile.filePreview.more",
+            platform: .ios,
+            scene: "Under a file preview that shows only the start of the file, when the whole length is not known",
+            reason: "The phone reads a window of the file, not the whole file.",
+            en: "The rest of the file opens on the desktop."
+        ),
+        MobileCopyEntry(
+            key: "mobile.filePreview.binary",
+            platform: .ios,
+            scene: "File preview of a file that is not text (a picture, an archive, a document)",
+            reason: "The phone previews text only; the desktop opens other files with their own app.",
+            en: "This kind of file opens on the desktop."
+        ),
+        MobileCopyEntry(
+            key: "mobile.filePreview.folder",
+            platform: .ios,
+            scene: "File preview of a folder a cat named in a reply",
+            reason: "The desktop shows the folder in its workspace; the phone has no workspace.",
+            en: "A folder. Its files open on the desktop."
+        ),
+        MobileCopyEntry(
+            key: "mobile.filePreview.unreachable",
+            platform: .ios,
+            scene: "File preview when the gateway cannot reach the desktop's workspace, above a Retry button",
+            reason: "The phone reads the file through the desktop, which may be asleep or restarting.",
+            en: "The desktop can't be reached right now."
+        ),
+        MobileCopyEntry(
+            key: "mobile.filePreview.denied",
+            platform: .ios,
+            scene: "File preview when the desktop refuses to read the file (outside the project, or a protected file)",
+            reason: "The desktop decides which files the phone may read.",
+            en: "The desktop doesn't share this file."
+        ),
     ]
 
     public static let entriesByKey: [String: MobileCopyEntry] = Dictionary(

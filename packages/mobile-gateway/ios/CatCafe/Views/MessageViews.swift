@@ -59,6 +59,8 @@ enum MessageText {
 /// a terracotta bar is drawn after the last word.
 struct MarkdownView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// A cat reply's found file paths, drawn as tags in its settled words (Task 640 ⑨).
+    @Environment(\.fileChips) private var fileChips
     let text: String
     var size: ReadingText = .main
     var caret: Bool? = nil
@@ -81,7 +83,7 @@ struct MarkdownView: View {
                 // selection runs across them; quotes, code and tables are selectable on their own.
                 ForEach(Array(Self.segments(blocks).enumerated()), id: \.offset) { _, segment in
                     if segment.count > 1 || SelectableRun.joins(segment[0].block) {
-                        SelectableRun(blocks: segment, fontSize: fontSize, heading: heading, fill: fill, onQuote: onQuote, slanted: quoted)
+                        SelectableRun(blocks: segment, fontSize: fontSize, heading: heading, fill: fill, onQuote: onQuote, slanted: quoted, chips: fileChips)
                     } else {
                         blockView(segment[0].block, origin: segment[0].spans, last: false)
                     }
@@ -200,7 +202,8 @@ struct MarkdownView: View {
                 fontSize: fontSize,
                 lineSpacing: lineSpacing,
                 weight: weight,
-                color: UIColor(color)
+                color: UIColor(color),
+                chips: fileChips
             )
             let (attr, key) = quoted ? SelectableAttributed.slanted(inline.0, key: inline.1) : inline
             SelectableTextView(

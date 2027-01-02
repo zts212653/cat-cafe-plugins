@@ -172,8 +172,13 @@ struct SelectableTextView: UIViewRepresentable {
             if case .link(let url) = textItem.content, let openURL {
                 return UIAction { _ in openURL(url) }
             }
-            // A drawn emote is one of the words: a tap on it does nothing of its own.
-            if case .textAttachment = textItem.content { return nil }
+            // A drawn emote is one of the words: a tap on it does nothing of its own. A file chip opens its file.
+            if case .textAttachment = textItem.content {
+                guard let openURL, let shown = textView.attributedText, textItem.range.location < shown.length,
+                      let url = shown.attribute(FileChip.urlKey, at: textItem.range.location, effectiveRange: nil) as? URL
+                else { return nil }
+                return UIAction { _ in openURL(url) }
+            }
             return defaultAction
         }
 
@@ -211,10 +216,11 @@ enum SelectableAttributed {
         lineSpacing: CGFloat,
         weight: UIFont.Weight = .regular,
         color: UIColor = UIColor(Palette.ink),
-        cacheable: Bool = true
+        cacheable: Bool = true,
+        chips: FileChipContext? = nil
     ) -> (NSAttributedString, String) {
         let key = "md|\(fontSize)|\(lineSpacing)|\(weight.rawValue)|\(color.description)|\(text)"
-            + EmoteText.key(HomeEmotes.matches(in: text))
+            + EmoteText.key(HomeEmotes.matches(in: text)) + FileChip.key(chips, text)
         if cacheable, let hit = cache[key] { return (hit, key) }
 
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
@@ -279,12 +285,14 @@ enum SelectableAttributed {
                 }
             }
             if let link = run.link {
-                mutable.addAttribute(.link, value: link, range: range)
+                mutable.addAttribute(.link, value: FileChip.link(link, chips), range: range)
                 mutable.addAttribute(.foregroundColor, value: UIColor(Palette.primaryActive), range: range)
                 mutable.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: range)
             }
         }
 
+        // A reply's found file paths (Task 640 ⑨) before its emotes: both take the place of their words.
+        FileChip.draw(chips, parsed: parsed, in: mutable, fontSize: fontSize, code: &code)
         let drawn = HomeEmotes.matches(in: mutable.string).filter { match in
             !code.contains { NSIntersectionRange($0, match.range).length > 0 }
         }

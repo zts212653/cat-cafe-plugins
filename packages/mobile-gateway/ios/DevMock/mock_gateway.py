@@ -152,6 +152,7 @@ import accounts_fixture
 import home_activity_fixture as home_activity
 import home_asks_fixture as home_asks
 import outside_fixture as outside
+import references_fixture
 import subagents_fixture
 import argparse
 import base64
@@ -513,6 +514,8 @@ class State(home_asks.HomeAsks):
         self.matter_writes = {}
         # GET /v1/glance: what each dispatched conversation is up to (seeded by /dev/dispatch-slip).
         self.glances = {}
+        # dev: the next file previews (Task 640 ⑨) fail with these, in order: 503 (desktop away), 403 (not shared), 0 (line).
+        self.reference_preview_fails = []
         # HTML widget pages the phone reads when it shows a widget: (conversationId, messageId, blockId) -> host block.
         self.widget_pages = {}
         self.height_widgets = {}
@@ -1759,6 +1762,13 @@ figcaption{{font-size:13px;color:#5F5D57;margin-top:6px}}img{{display:block;widt
             self.add_message(msg)
         self.height_widgets[cid] = {"screen": screen["id"], "shrink": shrink["id"]}
         return self.height_widgets[cid]
+
+    def message_words(self, cid, mid):
+        """A message's words as the host holds them (its earlier parts and its last), or None when it is not there."""
+        msg = next((m for m in self.messages.get(cid, []) if m["id"] == mid), None)
+        if msg is None:
+            return None
+        return "\n\n".join([e["text"] for e in msg.get("earlier") or []] + [msg.get("text") or ""])
 
     def set_reaction(self, cid, mid, key, active, actor="owner"):
         """POST …/reactions (and /dev/reactions): sticks or peels key on a cat's message as the host's toggle does,
@@ -3356,11 +3366,28 @@ class Handler(BaseHTTPRequestHandler):
             with STATE.lock:
                 return self.send_json(200, {"asks": list(STATE.avatar_asks)})
         # Which ones were asked for is in the query: a face's picture, the slips read together.
-        asks = (parts[:3] == ["v1", "home", "portraits"] and parts[-1] == "image") or parts == ["v1", "glance"]
+        # A file preview's query is the path it asks about (Task 640 ⑨).
+        asks = (parts[:3] == ["v1", "home", "portraits"] and parts[-1] == "image") or parts == ["v1", "glance"] \
+            or parts[-2:] == ["references", "preview"]
         request_path = self.path if asks else url.path
         STATE.log_request("GET", request_path, None)
         if not self.authorized():
             return
+        if len(parts) == 7 and parts[:2] == ["v1", "conversations"] and parts[3] == "messages" and parts[5:] == ["references", "preview"]:
+            # A file path in a cat reply, opened (Task 640 ⑨): only words that message has.
+            with STATE.lock:
+                words = STATE.message_words(parts[2], parts[4])
+                fail = STATE.reference_preview_fails.pop(0) if STATE.reference_preview_fails else None
+            if words is None:
+                return self.error(404, "message_not_found", "No such message")
+            if fail == 0:
+                self.close_connection = True
+                return
+            if fail:
+                code = "workspace_unavailable" if fail == 503 else "file_access_denied"
+                return self.error(fail, code, "The desktop did not read the file")
+            status, answer = references_fixture.preview(words, query.get("reference") or "")
+            return self.send_json(status, answer) if status == 200 else self.error(status, answer["code"], answer["message"])
         if len(parts) == 6 and parts[:2] == ["v1", "conversations"] and parts[3] == "messages" and parts[5] == "reactions":
             # A cat message's stickers as they are now, read again when answers and events crossed.
             with STATE.lock:
@@ -3669,6 +3696,11 @@ class Handler(BaseHTTPRequestHandler):
                 "threadTitle": "家里的大事", "cat": XIANXIAN, "updatedAt": now_ms(),
                 "contents": {1: (doc_mime + "; charset=utf-8", doc.encode())},
             }
+            return self.send_json(200, {})
+        if parts == ["dev", "reference-preview-fail"]:
+            # The next file previews fail: {"statuses": [503, 403, 0]} (0: the line breaks).
+            with STATE.lock:
+                STATE.reference_preview_fails = [int(s) for s in body.get("statuses") or [503]]
             return self.send_json(200, {})
         if parts == ["dev", "new-message"]:
             # A cat's message arrives in a conversation now (live to a phone that has it open).
@@ -3987,6 +4019,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {"hold": STATE.prepare_gate is not None})
         if not self.authorized():
             return
+        if len(parts) == 6 and parts[:2] == ["v1", "conversations"] and parts[3] == "messages" and parts[5] == "references":
+            # What the file paths in a cat reply are (Task 640 ⑨): up to 64, each only if the message has its words.
+            asked = body.get("references")
+            if not isinstance(asked, list) or not 1 <= len(asked) <= 64 or not all(isinstance(r, str) and r for r in asked):
+                return self.error(400, "bad_request", "references must be 1 to 64 paths")
+            with STATE.lock:
+                words = STATE.message_words(parts[2], parts[4])
+            if words is None:
+                return self.error(404, "message_not_found", "No such message")
+            return self.send_json(200, {"results": references_fixture.resolve(words, asked)})
         if len(parts) == 6 and parts[:2] == ["v1", "conversations"] and parts[3] == "messages" and parts[5] == "reactions":
             if not isinstance(body.get("active"), bool):
                 return self.error(400, "bad_request", "active must be true (stick) or false (peel)")
