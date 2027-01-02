@@ -33,12 +33,20 @@ export async function readCatOrder(upstream: UpstreamClient): Promise<string[]> 
 /** Create a new conversation on the host (`POST /api/threads`), idempotent when `idempotencyKey` is given. */
 export async function createThread(
   upstream: UpstreamClient,
-  input: { idempotencyKey?: string; title?: string; preferredCats?: readonly string[] },
+  input: {
+    idempotencyKey?: string;
+    title?: string;
+    preferredCats?: readonly string[];
+    memberEfforts?: Readonly<Record<string, string>>;
+  },
 ): Promise<UpstreamThread> {
   const body: Record<string, unknown> = {};
   if (input.idempotencyKey) body.idempotencyKey = input.idempotencyKey;
   if (input.title) body.title = input.title;
   if (input.preferredCats && input.preferredCats.length > 0) body.preferredCats = [...input.preferredCats];
+  if (input.memberEfforts && Object.keys(input.memberEfforts).length > 0) {
+    body.memberEfforts = { ...input.memberEfforts };
+  }
   return upstream.json<UpstreamThread>('POST', '/api/threads', body);
 }
 

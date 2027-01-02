@@ -7,6 +7,34 @@ import { HttpError, readJson, upstreamFailure } from './io.js';
 import type { RouteServices } from './routes.js';
 
 const EFFORT = /^[a-z]{1,30}$/;
+const MAX_MEMBER_EFFORTS = 50;
+
+/**
+ * Validates optional `memberEfforts` (`{ [catId]: level }`) for `POST /v1/conversations`.
+ * Returns `undefined` when omitted, null, or empty; throws 400 on malformed entries.
+ */
+export function optionalMemberEfforts(value: unknown): Record<string, string> | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    throw new HttpError(400, 'bad_request', 'memberEfforts must be an object mapping cat ids to effort levels');
+  }
+  const entries = Object.entries(value as Record<string, unknown>);
+  if (entries.length > MAX_MEMBER_EFFORTS) {
+    throw new HttpError(400, 'bad_request', `memberEfforts must have at most ${MAX_MEMBER_EFFORTS} entries`);
+  }
+  if (entries.length === 0) return undefined;
+  const out: Record<string, string> = {};
+  for (const [catId, level] of entries) {
+    if (!catId || catId.trim() !== catId || catId.length > 200 || /[\r\n\0]/.test(catId)) {
+      throw new HttpError(400, 'bad_request', 'memberEfforts keys must be valid cat ids');
+    }
+    if (typeof level !== 'string' || !EFFORT.test(level)) {
+      throw new HttpError(400, 'bad_request', 'memberEfforts values must be valid effort levels');
+    }
+    out[catId] = level;
+  }
+  return out;
+}
 
 /** How hard each cat thinks in one conversation: the host's own list, and a change to one cat. */
 export function createEffortRoutes(s: RouteServices, guards: HomeRouteGuards) {

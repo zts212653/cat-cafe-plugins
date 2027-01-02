@@ -75,6 +75,8 @@ export interface FakeState {
   holdBeforeSend?: (body: any) => Promise<void> | undefined;
   /** Refuse a `POST /api/messages` as the host would (for example an @-ed cat it cannot route to). */
   refuseSend?: (body: any) => { status: number; body: unknown } | undefined;
+  /** Refuse a `POST /api/threads` as the host would (for example an unsupported effort level). */
+  refuseCreateThread?: (body: any) => { status: number; body: unknown } | undefined;
   /** Accepted sends still queued (`threadId` → messages): the receipt finds them, the history read does not. */
   queued?: Map<string, any[]>;
   /** Answer `GET /api/threads/:id/message-attempts/:key` instead of looking the key up. */
@@ -947,6 +949,8 @@ export async function startFakeUpstream(state: FakeState): Promise<FakeUpstream>
     if (req.method === 'POST' && path === '/api/threads') {
       const body = await read(req);
       createdThreads.push({ body, csrf: req.headers['x-csrf-token'] });
+      const refused = state.refuseCreateThread?.(body);
+      if (refused) return json(res, refused.status, refused.body);
       const key = typeof body.idempotencyKey === 'string' ? body.idempotencyKey : null;
       if (key && createdByKey.has(key)) {
         return json(res, 200, createdByKey.get(key));

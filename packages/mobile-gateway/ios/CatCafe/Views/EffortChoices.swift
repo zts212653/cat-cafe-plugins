@@ -1,16 +1,56 @@
 import CatCafeKit
 import SwiftUI
 
-/// How hard each cat here thinks, in this conversation only. Read when a page shows it; a pick shows at once and goes
-/// back, with a word about it, when the Mac refuses.
+/// How hard each cat here thinks, in this conversation only (or in a new conversation's draft before it is created).
+/// For an existing conversation, a pick shows at once and goes back, with a word about it, when the Mac refuses;
+/// for a prospective new conversation, rows come from host cat metadata and picks stay in its local draft.
 @MainActor @Observable
 final class ConversationEfforts {
     private(set) var rows: [MemberEffort] = []
     /// The cats whose pick is on its way: the next one waits for the Mac's answer.
     private(set) var saving: Set<String> = []
+    /// True while draft options are locked (for example, while `POST /v1/conversations` is in flight).
+    private(set) var locked = false
+    /// True for a prospective new conversation whose draft may hold levels for cats not getting the first message.
+    private(set) var includesOtherChosen = false
     private var picks = 0
 
     subscript(catId: String) -> MemberEffort? { rows.first { $0.catId == catId } }
+
+    func isDisabled(_ catId: String) -> Bool { locked || saving.contains(catId) }
+
+    /// Rows offered inside the picker menu: current recipients first, plus any other cat with a draft override
+    /// so the owner can still see and reset it (matching desktop `DraftEffort`).
+    func menuRows(for recipients: [CatRef]) -> [MemberEffort] {
+        let received = recipients.compactMap { self[$0.id] }.filter { !$0.options.isEmpty }
+        guard includesOtherChosen else { return received }
+        let seen = Set(received.map(\.catId))
+        let others = rows.filter { !seen.contains($0.catId) && $0.override != nil && !$0.options.isEmpty }
+        return received + others
+    }
+
+    /// Populates rows for a prospective new conversation from host cat metadata and persisted draft overrides.
+    func applyDraft(cats: [HostCatMetadata], chosen: [String: String], locked: Bool = false) {
+        self.includesOtherChosen = true
+        self.locked = locked
+        self.rows = MemberEffort.draftRows(from: cats, chosen: chosen)
+    }
+
+    /// Applies a local draft pick and returns the updated override map (omitting a cat once back on its own default).
+    func pickDraft(_ level: String, for catId: String, current: [String: String]) -> [String: String] {
+        guard !locked, let at = rows.firstIndex(where: { $0.catId == catId }) else { return current }
+        let before = rows[at]
+        let requested = before.request(for: level)
+        guard before.effective != level || before.override != requested else { return current }
+        rows[at] = before.choosing(level)
+        var next = current
+        if let requested {
+            next[catId] = requested
+        } else {
+            next.removeValue(forKey: catId)
+        }
+        return next
+    }
 
     func load(_ conversationId: String, app: AppModel) async {
         guard let client = app.client else { return }

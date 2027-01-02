@@ -494,12 +494,16 @@ final class FirstVersionFlowTests: XCTestCase {
             app.buttons["peekMore"].tap()
             must(app.buttons["置顶"], 3)
             app.buttons["置顶"].tap()
-            XCTAssertTrue(waitForDisappearance(element("peekCard"), timeout: 3))
+            for _ in 0..<20 {
+                if !element("peekCard").exists { break }
+                usleep(200_000)
+            }
+            XCTAssertFalse(element("peekCard").exists)
             settle(pinRow) // pinned, it moves up the list
             pinRow.press(forDuration: 0.8)
-            must(element("peekCard"), 5)
+            soon(app.buttons["peekMore"])
             app.buttons["peekMore"].tap()
-            must(app.buttons["取消置顶"], 3)
+            soon(app.buttons["取消置顶"])
             app.buttons["取消置顶"].tap()
             unpinWaited = pinsAsked().count == 1
             for _ in 0..<20 {
@@ -548,7 +552,9 @@ final class FirstVersionFlowTests: XCTestCase {
         let askSend = mock.requests(since: seqBeforeAskSend).first { $0.method == "POST" && $0.path.hasSuffix("/messages") }
         XCTAssertEqual(Set(askSend?.body?["expectTo"] as? [String] ?? []), ["gemini-neon", "codex61-sol"], "the send names the cats the line showed")
         XCTAssertTrue((askSend?.body?["text"] as? String)?.hasPrefix("@gemini-neon 第二版配乐") ?? false)
-        XCTAssertTrue(waitForDisappearance(element("composerRecipient"), timeout: 3), "sent: the composer is empty, the line goes")
+        let nowTo = element("composerRecipient")
+        XCTAssertTrue(waitFor(nowTo, labelContaining: "发给 "), "sent: he is still in the field, and the line stays")
+        XCTAssertFalse(nowTo.label.contains("小太阳"), "it is back to the conversation's own cat, not the two just written to")
         back()
 
         // 32h2. With no @ the preview shows whom the text would reach.
@@ -636,6 +642,11 @@ final class FirstVersionFlowTests: XCTestCase {
 
     private func must(_ element: XCUIElement, _ timeout: TimeInterval, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(element.waitForExistence(timeout: max(timeout, Self.leastWait)), "missing \(element)", file: file, line: line)
+    }
+
+    /// `must` for a step against the clock: waiting costs a second even when the element is already there.
+    private func soon(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        if !element.exists { must(element, 5, file: file, line: line) }
     }
 
     private func waitFor(_ element: XCUIElement, labelContaining fragment: String, timeout: TimeInterval = 5) -> Bool {

@@ -910,4 +910,90 @@ final class PhoneV6PR1Tests: XCTestCase {
         let dq = DraftQuote(messageId: "m1", text: String(repeating: "a", count: 18_461) + String(repeating: "📌", count: 1_539))
         XCTAssertLessThanOrEqual(dq.text.utf16.count, SendLimits.maxQuoteUTF16Units)
     }
+
+    func testNewConversationCopiesPersistsMemberEffortsAcrossRelaunchRetryAndSavedDrafts() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("catcafe-newconv-effort-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let disk = DiskStore(directory: dir)
+
+        // 1. Effort-only choice (empty text) still persists across relaunch, and clearing back to empty removes file.
+        var c1 = NewConversationCopies(disk: disk)
+        c1.claimEditor(sessionId: "s1")
+        XCTAssertTrue(c1.saveEditor(sessionId: "s1", text: "", pictures: [], files: [], memberEfforts: ["opus55": "high"]))
+        XCTAssertFalse(c1.screen.isEmpty)
+
+        var c2 = NewConversationCopies(disk: disk)
+        c2.claimEditor(sessionId: "s2")
+        XCTAssertEqual(c2.editorContent(for: "s2").memberEfforts, ["opus55": "high"])
+
+        // 2. Text + efforts survive relaunch, freeze into PendingCreation, and come back on failed creation retry.
+        XCTAssertTrue(c2.saveEditor(
+            sessionId: "s2",
+            text: "第一句",
+            pictures: [],
+            files: [],
+            memberEfforts: ["opus55": "high", "codex63-astra": "persistent"]
+        ))
+        let frozen = try XCTUnwrap(c2.beginCreation(
+            editorSessionId: "s2",
+            preferredCats: [],
+            expectTo: ["opus55"],
+            memberEfforts: ["opus55": "high", "codex63-astra": "persistent"]
+        ))
+        XCTAssertEqual(frozen.memberEfforts, ["opus55": "high", "codex63-astra": "persistent"])
+        XCTAssertTrue(c2.screen.memberEfforts.isEmpty)
+        // While creation is in flight, the owning editor keeps showing the frozen effort levels (even while typing follow-up).
+        XCTAssertEqual(c2.editorContent(for: "s2").memberEfforts, ["opus55": "high", "codex63-astra": "persistent"])
+        XCTAssertTrue(c2.saveEditor(sessionId: "s2", text: "追写第二句", pictures: [], files: [], memberEfforts: [:]))
+        XCTAssertEqual(c2.editorContent(for: "s2").text, "追写第二句")
+        XCTAssertEqual(c2.editorContent(for: "s2").memberEfforts, ["opus55": "high", "codex63-astra": "persistent"])
+
+        // Failed creation on same active screen restores text, clientId, AND memberEfforts for retry.
+        XCTAssertTrue(c2.restoreFailedCreation(requestId: frozen.requestId, reason: "network"))
+        XCTAssertEqual(c2.screen.createClientId, frozen.createClientId)
+        XCTAssertEqual(c2.screen.memberEfforts, ["opus55": "high", "codex63-astra": "persistent"])
+        XCTAssertEqual(c2.screen.text, "第一句\n\n追写第二句")
+
+        // 3. Background failure after editor detached parks into SavedDraft with memberEfforts intact; loading brings them back.
+        let frozen2 = try XCTUnwrap(c2.beginCreation(
+            editorSessionId: "s2",
+            preferredCats: [],
+            expectTo: ["opus55"],
+            memberEfforts: ["opus55": "low"]
+        ))
+        c2.detachEditor(sessionId: "s2")
+        c2.claimEditor(sessionId: "s3")
+        XCTAssertTrue(c2.saveEditor(sessionId: "s3", text: "另一条", pictures: [], files: [], memberEfforts: ["gemini-neon": "medium"]))
+        XCTAssertTrue(c2.restoreFailedCreation(requestId: frozen2.requestId, reason: "offline"))
+        let parked = try XCTUnwrap(c2.savedDrafts.first { $0.id == frozen2.requestId })
+        XCTAssertEqual(parked.memberEfforts, ["opus55": "low"])
+
+        let rotated = try XCTUnwrap(c2.loadSavedDraft(id: parked.id, fromSession: "s3"))
+        XCTAssertEqual(c2.editorContent(for: rotated).memberEfforts, ["opus55": "low"])
+        XCTAssertEqual(c2.savedDrafts.last?.memberEfforts, ["gemini-neon": "medium"])
+
+        // 4. App exit mid-create recovers memberEfforts via reconcileOnLaunch.
+        let frozen3 = try XCTUnwrap(c2.beginCreation(
+            editorSessionId: rotated,
+            preferredCats: [],
+            expectTo: ["opus55"],
+            memberEfforts: ["opus55": "low"]
+        ))
+        XCTAssertEqual(frozen3.memberEfforts, ["opus55": "low"])
+        let relaunched = NewConversationCopies(disk: disk)
+        let recoveredSaved = try XCTUnwrap(relaunched.savedDrafts.first { $0.id == frozen3.requestId })
+        XCTAssertEqual(recoveredSaved.memberEfforts, ["opus55": "low"])
+
+        // 5. Legacy disk JSON without any `memberEfforts` keys decodes cleanly via compiler-synthesized Codable.
+        let legacyJSON = Data(#"""
+        {"text":"旧版草稿","pictures":[],"files":[],"pendingCreations":[{"requestId":"r1","createClientId":"c1","firstMessageClientId":"m1","text":"旧在途","pictures":[],"files":[],"preferredCats":[],"followUp":{"text":"","pictures":[],"files":[]},"firstMessageEnqueued":false}],"savedDrafts":[{"id":"sd1","text":"旧暂存","pictures":[],"files":[],"preferredCats":[]}]}
+        """#.utf8)
+        let decoded = try JSONDecoder().decode(NewConversationDraft.self, from: legacyJSON)
+        XCTAssertEqual(decoded.text, "旧版草稿")
+        XCTAssertTrue(decoded.memberEfforts.isEmpty)
+        XCTAssertNil(decoded.pendingCreations.first?.memberEfforts)
+        XCTAssertNil(decoded.pendingCreations.first?.followUp.memberEfforts)
+        XCTAssertNil(decoded.savedDrafts.first?.memberEfforts)
+    }
 }

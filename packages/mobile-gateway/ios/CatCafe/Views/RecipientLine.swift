@@ -118,11 +118,12 @@ struct RecipientLine: View {
     @ViewBuilder private var effort: some View {
         let rows = cats.compactMap { efforts?[$0.id] }.filter { !$0.options.isEmpty }
         if !rows.isEmpty {
+            let menuRows = efforts?.menuRows(for: cats) ?? rows
             Menu {
-                if rows.count == 1 {
-                    levels(rows[0])
+                if menuRows.count == 1 {
+                    levels(menuRows[0])
                 } else {
-                    ForEach(rows) { row in
+                    ForEach(menuRows) { row in
                         Menu {
                             levels(row)
                         } label: {
@@ -168,7 +169,7 @@ struct RecipientLine: View {
                 }
             }
         }
-        .disabled(efforts?.saving.contains(row.catId) == true)
+        .disabled(efforts?.isDisabled(row.catId) == true)
     }
 
     /// Two cats at two levels are both said; more are not read at a glance.

@@ -65,6 +65,50 @@ public struct MemberEffort: Decodable, Hashable, Sendable, Identifiable {
     public static func title(_ level: String) -> String {
         level == "xhigh" ? "XHigh" : level.prefix(1).uppercased() + level.dropFirst()
     }
+
+    /// Builds effort rows for a prospective new conversation from host cat metadata (`GET /v1/cats/metadata`)
+    /// and any locally chosen draft overrides (`memberEfforts`), mirroring desktop `DraftEffort`.
+    public static func draftRows(from cats: [HostCatMetadata], chosen: [String: String]) -> [MemberEffort] {
+        cats.compactMap { cat in
+            guard let settings = cat.efforts, !settings.options.isEmpty else { return nil }
+            let raw = chosen[cat.id]
+            let validOverride: String? = if let raw, raw != settings.inherited, settings.options.contains(raw) {
+                raw
+            } else {
+                nil
+            }
+            return MemberEffort(
+                catId: cat.id,
+                displayName: cat.label,
+                options: settings.options,
+                override: validOverride,
+                inherited: settings.inherited,
+                effective: validOverride ?? settings.inherited,
+                isParticipant: false
+            )
+        }
+    }
+
+    /// Cleans a draft `memberEfforts` map before sending `POST /v1/conversations`: drops blank entries, entries
+    /// matching a cat's current inherited default, and levels no longer listed by that cat's current model.
+    /// Entries for cats not present in `cats` (for example before metadata finishes loading) are preserved as-is.
+    public static func normalizedDraftEfforts(_ chosen: [String: String], cats: [HostCatMetadata]) -> [String: String] {
+        let byId = Dictionary(uniqueKeysWithValues: cats.map { ($0.id, $0) })
+        var out: [String: String] = [:]
+        for (catId, level) in chosen {
+            let cleanId = catId.trimmingCharacters(in: .whitespacesAndNewlines)
+            let cleanLevel = level.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !cleanId.isEmpty, !cleanLevel.isEmpty else { continue }
+            if let cat = byId[cleanId] {
+                guard let settings = cat.efforts,
+                      cleanLevel != settings.inherited,
+                      settings.options.contains(cleanLevel)
+                else { continue }
+            }
+            out[cleanId] = cleanLevel
+        }
+        return out
+    }
 }
 
 extension GatewayClient {

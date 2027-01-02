@@ -477,14 +477,16 @@ final class AppModel {
         originFolder: URL,
         text: String,
         pictures: [OutgoingImage],
-        files: [OutgoingFile]
+        files: [OutgoingFile],
+        memberEfforts: [String: String] = [:]
     ) -> Bool {
         guard isCurrentNewConversationFolder(originFolder) else { return true }
         let saved = newConversationCopies.saveEditor(
             sessionId: sessionId,
             text: text,
             pictures: pictures,
-            files: files
+            files: files,
+            memberEfforts: memberEfforts
         )
         newConversationVersion += 1
         return saved
@@ -561,13 +563,15 @@ final class AppModel {
         editorSessionId: String,
         originFolder: URL,
         preferredCats: [String],
-        expectTo: [String]?
+        expectTo: [String]?,
+        memberEfforts: [String: String]? = nil
     ) -> NewConversationDraft.PendingCreation? {
         guard isCurrentNewConversationFolder(originFolder) else { return nil }
         let pending = newConversationCopies.beginCreation(
             editorSessionId: editorSessionId,
             preferredCats: preferredCats,
-            expectTo: expectTo
+            expectTo: expectTo,
+            memberEfforts: memberEfforts
         )
         newConversationVersion += 1
         return pending

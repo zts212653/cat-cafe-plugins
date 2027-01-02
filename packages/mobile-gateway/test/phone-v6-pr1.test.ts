@@ -524,3 +524,81 @@ test('GET /v1/conversations?q= searches across all conversations beyond the 50-i
     await g.close();
   }
 });
+
+test('POST /v1/conversations validates and forwards optional memberEfforts to host POST /api/threads', async () => {
+  const g = await startTestGateway({
+    threads: [],
+    messages: new Map(),
+    executions: [],
+    groups: [],
+    cats: [
+      { id: 'opus55', nickname: '宪宪', mentionPatterns: ['@opus55'], effortOptions: ['low', 'medium', 'high', 'xhigh', 'max'], defaultEffort: 'max' },
+      { id: 'codex63-astra', nickname: '小星星', mentionPatterns: ['@codex63-astra'], effortOptions: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'], defaultEffort: 'xhigh' },
+    ],
+    constellation: { v: 1, generatedAt: NOW, allCount: 0, waiting: [], stars: [] },
+    refuseCreateThread(body) {
+      if (body.memberEfforts?.opus55 === 'persistent') {
+        return { status: 400, body: { error: 'Unsupported reasoning effort for opus55: persistent' } };
+      }
+      return undefined;
+    },
+  });
+  try {
+    // 1. Valid memberEfforts is forwarded verbatim to host POST /api/threads.
+    const withEfforts = await call(g.port, 'POST', '/v1/conversations', {
+      key: g.key,
+      body: {
+        clientId: '44444444-4444-4444-8444-444444444444',
+        memberEfforts: { opus55: 'high', 'codex63-astra': 'persistent' },
+      },
+    });
+    assert.equal(withEfforts.status, 201);
+    assert.deepEqual(g.upstream.createdThreads.at(-1).body.memberEfforts, {
+      opus55: 'high',
+      'codex63-astra': 'persistent',
+    });
+
+    // 2. Empty object or omitted memberEfforts is stripped so older hosts/clients behave identically.
+    const emptyEfforts = await call(g.port, 'POST', '/v1/conversations', {
+      key: g.key,
+      body: { clientId: '55555555-5555-4555-8555-555555555555', memberEfforts: {} },
+    });
+    assert.equal(emptyEfforts.status, 201);
+    assert.equal('memberEfforts' in g.upstream.createdThreads.at(-1).body, false);
+
+    // 3. Malformed shapes and bad levels fail closed with 400 before reaching host.
+    const beforeBad = g.upstream.createdThreads.length;
+    for (const bad of [
+      ['high'],
+      'high',
+      { '': 'high' },
+      { ' opus55 ': 'high' },
+      { opus55: 'HIGH' },
+      { opus55: '' },
+      { opus55: 123 },
+      Object.fromEntries(Array.from({ length: 51 }, (_, i) => [`cat-${i}`, 'high'])),
+    ]) {
+      const res = await call(g.port, 'POST', '/v1/conversations', {
+        key: g.key,
+        body: { clientId: '66666666-6666-4666-8666-666666666666', memberEfforts: bad },
+      });
+      assert.equal(res.status, 400);
+      assert.equal(res.body.code, 'bad_request');
+    }
+    assert.equal(g.upstream.createdThreads.length, beforeBad);
+
+    // 4. Host 400 (e.g. unsupported effort for a cat's model) maps to 400 bad_request with host reason.
+    const rejected = await call(g.port, 'POST', '/v1/conversations', {
+      key: g.key,
+      body: {
+        clientId: '77777777-7777-4777-8777-777777777777',
+        memberEfforts: { opus55: 'persistent' },
+      },
+    });
+    assert.equal(rejected.status, 400);
+    assert.equal(rejected.body.code, 'bad_request');
+    assert.match(rejected.body.message, /Unsupported reasoning effort/);
+  } finally {
+    await g.close();
+  }
+});

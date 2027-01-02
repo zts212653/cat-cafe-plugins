@@ -260,19 +260,22 @@ public struct NewConversationDraft: Codable, Equatable, Sendable {
         public var text: String
         public var pictures: [OutgoingImage]
         public var files: [OutgoingFile]
+        public var memberEfforts: [String: String]?
 
         public init(
             text: String = "",
             pictures: [OutgoingImage] = [],
-            files: [OutgoingFile] = []
+            files: [OutgoingFile] = [],
+            memberEfforts: [String: String]? = nil
         ) {
             self.text = text
             self.pictures = pictures
             self.files = files
+            self.memberEfforts = memberEfforts?.isEmpty == true ? nil : memberEfforts
         }
 
         public var isEmpty: Bool {
-            text.isEmpty && pictures.isEmpty && files.isEmpty
+            text.isEmpty && pictures.isEmpty && files.isEmpty && (memberEfforts?.isEmpty ?? true)
         }
     }
 
@@ -289,6 +292,7 @@ public struct NewConversationDraft: Codable, Equatable, Sendable {
         public var files: [OutgoingFile]
         public var preferredCats: [String]
         public var expectTo: [String]?
+        public var memberEfforts: [String: String]?
         public var reason: String?
         public var originSessionId: String?
 
@@ -301,6 +305,7 @@ public struct NewConversationDraft: Codable, Equatable, Sendable {
             files: [OutgoingFile] = [],
             preferredCats: [String] = [],
             expectTo: [String]? = nil,
+            memberEfforts: [String: String]? = nil,
             reason: String? = nil,
             originSessionId: String? = nil
         ) {
@@ -312,12 +317,13 @@ public struct NewConversationDraft: Codable, Equatable, Sendable {
             self.files = files
             self.preferredCats = preferredCats
             self.expectTo = expectTo
+            self.memberEfforts = memberEfforts?.isEmpty == true ? nil : memberEfforts
             self.reason = reason
             self.originSessionId = originSessionId
         }
 
         public var isEmpty: Bool {
-            text.isEmpty && pictures.isEmpty && files.isEmpty
+            text.isEmpty && pictures.isEmpty && files.isEmpty && (memberEfforts?.isEmpty ?? true)
         }
     }
 
@@ -336,6 +342,7 @@ public struct NewConversationDraft: Codable, Equatable, Sendable {
         public var files: [OutgoingFile]
         public var preferredCats: [String]
         public var expectTo: [String]?
+        public var memberEfforts: [String: String]?
         public var followUp: EditorContent
         public var createdConversationId: String?
         public var firstMessageEnqueued: Bool
@@ -351,6 +358,7 @@ public struct NewConversationDraft: Codable, Equatable, Sendable {
             files: [OutgoingFile] = [],
             preferredCats: [String] = [],
             expectTo: [String]? = nil,
+            memberEfforts: [String: String]? = nil,
             followUp: EditorContent = EditorContent(),
             createdConversationId: String? = nil,
             firstMessageEnqueued: Bool = false
@@ -365,6 +373,7 @@ public struct NewConversationDraft: Codable, Equatable, Sendable {
             self.files = files
             self.preferredCats = preferredCats
             self.expectTo = expectTo
+            self.memberEfforts = memberEfforts?.isEmpty == true ? nil : memberEfforts
             self.followUp = followUp
             self.createdConversationId = createdConversationId
             self.firstMessageEnqueued = firstMessageEnqueued
@@ -374,6 +383,7 @@ public struct NewConversationDraft: Codable, Equatable, Sendable {
     public var text: String
     public var pictures: [OutgoingImage]
     public var files: [OutgoingFile]
+    public var memberEfforts: [String: String]
     public var createClientId: String?
     public var firstMessageClientId: String?
     public var pendingCreations: [PendingCreation]
@@ -383,6 +393,7 @@ public struct NewConversationDraft: Codable, Equatable, Sendable {
         text: String = "",
         pictures: [OutgoingImage] = [],
         files: [OutgoingFile] = [],
+        memberEfforts: [String: String] = [:],
         createClientId: String? = nil,
         firstMessageClientId: String? = nil,
         pendingCreations: [PendingCreation] = [],
@@ -391,6 +402,7 @@ public struct NewConversationDraft: Codable, Equatable, Sendable {
         self.text = text
         self.pictures = pictures
         self.files = files
+        self.memberEfforts = memberEfforts
         self.createClientId = createClientId
         self.firstMessageClientId = firstMessageClientId
         self.pendingCreations = pendingCreations
@@ -398,7 +410,7 @@ public struct NewConversationDraft: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case text, pictures, files, createClientId, firstMessageClientId, pendingCreations, savedDrafts, inFlight
+        case text, pictures, files, memberEfforts, createClientId, firstMessageClientId, pendingCreations, savedDrafts, inFlight
     }
 
     private struct LegacyFrozenSend: Codable {
@@ -415,6 +427,7 @@ public struct NewConversationDraft: Codable, Equatable, Sendable {
         text = try container.decodeIfPresent(String.self, forKey: .text) ?? ""
         pictures = try container.decodeIfPresent([OutgoingImage].self, forKey: .pictures) ?? []
         files = try container.decodeIfPresent([OutgoingFile].self, forKey: .files) ?? []
+        memberEfforts = try container.decodeIfPresent([String: String].self, forKey: .memberEfforts) ?? [:]
         createClientId = try container.decodeIfPresent(String.self, forKey: .createClientId)
         firstMessageClientId = try container.decodeIfPresent(String.self, forKey: .firstMessageClientId)
         var list = try container.decodeIfPresent([PendingCreation].self, forKey: .pendingCreations) ?? []
@@ -437,6 +450,9 @@ public struct NewConversationDraft: Codable, Equatable, Sendable {
         try container.encode(text, forKey: .text)
         try container.encode(pictures, forKey: .pictures)
         try container.encode(files, forKey: .files)
+        if !memberEfforts.isEmpty {
+            try container.encode(memberEfforts, forKey: .memberEfforts)
+        }
         try container.encodeIfPresent(createClientId, forKey: .createClientId)
         try container.encodeIfPresent(firstMessageClientId, forKey: .firstMessageClientId)
         try container.encode(pendingCreations, forKey: .pendingCreations)
@@ -444,7 +460,7 @@ public struct NewConversationDraft: Codable, Equatable, Sendable {
     }
 
     public var isEmpty: Bool {
-        text.isEmpty && pictures.isEmpty && files.isEmpty
+        text.isEmpty && pictures.isEmpty && files.isEmpty && memberEfforts.isEmpty
             && createClientId == nil && firstMessageClientId == nil
             && pendingCreations.isEmpty && savedDrafts.isEmpty
     }
@@ -531,9 +547,19 @@ public struct NewConversationCopies: Sendable {
     /// - Otherwise returns the standalone New Conversation draft.
     public func editorContent(for sessionId: String) -> NewConversationDraft.EditorContent {
         if let pending = screen.pendingCreations.first(where: { $0.editorSessionId == sessionId }) {
-            return pending.followUp
+            return NewConversationDraft.EditorContent(
+                text: pending.followUp.text,
+                pictures: pending.followUp.pictures,
+                files: pending.followUp.files,
+                memberEfforts: pending.memberEfforts
+            )
         }
-        return NewConversationDraft.EditorContent(text: screen.text, pictures: screen.pictures, files: screen.files)
+        return NewConversationDraft.EditorContent(
+            text: screen.text,
+            pictures: screen.pictures,
+            files: screen.files,
+            memberEfforts: screen.memberEfforts
+        )
     }
 
     /// Persists editor mutations for `sessionId` ONLY when `sessionId` owns either an active creation
@@ -544,7 +570,8 @@ public struct NewConversationCopies: Sendable {
         sessionId: String,
         text: String,
         pictures: [OutgoingImage],
-        files: [OutgoingFile]
+        files: [OutgoingFile],
+        memberEfforts: [String: String] = [:]
     ) -> Bool {
         var next = screen
         if let index = next.pendingCreations.firstIndex(where: { $0.editorSessionId == sessionId }) {
@@ -561,6 +588,7 @@ public struct NewConversationCopies: Sendable {
         next.text = text
         next.pictures = pictures
         next.files = files
+        next.memberEfforts = memberEfforts
         return save(next)
     }
 
@@ -662,6 +690,7 @@ public struct NewConversationCopies: Sendable {
                 text: next.text,
                 pictures: next.pictures,
                 files: next.files,
+                memberEfforts: next.memberEfforts,
                 reason: "暂存的草稿",
                 originSessionId: currentSessionId
             ))
@@ -669,6 +698,7 @@ public struct NewConversationCopies: Sendable {
         next.text = picked.text
         next.pictures = picked.pictures
         next.files = picked.files
+        next.memberEfforts = picked.memberEfforts ?? [:]
         next.createClientId = picked.createClientId
         next.firstMessageClientId = picked.firstMessageClientId
         let before = (screen, failing)
@@ -702,7 +732,8 @@ public struct NewConversationCopies: Sendable {
     public mutating func beginCreation(
         editorSessionId: String,
         preferredCats: [String],
-        expectTo: [String]?
+        expectTo: [String]?,
+        memberEfforts: [String: String]? = nil
     ) -> NewConversationDraft.PendingCreation? {
         guard !hasActiveCreation(for: editorSessionId) else { return nil }
         if let active = activeEditorSessionId, active != editorSessionId { return nil }
@@ -721,13 +752,15 @@ public struct NewConversationCopies: Sendable {
             pictures: screen.pictures,
             files: screen.files,
             preferredCats: preferredCats,
-            expectTo: expectTo
+            expectTo: expectTo,
+            memberEfforts: memberEfforts ?? screen.memberEfforts
         )
         let before = (screen, failing)
         var next = screen
         next.text = ""
         next.pictures = []
         next.files = []
+        next.memberEfforts = [:]
         next.createClientId = nil
         next.firstMessageClientId = nil
         next.pendingCreations.append(pending)
@@ -793,13 +826,14 @@ public struct NewConversationCopies: Sendable {
         let ownPictures = failed.pictures + failed.followUp.pictures
         let ownFiles = failed.files + failed.followUp.files
 
-        let standaloneEmpty = next.text.isEmpty && next.pictures.isEmpty && next.files.isEmpty
+        let standaloneEmpty = next.text.isEmpty && next.pictures.isEmpty && next.files.isEmpty && next.memberEfforts.isEmpty
         let sameActiveScreen = failed.editorSessionId != nil && failed.editorSessionId == activeEditorSessionId
 
         if sameActiveScreen && standaloneEmpty {
             next.text = ownCombinedText
             next.pictures = ownPictures
             next.files = ownFiles
+            next.memberEfforts = failed.memberEfforts ?? [:]
             next.createClientId = failed.createClientId
             next.firstMessageClientId = failed.firstMessageClientId
         } else {
@@ -812,6 +846,7 @@ public struct NewConversationCopies: Sendable {
                 files: ownFiles,
                 preferredCats: failed.preferredCats,
                 expectTo: failed.expectTo,
+                memberEfforts: failed.memberEfforts,
                 reason: reason ?? "上次建线未完成",
                 originSessionId: failed.originSessionId
             ))
@@ -954,12 +989,13 @@ public struct NewConversationCopies: Sendable {
         }
 
         if !unqueued.isEmpty {
-            let standaloneEmpty = next.text.isEmpty && next.pictures.isEmpty && next.files.isEmpty
+            let standaloneEmpty = next.text.isEmpty && next.pictures.isEmpty && next.files.isEmpty && next.memberEfforts.isEmpty
             if unqueued.count == 1 && standaloneEmpty && next.savedDrafts.isEmpty {
                 let only = unqueued[0]
                 next.text = Self.merge(frozen: only.text, followUp: only.followUp.text)
                 next.pictures = only.pictures + only.followUp.pictures
                 next.files = only.files + only.followUp.files
+                next.memberEfforts = only.memberEfforts ?? [:]
                 next.createClientId = only.createClientId
                 next.firstMessageClientId = only.firstMessageClientId
             } else {
@@ -974,6 +1010,7 @@ public struct NewConversationCopies: Sendable {
                         files: pending.files + pending.followUp.files,
                         preferredCats: pending.preferredCats,
                         expectTo: pending.expectTo,
+                        memberEfforts: pending.memberEfforts,
                         reason: "上次未完成新建",
                         originSessionId: pending.originSessionId
                     ))
@@ -1006,21 +1043,23 @@ public struct NewConversationCopies: Sendable {
                 screen = loaded
             } else {
                 var merged = screen
-                let loadedHasOwn = !loaded.text.isEmpty || !loaded.pictures.isEmpty || !loaded.files.isEmpty
-                let screenHasOwn = !screen.text.isEmpty || !screen.pictures.isEmpty || !screen.files.isEmpty
+                let loadedHasOwn = !loaded.text.isEmpty || !loaded.pictures.isEmpty || !loaded.files.isEmpty || !loaded.memberEfforts.isEmpty
+                let screenHasOwn = !screen.text.isEmpty || !screen.pictures.isEmpty || !screen.files.isEmpty || !screen.memberEfforts.isEmpty
                 if loadedHasOwn && !screenHasOwn {
                     merged.text = loaded.text
                     merged.pictures = loaded.pictures
                     merged.files = loaded.files
+                    merged.memberEfforts = loaded.memberEfforts
                     merged.createClientId = loaded.createClientId
                     merged.firstMessageClientId = loaded.firstMessageClientId
-                } else if loadedHasOwn && screenHasOwn && (loaded.text != screen.text || loaded.pictures != screen.pictures || loaded.files != screen.files) {
+                } else if loadedHasOwn && screenHasOwn && (loaded.text != screen.text || loaded.pictures != screen.pictures || loaded.files != screen.files || loaded.memberEfforts != screen.memberEfforts) {
                     merged.savedDrafts.append(NewConversationDraft.SavedDraft(
                         createClientId: loaded.createClientId,
                         firstMessageClientId: loaded.firstMessageClientId,
                         text: loaded.text,
                         pictures: loaded.pictures,
                         files: loaded.files,
+                        memberEfforts: loaded.memberEfforts,
                         reason: "手机上原有的新对话草稿"
                     ))
                 }
