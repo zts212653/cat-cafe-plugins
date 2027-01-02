@@ -25,6 +25,7 @@ import { createAccountsRoutes } from './accounts-routes.js';
 import { createBackgroundRoutes } from './background-routes.js';
 import { createEmoteRoutes } from './emote-routes.js';
 import { createReactionRoutes } from './reaction-routes.js';
+import { createReferenceRoutes } from './reference-routes.js';
 import { createAvatarRoute, type AvatarResizer } from './avatars.js';
 import { createFaceRoute } from './faces.js';
 import { createHomeHappeningRoutes } from './home-happening-routes.js';
@@ -733,6 +734,7 @@ export function createRoutes(s: RouteServices) {
   const background = createBackgroundRoutes(s);
   const emotes = createEmoteRoutes(s);
   const reactions = createReactionRoutes(s, requireConversation);
+  const references = createReferenceRoutes(s, { requireConversation, requireNotRevoked });
   const home = createHomeRoutes(s, { requireNotRevoked, requireConversation });
   const homeHappening = createHomeHappeningRoutes(s, { requireNotRevoked, requireConversation });
   const homeSettings = createHomeSettingsRoutes(s, { requireNotRevoked, requireConversation });
@@ -1015,6 +1017,16 @@ export function createRoutes(s: RouteServices) {
       if (method === 'GET') return reactions.read(threadId, messageId, res);
       if (method !== 'POST') throw new HttpError(405, 'method_not_allowed', 'Method not allowed');
       return reactions.toggle(threadId, messageId, req, res);
+    }
+    const referencePreviewMatch = path.match(/^\/v1\/conversations\/([^/]+)\/messages\/([^/]+)\/references\/preview$/);
+    if (referencePreviewMatch) {
+      if (method !== 'GET') throw new HttpError(405, 'method_not_allowed', 'Method not allowed');
+      return references.preview(decodeSegment(referencePreviewMatch[1]!), decodeSegment(referencePreviewMatch[2]!), url, device, res);
+    }
+    const referencesMatch = path.match(/^\/v1\/conversations\/([^/]+)\/messages\/([^/]+)\/references$/);
+    if (referencesMatch) {
+      if (method !== 'POST') throw new HttpError(405, 'method_not_allowed', 'Method not allowed');
+      return references.resolve(decodeSegment(referencesMatch[1]!), decodeSegment(referencesMatch[2]!), device, req, res);
     }
     const blockState = path.match(/^\/v1\/conversations\/([^/]+)\/messages\/([^/]+)\/block-state$/);
     if (blockState) {
