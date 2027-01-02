@@ -126,6 +126,11 @@ final class PhoneReplyFoldUITests: XCTestCase {
         let long = try says(conversation, longLines(picture), owner: owner)
         if !last { _ = try says(conversation, "Just after the long one.") }
         element("star-" + conversation).tap()
+        // The newest message while a cat writes: its reply being written, then the reply once it has landed. Both sit at
+        // the bottom of the list, so they are in sight exactly when the list is at its newest message.
+        let newest = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'bodyFold-stream:' OR identifier BEGINSWITH 'bodyFold-msg_demo_wrote_'"))
+            .firstMatch
         if writing {
             // Long enough to outlast a slow run: the stop below checks it was still writing. A test that fails first
             // stops it too, or the next test in this conversation would open onto a cat still writing.
@@ -135,8 +140,7 @@ final class PhoneReplyFoldUITests: XCTestCase {
             // Until it folds at 20 lines the reply being written grows a line a second, and the list, at its newest
             // message, goes up with it: the words would move between measuring them and the tap. Folded, it keeps its
             // height while the cat goes on writing.
-            wait(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'bodyFold-stream:'")).firstMatch,
-                 seconds: 40)
+            wait(newest, seconds: 40)
         }
         // His own message's row is keyed as a message row (its client id once it has one); a cat's by its id.
         let fold = element("bodyFold-" + (owner ? "message:" : "") + long)
@@ -150,7 +154,9 @@ final class PhoneReplyFoldUITests: XCTestCase {
         var lastY = CGFloat.nan
         for _ in 0..<12 {
             let y = fold.frame.midY
-            if fold.isHittable && (y > height * 0.25 && y < height * 0.8 || abs(y - lastY) < 2) { break }
+            // Measured cases also need the first line's top on screen (see below); a cat writing keeps the list at its newest message.
+            let measurable = writing || body.frame.minY > 0
+            if fold.isHittable && measurable && (y > height * 0.25 && y < height * 0.8 || abs(y - lastY) < 2) { break }
             lastY = y
             let up = fold.exists && y > height * 0.8
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.6 : 0.4))
@@ -161,6 +167,14 @@ final class PhoneReplyFoldUITests: XCTestCase {
         // A row the lazy list dropped off screen reads as a zero frame, and any comparison of two zeros passes.
         XCTAssertTrue(body.exists && body.frame.height > 0, "the first line is laid out before the tap")
         let top = body.frame.minY
+        // A text above the screen reports its frame from the screen's top, so there the top reads 0 before and after the
+        // tap and comparing them proves nothing. With a cat writing the list stays at its newest message and the first
+        // line is under the header: that case is checked by whether the newest message comes back into sight instead.
+        if writing {
+            XCTAssertTrue(newest.isHittable, "the list is at its newest message when he taps")
+        } else {
+            XCTAssertGreaterThan(top, 0, "the first line's top is on screen before the tap")
+        }
         let button = fold.frame.minY
         try shot(picture + "-1-before")
 
@@ -169,18 +183,18 @@ final class PhoneReplyFoldUITests: XCTestCase {
         try shot(picture + "-2-open")
         XCTAssertEqual(fold.label, "Show less")
         XCTAssertTrue(body.exists && body.frame.height > 0, "the first line is still laid out")
-        XCTAssertEqual(body.frame.minY, top, accuracy: 4, "the lines he was reading stay where they were")
+        if !writing { XCTAssertEqual(body.frame.minY, top, accuracy: 4, "the lines he was reading stay where they were") }
         XCTAssertLessThan(body.frame.minY, height * 0.9, "the words are on screen, not blank space")
         XCTAssertGreaterThan(body.frame.maxY, height * 0.9, "the rest comes in under them, past the bottom of the screen")
         XCTAssertTrue(!fold.isHittable || fold.frame.minY > button + 200, "the button went down with the opened words")
         if writing {
             sleep(3)
-            XCTAssertEqual(body.frame.minY, top, accuracy: 4, "a cat writing below does not move the lines he is reading")
+            XCTAssertFalse(newest.isHittable, "a cat writing below does not take the list back to its newest message")
             let stopped = mock.call("POST", "dev/cat-writes", body: ["conversationId": conversation, "stop": true]) as? [String: Bool]
             XCTAssertEqual(stopped?["writing"], true, "the cat was still writing through the tap")
             sleep(3)
             try shot(picture + "-2b-landed")
-            XCTAssertEqual(body.frame.minY, top, accuracy: 4, "its reply landing does not move them either")
+            XCTAssertFalse(newest.isHittable, "its reply landing does not either")
         }
 
         // Down to 「Show less」, far below now, and close it: the message is still in sight.
