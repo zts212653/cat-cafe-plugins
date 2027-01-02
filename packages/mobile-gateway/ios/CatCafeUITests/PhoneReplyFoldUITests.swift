@@ -189,12 +189,12 @@ final class PhoneReplyFoldUITests: XCTestCase {
         XCTAssertTrue(!fold.isHittable || fold.frame.minY > button + 200, "the button went down with the opened words")
         if writing {
             sleep(3)
-            XCTAssertFalse(newest.isHittable, "a cat writing below does not take the list back to its newest message")
+            XCTAssertFalse(newest.exists && newest.isHittable, "a cat writing below does not take the list back to its newest message")
             let stopped = mock.call("POST", "dev/cat-writes", body: ["conversationId": conversation, "stop": true]) as? [String: Bool]
             XCTAssertEqual(stopped?["writing"], true, "the cat was still writing through the tap")
             sleep(3)
             try shot(picture + "-2b-landed")
-            XCTAssertFalse(newest.isHittable, "its reply landing does not either")
+            XCTAssertFalse(newest.exists && newest.isHittable, "its reply landing does not either")
         }
 
         // Down to 「Show less」, far below now, and close it: the message is still in sight.
