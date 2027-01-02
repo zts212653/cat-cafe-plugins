@@ -36,6 +36,14 @@ final class PhoneDictationUITests: XCTestCase {
         must(app.buttons["enableSpeechService"], 10, tag: "enable")
         XCTAssertTrue(app.staticTexts["家里的语音识别没开"].exists)
         shot("dictation-01-off")
+        // What dictation said stays for its button; that a cat cannot be reached is said as well, not behind it.
+        field.tap()
+        field.typeText("@codex-retired ")
+        must(element("composerWarning"), 10, tag: "warning beside the notice")
+        XCTAssertTrue(app.buttons["enableSpeechService"].exists)
+        shot("dictation-01b-off-and-unreachable")
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "@codex-retired ".count))
+        XCTAssertTrue(element("composerWarning").waitForNonExistence(timeout: 10))
 
         app.buttons["enableSpeechService"].tap()
         waitForPreview(in: field, replacing: draftBefore)
