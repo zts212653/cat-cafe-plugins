@@ -21,10 +21,10 @@ final class PhoneCatProfileCardUITests: XCTestCase {
         wait(opusMessage, seconds: 15)
         wait(neonMessage, seconds: 15)
 
-        // 1. Tap gemini-neon's nameplate -> Cat Profile Card opens with name, identity, model, personality, no Settings.
-        let neonPlate = element("namePlate-msg_card_neon")
-        wait(neonPlate, seconds: 10)
-        neonPlate.tap()
+        // 1. Tap gemini-neon's name -> Cat Profile Card opens with name, identity, model, personality, no Settings.
+        let neonName = element("authorLine-msg_card_neon")
+        wait(neonName, seconds: 10)
+        neonName.tap()
 
         let card = element("catProfileCard-gemini-neon")
         XCTAssertTrue(
@@ -58,12 +58,12 @@ final class PhoneCatProfileCardUITests: XCTestCase {
                        "Composer should receive @gemini-neon ; saw: \(String(describing: composer.value))")
 
         // Dismiss keyboard if covering the message plate, then reopen the card.
-        if !neonPlate.isHittable {
+        if !neonName.isHittable {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.25)).tap()
             sleep(1)
         }
-        wait(neonPlate, seconds: 8)
-        neonPlate.tap()
+        wait(neonName, seconds: 8)
+        neonName.tap()
         wait(card, seconds: 8)
 
         // 3. Tap「只看它的回话」-> other cat's message disappears and narrow top banner shows.

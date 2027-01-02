@@ -172,7 +172,7 @@ final class PhoneFollowNewestUITests: XCTestCase {
             mock.call("POST", "dev/restart", body: ["forget": true])
             away.fulfill()
         }
-        drag(from: 0.32, to: 0.7, hold: 16)
+        drag(from: 0.2, to: 0.82, hold: 16) // all the way to the top of the twelve it opened with
         wait(for: [away], timeout: 20)
         sleep(2)
         try shot("follow-started-over")

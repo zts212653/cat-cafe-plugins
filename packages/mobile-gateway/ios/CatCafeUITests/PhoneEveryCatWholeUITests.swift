@@ -34,7 +34,7 @@ final class PhoneEveryCatWholeUITests: XCTestCase {
                       "a cat other than the lead must be shown whole")
         XCTAssertTrue(text("猫卡和单猫筛选都接好了").exists)
         // Its face and name, as the lead cat's replies have them.
-        XCTAssertTrue(element("namePlate-msg_card_neon").waitForExistence(timeout: 5), "the other cat says who it is")
+        XCTAssertTrue(element("authorLine-msg_card_neon").waitForExistence(timeout: 5), "the other cat says who it is")
         // The lead cat's own reply is whole too.
         XCTAssertTrue(text("设计稿和验收清单都已经齐了").exists)
         sleep(1)
