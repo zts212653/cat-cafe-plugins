@@ -338,6 +338,13 @@ public enum MobileOnlyCopy {
             en: "Worked for %@"
         ),
         MobileCopyEntry(
+            key: "mobile.recipient.all",
+            platform: .ios,
+            scene: "Over the cats the message can go to: the way to the `@` panel, which has every one",
+            reason: "The desktop's own menu scrolls through all of them; the phone's is as tall as a thumb reaches.",
+            en: "All cats"
+        ),
+        MobileCopyEntry(
             key: "mobile.effort.title",
             platform: .ios,
             scene: "The page about a conversation and the card of a cat: how hard the cat thinks here",

@@ -77,6 +77,11 @@ struct ComposerBar: View {
     @State private var dictation = MacDictation()
     /// The emote panel is open above the field (`emoteButton`).
     @State private var emotesOpen = false
+    /// The cats and their levels are open over the box, and the finger that opened them is still down.
+    @State private var pick: RecipientPick?
+    @State private var held = false
+    /// The draft as the picker last left it: any other change closes it.
+    @State private var pickedText = ""
     @Environment(\.scenePhase) private var scenePhase
 
     private var hasAttachmentsSupport: Bool { onPick != nil || onPickFile != nil }
@@ -341,7 +346,7 @@ struct ComposerBar: View {
                     .composerPart(.field)
                 if hasAttachmentsSupport { plusButton.barTextSize().composerPart(.plus) }
                 if let recipientWords {
-                    RecipientLine(words: recipientWords, efforts: efforts, onAsk: askForCat) { onEffort?($0, $1) }
+                    RecipientLine(words: recipientWords, efforts: efforts, onTap: openPicker, onHold: hold)
                         .composerPart(.recipient)
                 }
                 HStack(spacing: 4) {
@@ -410,6 +415,9 @@ struct ComposerBar: View {
         .background(Palette.canvas, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Palette.hairlineStrong))
         .shadow(color: Palette.ink.opacity(0.08), radius: 14, y: 6)
+        .overlay(alignment: .bottom) { if let pick { picker(pick) } }
+        .onChange(of: text) { _, now in if now != pickedText { pick = nil } }
+        .onChange(of: recipientWords == nil) { _, gone in if gone { pick = nil } }
     }
 
     private var sendButton: some View {
@@ -672,6 +680,93 @@ struct ComposerBar: View {
             cats.append(CatRef(id: catId, name: note.catName.flatMap { $0.isEmpty ? nil : $0 } ?? known.name, model: known.model, avatarUrl: known.avatarUrl))
         }
         return cats
+    }
+
+    // MARK: The cat and its level (`RecipientPicker`)
+
+    private func picker(_ pick: RecipientPick) -> some View {
+        RecipientPicker(pick: pick, rowHeight: RecipientPicker.rowHeight(typeSize),
+                        disabled: { efforts?.isDisabled($0) == true },
+                        onRow: choose,
+                        onBar: { share, done in
+                            self.pick?.setLevel(at: share)
+                            if done { settleLevel() }
+                        },
+                        onStep: { up in
+                            self.pick?.step(up: up)
+                            settleLevel()
+                        })
+            .background {
+                // Anything he touches beside it closes it, as with a menu.
+                if !held {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .padding(-2000)
+                        .onTapGesture { self.pick = nil }
+                        .accessibilityHidden(true)
+                }
+            }
+            .transition(.scale(scale: 0.92, anchor: .bottomLeading).combined(with: .opacity))
+    }
+
+    private func openPicker(_ cats: [CatRef]) {
+        guard pick == nil, dictation.state == .idle, !busy else { return }
+        guard !cats.isEmpty else { return askForCat() }
+        let content = MentionPanel.build(MentionPanelInput(
+            cats: app.mentionPanelCats, query: "", inThreadCatIds: inThreadCatIds, preferredCatIds: preferredCatIds, includePlugins: false))
+        let fits = Int((min(room, 340) - 2 * RecipientPicker.inset) / RecipientPicker.rowHeight(typeSize)) - 1
+        emotesOpen = false
+        pickedText = text
+        withAnimation(.easeOut(duration: 0.14)) {
+            pick = RecipientPick(recipients: cats.map(\.id), content: content, also: (efforts?.changed ?? []) + preferredCatIds,
+                                 limit: min(5, fits)) { efforts?[$0] }
+        }
+    }
+
+    private func hold(_ phase: HoldAndSlide.Phase, _ cats: [CatRef]) {
+        let height = RecipientPicker.rowHeight(typeSize)
+        switch phase {
+        case .held:
+            openPicker(cats)
+            held = pick != nil
+        case .moved(let by):
+            if held { pick?.slide(by, rowHeight: height, step: 24) }
+        case .ended(let by):
+            guard held else { return }
+            held = false
+            // Let go where it went down, nothing is picked yet: it stays for him to tap.
+            guard let picked = pick, abs(by.width) > 12 || abs(by.height) > height / 2 else { return }
+            settleLevel()
+            choose(picked.at)
+            withAnimation(.easeOut(duration: 0.14)) { pick = nil }
+        case .cancelled:
+            held = false
+            pick = nil
+        }
+    }
+
+    /// A cat's row: the draft goes to it, and its levels open beside it.
+    private func choose(_ index: Int) {
+        guard var next = pick else { return }
+        guard next.rows.indices.contains(index) else {
+            pick = nil
+            return askForCat()
+        }
+        if index != next.at { next.go(to: index) }
+        let addressed = next.address(text, caret: cursorUTF16)
+        pick = next
+        guard let addressed else { return }
+        pickedText = addressed.text
+        text = addressed.text
+        guard inField else { return }
+        selectionText = addressed.text
+        selection = TextSelection(insertionPoint: addressed.text.utf16.index(addressed.text.utf16.startIndex, offsetBy: addressed.caret))
+    }
+
+    private func settleLevel() {
+        guard let pick, let row = pick.row, let level = pick.level, level != row.level else { return }
+        onEffort?(row.id, level)
+        self.pick?.keep()
     }
 
     /// The name was tapped: an `@` where the caret is opens the cats to choose from, as typing one does.
