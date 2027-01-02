@@ -53,11 +53,12 @@ final class PhoneConversationPageUITests: XCTestCase {
     }
 
     /// Under the words, as on the desktop and in the apps he comes from (the owner, 01-02): whom it goes to and how hard
-    /// that cat thinks, each changed where he writes. Before he writes, the box is one line.
+    /// that cat thinks. Before he writes, the box is one line. A tap opens the cats and the level of the one it goes to;
+    /// held, one finger picks both.
     func testWhereHeWritesHePicksTheCatAndHowHardItThinks() throws {
         try launch()
         open(main)
-        let field = element("composerField"), to = element("composerRecipient"), effort = element("composerEffort")
+        let field = element("composerField"), to = element("composerRecipient"), bar = element("composerEffort"), picker = element("recipientPicker")
         let plus = app.buttons["composerPlus"]
         wait(plus)
         XCTAssertFalse(to.exists, "one line before he writes")
@@ -66,53 +67,80 @@ final class PhoneConversationPageUITests: XCTestCase {
         let narrow = field.frame.width
         field.tap()
         wait(to)
-        wait(effort)
         sleep(1)
+        XCTAssertTrue(to.label.contains("宪宪"), to.label)
+        XCTAssertEqual(to.value as? String, "Max", "its own level")
         XCTAssertGreaterThan(field.frame.width, narrow + 100, "the words have the whole width")
-        for (part, name) in [(plus, "+"), (to, "the cat"), (effort, "its level")] {
+        for (part, name) in [(plus, "+"), (to, "the cat")] {
             XCTAssertGreaterThan(part.frame.midY, field.frame.maxY, "\(name) stands under the words")
         }
-        XCTAssertLessThan(effort.frame.maxX, element("composerEmotes").frame.minX, "nothing runs into the buttons")
-        XCTAssertTrue(to.label.contains("宪宪"), to.label)
-        XCTAssertEqual(effort.value as? String, "Max", "its own level")
+        XCTAssertLessThan(to.frame.maxX, element("composerEmotes").frame.minX, "nothing runs into the buttons")
         try shot("12-line-empty")
-        effort.tap()
-        wait(app.buttons["High"])
-        sleep(1)
-        try shot("13-line-levels")
-        var since = mock.lastSeq()
-        app.buttons["High"].tap()
-        expect("PATCH", "/v1/conversations/\(main)/efforts/opus55", since: since) { $0["effort"] as? String == "high" }
-        expect(effort, value: "High")
-        XCTAssertTrue(app.keyboards.firstMatch.exists, "the keyboard stays")
-        field.typeText("Hi ")
-        expect(to, label: "宪宪")
-        XCTAssertEqual(effort.value as? String, "High")
-        try shot("14-line-set-here")
 
-        // The name opens the cats to choose from; the one he picks is whom it goes to.
+        // A tap: the card stays, the level is a place on the bar.
         to.tap()
-        wait(element("mentionPopup"))
-        XCTAssertEqual(field.value as? String, "Hi @")
-        try shot("15-line-cats")
-        field.typeText("codex61-sol ")
+        wait(picker)
+        wait(bar)
+        XCTAssertEqual(bar.value as? String, "Max")
+        sleep(1)
+        try shot("13-picker")
+        var since = mock.lastSeq()
+        bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        expect("PATCH", "/v1/conversations/\(main)/efforts/opus55", since: since) { $0["effort"] as? String == "high" }
+        expect(bar, value: "High")
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "the keyboard stays")
+        try shot("14-picker-set-here")
+        // He goes on writing: it is out of the way, and the words are where he left them.
+        field.typeText("Hi ")
+        XCTAssertTrue(picker.waitForNonExistence(timeout: 5))
+        expect(to, value: "High")
+        XCTAssertEqual(field.value as? String, "Hi ")
+
+        // Another cat's row: the draft goes to it, and its level is there to set.
+        to.tap()
+        let other = element("recipientRow-codex61-sol")
+        wait(other)
+        other.tap()
+        expect(bar, value: "High") // the mock has it set, under its own XHigh
+        XCTAssertEqual(field.value as? String, "@codex61-sol Hi ")
+        XCTAssertTrue(picker.exists, "it stays for the level")
+        try shot("15-picker-other-cat")
+        // A touch beside it closes it and does nothing else. Above it the smallest phone has only the page's header.
+        picker.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: -6, dy: 0)).tap()
+        XCTAssertTrue(picker.waitForNonExistence(timeout: 5))
         expect(to, label: "小太阳")
-        expect(effort, value: "High") // the mock has it set, under its own XHigh
-        // Two cats: both levels in sight, each with its own list.
-        field.typeText("@opus55 ")
-        expect(to, label: "小太阳, 宪宪")
-        expect(effort, value: "High, High")
-        effort.tap()
-        sleep(2)
-        try shot("16-line-two-cats")
-        let second = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '宪宪'")).allElementsBoundByIndex.last { $0.isHittable && $0.identifier.isEmpty }
-        try XCTUnwrap(second, "the second cat's list").tap()
+        expect(to, value: "High")
+
+        // Held and slid to the left without lifting: two levels down, and the card goes with the finger.
         since = mock.lastSeq()
-        let own = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Max'")).firstMatch
-        wait(own)
-        own.tap()
-        expect("PATCH", "/v1/conversations/\(main)/efforts/opus55", since: since) { $0["effort"] is NSNull }
-        expect(effort, value: "High, Max")
+        slide(to, CGVector(dx: -50, dy: 0))
+        expect("PATCH", "/v1/conversations/\(main)/efforts/codex61-sol", since: since) { $0["effort"] as? String == "low" }
+        XCTAssertTrue(picker.waitForNonExistence(timeout: 5))
+        expect(to, value: "Low")
+        XCTAssertEqual(field.value as? String, "@codex61-sol Hi ", "the same cat")
+        // Held and slid up: another cat, its level untouched.
+        since = mock.lastSeq()
+        slide(to, CGVector(dx: 0, dy: -44))
+        expect(to, label: "宪宪")
+        XCTAssertEqual(field.value as? String, "@opus55 Hi ")
+        XCTAssertEqual(to.value as? String, "High")
+        XCTAssertFalse(mock.requests(since: since).contains { $0.method == "PATCH" }, "only the cat was picked")
+        // Held and let go where it is: nothing is picked, the card stays.
+        to.press(forDuration: 0.8)
+        wait(picker)
+        XCTAssertEqual(field.value as? String, "@opus55 Hi ")
+
+        // All of them are behind the last row, as typing an `@` has them.
+        element("recipientAll").tap()
+        wait(element("mentionPopup"))
+        XCTAssertFalse(picker.exists)
+        field.typeText("codex61-sol ")
+        expect(to, label: "宪宪, 小太阳")
+        expect(to, value: "High, Low")
+        to.tap()
+        wait(picker)
+        sleep(1)
+        try shot("16-picker-two-cats")
     }
 
     /// On New Conversation, the box also lets him pick how hard each cat thinks, keeps the pick
@@ -124,33 +152,34 @@ final class PhoneConversationPageUITests: XCTestCase {
         app.buttons["newConversationButton"].tap()
         wait(element("newConversationView"))
 
-        let field = element("composerField"), to = element("composerRecipient"), effort = element("composerEffort")
+        let field = element("composerField"), to = element("composerRecipient"), bar = element("composerEffort"), picker = element("recipientPicker")
         wait(to)
-        wait(effort)
         XCTAssertTrue(to.label.contains("宪宪"), to.label)
-        XCTAssertEqual(effort.value as? String, "Max", "default cat starts at its own level")
+        expect(to, value: "Max") // the default cat starts at its own level
         sleep(1)
         try shot("17-new-line-empty")
 
         // Pick High without closing the keyboard, type a draft, then relaunch to verify persistence.
-        effort.tap()
-        wait(app.buttons["High"])
-        app.buttons["High"].tap()
-        expect(effort, value: "High")
+        to.tap()
+        wait(bar)
+        bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        expect(bar, value: "High")
         XCTAssertTrue(app.keyboards.firstMatch.exists, "picking a level keeps the keyboard up")
         sleep(1)
-        try shot("18-new-line-set")
+        try shot("18-new-picker-set")
         field.typeText("Start at high effort")
+        XCTAssertTrue(picker.waitForNonExistence(timeout: 5))
         expect(to, label: "宪宪")
+        expect(to, value: "High")
 
         app.terminate()
         app.launch()
         wait(element("star-\(main)"), seconds: 20)
         app.buttons["newConversationButton"].tap()
         wait(element("newConversationView"))
-        wait(effort)
+        wait(to)
         XCTAssertTrue(((field.value as? String) ?? "").contains("Start at high effort"))
-        expect(effort, value: "High")
+        expect(to, value: "High")
 
         // Send: while POST /v1/conversations is in flight, the chosen effort stays High (never flashes back to Max);
         // the request carries memberEfforts, and the opened conversation already shows High.
@@ -158,51 +187,55 @@ final class PhoneConversationPageUITests: XCTestCase {
         var since = mock.lastSeq()
         app.buttons["composerSend"].tap()
         wait(element("composerBusy"), seconds: 4)
-        expect(effort, value: "High")
+        expect(to, value: "High")
         expect("POST", "/v1/conversations", since: since) {
             ($0["memberEfforts"] as? [String: String]) == ["opus55": "high"]
         }
         wait(app.buttons["conversationMore"], seconds: 15)
         field.tap()
-        wait(effort)
-        expect(effort, value: "High")
+        wait(to)
+        expect(to, value: "High")
         sleep(1)
         try shot("19-new-landed-effort")
 
-        // Back to a fresh New Conversation: pick a level on opus55, switch to @codex61-sol, verify DraftEffort
-        // keeps opus55 in the menu so it can be reset to Default, pick XHigh for codex61-sol, and send.
+        // Back to a fresh New Conversation: a level for one cat, then the message goes to another. The first one's level
+        // is still on its row, where it can be set back to its own; then only the second one's is sent.
         app.navigationBars.buttons.element(boundBy: 0).tap()
         wait(app.buttons["newConversationButton"])
         app.buttons["newConversationButton"].tap()
         wait(element("newConversationView"))
-        wait(effort)
-        effort.tap()
-        wait(app.buttons["Low"])
-        app.buttons["Low"].tap()
-        expect(effort, value: "Low")
+        wait(to)
+        to.tap()
+        wait(bar)
+        bar.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
+        expect(bar, value: "Low")
+        // Another cat with nothing written yet: it stays open for that cat's level until he writes.
+        element("recipientRow-codex61-sol").tap()
+        expect(bar, value: "High")
+        XCTAssertEqual(field.value as? String, "@codex61-sol ")
+        sleep(2) // the host has answered whom it goes to
+        XCTAssertTrue(picker.exists, "it stays for the level")
+        field.typeText("Switch cat")
+        XCTAssertTrue(picker.waitForNonExistence(timeout: 5))
+        expect(to, label: "小太阳")
+        expect(to, value: "High")
 
         to.tap()
-        wait(element("mentionPopup"))
-        field.typeText("codex61-sol Switch cat")
-        expect(to, label: "小太阳")
-        expect(effort, value: "High")
-
-        // Open menu: both current recipient (小太阳) and previously overridden cat (宪宪) are listed.
-        effort.tap()
-        let priorMenu = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '宪宪'")).firstMatch
-        wait(priorMenu)
-        let priorCat = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '宪宪'")).allElementsBoundByIndex.last { $0.isHittable && $0.identifier.isEmpty }
-        try XCTUnwrap(priorCat, "draft override for earlier cat stays visible in menu").tap()
-        let own = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Max'")).firstMatch
-        wait(own)
-        own.tap()
-        XCTAssertTrue(own.waitForNonExistence(timeout: 5))
-
-        // Now only 小太阳 remains in the menu; pick XHigh and send.
-        effort.tap()
-        wait(app.buttons["XHigh"])
-        app.buttons["XHigh"].tap()
-        expect(effort, value: "XHigh")
+        let first = element("recipientRow-opus55")
+        wait(first)
+        first.tap()
+        expect(bar, value: "Low")
+        bar.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        expect(bar, value: "Max")
+        element("recipientRow-codex61-sol").tap()
+        expect(bar, value: "High")
+        bar.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        expect(bar, value: "XHigh")
+        XCTAssertEqual(field.value as? String, "@codex61-sol Switch cat")
+        // The picked cat once more closes it.
+        element("recipientRow-codex61-sol").tap()
+        XCTAssertTrue(picker.waitForNonExistence(timeout: 5))
+        expect(to, value: "XHigh")
 
         since = mock.lastSeq()
         app.buttons["composerSend"].tap()
@@ -403,6 +436,12 @@ final class PhoneConversationPageUITests: XCTestCase {
         let said = label.map { NSPredicate(format: "label CONTAINS %@", $0) } ?? NSPredicate(format: "value == %@", value ?? "")
         let done = XCTWaiter.wait(for: [expectation(for: said, evaluatedWith: element)], timeout: 15)
         XCTAssertEqual(done, .completed, "\(element.label) / \(element.value ?? "")", file: file, line: line)
+    }
+
+    /// One finger: held, moved without lifting, let go where it stands.
+    private func slide(_ e: XCUIElement, _ by: CGVector) {
+        let from = e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        from.press(forDuration: 0.6, thenDragTo: from.withOffset(by), withVelocity: .slow, thenHoldForDuration: 0.3)
     }
 
     private func element(_ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }

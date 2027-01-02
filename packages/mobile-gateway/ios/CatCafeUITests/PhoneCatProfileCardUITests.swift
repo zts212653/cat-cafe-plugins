@@ -111,7 +111,7 @@ final class PhoneCatProfileCardUITests: XCTestCase {
         XCTAssertTrue(after.hasPrefix("@gemini-neon") && after.hasSuffix("]"), "saw \(after)")
         app.buttons["composerEmotes"].tap()
         try shot("cat-card-draft-kept")
-        // Nor does the name under the field put its `@` inside that name: it goes last, and the cats open on it. Started
+        // Nor does All cats, under the field, put its `@` inside that name: it goes last, and the cats open on it. Started
         // again first: the emote set the caret, and here it has to be where the system puts it in a kept draft.
         sleep(1)
         app.terminate()
@@ -122,6 +122,8 @@ final class PhoneCatProfileCardUITests: XCTestCase {
         sleep(2)
         XCTAssertEqual(composer.value as? String, after, "the draft is kept")
         element("composerRecipient").tap()
+        wait(element("recipientAll"))
+        element("recipientAll").tap()
         wait(element("mentionPopup"))
         XCTAssertEqual(composer.value as? String, after + " @")
         composer.typeText("opus55 ")

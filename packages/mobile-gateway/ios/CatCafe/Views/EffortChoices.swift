@@ -11,27 +11,18 @@ final class ConversationEfforts {
     private(set) var saving: Set<String> = []
     /// True while draft options are locked (for example, while `POST /v1/conversations` is in flight).
     private(set) var locked = false
-    /// True for a prospective new conversation whose draft may hold levels for cats not getting the first message.
-    private(set) var includesOtherChosen = false
     private var picks = 0
 
     subscript(catId: String) -> MemberEffort? { rows.first { $0.catId == catId } }
 
     func isDisabled(_ catId: String) -> Bool { locked || saving.contains(catId) }
 
-    /// Rows offered inside the picker menu: current recipients first, plus any other cat with a draft override
-    /// so the owner can still see and reset it (matching desktop `DraftEffort`).
-    func menuRows(for recipients: [CatRef]) -> [MemberEffort] {
-        let received = recipients.compactMap { self[$0.id] }.filter { !$0.options.isEmpty }
-        guard includesOtherChosen else { return received }
-        let seen = Set(received.map(\.catId))
-        let others = rows.filter { !seen.contains($0.catId) && $0.override != nil && !$0.options.isEmpty }
-        return received + others
-    }
+    /// The cats set to another level here: offered in the picker, so a level set for one the message does not go to can
+    /// still be seen and set back.
+    var changed: [String] { rows.filter { $0.override != nil && !$0.options.isEmpty }.map(\.catId) }
 
     /// Populates rows for a prospective new conversation from host cat metadata and persisted draft overrides.
     func applyDraft(cats: [HostCatMetadata], chosen: [String: String], locked: Bool = false) {
-        self.includesOtherChosen = true
         self.locked = locked
         self.rows = MemberEffort.draftRows(from: cats, chosen: chosen)
     }
