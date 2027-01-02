@@ -46,6 +46,12 @@ public struct MemberEffort: Decodable, Hashable, Sendable, Identifiable {
                   next: try row.decodeIfPresent(Next.self, forKey: .nextEffort)?.effort)
     }
 
+    /// What it runs at next, the cat's own pick for that run included: a level he set here stands over it.
+    public var upcoming: String { override == nil ? next ?? effective : effective }
+
+    /// What he can pick from. A level of its own that is not among its model's still has a place to go back to.
+    public var levels: [String] { (options.contains(inherited) ? [] : [inherited]) + options }
+
     /// What picking `level` sends: its own level is no setting at all, so the cat follows its own again.
     public func request(for level: String) -> String? { level == inherited ? nil : level }
 

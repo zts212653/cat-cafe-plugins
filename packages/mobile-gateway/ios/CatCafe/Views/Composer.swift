@@ -19,6 +19,11 @@ struct ComposerBar: View {
     var focused: FocusState<Bool>.Binding
     /// Whom the text goes to, from the host's routing preview; said above the field.
     var routing: ConversationStore.RoutingLine? = nil
+    /// Whom the next plain message goes to, for the line while the field is still empty.
+    var restingRecipients: [CatRef] = []
+    /// How hard the cats think in this conversation, where there is one to set it in.
+    var efforts: ConversationEfforts? = nil
+    var onEffort: ((_ catId: String, _ level: String) -> Void)? = nil
     /// Quoted message excerpt waiting to be sent with this message.
     var quote: DraftQuote? = nil
     /// Saved work annotations staged in the composer (`Add to message`).
@@ -290,12 +295,8 @@ struct ComposerBar: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             if !notes.isEmpty { noteStrip }
-            if !offline, hasContent {
-                if !explicitNoteRecipientNames.isEmpty && !text.contains("@") {
-                    quietLine("paperplane", app.todo.t("composerRoutingCopy.sendTo") + " " + explicitNoteRecipientNames.listed)
-                } else if let routing {
-                    routingLine(routing)
-                }
+            if let recipientWords {
+                RecipientLine(words: recipientWords, efforts: efforts, onAsk: askForCat) { onEffort?($0, $1) }
             }
             if !pictures.isEmpty || preparing > 0 { pictureStrip }
             if !files.isEmpty { fileStrip }
@@ -624,20 +625,60 @@ struct ComposerBar: View {
         }
     }
 
-    private var explicitNoteRecipientNames: [String] {
-        var names: [String] = []
-        var seen = Set<String>()
-        for note in notes {
-            guard let catId = note.catId, !catId.isEmpty, seen.insert(catId).inserted else { continue }
-            if let name = note.catName, !name.isEmpty {
-                names.append(name)
-            } else if let listed = app.mentionCats.first(where: { $0.id == catId }) {
-                names.append(listed.displayName ?? listed.name)
-            } else {
-                names.append(catId)
+    /// The line over the field: for what is in the composer, and while he is in an empty field for what he is about to say.
+    private var recipientWords: RecipientLine.Words? {
+        guard !offline else { return nil }
+        guard hasContent else { return focused.wrappedValue && !restingRecipients.isEmpty ? .to(restingRecipients) : nil }
+        if !noteRecipients.isEmpty && !text.contains("@") { return .to(noteRecipients) }
+        switch routing {
+        case nil: return nil
+        case .checking: return .checking
+        case .unknown: return .unknown
+        case .ready(let preview):
+            let cats = preview.targets.map { target in
+                let known = HomeWords.cafeCat(target.catId, app: app)
+                return CatRef(id: target.catId, name: target.name, model: known.model, avatarUrl: known.avatarUrl)
             }
+            let names = cats.map(\.name).listed
+            guard preview.unavailable.isEmpty else {
+                let blocked = preview.unavailable.map(\.name).listed
+                return .warning(!preview.requiresConfirmation && !names.isEmpty
+                    ? app.todo.t("composerRoutingCopy.unavailableRedirect", args: [.string(blocked), .string(names)])
+                    : app.todo.t("composerRoutingCopy.unavailablePluginOnly", args: [.string(blocked)]), cats)
+            }
+            return cats.isEmpty ? nil : .to(cats, why: preview.reasonCopyKey.map { app.todo.t($0, args: [.string(names)]) })
         }
-        return names
+    }
+
+    /// The cats the notes in the box are for.
+    private var noteRecipients: [CatRef] {
+        var cats: [CatRef] = []
+        for note in notes {
+            guard let catId = note.catId, !catId.isEmpty, !cats.contains(where: { $0.id == catId }) else { continue }
+            let known = HomeWords.cafeCat(catId, app: app)
+            cats.append(CatRef(id: catId, name: note.catName.flatMap { $0.isEmpty ? nil : $0 } ?? known.name, model: known.model, avatarUrl: known.avatarUrl))
+        }
+        return cats
+    }
+
+    /// The name was tapped: an `@` where the caret is opens the cats to choose from, as typing one does.
+    private func askForCat() {
+        guard dictation.state == .idle else { return }
+        emotesOpen = false
+        // Read before he counts as in the field (see `caret`): in a kept draft he has not touched, the new `@` goes last.
+        let asking = inField && mentionStart != nil
+        var words = text, place = cursorUTF16
+        if !asking {
+            let at = words.utf16.index(words.utf16.startIndex, offsetBy: place)
+            let mark = words[..<at].last.map { $0.isWhitespace } ?? true ? "@" : " @"
+            words.insert(contentsOf: mark, at: at)
+            place += mark.utf16.count
+        }
+        wasFocused = true
+        text = words
+        selectionText = words
+        selection = TextSelection(insertionPoint: words.utf16.index(words.utf16.startIndex, offsetBy: place))
+        focused.wrappedValue = true
     }
 
     private var noteStrip: some View {
@@ -801,56 +842,6 @@ struct ComposerBar: View {
             .padding(.top, 4)
             .padding(.horizontal, 8)
         }
-    }
-
-    @ViewBuilder private func routingLine(_ line: ConversationStore.RoutingLine) -> some View {
-        switch line {
-        case .ready(let preview): previewLine(preview)
-        case .checking: quietLine("paperplane", app.todo.t("composerRoutingCopy.confirming"))
-        case .unknown: quietLine("questionmark.circle", app.todo.t("composerRoutingCopy.unavailable"))
-        }
-    }
-
-    private func quietLine(_ symbol: String, _ words: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Image(systemName: symbol).font(.footnote)
-            Text(verbatim: words)
-        }
-        .font(Fonts.meta)
-        .foregroundStyle(Palette.faint)
-        .lineLimit(1)
-        .padding(.leading, 8)
-        .padding(.top, 2)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("composerRecipient")
-    }
-
-    private func previewLine(_ routing: RoutingPreview) -> some View {
-        let names = routing.targets.map(\.name).listed
-        let blocked = routing.unavailable.map(\.name).listed
-        let target = app.todo.t("composerRoutingCopy.sendTo") + " " + names
-        let explanation = routing.reasonCopyKey.map { app.todo.t($0, args: [.string(names)]) }
-        return HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Image(systemName: blocked.isEmpty ? "paperplane" : "exclamationmark.circle").font(.footnote)
-            if !blocked.isEmpty {
-                let redirected = !routing.requiresConfirmation && !names.isEmpty
-                Text(redirected
-                     ? app.todo.t("composerRoutingCopy.unavailableRedirect", args: [.string(blocked), .string(names)])
-                     : app.todo.t("composerRoutingCopy.unavailablePluginOnly", args: [.string(blocked)]))
-                    .foregroundStyle(Palette.warningText)
-            } else if !names.isEmpty {
-                Text(target).foregroundStyle(Palette.muted)
-                if let explanation {
-                    Text(verbatim: "· " + explanation).foregroundStyle(Palette.faint)
-                }
-            }
-        }
-        .font(Fonts.meta)
-        .lineLimit(2)
-        .padding(.leading, 8)
-        .padding(.top, 2)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("composerRecipient")
     }
 }
 

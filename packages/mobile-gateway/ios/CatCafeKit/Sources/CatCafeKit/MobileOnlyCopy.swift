@@ -359,6 +359,20 @@ public enum MobileOnlyCopy {
             en: "Next turn: %@, set by the cat"
         ),
         MobileCopyEntry(
+            key: "mobile.effort.default",
+            platform: .ios,
+            scene: "In the list of levels: the one the cat runs at when nobody sets another",
+            reason: "The desktop's word for it is newer than the copy the phone carries.",
+            en: "Default"
+        ),
+        MobileCopyEntry(
+            key: "mobile.effort.mixed",
+            platform: .ios,
+            scene: "Over the message box: the message goes to several cats, each at a level of its own",
+            reason: "The desktop's word for it is newer than the copy the phone carries.",
+            en: "Mixed"
+        ),
+        MobileCopyEntry(
             key: "mobile.effort.saveFailed",
             platform: .ios,
             scene: "The Mac did not take the level he picked",

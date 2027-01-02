@@ -52,6 +52,59 @@ final class PhoneConversationPageUITests: XCTestCase {
         XCTAssertTrue(header.label.contains("!"), "the line above it has the new name: \(header.label)")
     }
 
+    /// The line over the field, as on the desktop (the owner, 01-01): whom it goes to and how hard that cat thinks, each
+    /// changed where he writes. It is there while he writes, and takes no room before that.
+    func testWhereHeWritesHePicksTheCatAndHowHardItThinks() throws {
+        try launch()
+        open(main)
+        let field = element("composerField"), to = element("composerRecipient"), effort = element("composerEffort")
+        XCTAssertFalse(to.exists, "nothing over the field before he writes")
+        field.tap()
+        wait(to)
+        wait(effort)
+        XCTAssertTrue(to.label.contains("宪宪"), to.label)
+        XCTAssertEqual(effort.value as? String, "Max", "its own level")
+        sleep(1)
+        try shot("12-line-empty")
+        effort.tap()
+        wait(app.buttons["High"])
+        sleep(1)
+        try shot("13-line-levels")
+        var since = mock.lastSeq()
+        app.buttons["High"].tap()
+        expect("PATCH", "/v1/conversations/\(main)/efforts/opus55", since: since) { $0["effort"] as? String == "high" }
+        expect(effort, value: "High")
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "the keyboard stays")
+        field.typeText("Hi ")
+        expect(to, label: "宪宪")
+        XCTAssertEqual(effort.value as? String, "High")
+        try shot("14-line-set-here")
+
+        // The name opens the cats to choose from; the one he picks is whom it goes to.
+        to.tap()
+        wait(element("mentionPopup"))
+        XCTAssertEqual(field.value as? String, "Hi @")
+        try shot("15-line-cats")
+        field.typeText("codex61-sol ")
+        expect(to, label: "小太阳")
+        expect(effort, value: "High") // the mock has it set, under its own XHigh
+        // Two cats: both levels in sight, each with its own list.
+        field.typeText("@opus55 ")
+        expect(to, label: "小太阳, 宪宪")
+        expect(effort, value: "High, High")
+        effort.tap()
+        sleep(2)
+        try shot("16-line-two-cats")
+        let second = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '宪宪'")).allElementsBoundByIndex.last { $0.isHittable && $0.identifier.isEmpty }
+        try XCTUnwrap(second, "the second cat's list").tap()
+        since = mock.lastSeq()
+        let own = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Max'")).firstMatch
+        wait(own)
+        own.tap()
+        expect("PATCH", "/v1/conversations/\(main)/efforts/opus55", since: since) { $0["effort"] is NSNull }
+        expect(effort, value: "High, Max")
+    }
+
     func testTextAndBackgroundAreSetWithTheConversationInSight() throws {
         try launch()
         open(main)
@@ -237,6 +290,12 @@ final class PhoneConversationPageUITests: XCTestCase {
             usleep(250_000)
         }
         XCTFail("no \(method) \(path)", file: file, line: line)
+    }
+
+    private func expect(_ element: XCUIElement, label: String? = nil, value: String? = nil, file: StaticString = #filePath, line: UInt = #line) {
+        let said = label.map { NSPredicate(format: "label CONTAINS %@", $0) } ?? NSPredicate(format: "value == %@", value ?? "")
+        let done = XCTWaiter.wait(for: [expectation(for: said, evaluatedWith: element)], timeout: 15)
+        XCTAssertEqual(done, .completed, "\(element.label) / \(element.value ?? "")", file: file, line: line)
     }
 
     private func element(_ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }

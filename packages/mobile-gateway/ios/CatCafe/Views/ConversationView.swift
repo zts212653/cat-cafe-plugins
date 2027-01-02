@@ -128,6 +128,9 @@ struct ConversationScreen: View {
                         offline: app.connection.isOffline,
                         focused: $composerFocused,
                         routing: store.routing,
+                        restingRecipients: store.defaultRecipients,
+                        efforts: efforts,
+                        onEffort: { catId, level in Task { await efforts.choose(level, for: catId, in: store, app: app) } },
                         quote: store.draftQuote,
                         notes: store.draftNotes,
                         pictures: store.pictures,
@@ -164,6 +167,8 @@ struct ConversationScreen: View {
                 .onChange(of: store.draftNotes) { _, _ in store.refreshRouting(after: .zero) }
                 .onChange(of: app.connection.isOffline) { _, offline in if !offline { store.refreshRouting(after: .zero) } }
                 .task { store.refreshRouting(after: .zero) }
+                // As he opens the conversation, and again as he goes to write: another screen may have set a level since.
+                .task(id: composerFocused) { await efforts.load(store.id, app: app) }
                 .background(ComposerBackdrop())
             }
         }
@@ -405,6 +410,8 @@ struct ConversationScreen: View {
     }
 
     private var composerPlaceholder: String {
+        // In the field, the line over it says to whom.
+        if composerFocused { return String(ui: "输入消息…") }
         let separator = app.todo.language == .en ? ", " : "、"
         if let names = ConversationPlaceholder.joinedNames(from: store.defaultRecipients, separator: separator) {
             return app.todo.t("composerRoutingCopy.sendTo") + " " + names + "…"

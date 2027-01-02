@@ -247,7 +247,7 @@ struct ConversationPage: View {
                     }
                     Spacer(minLength: 6)
                     if let effort {
-                        Text(MemberEffort.title(effort.effective)).font(.subheadline).foregroundStyle(Palette.body)
+                        Text(app.effortTitle(effort.effective)).font(.subheadline).foregroundStyle(Palette.body)
                         Image(systemName: open ? "chevron.up" : "chevron.down").font(.footnote.weight(.semibold)).imageScale(.small)
                             .foregroundStyle(Palette.muted)
                     }
