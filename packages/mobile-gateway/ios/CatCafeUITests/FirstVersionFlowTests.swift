@@ -612,18 +612,21 @@ final class FirstVersionFlowTests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", fragment)).firstMatch
     }
 
+    /// On a busy Mac one look at the screen takes seconds: a wait is at least this long. What is there passes at once.
+    private static let leastWait: TimeInterval = 15
+
     private func must(_ element: XCUIElement, _ timeout: TimeInterval, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(element.waitForExistence(timeout: timeout), "missing \(element)", file: file, line: line)
+        XCTAssertTrue(element.waitForExistence(timeout: max(timeout, Self.leastWait)), "missing \(element)", file: file, line: line)
     }
 
     private func waitFor(_ element: XCUIElement, labelContaining fragment: String, timeout: TimeInterval = 5) -> Bool {
         let shown = expectation(for: NSPredicate(format: "label CONTAINS %@", fragment), evaluatedWith: element)
-        return XCTWaiter.wait(for: [shown], timeout: timeout) == .completed
+        return XCTWaiter.wait(for: [shown], timeout: max(timeout, Self.leastWait)) == .completed
     }
 
     private func waitForDisappearance(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
         let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: element)
-        return XCTWaiter.wait(for: [gone], timeout: timeout) == .completed
+        return XCTWaiter.wait(for: [gone], timeout: max(timeout, Self.leastWait)) == .completed
     }
 
     /// Types and sends; waits for the send button, which waits for the line to say whom the text goes to.

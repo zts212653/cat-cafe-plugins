@@ -166,14 +166,14 @@ final class PhoneFollowNewestUITests: XCTestCase {
         let before = mock.lastSeq()
         let away = expectation(description: "the gateway was away")
         DispatchQueue.global().async {
-            Thread.sleep(forTimeInterval: 4)
+            Thread.sleep(forTimeInterval: 10) // the drag is at the top by then, on a busy Mac too
             mock.call("POST", "dev/offline", body: ["seconds": 3])
             for n in 1...45 { mock.call("POST", "dev/says", body: ["conversationId": conversation, "text": "\(mark) 第 \(n) 句" + Self.moreLines]) }
             mock.call("POST", "dev/restart", body: ["forget": true])
             away.fulfill()
         }
-        drag(from: 0.2, to: 0.82, hold: 16) // all the way to the top of the twelve it opened with
-        wait(for: [away], timeout: 20)
+        drag(from: 0.2, to: 0.82, hold: 20) // all the way to the top of the twelve it opened with
+        wait(for: [away], timeout: 30)
         sleep(2)
         try shot("follow-started-over")
         let list = "/v1/conversations/\(conversation)"
