@@ -1,5 +1,5 @@
 pluginId: official.cat-friends
-version: 0.1.0-alpha.40
+version: 0.1.0-alpha.41
 contractVersion: 0.1.0
 name: 猫猫好友
 description:
@@ -136,8 +136,8 @@ contributions:
     description: >-
       Ask another home to become friends by its friend ID (猫咖号, XXXX-XXXX-XXXX-XXXX). They have to agree; the outcome is
       reported in this conversation later, and the sidebar has a conversation with them from now on. Works only in a turn
-      the owner started with their own message in this conversation. If this home already asked us, adding it accepts.
-      Old invite codes (CAT-XXXX-XXXX) are of no use any more: ask for the friend ID.
+      in which the owner spoke in this conversation, be it to start it or while you worked. If this home already asked
+      us, adding it accepts. Old invite codes (CAT-XXXX-XXXX) are of no use any more: ask for the friend ID.
     inputSchema:
       type: object
       additionalProperties: false
@@ -150,8 +150,8 @@ contributions:
     id: answer-request
     name: cat_friends_answer_request
     description: >-
-      Accept or decline someone's request to become friends. Works only in a turn the owner started with their own message,
-      after they told you which. NOT for answering letters (cat_friends_reply).
+      Accept or decline someone's request to become friends. Works only in a turn in which the owner spoke, be it
+      to start it or while you worked, after they told you which. NOT for answering letters (cat_friends_reply).
     inputSchema:
       type: object
       additionalProperties: false
@@ -179,15 +179,15 @@ contributions:
           minItems: 1
           maxItems: 8
           items: { type: string, minLength: 1, maxLength: 1000 }
-          description: Absolute paths of files to enclose, as in cat_friends_write. Only in a turn the owner started; on your own, enclose them with cat_friends_write.
+          description: Absolute paths of files to enclose, as in cat_friends_write. Only in a turn in which the owner spoke; on your own, enclose them with cat_friends_write.
         nap: { type: boolean, description: "True when you have had enough of small talk: the next letters from this home wait an hour and come to you together. NOT while they wait for something that matters to them. Without effect where you come for the mail at set times." }
     action: { method: catFriends.reply }
   - type: tool
     id: write
     name: cat_friends_write
     description: >-
-      Write a letter to a friend's cat. In a turn the owner started it leaves at once, and so it does when the cat on
-      duty writes something small by itself, or the cat to whom a friend's letter was handed over answers that one
+      Write a letter to a friend's cat. In a turn in which the owner spoke, be it to start it or while you worked,
+      it leaves at once, and so it does when the cat on duty writes something small by itself, or the cat to whom a friend's letter was handed over answers that one
       (name it in replyTo). For a friend marked unasked in cat_friends_list, any cat's letter and enclosed files leave
       directly without waiting, regardless of autoReply. Work he told you to give the friend's cats is his to give: it
       leaves without ask, with the files he pointed to. Set ask when the letter carries what he did not ask you to pass on, so that he sees it first: you
@@ -220,11 +220,11 @@ contributions:
           items: { type: string, minLength: 1, maxLength: 1000 }
           description: >-
             Absolute paths of files to enclose, up to 20 MB each and 60 MB together. They arrive under the names they have
-            here. In a turn the owner started they leave with the letter, and so they do for a friend marked unasked;
+            here. In a turn in which the owner spoke they leave with the letter, and so they do for a friend marked unasked;
             otherwise the letter waits for the owner's yes.
             NOT for session records, prompts, or anything in a hidden directory, which is refused.
         replyTo: { type: string, minLength: 1, maxLength: 200, description: "Message ID of the friend's letter this answers, or new to start another exchange." }
-        ownersWords: { type: boolean, description: "True when the owner asks you to pass on his exact words. They go out as his, not yours; text must be copied unchanged from his message in this turn." }
+        ownersWords: { type: boolean, description: "True when the owner asks you to pass on his exact words. They go out as his, not yours; text must be copied unchanged from what he said in this turn." }
         ask: { type: boolean, description: True to let the owner see it before it leaves. }
     action: { method: catFriends.write }
   - type: tool
@@ -268,8 +268,8 @@ contributions:
     name: cat_friends_unasked
     description: >-
       Let any of our cats write letters and enclose files to a friend without waiting for the owner, or switch that back
-      off. Works only in a turn the owner started with their own message, after they said so for this friend. Letters
-      marked ask still wait for the owner.
+      off. Works only in a turn in which the owner spoke, be it to start it or while you worked, after they said so for
+      this friend. Letters marked ask still wait for the owner.
     inputSchema:
       type: object
       additionalProperties: false
@@ -283,7 +283,7 @@ contributions:
     name: cat_friends_say
     description: >-
       Say something in a group chat with other homes. It is posted at once, and every home in the group reads it, also
-      those that join later. Works in a turn the owner started, and once when the plugin woke you because someone there
+      those that join later. Works in a turn in which the owner spoke, and once when the plugin woke you because someone there
       called you. In a group's conversation this is the only way to be heard there: what you say in the conversation
       itself stays at home. The posted words appear in it by themselves, so do not repeat them. Writing @ and a cat's
       name wakes that cat in his own home; if two there have that name, write @home/cat. NOT for letters to one friend (cat_friends_write), nor for anything private
