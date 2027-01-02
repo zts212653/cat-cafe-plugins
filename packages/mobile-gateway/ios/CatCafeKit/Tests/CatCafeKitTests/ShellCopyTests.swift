@@ -22,7 +22,7 @@ final class ShellCopyTests: XCTestCase {
         XCTAssertTrue(restEn.contains("3"), "Expected count in en copy, got: \(restEn)")
         XCTAssertNotEqual(restZh, restEn)
 
-        XCTAssertEqual(store.currentVersion, "dd1f57723f747d84fdd3769301b60c3476fcb4605a553f6188f4617c58ca0a98")
+        XCTAssertEqual(store.currentVersion, "2b96362f07f4e9ba7d255df4be07489a7ad0cb622f9125ff4567a8ad1c53864b")
         XCTAssertEqual(store.text("mailboxV2Copy.groups.quiet", language: .zh), "你回过话的")
         XCTAssertEqual(store.text("mailboxV2Copy.groups.quiet", language: .en), "You replied since")
         XCTAssertEqual(store.text("homeConstellationCopy.peek.notNeededToast", language: .zh), "已移到「你回过话的」")

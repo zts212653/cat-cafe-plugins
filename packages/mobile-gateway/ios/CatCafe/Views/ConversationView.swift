@@ -46,6 +46,8 @@ struct ConversationScreen: View {
     @State private var focusComposerAfterCatCard = false
     /// A file link he tapped in a reply: the phone says it opens on the desktop.
     @State private var openedPath: WorkspacePath?
+    /// A file path in a cat reply he tapped (Task 640 ⑨): its read-only preview.
+    @State private var openedFile: FileChip.Open?
 
     private struct PresentedCat: Identifiable {
         let cat: CatRef
@@ -219,6 +221,11 @@ struct ConversationScreen: View {
                 app.open(link)
                 return .handled
             }
+            if let open = FileChip.open(url) {
+                composerFocused = false
+                leavePanel { openedFile = open }
+                return .handled
+            }
             if let path = WorkspacePath(url) {
                 composerFocused = false
                 leavePanel { openedPath = path }
@@ -233,6 +240,7 @@ struct ConversationScreen: View {
         .onChange(of: app.path.count) { _, _ in if panel == .look { panel = nil } }
         .sheet(item: $openSubagents) { SubagentsSheet(target: $0, store: store) }
         .sheet(item: $openedPath) { WorkspacePathSheet(path: $0) }
+        .sheet(item: $openedFile) { FilePreviewSheet(open: $0, references: store.fileReferences) }
         .sheet(item: $presentedCat, onDismiss: handleCatCardDismiss) { presented in
             CatProfileCardSheet(
                 cat: presented.cat,
@@ -912,6 +920,7 @@ struct ConversationScreen: View {
                     store.choose(action, on: card)
                     composerFocused = true
                 }
+                .fileChips(message, in: store.fileReferences)
             } else {
                 let cat = Self.catRef(message.author)
                 marked(message) {
@@ -919,6 +928,7 @@ struct ConversationScreen: View {
                                    highlighted: highlighted, showsActions: showsActions, onTap: showIcons,
                                    onLink: app.open, onQuote: quoteHandler, onSubagents: subagentsHandler, onCatTap: openCatCard)
                 }
+                .fileChips(message, in: store.fileReferences)
             }
         case .guest:
             marked(message) {

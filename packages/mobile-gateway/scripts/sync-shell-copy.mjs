@@ -41,6 +41,10 @@ export const individualKeys = new Set([
   'memoryMatterDetailCopy.threadOnly', 'memoryMatterDetailCopy.unknownAuthor', 'memoryMatterDetailCopy.watcher',
   'memoryMatterDetailCopy.you', 'memoryNotesLabels.watcherSummary', 'memoryNotesWords.sourceChanged',
 
+  // File paths in a cat reply (Task 640 ⑨): a folder, a path that is gone and a read that failed, as the desktop's
+  // file chips word them.
+  'chatReferenceCopy.directory', 'chatReferenceCopy.failed', 'chatMissingFileCopy.missing',
+
   // A whisper's mark and an outside person's chat app on a message (Task 640 a/c), as the desktop words them.
   'messageWhisperCopy.to', 'messageWhisperCopy.revealed', 'connectorSenderCopy.external',
 

@@ -13,9 +13,10 @@ struct SelectableRun: View {
     let onQuote: (QuoteSelection) -> Void
     /// Inside a quote: the words slant (`SelectableAttributed.slanted`).
     var slanted = false
+    var chips: FileChipContext? = nil
 
     var body: some View {
-        let built = SelectableRunText.build(blocks, fontSize: fontSize, heading: heading)
+        let built = SelectableRunText.build(blocks, fontSize: fontSize, heading: heading, chips: chips)
         let (attributed, key) = slanted ? SelectableAttributed.slanted(built.attributed, key: built.key) : (built.attributed, built.key)
         SelectableTextView(
             attributedText: attributed,
@@ -58,21 +59,23 @@ enum SelectableRunText {
     private static var cache: [String: NSAttributedString] = [:]
 
     static func build(_ blocks: [MarkdownBlock.Located], fontSize: CGFloat,
-                      heading: (Int) -> (size: CGFloat, weight: UIFont.Weight, color: Color)) -> Built {
+                      heading: (Int) -> (size: CGFloat, weight: UIFont.Weight, color: Color),
+                      chips: FileChipContext? = nil) -> Built {
         var parts: [Part] = []
         for (index, located) in blocks.enumerated() {
             let last = index == blocks.count - 1
             switch located.block {
             case .paragraph(let text):
                 parts.append(piece(text, origin: located.spans, size: fontSize, lineSpacing: fontSize * 0.38,
-                                   weight: .regular, before: 0, last: last))
+                                   weight: .regular, before: 0, last: last, chips: chips))
             case .heading(let level, let text):
                 let style = heading(level)
                 parts.append(piece(text, origin: located.spans, size: style.size, lineSpacing: style.size * 0.25,
-                                   weight: style.weight, color: UIColor(style.color), before: index == 0 ? 0 : 2, last: last))
+                                   weight: style.weight, color: UIColor(style.color), before: index == 0 ? 0 : 2, last: last,
+                                   chips: chips))
             case .listItem(let number, let depth, let text):
                 parts.append(piece(text, origin: located.spans, size: fontSize, lineSpacing: fontSize * 0.32,
-                                   weight: .regular, before: 0, last: last, list: (number, depth)))
+                                   weight: .regular, before: 0, last: last, list: (number, depth), chips: chips))
             default:
                 continue
             }
@@ -100,9 +103,11 @@ enum SelectableRunText {
         color: UIColor = UIColor(Palette.ink),
         before: CGFloat,
         last: Bool,
-        list: (number: Int?, depth: Int)? = nil
+        list: (number: Int?, depth: Int)? = nil,
+        chips: FileChipContext? = nil
     ) -> Part {
-        let (words, wordsKey) = SelectableAttributed.inlineMarkdown(text, fontSize: size, lineSpacing: lineSpacing, weight: weight, color: color)
+        let (words, wordsKey) = SelectableAttributed.inlineMarkdown(text, fontSize: size, lineSpacing: lineSpacing, weight: weight,
+                                                                    color: color, chips: chips)
         let base = NSMutableParagraphStyle()
         base.lineSpacing = lineSpacing
         base.lineBreakMode = .byWordWrapping

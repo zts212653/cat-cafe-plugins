@@ -209,6 +209,8 @@ final class ConversationStore: TodoMentionReplySender {
     }
 
     @ObservationIgnored private weak var app: AppModel?
+    /// What the file paths in its cat replies turned out to be (Task 640 ⑨).
+    @ObservationIgnored private(set) lazy var fileReferences = FileReferences(conversationId: id) { [weak self] in self?.client }
     /// The app, still known once this store is let go for one thing only: a picture he picked before, ready only
     /// now, goes back to this conversation in `folder` (`attach`).
     @ObservationIgnored private weak var owner: AppModel?

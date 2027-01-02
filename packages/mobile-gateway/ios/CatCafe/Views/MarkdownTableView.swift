@@ -6,6 +6,7 @@ import SwiftUI
 struct MarkdownTableView: View {
     let table: MarkdownTable
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.fileChips) private var fileChips
     /// Settled text: each cell is selectable with 「引用回复」 (the quote is the selected words; a cell is not
     /// placed in the message body).
     var onQuote: ((QuoteSelection) -> Void)? = nil
@@ -59,7 +60,8 @@ struct MarkdownTableView: View {
     @ViewBuilder
     private func cell(_ text: String, header: Bool, alignment: MarkdownTable.Alignment) -> some View {
         if let onQuote {
-            let (attributed, key) = Self.cellText(text, size: ReadingText.beside.points(typeSize), header: header, alignment: alignment)
+            let (attributed, key) = Self.cellText(text, size: ReadingText.beside.points(typeSize), header: header, alignment: alignment,
+                                                  chips: fileChips)
             SelectableTextView(attributedText: attributed, cacheKey: key, fill: true,
                                onQuote: { onQuote(QuoteSelection(text: $0.text, range: nil)) }, markdown: text)
         } else {
@@ -73,8 +75,10 @@ struct MarkdownTableView: View {
     }
 
     @MainActor
-    private static func cellText(_ text: String, size: CGFloat, header: Bool, alignment: MarkdownTable.Alignment) -> (NSAttributedString, String) {
-        let (words, key) = SelectableAttributed.inlineMarkdown(text, fontSize: size, lineSpacing: 2, weight: header ? .semibold : .regular)
+    private static func cellText(_ text: String, size: CGFloat, header: Bool, alignment: MarkdownTable.Alignment,
+                                 chips: FileChipContext?) -> (NSAttributedString, String) {
+        let (words, key) = SelectableAttributed.inlineMarkdown(text, fontSize: size, lineSpacing: 2, weight: header ? .semibold : .regular,
+                                                               chips: chips)
         guard alignment != .leading else { return (words, key) }
         let aligned = NSMutableAttributedString(attributedString: words)
         let paragraph = NSMutableParagraphStyle()

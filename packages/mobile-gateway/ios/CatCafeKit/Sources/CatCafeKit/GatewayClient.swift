@@ -713,7 +713,7 @@ public final class GatewayClient: @unchecked Sendable {
         var segmentAllowed = CharacterSet.urlPathAllowed
         segmentAllowed.remove("/")
         components.percentEncodedPath = "/" + path.map { $0.addingPercentEncoding(withAllowedCharacters: segmentAllowed) ?? $0 }.joined(separator: "/")
-        if !query.isEmpty { components.queryItems = query }
+        if !query.isEmpty { components.setFormQuery(query) }
         var request = URLRequest(url: components.url!, timeoutInterval: timeout)
         request.httpMethod = method
         if let acceptLanguage { request.setValue(acceptLanguage(), forHTTPHeaderField: "Accept-Language") }
@@ -832,5 +832,14 @@ public final class GatewayClient: @unchecked Sendable {
         } catch {
             throw GatewayError.decoding("\(T.self): \(error)")
         }
+    }
+}
+
+extension URLComponents {
+    /// Query items as the gateway reads them back: it reads a query as a form (`URLSearchParams`), where a bare `+` is
+    /// a space, and `queryItems` leaves a `+` in a value bare; so a `+` is sent as `%2B`.
+    mutating func setFormQuery(_ items: [URLQueryItem]) {
+        queryItems = items
+        percentEncodedQuery = percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
     }
 }

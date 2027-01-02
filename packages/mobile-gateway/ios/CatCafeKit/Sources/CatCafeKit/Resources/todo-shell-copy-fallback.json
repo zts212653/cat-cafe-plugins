@@ -1,6 +1,6 @@
 {
   "v": 1,
-  "version": "dd1f57723f747d84fdd3769301b60c3476fcb4605a553f6188f4617c58ca0a98",
+  "version": "2b96362f07f4e9ba7d255df4be07489a7ad0cb622f9125ff4567a8ad1c53864b",
   "entries": {
     "approvalEffectCopy.effects.entity-written": {
       "parameters": [],
@@ -1493,6 +1493,45 @@
         "value": "Stop current work and send this message"
       }
     },
+    "chatComposerCopy.guideReplyHint": {
+      "parameters": [
+        "names"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "想调整方向？可直接给 "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " 发消息，引导回复。"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": "Want to steer? Message "
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " directly to guide the reply."
+          }
+        ]
+      }
+    },
     "chatComposerCopy.message": {
       "parameters": [],
       "zh": {
@@ -1711,6 +1750,39 @@
       "en": {
         "op": "literal",
         "value": "Voice input"
+      }
+    },
+    "chatMissingFileCopy.missing": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "当前项目中找不到该路径"
+      },
+      "en": {
+        "op": "literal",
+        "value": "This path could not be found in the current project"
+      }
+    },
+    "chatReferenceCopy.directory": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "文件夹"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Folder"
+      }
+    },
+    "chatReferenceCopy.failed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "暂时无法完成，请重试。"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Could not complete this action. Try again."
       }
     },
     "clipboardCopy.copied": {
@@ -2177,28 +2249,6 @@
         ]
       }
     },
-    "composerContextCopy.loading": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "读取中"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Loading"
-      }
-    },
-    "composerContextCopy.noProject": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "无项目"
-      },
-      "en": {
-        "op": "literal",
-        "value": "No project"
-      }
-    },
     "composerContextCopy.notInThisSend": {
       "parameters": [],
       "zh": {
@@ -2403,17 +2453,6 @@
         "value": "Project"
       }
     },
-    "composerContextCopy.projectMenu": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "项目路径"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Project path"
-      }
-    },
     "composerContextCopy.reborn": {
       "parameters": [],
       "zh": {
@@ -2502,17 +2541,6 @@
         "value": "Session strategy"
       }
     },
-    "composerContextCopy.unavailable": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "项目不可用"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Project unavailable"
-      }
-    },
     "composerContextCopy.unknownCat": {
       "parameters": [],
       "zh": {
@@ -2559,6 +2587,45 @@
           {
             "op": "literal",
             "value": ""
+          }
+        ]
+      }
+    },
+    "composerRoutingCopy.catCount": {
+      "parameters": [
+        "count"
+      ],
+      "zh": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " 只猫"
+          }
+        ]
+      },
+      "en": {
+        "op": "concat",
+        "args": [
+          {
+            "op": "literal",
+            "value": ""
+          },
+          {
+            "op": "arg",
+            "index": 0
+          },
+          {
+            "op": "literal",
+            "value": " cats"
           }
         ]
       }
@@ -2746,45 +2813,6 @@
         ]
       }
     },
-    "composerRoutingCopy.preferredCount": {
-      "parameters": [
-        "count"
-      ],
-      "zh": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": "首选猫 · "
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": ""
-          }
-        ]
-      },
-      "en": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": "Preferred cats · "
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": ""
-          }
-        ]
-      }
-    },
     "composerRoutingCopy.preferredDefault": {
       "parameters": [],
       "zh": {
@@ -2800,22 +2828,22 @@
       "parameters": [],
       "zh": {
         "op": "literal",
-        "value": "首选猫没有保存，请重试。"
+        "value": "没有保存，请重试。"
       },
       "en": {
         "op": "literal",
-        "value": "The preferred cat was not saved. Try again."
+        "value": "Not saved. Try again."
       }
     },
     "composerRoutingCopy.preferredHeading": {
       "parameters": [],
       "zh": {
         "op": "literal",
-        "value": "这条对话 · 没 @ 时先找谁"
+        "value": "没 @ 谁的时候"
       },
       "en": {
         "op": "literal",
-        "value": "This conversation · without an @mention"
+        "value": "When you don’t @ anyone"
       }
     },
     "composerRoutingCopy.preferredParallel": {
@@ -2827,7 +2855,7 @@
         "args": [
           {
             "op": "literal",
-            "value": "这条要求一起想，交给首选猫"
+            "value": "这条要求一起想，交给你为「没 @ 谁的时候」选的"
           },
           {
             "op": "arg",
@@ -2844,7 +2872,7 @@
         "args": [
           {
             "op": "literal",
-            "value": "This message asks the preferred cats to think together: "
+            "value": "This message asks for ideas from the cats you chose for when you don’t @ anyone: "
           },
           {
             "op": "arg",
@@ -2866,7 +2894,7 @@
         "args": [
           {
             "op": "literal",
-            "value": "还没有猫回过话，用首选猫"
+            "value": "还没有猫回过话，发给你为「没 @ 谁的时候」选的"
           },
           {
             "op": "arg",
@@ -2883,7 +2911,7 @@
         "args": [
           {
             "op": "literal",
-            "value": "No cat has replied yet, so the preferred cat is "
+            "value": "No cat has replied yet, so it goes to "
           },
           {
             "op": "arg",
@@ -2891,7 +2919,7 @@
           },
           {
             "op": "literal",
-            "value": ""
+            "value": ", your choice for when you don’t @ anyone"
           }
         ]
       }
@@ -3775,7 +3803,7 @@
       },
       "en": {
         "op": "literal",
-        "value": "View"
+        "value": "Show"
       }
     },
     "conversationViewCopy.working": {
@@ -4730,43 +4758,15 @@
         "value": "You approved this, but the taste it corrects has changed since, so nothing was saved. Reject it, or ask for a new one."
       }
     },
-    "effortCopy.adjusted": {
-      "parameters": [
-        "n"
-      ],
+    "effortCopy.defaultLevel": {
+      "parameters": [],
       "zh": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": "已调 "
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": " 只"
-          }
-        ]
+        "op": "literal",
+        "value": "Default"
       },
       "en": {
-        "op": "concat",
-        "args": [
-          {
-            "op": "literal",
-            "value": ""
-          },
-          {
-            "op": "arg",
-            "index": 0
-          },
-          {
-            "op": "literal",
-            "value": " adjusted"
-          }
-        ]
+        "op": "literal",
+        "value": "Default"
       }
     },
     "effortCopy.inactive": {
@@ -4880,6 +4880,17 @@
         ]
       }
     },
+    "effortCopy.mixed": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "Mixed"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Mixed"
+      }
+    },
     "effortCopy.persistent": {
       "parameters": [],
       "zh": {
@@ -4900,6 +4911,17 @@
       "en": {
         "op": "literal",
         "value": "Persistent allows longer attempts and can use more of your allowance."
+      }
+    },
+    "effortCopy.reasoning": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "Reasoning effort"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Reasoning effort"
       }
     },
     "effortCopy.requested": {
@@ -5017,6 +5039,17 @@
           "op": "literal",
           "value": "Member default"
         }
+      }
+    },
+    "effortCopy.stays": {
+      "parameters": [],
+      "zh": {
+        "op": "literal",
+        "value": "Stays on for this conversation"
+      },
+      "en": {
+        "op": "literal",
+        "value": "Stays on for this conversation"
       }
     },
     "effortCopy.title": {
@@ -7424,11 +7457,11 @@
       "parameters": [],
       "zh": {
         "op": "literal",
-        "value": "打开调度"
+        "value": "打开闹钟"
       },
       "en": {
         "op": "literal",
-        "value": "Open Schedule"
+        "value": "Open Alarms"
       }
     },
     "happeningCopy.scheduled.overdueHold": {
@@ -9754,11 +9787,11 @@
       "parameters": [],
       "zh": {
         "op": "literal",
-        "value": "首页上显示哪只猫"
+        "value": "显示哪只猫"
       },
       "en": {
         "op": "literal",
-        "value": "Cat shown on Home"
+        "value": "Cat shown"
       }
     },
     "homeConstellationCopy.pickCatAuto": {
@@ -23386,28 +23419,6 @@
         "value": "Choose another conversation"
       }
     },
-    "noteDestinationCopy.pictureNeedsWords.message": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "批注要发去别的对话，图片留在这条。给图片配一句话，或者先把它拿掉，再发。"
-      },
-      "en": {
-        "op": "literal",
-        "value": "The comments go to another conversation and the picture stays in this one. Add a few words to it, or take it out, then send."
-      }
-    },
-    "noteDestinationCopy.pictureNeedsWords.title": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "图片还没配字"
-      },
-      "en": {
-        "op": "literal",
-        "value": "The picture has no words yet"
-      }
-    },
     "noteDestinationCopy.putBack": {
       "parameters": [],
       "zh": {
@@ -33850,39 +33861,6 @@
         "value": "Watcher"
       }
     },
-    "workspaceToolsCopy.calendar": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "日程"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Schedule"
-      }
-    },
-    "workspaceToolsCopy.openCalendar": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "打开日程"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Open Schedule"
-      }
-    },
-    "workspaceToolsCopy.otherEntries": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "原入口去处"
-      },
-      "en": {
-        "op": "literal",
-        "value": "More destinations"
-      }
-    },
     "workspaceToolsCopy.recent": {
       "parameters": [],
       "zh": {
@@ -33892,17 +33870,6 @@
       "en": {
         "op": "literal",
         "value": "Recently closed"
-      }
-    },
-    "workspaceToolsCopy.settings": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "设置与管理"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Settings"
       }
     },
     "workspaceToolsCopy.showMore": {
@@ -33942,39 +33909,6 @@
             "value": " more"
           }
         ]
-      }
-    },
-    "workspaceToolsCopy.tasks": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "毛线球"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Tasks"
-      }
-    },
-    "workspaceToolsCopy.todo": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "待办"
-      },
-      "en": {
-        "op": "literal",
-        "value": "To-do"
-      }
-    },
-    "workspaceToolsCopy.works": {
-      "parameters": [],
-      "zh": {
-        "op": "literal",
-        "value": "作品"
-      },
-      "en": {
-        "op": "literal",
-        "value": "Works"
       }
     },
     "workspaceV3Copy.confirmExecutionMessage": {

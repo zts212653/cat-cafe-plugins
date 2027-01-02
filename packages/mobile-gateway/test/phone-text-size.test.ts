@@ -13,6 +13,8 @@ const DRAWN: Record<string, string[]> = {
   'Sky/SkyScene.swift': ['max(9, meR * 0.8)', 'max(8, r * 0.8)', 'size'],
   'Views/Components.swift': ['size * 0.42'],
   'Views/ConversationLists.swift': ['size * 0.36'],
+  'Views/FileChips.swift': ['fontSize', 'max(13, fontSize - 2)', 'rect.height * (letter.count > 1 ? 0.4 : 0.6)'],
+  'Views/FilePreviewSheet.swift': ['fontSize'],
   'Views/MessageViews.swift': ['fontSize', 'fontSize * 0.42'],
   'Views/WorksTabView.swift': ['height * 0.18'],
   'Views/SelectableRun.swift': ['size', 'size * 0.42', 'fontSize'],

@@ -110,20 +110,21 @@ final class PhoneThinkingUITests: XCTestCase {
         XCTAssertFalse(element("thinkingText-" + id).exists)
     }
 
-    func testAFileLinkSaysItOpensOnTheDesktopAndCopiesItsPath() throws {
+    /// Task 640 ⑨: a file link in a cat's reply opens the file's read-only preview at its line, and copies its path.
+    func testAFileLinkOpensItsPreviewAndCopiesItsPath() throws {
         try launch()
         _ = try says("thread_demo_cards", "The rule is in [the demo doc](docs/demo.md#L12) now.")
         element("star-thread_demo_cards").tap()
         let link = app.links["the demo doc"]
         wait(link)
         link.tap()
-        let reference = element("workspacePathReference")
-        _ = reference.waitForExistence(timeout: 6)
+        let name = element("filePreviewName")
+        _ = name.waitForExistence(timeout: 6)
         try shot("640B-file-link-sheet")
-        wait(reference)
-        XCTAssertEqual(reference.label, "docs/demo.md:12")
-        wait(app.staticTexts["Files in the workspace open on the desktop."])
-        let copy = element("workspacePathCopy")
+        wait(name)
+        XCTAssertEqual(name.label, "demo.md:12")
+        wait(element("filePreviewMarkedLine"))
+        let copy = element("filePreviewCopy")
         XCTAssertTrue(copy.label.contains("Copy path"), copy.label)
         copy.tap()
         let copied = expectation(for: NSPredicate(format: "label CONTAINS %@", "Copied"), evaluatedWith: copy)
