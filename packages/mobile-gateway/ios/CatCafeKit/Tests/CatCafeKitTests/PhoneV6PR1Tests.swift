@@ -943,11 +943,17 @@ final class PhoneV6PR1Tests: XCTestCase {
         ))
         XCTAssertEqual(frozen.memberEfforts, ["opus55": "high", "codex63-astra": "persistent"])
         XCTAssertTrue(c2.screen.memberEfforts.isEmpty)
+        // While creation is in flight, the owning editor keeps showing the frozen effort levels (even while typing follow-up).
+        XCTAssertEqual(c2.editorContent(for: "s2").memberEfforts, ["opus55": "high", "codex63-astra": "persistent"])
+        XCTAssertTrue(c2.saveEditor(sessionId: "s2", text: "追写第二句", pictures: [], files: [], memberEfforts: [:]))
+        XCTAssertEqual(c2.editorContent(for: "s2").text, "追写第二句")
+        XCTAssertEqual(c2.editorContent(for: "s2").memberEfforts, ["opus55": "high", "codex63-astra": "persistent"])
 
         // Failed creation on same active screen restores text, clientId, AND memberEfforts for retry.
         XCTAssertTrue(c2.restoreFailedCreation(requestId: frozen.requestId, reason: "network"))
         XCTAssertEqual(c2.screen.createClientId, frozen.createClientId)
         XCTAssertEqual(c2.screen.memberEfforts, ["opus55": "high", "codex63-astra": "persistent"])
+        XCTAssertEqual(c2.screen.text, "第一句\n\n追写第二句")
 
         // 3. Background failure after editor detached parks into SavedDraft with memberEfforts intact; loading brings them back.
         let frozen2 = try XCTUnwrap(c2.beginCreation(
@@ -979,14 +985,15 @@ final class PhoneV6PR1Tests: XCTestCase {
         let recoveredSaved = try XCTUnwrap(relaunched.savedDrafts.first { $0.id == frozen3.requestId })
         XCTAssertEqual(recoveredSaved.memberEfforts, ["opus55": "low"])
 
-        // 5. Legacy disk JSON without any `memberEfforts` keys decodes cleanly.
+        // 5. Legacy disk JSON without any `memberEfforts` keys decodes cleanly via compiler-synthesized Codable.
         let legacyJSON = Data(#"""
         {"text":"旧版草稿","pictures":[],"files":[],"pendingCreations":[{"requestId":"r1","createClientId":"c1","firstMessageClientId":"m1","text":"旧在途","pictures":[],"files":[],"preferredCats":[],"followUp":{"text":"","pictures":[],"files":[]},"firstMessageEnqueued":false}],"savedDrafts":[{"id":"sd1","text":"旧暂存","pictures":[],"files":[],"preferredCats":[]}]}
         """#.utf8)
         let decoded = try JSONDecoder().decode(NewConversationDraft.self, from: legacyJSON)
         XCTAssertEqual(decoded.text, "旧版草稿")
         XCTAssertTrue(decoded.memberEfforts.isEmpty)
-        XCTAssertEqual(decoded.pendingCreations.first?.memberEfforts, [:])
-        XCTAssertEqual(decoded.savedDrafts.first?.memberEfforts, [:])
+        XCTAssertNil(decoded.pendingCreations.first?.memberEfforts)
+        XCTAssertNil(decoded.pendingCreations.first?.followUp.memberEfforts)
+        XCTAssertNil(decoded.savedDrafts.first?.memberEfforts)
     }
 }

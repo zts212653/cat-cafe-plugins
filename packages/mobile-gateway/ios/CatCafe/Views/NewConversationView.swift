@@ -312,8 +312,9 @@ struct NewConversationView: View {
         if files.map(\.file) != content.files {
             files = content.files.map { ComposerFile(file: $0) }
         }
-        if memberEfforts != content.memberEfforts {
-            memberEfforts = content.memberEfforts
+        let nextEfforts = content.memberEfforts ?? [:]
+        if memberEfforts != nextEfforts {
+            memberEfforts = nextEfforts
         }
         syncEfforts()
     }
@@ -434,7 +435,7 @@ struct NewConversationView: View {
         text = ""
         pictures = []
         files = []
-        memberEfforts = [:]
+        memberEfforts = outgoingEfforts
         syncEfforts()
         routing = nil
         routedText = nil
@@ -443,7 +444,7 @@ struct NewConversationView: View {
             let created = try await startedClient.createConversation(
                 clientId: pending.createClientId,
                 preferredCats: pending.preferredCats,
-                memberEfforts: pending.memberEfforts.isEmpty ? nil : pending.memberEfforts
+                memberEfforts: pending.memberEfforts
             )
             // Guard against pairing switch while POST /v1/conversations was on the wire.
             guard app.isCurrent(startedClient) else { return }

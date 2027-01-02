@@ -260,44 +260,22 @@ public struct NewConversationDraft: Codable, Equatable, Sendable {
         public var text: String
         public var pictures: [OutgoingImage]
         public var files: [OutgoingFile]
-        public var memberEfforts: [String: String]
+        public var memberEfforts: [String: String]?
 
         public init(
             text: String = "",
             pictures: [OutgoingImage] = [],
             files: [OutgoingFile] = [],
-            memberEfforts: [String: String] = [:]
+            memberEfforts: [String: String]? = nil
         ) {
             self.text = text
             self.pictures = pictures
             self.files = files
-            self.memberEfforts = memberEfforts
-        }
-
-        private enum CodingKeys: String, CodingKey {
-            case text, pictures, files, memberEfforts
-        }
-
-        public init(from decoder: Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
-            text = try container.decodeIfPresent(String.self, forKey: .text) ?? ""
-            pictures = try container.decodeIfPresent([OutgoingImage].self, forKey: .pictures) ?? []
-            files = try container.decodeIfPresent([OutgoingFile].self, forKey: .files) ?? []
-            memberEfforts = try container.decodeIfPresent([String: String].self, forKey: .memberEfforts) ?? [:]
-        }
-
-        public func encode(to encoder: Encoder) throws {
-            var container = encoder.container(keyedBy: CodingKeys.self)
-            try container.encode(text, forKey: .text)
-            try container.encode(pictures, forKey: .pictures)
-            try container.encode(files, forKey: .files)
-            if !memberEfforts.isEmpty {
-                try container.encode(memberEfforts, forKey: .memberEfforts)
-            }
+            self.memberEfforts = memberEfforts?.isEmpty == true ? nil : memberEfforts
         }
 
         public var isEmpty: Bool {
-            text.isEmpty && pictures.isEmpty && files.isEmpty && memberEfforts.isEmpty
+            text.isEmpty && pictures.isEmpty && files.isEmpty && (memberEfforts?.isEmpty ?? true)
         }
     }
 
@@ -314,7 +292,7 @@ public struct NewConversationDraft: Codable, Equatable, Sendable {
         public var files: [OutgoingFile]
         public var preferredCats: [String]
         public var expectTo: [String]?
-        public var memberEfforts: [String: String]
+        public var memberEfforts: [String: String]?
         public var reason: String?
         public var originSessionId: String?
 
@@ -327,7 +305,7 @@ public struct NewConversationDraft: Codable, Equatable, Sendable {
             files: [OutgoingFile] = [],
             preferredCats: [String] = [],
             expectTo: [String]? = nil,
-            memberEfforts: [String: String] = [:],
+            memberEfforts: [String: String]? = nil,
             reason: String? = nil,
             originSessionId: String? = nil
         ) {
@@ -339,49 +317,13 @@ public struct NewConversationDraft: Codable, Equatable, Sendable {
             self.files = files
             self.preferredCats = preferredCats
             self.expectTo = expectTo
-            self.memberEfforts = memberEfforts
+            self.memberEfforts = memberEfforts?.isEmpty == true ? nil : memberEfforts
             self.reason = reason
             self.originSessionId = originSessionId
         }
 
-        private enum CodingKeys: String, CodingKey {
-            case id, createClientId, firstMessageClientId, text, pictures, files, preferredCats, expectTo, memberEfforts, reason, originSessionId
-        }
-
-        public init(from decoder: Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
-            id = try container.decode(String.self, forKey: .id)
-            createClientId = try container.decodeIfPresent(String.self, forKey: .createClientId)
-            firstMessageClientId = try container.decodeIfPresent(String.self, forKey: .firstMessageClientId)
-            text = try container.decodeIfPresent(String.self, forKey: .text) ?? ""
-            pictures = try container.decodeIfPresent([OutgoingImage].self, forKey: .pictures) ?? []
-            files = try container.decodeIfPresent([OutgoingFile].self, forKey: .files) ?? []
-            preferredCats = try container.decodeIfPresent([String].self, forKey: .preferredCats) ?? []
-            expectTo = try container.decodeIfPresent([String].self, forKey: .expectTo)
-            memberEfforts = try container.decodeIfPresent([String: String].self, forKey: .memberEfforts) ?? [:]
-            reason = try container.decodeIfPresent(String.self, forKey: .reason)
-            originSessionId = try container.decodeIfPresent(String.self, forKey: .originSessionId)
-        }
-
-        public func encode(to encoder: Encoder) throws {
-            var container = encoder.container(keyedBy: CodingKeys.self)
-            try container.encode(id, forKey: .id)
-            try container.encodeIfPresent(createClientId, forKey: .createClientId)
-            try container.encodeIfPresent(firstMessageClientId, forKey: .firstMessageClientId)
-            try container.encode(text, forKey: .text)
-            try container.encode(pictures, forKey: .pictures)
-            try container.encode(files, forKey: .files)
-            try container.encode(preferredCats, forKey: .preferredCats)
-            try container.encodeIfPresent(expectTo, forKey: .expectTo)
-            if !memberEfforts.isEmpty {
-                try container.encode(memberEfforts, forKey: .memberEfforts)
-            }
-            try container.encodeIfPresent(reason, forKey: .reason)
-            try container.encodeIfPresent(originSessionId, forKey: .originSessionId)
-        }
-
         public var isEmpty: Bool {
-            text.isEmpty && pictures.isEmpty && files.isEmpty && memberEfforts.isEmpty
+            text.isEmpty && pictures.isEmpty && files.isEmpty && (memberEfforts?.isEmpty ?? true)
         }
     }
 
@@ -400,7 +342,7 @@ public struct NewConversationDraft: Codable, Equatable, Sendable {
         public var files: [OutgoingFile]
         public var preferredCats: [String]
         public var expectTo: [String]?
-        public var memberEfforts: [String: String]
+        public var memberEfforts: [String: String]?
         public var followUp: EditorContent
         public var createdConversationId: String?
         public var firstMessageEnqueued: Bool
@@ -416,7 +358,7 @@ public struct NewConversationDraft: Codable, Equatable, Sendable {
             files: [OutgoingFile] = [],
             preferredCats: [String] = [],
             expectTo: [String]? = nil,
-            memberEfforts: [String: String] = [:],
+            memberEfforts: [String: String]? = nil,
             followUp: EditorContent = EditorContent(),
             createdConversationId: String? = nil,
             firstMessageEnqueued: Bool = false
@@ -431,54 +373,10 @@ public struct NewConversationDraft: Codable, Equatable, Sendable {
             self.files = files
             self.preferredCats = preferredCats
             self.expectTo = expectTo
-            self.memberEfforts = memberEfforts
+            self.memberEfforts = memberEfforts?.isEmpty == true ? nil : memberEfforts
             self.followUp = followUp
             self.createdConversationId = createdConversationId
             self.firstMessageEnqueued = firstMessageEnqueued
-        }
-
-        private enum CodingKeys: String, CodingKey {
-            case requestId, createClientId, firstMessageClientId, editorSessionId, originSessionId
-            case text, pictures, files, preferredCats, expectTo, memberEfforts, followUp
-            case createdConversationId, firstMessageEnqueued
-        }
-
-        public init(from decoder: Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
-            requestId = try container.decode(String.self, forKey: .requestId)
-            createClientId = try container.decode(String.self, forKey: .createClientId)
-            firstMessageClientId = try container.decode(String.self, forKey: .firstMessageClientId)
-            editorSessionId = try container.decodeIfPresent(String.self, forKey: .editorSessionId)
-            originSessionId = try container.decodeIfPresent(String.self, forKey: .originSessionId)
-            text = try container.decodeIfPresent(String.self, forKey: .text) ?? ""
-            pictures = try container.decodeIfPresent([OutgoingImage].self, forKey: .pictures) ?? []
-            files = try container.decodeIfPresent([OutgoingFile].self, forKey: .files) ?? []
-            preferredCats = try container.decodeIfPresent([String].self, forKey: .preferredCats) ?? []
-            expectTo = try container.decodeIfPresent([String].self, forKey: .expectTo)
-            memberEfforts = try container.decodeIfPresent([String: String].self, forKey: .memberEfforts) ?? [:]
-            followUp = try container.decodeIfPresent(EditorContent.self, forKey: .followUp) ?? EditorContent()
-            createdConversationId = try container.decodeIfPresent(String.self, forKey: .createdConversationId)
-            firstMessageEnqueued = try container.decodeIfPresent(Bool.self, forKey: .firstMessageEnqueued) ?? false
-        }
-
-        public func encode(to encoder: Encoder) throws {
-            var container = encoder.container(keyedBy: CodingKeys.self)
-            try container.encode(requestId, forKey: .requestId)
-            try container.encode(createClientId, forKey: .createClientId)
-            try container.encode(firstMessageClientId, forKey: .firstMessageClientId)
-            try container.encodeIfPresent(editorSessionId, forKey: .editorSessionId)
-            try container.encodeIfPresent(originSessionId, forKey: .originSessionId)
-            try container.encode(text, forKey: .text)
-            try container.encode(pictures, forKey: .pictures)
-            try container.encode(files, forKey: .files)
-            try container.encode(preferredCats, forKey: .preferredCats)
-            try container.encodeIfPresent(expectTo, forKey: .expectTo)
-            if !memberEfforts.isEmpty {
-                try container.encode(memberEfforts, forKey: .memberEfforts)
-            }
-            try container.encode(followUp, forKey: .followUp)
-            try container.encodeIfPresent(createdConversationId, forKey: .createdConversationId)
-            try container.encode(firstMessageEnqueued, forKey: .firstMessageEnqueued)
         }
     }
 
@@ -649,7 +547,12 @@ public struct NewConversationCopies: Sendable {
     /// - Otherwise returns the standalone New Conversation draft.
     public func editorContent(for sessionId: String) -> NewConversationDraft.EditorContent {
         if let pending = screen.pendingCreations.first(where: { $0.editorSessionId == sessionId }) {
-            return pending.followUp
+            return NewConversationDraft.EditorContent(
+                text: pending.followUp.text,
+                pictures: pending.followUp.pictures,
+                files: pending.followUp.files,
+                memberEfforts: pending.memberEfforts
+            )
         }
         return NewConversationDraft.EditorContent(
             text: screen.text,
@@ -795,7 +698,7 @@ public struct NewConversationCopies: Sendable {
         next.text = picked.text
         next.pictures = picked.pictures
         next.files = picked.files
-        next.memberEfforts = picked.memberEfforts
+        next.memberEfforts = picked.memberEfforts ?? [:]
         next.createClientId = picked.createClientId
         next.firstMessageClientId = picked.firstMessageClientId
         let before = (screen, failing)
@@ -930,7 +833,7 @@ public struct NewConversationCopies: Sendable {
             next.text = ownCombinedText
             next.pictures = ownPictures
             next.files = ownFiles
-            next.memberEfforts = failed.memberEfforts
+            next.memberEfforts = failed.memberEfforts ?? [:]
             next.createClientId = failed.createClientId
             next.firstMessageClientId = failed.firstMessageClientId
         } else {
@@ -1092,7 +995,7 @@ public struct NewConversationCopies: Sendable {
                 next.text = Self.merge(frozen: only.text, followUp: only.followUp.text)
                 next.pictures = only.pictures + only.followUp.pictures
                 next.files = only.files + only.followUp.files
-                next.memberEfforts = only.memberEfforts
+                next.memberEfforts = only.memberEfforts ?? [:]
                 next.createClientId = only.createClientId
                 next.firstMessageClientId = only.firstMessageClientId
             } else {

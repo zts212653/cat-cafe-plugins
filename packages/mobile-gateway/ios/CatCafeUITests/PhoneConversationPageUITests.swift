@@ -142,9 +142,13 @@ final class PhoneConversationPageUITests: XCTestCase {
         XCTAssertTrue(((field.value as? String) ?? "").contains("Start at high effort"))
         expect(effort, value: "High")
 
-        // Send: POST /v1/conversations carries memberEfforts, and the opened conversation already shows High.
+        // Send: while POST /v1/conversations is in flight, the chosen effort stays High (never flashes back to Max);
+        // the request carries memberEfforts, and the opened conversation already shows High.
+        mock.call("POST", "dev/create-delay", body: ["ms": 4000])
         var since = mock.lastSeq()
         app.buttons["composerSend"].tap()
+        wait(element("composerBusy"), seconds: 4)
+        expect(effort, value: "High")
         expect("POST", "/v1/conversations", since: since) {
             ($0["memberEfforts"] as? [String: String]) == ["opus55": "high"]
         }
