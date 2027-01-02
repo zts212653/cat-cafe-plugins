@@ -480,7 +480,7 @@ final class FirstVersionFlowTests: XCTestCase {
         // and ends up unpinned, as the owner last asked.
         let pinRow = element("star-thread_demo_garden")
         scrollToHittable(pinRow)
-        mock.call("POST", "dev/pin-delay", body: ["ms": 3000])
+        mock.call("POST", "dev/pin-delay", body: ["ms": 8000])
         let seqBeforePins = mock.lastSeq()
         pinRow.press(forDuration: 0.8)
         must(element("peekCard"), 5)
@@ -488,13 +488,18 @@ final class FirstVersionFlowTests: XCTestCase {
         must(app.buttons["置顶"], 3)
         app.buttons["置顶"].tap()
         XCTAssertTrue(waitForDisappearance(element("peekCard"), timeout: 3))
+        settle(pinRow) // pinned, it moves up the list
         pinRow.press(forDuration: 0.8)
         must(element("peekCard"), 5)
         app.buttons["peekMore"].tap()
         must(app.buttons["取消置顶"], 3)
         app.buttons["取消置顶"].tap()
-        sleep(6)
-        let pinWrites = mock.requests(since: seqBeforePins).filter { $0.path == "/v1/conversations/thread_demo_garden/home" }
+        func pinsAsked() -> [MockGateway.Request] {
+            mock.requests(since: seqBeforePins).filter { $0.path == "/v1/conversations/thread_demo_garden/home" }
+        }
+        for _ in 0..<20 where pinsAsked().count < 2 { sleep(1) }
+        sleep(2)
+        let pinWrites = pinsAsked()
         XCTAssertEqual(pinWrites.compactMap { $0.body?["onHome"] as? Bool }, [true, false], "written in the order asked")
         XCTAssertFalse(pinRow.label.contains("已置顶"), "unpinned, as last asked")
 
@@ -627,6 +632,15 @@ final class FirstVersionFlowTests: XCTestCase {
     private func waitForDisappearance(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
         let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: element)
         return XCTWaiter.wait(for: [gone], timeout: max(timeout, Self.leastWait)) == .completed
+    }
+
+    /// Waits until the element stands still: a press goes to where it was when it was looked for.
+    private func settle(_ element: XCUIElement) {
+        var last = CGRect.null
+        for _ in 0..<10 where element.frame != last {
+            last = element.frame
+            usleep(300_000)
+        }
     }
 
     /// Types and sends; waits for the send button, which waits for the line to say whom the text goes to.

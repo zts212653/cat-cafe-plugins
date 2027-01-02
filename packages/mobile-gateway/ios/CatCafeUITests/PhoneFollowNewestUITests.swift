@@ -161,6 +161,8 @@ final class PhoneFollowNewestUITests: XCTestCase {
         // With an event's id in hand, the phone asks to go on from there and is told that it cannot.
         say("\(held) 第 61 句")
         XCTAssertTrue(words("\(held) 第 61 句").waitForExistence(timeout: 8))
+        // Part of the way first: one drag is shorter than what is above, and where this one ends no page is due yet.
+        drag(from: 0.4, to: 0.62, hold: 0.1)
         let mark = "后-\(Int.random(in: 1000...9999))"
         let mock = mock!, conversation = conversation
         let before = mock.lastSeq()
@@ -172,7 +174,7 @@ final class PhoneFollowNewestUITests: XCTestCase {
             mock.call("POST", "dev/restart", body: ["forget": true])
             away.fulfill()
         }
-        drag(from: 0.2, to: 0.82, hold: 20) // all the way to the top of the twelve it opened with
+        drag(from: 0.2, to: 0.82, hold: 20) // and on to the top
         wait(for: [away], timeout: 30)
         sleep(2)
         try shot("follow-started-over")
