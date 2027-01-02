@@ -30,7 +30,7 @@ import { createAvatarRoute, type AvatarResizer } from './avatars.js';
 import { createFaceRoute } from './faces.js';
 import { createHomeHappeningRoutes } from './home-happening-routes.js';
 import { createHomeRoutes } from './home-routes.js';
-import { createEffortRoutes } from './effort-routes.js';
+import { createEffortRoutes, optionalMemberEfforts } from './effort-routes.js';
 import { createHomeSettingsRoutes } from './home-settings-routes.js';
 import { serveMedia } from './media.js';
 import { createTasksRoutes } from './tasks-routes.js';
@@ -618,6 +618,7 @@ export function createRoutes(s: RouteServices) {
       throw new HttpError(400, 'bad_request', 'title must be a non-empty string of at most 200 characters');
     }
     const preferredCats = optionalPreferredCats(body.preferredCats) ?? [];
+    const memberEfforts = optionalMemberEfforts(body.memberEfforts);
     requireNotRevoked(device);
     let created: UpstreamThread;
     try {
@@ -625,8 +626,17 @@ export function createRoutes(s: RouteServices) {
         ...(rawClientId ? { idempotencyKey: rawClientId.toLowerCase() } : {}),
         ...(title ? { title } : {}),
         ...(preferredCats.length > 0 ? { preferredCats } : {}),
+        ...(memberEfforts ? { memberEfforts } : {}),
       });
     } catch (error) {
+      if (error instanceof UpstreamError && error.status === 400) {
+        const message =
+          typeof (error.body as { error?: unknown } | null)?.error === 'string' &&
+          (error.body as { error: string }).error.trim()
+            ? (error.body as { error: string }).error.trim()
+            : 'Invalid conversation parameters';
+        throw new HttpError(400, 'bad_request', message);
+      }
       throw upstreamFailure(error);
     }
     if (!created || typeof created.id !== 'string' || !created.id) {

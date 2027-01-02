@@ -105,6 +105,99 @@ final class PhoneConversationPageUITests: XCTestCase {
         expect(effort, value: "High, Max")
     }
 
+    /// On New Conversation, the line over the field also lets him pick how hard each cat thinks, keeps the pick
+    /// with the draft across relaunch, follows desktop `DraftEffort` when switching cats, and sends `memberEfforts`
+    /// on `POST /v1/conversations` so the new thread runs at that level from turn one.
+    func testNewConversationPicksEffortKeepsDraftAndSendsIt() throws {
+        try launch()
+        wait(app.buttons["newConversationButton"])
+        app.buttons["newConversationButton"].tap()
+        wait(element("newConversationView"))
+
+        let field = element("composerField"), to = element("composerRecipient"), effort = element("composerEffort")
+        wait(to)
+        wait(effort)
+        XCTAssertTrue(to.label.contains("宪宪"), to.label)
+        XCTAssertEqual(effort.value as? String, "Max", "default cat starts at its own level")
+        sleep(1)
+        try shot("17-new-line-empty")
+
+        // Pick High without closing the keyboard, type a draft, then relaunch to verify persistence.
+        effort.tap()
+        wait(app.buttons["High"])
+        app.buttons["High"].tap()
+        expect(effort, value: "High")
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "picking a level keeps the keyboard up")
+        sleep(1)
+        try shot("18-new-line-set")
+        field.typeText("Start at high effort")
+        expect(to, label: "宪宪")
+
+        app.terminate()
+        app.launch()
+        wait(element("star-\(main)"), seconds: 20)
+        app.buttons["newConversationButton"].tap()
+        wait(element("newConversationView"))
+        wait(effort)
+        XCTAssertTrue(((field.value as? String) ?? "").contains("Start at high effort"))
+        expect(effort, value: "High")
+
+        // Send: POST /v1/conversations carries memberEfforts, and the opened conversation already shows High.
+        var since = mock.lastSeq()
+        app.buttons["composerSend"].tap()
+        expect("POST", "/v1/conversations", since: since) {
+            ($0["memberEfforts"] as? [String: String]) == ["opus55": "high"]
+        }
+        wait(app.buttons["conversationMore"], seconds: 15)
+        field.tap()
+        wait(effort)
+        expect(effort, value: "High")
+        sleep(1)
+        try shot("19-new-landed-effort")
+
+        // Back to a fresh New Conversation: pick a level on opus55, switch to @codex61-sol, verify DraftEffort
+        // keeps opus55 in the menu so it can be reset to Default, pick XHigh for codex61-sol, and send.
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        wait(app.buttons["newConversationButton"])
+        app.buttons["newConversationButton"].tap()
+        wait(element("newConversationView"))
+        wait(effort)
+        effort.tap()
+        wait(app.buttons["Low"])
+        app.buttons["Low"].tap()
+        expect(effort, value: "Low")
+
+        to.tap()
+        wait(element("mentionPopup"))
+        field.typeText("codex61-sol Switch cat")
+        expect(to, label: "小太阳")
+        expect(effort, value: "High")
+
+        // Open menu: both current recipient (小太阳) and previously overridden cat (宪宪) are listed.
+        effort.tap()
+        let priorMenu = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '宪宪'")).firstMatch
+        wait(priorMenu)
+        let priorCat = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '宪宪'")).allElementsBoundByIndex.last { $0.isHittable && $0.identifier.isEmpty }
+        try XCTUnwrap(priorCat, "draft override for earlier cat stays visible in menu").tap()
+        let own = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Max'")).firstMatch
+        wait(own)
+        own.tap()
+        XCTAssertTrue(own.waitForNonExistence(timeout: 5))
+
+        // Now only 小太阳 remains in the menu; pick XHigh and send.
+        effort.tap()
+        wait(app.buttons["XHigh"])
+        app.buttons["XHigh"].tap()
+        expect(effort, value: "XHigh")
+
+        since = mock.lastSeq()
+        app.buttons["composerSend"].tap()
+        expect("POST", "/v1/conversations", since: since) {
+            ($0["memberEfforts"] as? [String: String]) == ["codex61-sol": "xhigh"]
+        }
+        wait(app.buttons["conversationMore"], seconds: 15)
+    }
+
     func testTextAndBackgroundAreSetWithTheConversationInSight() throws {
         try launch()
         open(main)

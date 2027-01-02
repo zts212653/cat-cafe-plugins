@@ -133,14 +133,31 @@ public final class GatewayClient: @unchecked Sendable {
     }
 
     /// Creates a new empty conversation on the host (idempotent by `clientId`).
+    /// When `memberEfforts` is non-empty and an older gateway or host rejects it with 400, retries once with the
+    /// same `clientId` without `memberEfforts` so creating the conversation still succeeds.
     public func createConversation(
         clientId: String = UUID().uuidString.lowercased(),
         title: String? = nil,
-        preferredCats: [String]? = nil
+        preferredCats: [String]? = nil,
+        memberEfforts: [String: String]? = nil
     ) async throws -> Conversation {
-        let body = try encoder.encode(CreateConversationRequest(clientId: clientId, title: title, preferredCats: preferredCats))
-        let (data, _) = try await perform("POST", path: ["v1", "conversations"], body: body)
-        return try decode(CreateConversationResponse.self, data).conversation
+        let efforts = memberEfforts?.isEmpty == true ? nil : memberEfforts
+        let request = CreateConversationRequest(
+            clientId: clientId,
+            title: title,
+            preferredCats: preferredCats,
+            memberEfforts: efforts
+        )
+        do {
+            let body = try encoder.encode(request)
+            let (data, _) = try await perform("POST", path: ["v1", "conversations"], body: body)
+            return try decode(CreateConversationResponse.self, data).conversation
+        } catch GatewayError.http(status: 400, _, _) where efforts != nil {
+            let fallback = CreateConversationRequest(clientId: clientId, title: title, preferredCats: preferredCats)
+            let body = try encoder.encode(fallback)
+            let (data, _) = try await perform("POST", path: ["v1", "conversations"], body: body)
+            return try decode(CreateConversationResponse.self, data).conversation
+        }
     }
 
     /// Whom the host would send `text` to in a prospective new conversation with `preferredCats` (read-only).

@@ -1441,11 +1441,18 @@ public struct CreateConversationRequest: Codable, Hashable, Sendable {
     public var clientId: String?
     public var title: String?
     public var preferredCats: [String]?
+    public var memberEfforts: [String: String]?
 
-    public init(clientId: String? = nil, title: String? = nil, preferredCats: [String]? = nil) {
+    public init(
+        clientId: String? = nil,
+        title: String? = nil,
+        preferredCats: [String]? = nil,
+        memberEfforts: [String: String]? = nil
+    ) {
         self.clientId = clientId
         self.title = title
         self.preferredCats = preferredCats
+        self.memberEfforts = memberEfforts?.isEmpty == true ? nil : memberEfforts
     }
 }
 

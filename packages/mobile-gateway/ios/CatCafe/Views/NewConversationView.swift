@@ -14,6 +14,8 @@ struct NewConversationView: View {
     @State private var text = ""
     @State private var pictures: [ComposerPicture] = []
     @State private var files: [ComposerFile] = []
+    @State private var memberEfforts: [String: String] = [:]
+    @State private var efforts = ConversationEfforts()
     @State private var isOnScreen = false
     @State private var completedAndLeaving = false
     @State private var preparingMedia = false
@@ -32,6 +34,22 @@ struct NewConversationView: View {
 
     private var hasContent: Bool {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !pictures.isEmpty || !files.isEmpty
+    }
+
+    private var metadataCatalog: [HostCatMetadata] {
+        app.catsMetadata.isEmpty ? app.todo.catsMetadata : app.catsMetadata
+    }
+
+    private var restingRecipients: [CatRef] {
+        hostDefaultRecipients.map { cat in
+            let known = HomeWords.cafeCat(cat.id, app: app)
+            return CatRef(
+                id: cat.id,
+                name: cat.name,
+                model: cat.model ?? known.model,
+                avatarUrl: known.avatarUrl ?? cat.avatarUrl
+            )
+        }
     }
 
     var body: some View {
@@ -82,6 +100,15 @@ struct NewConversationView: View {
                     busyText: String(ui: "正在新建对话…"),
                     focused: $composerFocused,
                     routing: routing,
+                    restingRecipients: restingRecipients,
+                    efforts: efforts,
+                    onEffort: { catId, level in
+                        guard isOnScreen, !isCreating else { return }
+                        let updated = efforts.pickDraft(level, for: catId, current: memberEfforts)
+                        guard updated != memberEfforts else { return }
+                        memberEfforts = updated
+                        persistCurrentDraft()
+                    },
                     pictures: pictures,
                     files: files,
                     inThreadCatIds: [],
@@ -154,7 +181,11 @@ struct NewConversationView: View {
             app.claimNewConversationEditor(sessionId: sessionId, originFolder: folder)
             syncFromStore()
             composerFocused = true
-            if app.mentionCats.isEmpty || app.mentionPanelCats.isEmpty { Task { await app.refreshCats() } }
+            if app.mentionCats.isEmpty || app.mentionPanelCats.isEmpty || app.catsMetadata.isEmpty {
+                Task { await app.refreshCats() }
+            } else if !app.connection.isOffline {
+                Task { await app.refreshMentionPanel() }
+            }
             refreshHostDefaultRecipients()
             refreshRouting(after: .zero)
         }
@@ -169,8 +200,11 @@ struct NewConversationView: View {
             app.detachNewConversationEditor(sessionId: sessionId, originFolder: folder)
         }
         .onChange(of: text) { _, _ in refreshRouting() }
+        .onChange(of: metadataCatalog) { _, _ in syncEfforts() }
+        .onChange(of: isCreating) { _, _ in syncEfforts() }
         .onChange(of: app.connection) { _, state in
             if !state.isOffline {
+                if app.catsMetadata.isEmpty { Task { await app.refreshCats() } }
                 refreshHostDefaultRecipients()
                 refreshRouting(after: .zero)
             }
@@ -278,6 +312,14 @@ struct NewConversationView: View {
         if files.map(\.file) != content.files {
             files = content.files.map { ComposerFile(file: $0) }
         }
+        if memberEfforts != content.memberEfforts {
+            memberEfforts = content.memberEfforts
+        }
+        syncEfforts()
+    }
+
+    private func syncEfforts() {
+        efforts.applyDraft(cats: metadataCatalog, chosen: memberEfforts, locked: isCreating)
     }
 
     private func persistCurrentDraft() {
@@ -287,7 +329,8 @@ struct NewConversationView: View {
             originFolder: folder,
             text: text,
             pictures: pictures.map(\.image),
-            files: files.map(\.file)
+            files: files.map(\.file),
+            memberEfforts: memberEfforts
         )
         if !saved {
             errorToast = String(ui: "手机存储写不进去：没发出去的内容暂时只在屏幕上，先别关 App")
@@ -376,12 +419,14 @@ struct NewConversationView: View {
 
         // Persist latest editor state first, then freeze batch 1 into a session-owned `PendingCreation`
         // and clear the active editor so follow-up edits typed on THIS screen bind to this creation alone.
+        let outgoingEfforts = MemberEffort.normalizedDraftEfforts(memberEfforts, cats: metadataCatalog)
         persistCurrentDraft()
         guard let pending = app.beginNewConversationCreation(
             editorSessionId: submitSessionId,
             originFolder: folder,
             preferredCats: submission.preferredCats,
-            expectTo: expectTo
+            expectTo: expectTo,
+            memberEfforts: outgoingEfforts
         ) else {
             errorToast = String(ui: "手机存储写不进去，这条没发出去。空出一些空间后再发")
             return
@@ -389,13 +434,16 @@ struct NewConversationView: View {
         text = ""
         pictures = []
         files = []
+        memberEfforts = [:]
+        syncEfforts()
         routing = nil
         routedText = nil
 
         do {
             let created = try await startedClient.createConversation(
                 clientId: pending.createClientId,
-                preferredCats: pending.preferredCats
+                preferredCats: pending.preferredCats,
+                memberEfforts: pending.memberEfforts.isEmpty ? nil : pending.memberEfforts
             )
             // Guard against pairing switch while POST /v1/conversations was on the wire.
             guard app.isCurrent(startedClient) else { return }

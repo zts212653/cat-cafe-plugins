@@ -1199,7 +1199,7 @@ v.addEventListener('webkitbeginfullscreen', function () {
         self.emit("home", self.home_body())
         return version
 
-    def create_conversation(self, client_id=None, title=None, preferred_cats=None):
+    def create_conversation(self, client_id=None, title=None, preferred_cats=None, member_efforts=None):
         with self.lock:
             key = client_id.lower() if isinstance(client_id, str) and client_id else None
             if key and key in self.created_by_client_id:
@@ -1226,6 +1226,10 @@ v.addEventListener('webkitbeginfullscreen', function () {
             }
             self.conversations[cid] = convo
             self.messages[cid] = []
+            if isinstance(member_efforts, dict):
+                for cat, level in member_efforts.items():
+                    if isinstance(cat, str) and cat and isinstance(level, str) and level:
+                        self.efforts_set[(cid, cat)] = level
             if key:
                 self.created_by_client_id[key] = copy.deepcopy(convo)
             return copy.deepcopy(convo)
@@ -1778,16 +1782,34 @@ figcaption{{font-size:13px;color:#5F5D57;margin-top:6px}}img{{display:block;widt
 
     def member_efforts(self, cid):
         with self.lock:
+            is_new = cid.startswith("thread_demo_new_")
             rows = []
+            seen = set()
             for cat, (options, own) in EFFORTS.items():
-                chosen = self.efforts_set.get((cid, cat), self.efforts.get(cat))
+                seen.add(cat)
+                default_override = None if is_new else self.efforts.get(cat)
+                chosen = self.efforts_set.get((cid, cat), default_override)
                 rows.append({"catId": cat, "displayName": {"opus55": "宪宪", "codex61-sol": "小太阳"}.get(cat, cat),
                              "options": options, "override": chosen, "inherited": own, "effective": chosen or own,
                              "isParticipant": True})
+            for meta in self.todo_cats_meta:
+                cat = meta.get("id")
+                options = meta.get("effortOptions")
+                if not cat or cat in seen or not isinstance(options, list) or not options:
+                    continue
+                seen.add(cat)
+                own = meta.get("defaultEffort") or ""
+                chosen = self.efforts_set.get((cid, cat))
+                rows.append({"catId": cat, "displayName": meta.get("nickname") or meta.get("displayName") or cat,
+                             "options": options, "override": chosen, "inherited": own, "effective": chosen or own,
+                             "isParticipant": (cid, cat) in self.efforts_set})
             return rows
 
     def set_member_effort(self, cid, cat, level):
         options, _ = EFFORTS.get(cat, ([], None))
+        if not options:
+            meta = next((m for m in self.todo_cats_meta if m.get("id") == cat), None)
+            options = (meta or {}).get("effortOptions") or []
         if level is not None and level not in options or not options:
             return None
         with self.lock:
@@ -4122,7 +4144,12 @@ class Handler(BaseHTTPRequestHandler):
             delay, STATE.create_delay_ms = STATE.create_delay_ms, 0
             if delay:
                 time.sleep(delay / 1000)
-            convo = STATE.create_conversation(body.get("clientId"), body.get("title"), body.get("preferredCats"))
+            convo = STATE.create_conversation(
+                body.get("clientId"),
+                body.get("title"),
+                body.get("preferredCats"),
+                body.get("memberEfforts"),
+            )
             return self.send_json(201, {"conversation": convo})
         if parts == ["v1", "conversations", "routing-preview"]:
             text = body.get("text")
