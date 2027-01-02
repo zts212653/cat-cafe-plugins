@@ -61,8 +61,8 @@ export class Post {
     const { friend, cat: named } = findFriend(state.friends, input.friend);
     const { autoReply } = this.#home.running().settings;
     const said = await this.#ownerIn(caller);
-    if (input.ownersWords && !said?.content?.includes(text))
-      throw new Refusal('ownersWords 是替铲屎官原样捎话，text 要和他这条消息里的那一段一字不差。改过的就用你自己的名义写，别填 ownersWords');
+    if (input.ownersWords && !said?.some(({ content }) => content?.includes(text)))
+      throw new Refusal('ownersWords 是替铲屎官原样捎话，text 要和他这一轮说的那一段一字不差。改过的就用你自己的名义写，别填 ownersWords');
     const { exchange, writtenBy } = chooseExchange(state, friend, caller, input.replyTo?.trim());
     const wanted = input.toCat?.trim() || named;
     const cat = wanted && friend.cats.find(({ name }) => sameName(name, wanted))?.name;
@@ -123,7 +123,7 @@ export class Post {
     }
   }
 
-  /** What the owner said to start this turn, or null if he did not. */
+  /** What the owner said in this turn, or null if he said nothing. */
   #ownerIn(caller: Caller) {
     return requireOwnerMessage(this.#home.host, caller).catch((error) => {
       if (error instanceof Refusal) return null;
@@ -143,7 +143,7 @@ export class Post {
         still,
         letter(letter) {
           if (caller.threadId !== letter.threadId && caller.threadId !== threads[letter.deviceId]) throw new Refusal('这封信是在另一个对话里写的，要在那里或者在这位好友的对话里发');
-          if ((letter.ask || letter.files || !autoReply) && (!said || said.timestamp <= letter.at)) throw new Refusal('铲屎官还没看过这封信。它摆在这位好友的对话里，等铲屎官回话');
+          if ((letter.ask || letter.files || !autoReply) && (!said || said[0].timestamp <= letter.at)) throw new Refusal('铲屎官还没看过这封信。它摆在这位好友的对话里，等铲屎官回话');
         },
       }),
     );

@@ -76,6 +76,8 @@ export interface Caller {
   readonly threadId: string;
   readonly catId: string;
   readonly originTriggerMessageId?: string;
+  /** What he told this cat after the turn began and it has read, oldest first. An older Host does not say. */
+  readonly laterOwnerMessageIds?: readonly string[];
   readonly ownerAuthProvenance?: string;
   readonly toolExecutionPolicy?: unknown;
   readonly source?: { readonly kind: string };
