@@ -72,7 +72,7 @@ struct RecipientLine: View {
                 if case .warning = words {
                     Image(systemName: "exclamationmark.circle").foregroundStyle(Palette.warningText)
                 }
-                faces
+                if !cats.isEmpty { faces }
                 if names, !cats.isEmpty {
                     Text(model && cats.count == 1 ? cats[0].nameWithModel : cats.map(\.name).listed).lineLimit(1)
                 } else if cats.count > 3 {
@@ -105,7 +105,7 @@ struct RecipientLine: View {
         switch words {
         case .to(let cats, _):
             app.todo.t("composerRoutingCopy.sendTo") + " " + (cats.count == 1 ? cats[0].nameWithModel : cats.map(\.name).listed)
-        case .warning(let warning, _): warning
+        case .warning(let warning, let cats): cats.isEmpty ? warning : app.todo.t("composerRoutingCopy.sendTo") + " " + cats.map(\.name).listed
         case .checking: app.todo.t("composerRoutingCopy.confirming")
         case .unknown: app.todo.t("composerRoutingCopy.unavailable")
         }

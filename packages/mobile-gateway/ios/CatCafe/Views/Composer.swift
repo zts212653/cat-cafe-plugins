@@ -361,6 +361,15 @@ struct ComposerBar: View {
                 .barTextSize()
                 .composerPart(.buttons)
             }
+            // A line of its own: what dictation last said stays until the microphone is used again, and must not cover it.
+            if !busy, case .warning(let warning, _) = recipientWords {
+                Text(warning)
+                    .font(Fonts.meta)
+                    .foregroundStyle(Palette.warningText)
+                    .padding(.leading, 8)
+                    .padding(.bottom, 2)
+                    .accessibilityIdentifier("composerWarning")
+            }
             if busy {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.mini)
@@ -401,13 +410,6 @@ struct ComposerBar: View {
                     .padding(.leading, 8)
                     .padding(.bottom, 2)
                     .accessibilityIdentifier("composerOfflineNotice")
-            } else if case .warning(let warning, _) = recipientWords {
-                Text(warning)
-                    .font(Fonts.meta)
-                    .foregroundStyle(Palette.warningText)
-                    .padding(.leading, 8)
-                    .padding(.bottom, 2)
-                    .accessibilityHidden(true) // the cat's button says it
             }
         }
         .padding(.horizontal, 6)
