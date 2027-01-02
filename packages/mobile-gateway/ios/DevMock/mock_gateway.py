@@ -444,7 +444,8 @@ MENTION_CATS = [
 
 def route_text(cid, text, preferred_cats=None):
     """Like the host's routing preview: the @s in the text (not on quote lines) to known cats decide it;
-    an @ to a -retired cat cannot run; with no @, the conversation's own cat (or preferredCats for new threads)."""
+    an @ to a -retired cat cannot run; with no @, the conversation's own cat (or preferredCats for new threads), and
+    where there is none yet, the default one."""
     known = {c["id"]: c["name"] for c in (XIANXIAN, XIAOTAIYANG, XIAOXINGXING, NAIGAI, TANTAN)}
     targets, unavailable = [], []
     for line in text.split("\n"):
@@ -476,8 +477,9 @@ def route_text(cid, text, preferred_cats=None):
     c = convo.get("cat")
     if prefs and prefs[0] in known and not STATE.messages.get(cid):
         return {"targets": [{"catId": prefs[0], "name": known[prefs[0]]}], "reason": "preferred_cat", "unavailable": [], "requiresConfirmation": False}
-    fallback = [{"catId": c["id"], "name": c["name"]}] if c else []
-    return {"targets": fallback, "reason": "recent_replier", "unavailable": [], "requiresConfirmation": False}
+    # No cat has been here yet: the host sends it to the house's default cat.
+    c, reason = (c, "recent_replier") if c else (XIANXIAN, "default_cat")
+    return {"targets": [{"catId": c["id"], "name": c["name"]}], "reason": reason, "unavailable": [], "requiresConfirmation": False}
 
 
 # ---------------------------------------------------------------------------
