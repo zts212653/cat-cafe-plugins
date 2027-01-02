@@ -17,7 +17,7 @@ struct ComposerBar: View {
     var busy: Bool = false
     var busyText: String? = nil
     var focused: FocusState<Bool>.Binding
-    /// Whom the text goes to, from the host's routing preview; said above the field.
+    /// Whom the text goes to, from the host's routing preview; said under the field.
     var routing: ConversationStore.RoutingLine? = nil
     /// Whom the next plain message goes to, for the line while the field is still empty.
     var restingRecipients: [CatRef] = []
@@ -108,6 +108,9 @@ struct ComposerBar: View {
     }
 
     private var inField: Bool { wasFocused || focused.wrappedValue }
+
+    /// He is putting words in, by hand or by voice.
+    private var writing: Bool { focused.wrappedValue || dictation.state != .idle }
 
     /// Where he is in the field, once he has been in it. Before that the system's own answer for a kept draft is a place
     /// right after its first `@`: the picker would open there, and an emote would land inside the cat's name.
@@ -238,6 +241,7 @@ struct ComposerBar: View {
         .animation(.easeOut(duration: 0.16), value: activeMention?.content.flatItems.map(\.id))
         .animation(.easeOut(duration: 0.16), value: quote)
         .animation(.easeOut(duration: 0.16), value: emotesOpen)
+        .animation(.easeOut(duration: 0.16), value: writing || hasContent)
         .onChange(of: preparing > 0) { _, isPreparing in
             onPreparingChanged?(isPreparing)
         }
@@ -295,9 +299,6 @@ struct ComposerBar: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             if !notes.isEmpty { noteStrip }
-            if let recipientWords {
-                RecipientLine(words: recipientWords, efforts: efforts, onAsk: askForCat) { onEffort?($0, $1) }
-            }
             if !pictures.isEmpty || preparing > 0 { pictureStrip }
             if !files.isEmpty { fileStrip }
             if pictureSurplus > 0 {
@@ -325,8 +326,7 @@ struct ComposerBar: View {
                     .padding(.leading, 8)
                     .accessibilityIdentifier("composerBodyTooLarge")
             }
-            HStack(alignment: .bottom, spacing: 8) {
-                if hasAttachmentsSupport { plusButton.barTextSize().padding(.bottom, buttonLift) }
+            ComposerLayout(writing: writing || hasContent, recipientAlone: typeSize.isAccessibilitySize, lift: buttonLift) {
                 TextField(placeholder, text: fieldText, selection: $selection, axis: .vertical)
                     .disabled(dictation.state == .recording || dictation.state == .finishing)
                     .font(.body)
@@ -335,31 +335,35 @@ struct ComposerBar: View {
                     .lineLimit(1...6)
                     .focused(focused)
                     .padding(.vertical, Self.fieldInset)
-                    .padding(.leading, hasAttachmentsSupport ? 2 : 8)
+                    .padding(.horizontal, writing || hasContent || !hasAttachmentsSupport ? 8 : 2)
                     .accessibilityLabel(placeholder)
                     .accessibilityIdentifier("composerField")
-                emoteButton
-                Button {
-                    if dictation.state == .recording { dictation.end() }
-                    else if dictation.state == .starting { dictation.cancel() }
-                    else { dictate(enable: false) }
-                } label: {
-                    Image(systemName: dictation.state == .idle ? "mic" : "stop.fill")
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(dictation.state == .idle ? Palette.ink : Palette.primary)
-                        .frame(width: 36, height: 38).contentShape(Rectangle())
+                    .composerPart(.field)
+                if hasAttachmentsSupport { plusButton.barTextSize().composerPart(.plus) }
+                if let recipientWords {
+                    RecipientLine(words: recipientWords, efforts: efforts, onAsk: askForCat) { onEffort?($0, $1) }
+                        .composerPart(.recipient)
                 }
-                .buttonStyle(.plain)
+                HStack(spacing: 4) {
+                    emoteButton
+                    dictationButton
+                    if let onStop, !hasContent, preparing == 0, !offline, dictation.state == .idle {
+                        stopButton(onStop)
+                    } else {
+                        sendButton
+                    }
+                }
                 .barTextSize()
-                .padding(.bottom, buttonLift)
-                .disabled(dictation.state == .finishing || busy)
-                .accessibilityLabel(app.todo.t(dictation.state == .idle ? "chatComposerCopy.voice" : "chatComposerCopy.stopRecording"))
-                .accessibilityIdentifier("macDictation")
-                if let onStop, !hasContent, preparing == 0, !offline, dictation.state == .idle {
-                    stopButton(onStop)
-                } else {
-                    sendButton
-                }
+                .composerPart(.buttons)
+            }
+            // A line of its own: what dictation last said stays until the microphone is used again, and must not cover it.
+            if !busy, case .warning(let warning, _) = recipientWords {
+                Text(warning)
+                    .font(Fonts.meta)
+                    .foregroundStyle(Palette.warningText)
+                    .padding(.leading, 8)
+                    .padding(.bottom, 2)
+                    .accessibilityIdentifier("composerWarning")
             }
             if busy {
                 HStack(spacing: 6) {
@@ -419,8 +423,6 @@ struct ComposerBar: View {
                 .background(canSend ? Palette.primary : Palette.surface3, in: Circle())
         }
         .buttonStyle(.plain)
-        .barTextSize()
-        .padding(.bottom, buttonLift)
         .disabled(!canSend)
         .accessibilityLabel(app.todo.t("chatComposerCopy.send"))
         .accessibilityIdentifier("composerSend")
@@ -442,8 +444,6 @@ struct ComposerBar: View {
             .background(Palette.ink, in: Circle())
         }
         .buttonStyle(.plain)
-        .barTextSize()
-        .padding(.bottom, buttonLift)
         .disabled(stopping)
         .accessibilityLabel(app.todo.t("chatComposerCopy.stop"))
         .accessibilityIdentifier("stopButton")
@@ -465,17 +465,32 @@ struct ComposerBar: View {
         return draft + (latin(last) && latin(first) ? " " : "") + piece
     }
 
+    private var dictationButton: some View {
+        Button {
+            if dictation.state == .recording { dictation.end() }
+            else if dictation.state == .starting { dictation.cancel() }
+            else { dictate(enable: false) }
+        } label: {
+            Image(systemName: dictation.state == .idle ? "mic" : "stop.fill")
+                .font(.body.weight(.medium))
+                .foregroundStyle(dictation.state == .idle ? Palette.ink : Palette.primary)
+                .frame(width: 36, height: 36).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(dictation.state == .finishing || busy)
+        .accessibilityLabel(app.todo.t(dictation.state == .idle ? "chatComposerCopy.voice" : "chatComposerCopy.stopRecording"))
+        .accessibilityIdentifier("macDictation")
+    }
+
     /// Opens and closes the emote panel, as the desktop's cat button beside its send button does; on while the panel
     /// shows, over an `@` being typed as well (`emotesShown`).
     private var emoteButton: some View {
         Button { emotesOpen.toggle() } label: {
             DrawnIcon(side: 26, relativeTo: .body) { CatEmoteFaceIcon(side: $0) }
                 .foregroundStyle(emotesShown ? Palette.primary : Palette.ink)
-                .frame(width: 36, height: 38).contentShape(Rectangle())
+                .frame(width: 36, height: 36).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .barTextSize()
-        .padding(.bottom, buttonLift)
         .disabled(dictation.state != .idle)
         .accessibilityLabel("Emotes")
         .accessibilityAddTraits(emotesShown ? .isSelected : [])
@@ -531,7 +546,7 @@ struct ComposerBar: View {
         emotesOpen = false
     }
 
-    /// The buttons keep their size as the text grows: this sets them level with its last line.
+    /// The buttons keep their size as the text grows: on one line with it, this sets them level with its last line.
     private var buttonLift: CGFloat { max(0, Self.fieldInset + ReadingText.main.line(typeSize) / 2 - 18) }
     private static let fieldInset: CGFloat = 9
 
@@ -625,10 +640,10 @@ struct ComposerBar: View {
         }
     }
 
-    /// The line over the field: for what is in the composer, and while he is in an empty field for what he is about to say.
+    /// Beside `+`: whom what is in the composer goes to, and while the field is still empty what he is about to say.
     private var recipientWords: RecipientLine.Words? {
         guard !offline else { return nil }
-        guard hasContent else { return focused.wrappedValue && !restingRecipients.isEmpty ? .to(restingRecipients) : nil }
+        guard hasContent else { return writing && !restingRecipients.isEmpty ? .to(restingRecipients) : nil }
         if !noteRecipients.isEmpty && !text.contains("@") { return .to(noteRecipients) }
         switch routing {
         case nil: return nil

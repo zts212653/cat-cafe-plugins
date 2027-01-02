@@ -112,6 +112,18 @@ final class PhoneTextSizeUITests: XCTestCase {
         try shot("\(label)-conversation-2")
         element("composerField").tap()
         emptyComposer(element("composerField")) // an earlier case's words
+        // Under the words, at every size: the cat and its level are on the screen and on nothing else.
+        wait(element("composerEffort"))
+        sleep(1)
+        try shot("\(label)-writing")
+        let parts = ["composerField", "composerPlus", "composerRecipient", "composerEffort", "composerEmotes", "macDictation"].map { (id: $0, frame: element($0).frame) }
+        for (at, part) in parts.enumerated() {
+            XCTAssertGreaterThanOrEqual(part.frame.minX, 0, part.id)
+            XCTAssertLessThanOrEqual(part.frame.maxX, app.frame.width + 0.5, part.id)
+            for other in parts[(at + 1)...] {
+                XCTAssertFalse(part.frame.insetBy(dx: 1, dy: 1).intersects(other.frame.insetBy(dx: 1, dy: 1)), "\(part) over \(other)")
+            }
+        }
         element("composerField").typeText("@")
         wait(element("mentionPopup"))
         sleep(1)
