@@ -134,6 +134,11 @@ Dev-only endpoints (no device key; for the UI test and for poking by hand):
 - POST /dev/accounts {"scene", "switch", "delayMs"}: the account page's made-up accounts (`accounts_fixture.py`).
 - POST /dev/status {"conversationId", "kind"}: that conversation is at work ("thinking", "working", "replying": with a
   run the app can stop) or done with it ("replied", "idle").
+- POST /dev/calm: the recorded events (a reply in 家里的大事 that finishes) are not played when the phone first
+  connects, so nothing moves on screen that the test did not ask for.
+- POST /dev/cat-writes {"conversationId", "seconds"?}: a cat writes a reply there, a line a second, live to a phone that
+  has it open, for that long (60 s by default); {"stop": true} ends it now and answers {"writing": <was it still
+  writing>}, so a test knows the cat wrote through what it checked. Either way the reply then lands.
 - POST /dev/forget-phone: the Mac no longer knows the phone: its key answers 401 device_unknown until it
   pairs again.
 - POST /dev/cat-card-conversation: seeds `thread_demo_main` with two cats speaking (`opus55` and `gemini-neon`),
@@ -526,6 +531,7 @@ class State(home_asks.HomeAsks):
         self.first_event_id = int(time.time() * 1_000_000)
         self.next_event_id = self.first_event_id
         self.fixture_played = False
+        self.writing_until = {}
         self.focus = None
         self.offline_until = 0.0
         self.no_mac_until = 0.0
@@ -3153,6 +3159,32 @@ figcaption{{font-size:13px;color:#5F5D57;margin-top:6px}}img{{display:block;widt
 
         threading.Thread(target=go, daemon=True).start()
 
+    def cat_writes(self, cid, seconds):
+        """A cat writes a reply, a line a second, until `seconds` pass or it is stopped; then the reply lands."""
+        convo = self.conversations.get(cid)
+        if not convo:
+            return
+        c = convo.get("cat") or XIANXIAN
+        run = secrets.token_hex(3)
+        with self.lock:
+            self.writing_until[cid] = time.time() + seconds
+        self.set_status(cid, {"kind": "replying", "key": "replying", "text": "在回你", "at": now_ms(), "cat": c,
+                              "executionId": f"exec_{run}", "invocationId": f"inv_{run}"})
+
+        def go():
+            stream_id, lines = f"stream_{run}", []
+            while time.time() < self.writing_until.get(cid, 0):
+                lines.append("示例：第 %d 行，猫还在写。" % (len(lines) + 1))
+                if self.focus == cid:
+                    self.emit("delta", {"conversationId": cid, "streamId": stream_id, "catId": c["id"],
+                                        "text": ("\n" if len(lines) > 1 else "") + lines[-1], "mode": "append"})
+                time.sleep(1.0)
+            self.add_message(message(cid, f"msg_demo_wrote_{run}", author(c), "\n".join(lines) or "示例：写完了。",
+                                     now_ms()), replaces=stream_id)
+            self.set_status(cid, {"kind": "replied", "key": "replied", "text": "刚回", "at": now_ms()})
+
+        threading.Thread(target=go, daemon=True).start()
+
 
 STATE = None
 ARGS = None
@@ -3715,6 +3747,19 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {})
         if parts == ["dev", "process-fail"]:
             STATE.process_fail_once.add(body.get("messageId"))
+            return self.send_json(200, {})
+        if parts == ["dev", "calm"]:
+            with STATE.lock:
+                STATE.fixture_played = True
+            return self.send_json(200, {})
+        if parts == ["dev", "cat-writes"]:
+            cid = body.get("conversationId") or "thread_demo_main"
+            if body.get("stop"):
+                with STATE.lock:
+                    writing = STATE.writing_until.get(cid, 0) > time.time()
+                    STATE.writing_until[cid] = 0
+                return self.send_json(200, {"writing": writing})
+            STATE.cat_writes(cid, float(body.get("seconds", 60)))
             return self.send_json(200, {})
         if parts == ["dev", "status"]:
             kind = body["kind"]

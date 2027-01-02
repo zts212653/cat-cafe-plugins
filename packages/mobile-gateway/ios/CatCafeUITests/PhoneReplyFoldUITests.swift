@@ -30,10 +30,12 @@ final class PhoneReplyFoldUITests: XCTestCase {
         try XCUIScreen.main.screenshot().pngRepresentation.write(to: file)
     }
 
-    private func launch(textSize: String? = nil) throws {
+    private func launch(textSize: String? = nil, calm: Bool = false) throws {
         continueAfterFailure = false
         guard let link = env["CATCAFE_PAIR_LINK"] else { throw XCTSkip("Requires the local DevMock") }
         mock = try XCTUnwrap(MockGateway(link: link))
+        // The recorded reply in 家里的大事 finishes a few seconds after the first connection, moving that list under a tap.
+        if calm { mock.call("POST", "dev/calm") }
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
             + (textSize.map { ["-UIPreferredContentSizeCategoryName", $0] } ?? [])
         app.launchEnvironment["CATCAFE_UI_LANGUAGE"] = "en"
@@ -45,8 +47,8 @@ final class PhoneReplyFoldUITests: XCTestCase {
         wait(element("star-thread_demo_main"), seconds: 20)
     }
 
-    private func says(_ conversationId: String, _ text: String) throws -> String {
-        let answer = try XCTUnwrap(mock.call("POST", "dev/says", body: ["conversationId": conversationId, "text": text]) as? [String: String])
+    private func says(_ conversationId: String, _ text: String, owner: Bool = false) throws -> String {
+        let answer = try XCTUnwrap(mock.call("POST", "dev/says", body: ["conversationId": conversationId, "text": text, "owner": owner]) as? [String: String])
         return try XCTUnwrap(answer["message"])
     }
 
@@ -80,6 +82,123 @@ final class PhoneReplyFoldUITests: XCTestCase {
         try shot("640A-fold-plain-closed")
         wait(element("bodyFold-" + long))
         XCTAssertFalse(element("bodyFold-" + short).exists, "20 lines stay whole, as on the desktop")
+    }
+
+    /// 120 lines: opened, the body runs several screens. Each test's lines carry its own tag, as the tests share
+    /// conversations and an earlier test's long body must not be the one measured.
+    private func longLines(_ tag: String) -> String {
+        (1...120).map { "Line \($0) of a very long made-up reply (\(tag))." }.joined(separator: "\n")
+    }
+
+    // 01-01: a tap on 「Show more」 sent the list down into blank space, and he had to scroll back up to find the words.
+    // Opening keeps the lines he was reading where they were and the rest comes in under them; closing keeps the message
+    // in sight. Five cases: a cat's reply in the lead presentation, one in the plain presentation at a large text size,
+    // his own long message, a reply that is the newest message (the list keeps to its bottom), and a reply opened while
+    // a cat writes below it.
+    func testShowMoreKeepsALeadReplyWhereItWas() throws {
+        try keepsItsPlace(in: "thread_demo_main", owner: false, picture: "fold-place-lead")
+    }
+
+    func testShowMoreKeepsAPlainReplyWhereItWasInLargeText() throws {
+        try keepsItsPlace(in: "thread_demo_cards", owner: false, textSize: "UICTContentSizeCategoryAccessibilityM", picture: "fold-place-plain-large")
+    }
+
+    func testShowMoreKeepsHisOwnLongMessageWhereItWas() throws {
+        try keepsItsPlace(in: "thread_demo_cards", owner: true, picture: "fold-place-owner")
+    }
+
+    func testShowMoreKeepsTheNewestReplyWhereItWas() throws {
+        try keepsItsPlace(in: "thread_demo_cards", owner: false, last: true, picture: "fold-place-newest")
+    }
+
+    /// A cat writes under the long reply while he opens it, and its reply lands while he reads.
+    func testShowMoreKeepsItsPlaceWhileACatWritesBelow() throws {
+        try keepsItsPlace(in: "thread_demo_main", owner: false, writing: true, picture: "fold-place-writing")
+    }
+
+    /// A long body after a message (and before one, unless it is the newest), its button brought well on screen; open
+    /// it, then close it. With `writing`, a cat writes below from the moment the conversation opens, and goes on
+    /// writing through the tap.
+    private func keepsItsPlace(in conversation: String, owner: Bool, textSize: String? = nil, last: Bool = false,
+                               writing: Bool = false, picture: String) throws {
+        try launch(textSize: textSize, calm: true)
+        _ = try says(conversation, "Just before the long one.")
+        let long = try says(conversation, longLines(picture), owner: owner)
+        if !last { _ = try says(conversation, "Just after the long one.") }
+        element("star-" + conversation).tap()
+        if writing {
+            // Long enough to outlast a slow run: the stop below checks it was still writing. A test that fails first
+            // stops it too, or the next test in this conversation would open onto a cat still writing.
+            mock.call("POST", "dev/cat-writes", body: ["conversationId": conversation, "seconds": 300])
+            let gateway = mock!
+            addTeardownBlock { _ = gateway.call("POST", "dev/cat-writes", body: ["conversationId": conversation, "stop": true]) }
+            // Until it folds at 20 lines the reply being written grows a line a second, and the list, at its newest
+            // message, goes up with it: the words would move between measuring them and the tap. Folded, it keeps its
+            // height while the cat goes on writing.
+            wait(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'bodyFold-stream:'")).firstMatch,
+                 seconds: 40)
+        }
+        // His own message's row is keyed as a message row (its client id once it has one); a cat's by its id.
+        let fold = element("bodyFold-" + (owner ? "message:" : "") + long)
+        wait(fold)
+        let body = messageText("Line 1 of a very long made-up reply (\(picture))")
+        wait(body)
+        let height = app.windows.firstMatch.frame.height
+        // It opens at the newest message. Drag the list a little at a time until the button is well on screen: too low,
+        // the words go up; out of sight above, they come down. The newest message's button may stay low, as the list
+        // cannot go past its end: stop once a drag no longer moves it.
+        var lastY = CGFloat.nan
+        for _ in 0..<12 {
+            let y = fold.frame.midY
+            if fold.isHittable && (y > height * 0.25 && y < height * 0.8 || abs(y - lastY) < 2) { break }
+            lastY = y
+            let up = fold.exists && y > height * 0.8
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.6 : 0.4))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.48 : 0.52)))
+            sleep(1)
+        }
+        XCTAssertTrue(fold.isHittable, "the button is on screen before the tap")
+        // A row the lazy list dropped off screen reads as a zero frame, and any comparison of two zeros passes.
+        XCTAssertTrue(body.exists && body.frame.height > 0, "the first line is laid out before the tap")
+        let top = body.frame.minY
+        let button = fold.frame.minY
+        try shot(picture + "-1-before")
+
+        fold.tap()
+        sleep(2) // the text is measured over a few frames, and any scroll of the list's own is over by now
+        try shot(picture + "-2-open")
+        XCTAssertEqual(fold.label, "Show less")
+        XCTAssertTrue(body.exists && body.frame.height > 0, "the first line is still laid out")
+        XCTAssertEqual(body.frame.minY, top, accuracy: 4, "the lines he was reading stay where they were")
+        XCTAssertLessThan(body.frame.minY, height * 0.9, "the words are on screen, not blank space")
+        XCTAssertGreaterThan(body.frame.maxY, height * 0.9, "the rest comes in under them, past the bottom of the screen")
+        XCTAssertTrue(!fold.isHittable || fold.frame.minY > button + 200, "the button went down with the opened words")
+        if writing {
+            sleep(3)
+            XCTAssertEqual(body.frame.minY, top, accuracy: 4, "a cat writing below does not move the lines he is reading")
+            let stopped = mock.call("POST", "dev/cat-writes", body: ["conversationId": conversation, "stop": true]) as? [String: Bool]
+            XCTAssertEqual(stopped?["writing"], true, "the cat was still writing through the tap")
+            sleep(3)
+            try shot(picture + "-2b-landed")
+            XCTAssertEqual(body.frame.minY, top, accuracy: 4, "its reply landing does not move them either")
+        }
+
+        // Down to 「Show less」, far below now, and close it: the message is still in sight.
+        // Far: at a large text size each of the 120 lines wraps, and 30 drags did not reach the end.
+        for _ in 0..<80 {
+            if fold.isHittable && fold.frame.midY <= height * 0.85 { break }
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)))
+            sleep(1)
+        }
+        XCTAssertTrue(fold.isHittable, "「Show less」 reached")
+        fold.tap()
+        sleep(2)
+        try shot(picture + "-3-closed")
+        XCTAssertTrue(fold.isHittable, "closed, the message's button is still on screen")
+        XCTAssertEqual(fold.label, "Show more (+100 lines)")
+        XCTAssertLessThan(body.frame.minY, height, "the folded words are in sight")
+        XCTAssertGreaterThan(body.frame.maxY, 0, "the folded words are in sight")
     }
 
     func testAQuoteDrawsItsListInside() throws {

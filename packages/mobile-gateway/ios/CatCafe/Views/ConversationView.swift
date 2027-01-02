@@ -73,6 +73,8 @@ struct ConversationScreen: View {
         var nearTop = false
         /// An older page is laid out and the list not yet back where it was: what is reported then is not the reader's place.
         var placing = false
+        /// Which long body is being held in place (`holdInPlace`): a hold cancelled by a newer one leaves `placing` to it.
+        var hold = 0
     }
     @State private var viewport = Viewport()
     @Environment(\.scenePhase) private var scenePhase
@@ -712,6 +714,7 @@ struct ConversationScreen: View {
                         .id("bottom")
                 }
                 .scrollTargetLayout()
+                .environment(\.foldToggle, FoldToggle { anchor, opening, toggle in holdInPlace(anchor, opening: opening, toggle: toggle) })
                 .background(ListFinder { viewport.list = $0 })
                 .padding(.horizontal, 16)
                 .padding(.top, 14)
@@ -807,6 +810,34 @@ struct ConversationScreen: View {
     /// A long message is measured over several frames, more of them on a busy phone, and until then a scroll stops
     /// short of its end: scroll until the bottom stays in reach. Never under a finger: it waits for a tap to be over, and
     /// a drag cancels it.
+    /// A long body opens or closes under his finger: its top stays where it was on screen (`FoldPlace`). The list keeps
+    /// to its bottom and measures the text over a few frames, so the top is put back after each; the newest-message
+    /// follow and a scroll to it still under way are held off, or they take him down past the text (01-01).
+    private func holdInPlace(_ anchor: UIView?, opening: Bool, toggle: @escaping () -> Void) {
+        guard let list = viewport.list, let anchor, anchor.window != nil else { toggle(); return }
+        func contentY() -> Double { anchor.convert(CGPoint.zero, to: list).y }
+        let want = FoldPlace.top(was: contentY() - list.contentOffset.y, opening: opening, visibleTop: list.adjustedContentInset.top)
+        viewport.settling?.cancel()
+        viewport.placing = true
+        viewport.hold += 1
+        let hold = viewport.hold
+        viewport.follow.rest(version: store.version, nearBottom: false)
+        toggle()
+        viewport.settling = Task {
+            defer { if viewport.hold == hold { viewport.placing = false } }
+            for pause in [0, 16, 16, 33, 50, 80, 120, 200, 300] {
+                try? await Task.sleep(for: .milliseconds(pause))
+                guard !Task.isCancelled else { return }
+                guard anchor.window != nil, !viewport.touched else { break }
+                let y = FoldPlace.offset(contentY: contentY(), at: want, insetTop: list.adjustedContentInset.top,
+                                         insetBottom: list.adjustedContentInset.bottom,
+                                         contentHeight: list.contentSize.height, frameHeight: list.bounds.height)
+                if abs(list.contentOffset.y - y) > 0.5 { list.setContentOffset(CGPoint(x: list.contentOffset.x, y: y), animated: false) }
+            }
+            viewport.follow.rest(version: store.version, nearBottom: viewport.nearBottom)
+        }
+    }
+
     private func bringToNewest(_ proxy: ScrollViewProxy, animated: Bool = true) {
         func scroll(animated: Bool = true) {
             if viewport.touched { return }
