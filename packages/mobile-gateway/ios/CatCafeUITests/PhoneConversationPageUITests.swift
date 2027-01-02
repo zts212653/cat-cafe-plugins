@@ -87,11 +87,11 @@ final class PhoneConversationPageUITests: XCTestCase {
         try shot("15-line-cats")
         field.typeText("codex61-sol ")
         expect(to, label: "小太阳")
-        expect(effort, value: "XHigh")
+        expect(effort, value: "High") // the mock has it set, under its own XHigh
         // Two cats: both levels in sight, each with its own list.
         field.typeText("@opus55 ")
         expect(to, label: "小太阳, 宪宪")
-        expect(effort, value: "XHigh, High")
+        expect(effort, value: "High, High")
         effort.tap()
         sleep(2)
         try shot("16-line-two-cats")
@@ -102,7 +102,7 @@ final class PhoneConversationPageUITests: XCTestCase {
         wait(own)
         own.tap()
         expect("PATCH", "/v1/conversations/\(main)/efforts/opus55", since: since) { $0["effort"] is NSNull }
-        expect(effort, value: "XHigh, Max")
+        expect(effort, value: "High, Max")
     }
 
     func testTextAndBackgroundAreSetWithTheConversationInSight() throws {
