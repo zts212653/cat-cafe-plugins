@@ -1194,8 +1194,6 @@ public struct ConversationDetail: Codable, Hashable, Sendable {
     public var hasMore: Bool
     /// Newest last.
     public var messages: [Message]
-    /// The process card view remembered for this conversation on the host; `brief` when missing.
-    public var processView: ProcessView
     /// The host's draft for this conversation; empty at revision 0 when missing.
     public var draft: Draft
     /// Whether a paired iPhone currently has this conversation open in the foreground; `false` when missing.
@@ -1208,14 +1206,13 @@ public struct ConversationDetail: Codable, Hashable, Sendable {
     public var preferredCats: [String]
 
     public init(conversation: Conversation, parent: ConversationParent? = nil, children: ChildrenSummary, hasMore: Bool, messages: [Message],
-                processView: ProcessView = .brief, draft: Draft = .empty, phoneFocused: Bool = false,
+                draft: Draft = .empty, phoneFocused: Bool = false,
                 inThreadCatIds: [String] = [], defaultRecipients: [CatRef]? = nil, preferredCats: [String] = []) {
         self.conversation = conversation
         self.parent = parent
         self.children = children
         self.hasMore = hasMore
         self.messages = messages
-        self.processView = processView
         self.draft = draft
         self.phoneFocused = phoneFocused
         self.inThreadCatIds = inThreadCatIds
@@ -1224,7 +1221,7 @@ public struct ConversationDetail: Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case conversation, parent, children, hasMore, messages, processView, draft, phoneFocused, inThreadCatIds, defaultRecipients
+        case conversation, parent, children, hasMore, messages, draft, phoneFocused, inThreadCatIds, defaultRecipients
         case preferredCats
     }
 
@@ -1235,7 +1232,6 @@ public struct ConversationDetail: Codable, Hashable, Sendable {
         children = try c.decode(ChildrenSummary.self, forKey: .children)
         hasMore = try c.decode(Bool.self, forKey: .hasMore)
         messages = try c.decode([Message].self, forKey: .messages)
-        processView = try c.decodeIfPresent(ProcessView.self, forKey: .processView) ?? .brief
         draft = try c.decodeIfPresent(Draft.self, forKey: .draft) ?? .empty
         phoneFocused = try c.decodeIfPresent(Bool.self, forKey: .phoneFocused) ?? false
         inThreadCatIds = try c.decodeIfPresent([String].self, forKey: .inThreadCatIds) ?? []

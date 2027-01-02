@@ -29,6 +29,7 @@ import { createAvatarRoute, type AvatarResizer } from './avatars.js';
 import { createFaceRoute } from './faces.js';
 import { createHomeHappeningRoutes } from './home-happening-routes.js';
 import { createHomeRoutes } from './home-routes.js';
+import { createEffortRoutes } from './effort-routes.js';
 import { createHomeSettingsRoutes } from './home-settings-routes.js';
 import { serveMedia } from './media.js';
 import { createTasksRoutes } from './tasks-routes.js';
@@ -735,6 +736,7 @@ export function createRoutes(s: RouteServices) {
   const home = createHomeRoutes(s, { requireNotRevoked, requireConversation });
   const homeHappening = createHomeHappeningRoutes(s, { requireNotRevoked, requireConversation });
   const homeSettings = createHomeSettingsRoutes(s, { requireNotRevoked, requireConversation });
+  const efforts = createEffortRoutes(s, { requireNotRevoked, requireConversation });
   const routingPreview = createRoutingPreviewRoute(s, requireConversation);
   const works = createWorksRoutes(s, { requireNotRevoked });
   const tasks = createTasksRoutes(s, { requireNotRevoked, requireConversation });
@@ -1029,6 +1031,11 @@ export function createRoutes(s: RouteServices) {
       if (method !== 'GET') throw new HttpError(405, 'method_not_allowed', 'Method not allowed');
       return subagentDetail(decodeSegment(subagentMatch[1]!), decodeSegment(subagentMatch[2]!), decodeSegment(subagentMatch[3]!), res);
     }
+    const effortMatch = path.match(/^\/v1\/conversations\/([^/]+)\/efforts\/([^/]+)$/);
+    if (effortMatch) {
+      if (method !== 'PATCH') throw new HttpError(405, 'method_not_allowed', 'Method not allowed');
+      return efforts.set(decodeSegment(effortMatch[1]!), decodeSegment(effortMatch[2]!), device, req, res);
+    }
     const conv = path.match(/^\/v1\/conversations\/([^/]+)(\/(messages|stop|children|home|home-face|general|process-view|draft|efforts|routing-preview|read|tasks))?$/);
     if (!conv) throw new HttpError(404, 'not_found', 'No such endpoint');
     const threadId = decodeURIComponent(conv[1]!);
@@ -1062,7 +1069,7 @@ export function createRoutes(s: RouteServices) {
     if (method === 'PUT' && sub === 'general') return home.setGeneral(threadId, device, req, res);
     if (method === 'PUT' && sub === 'process-view') return setProcessView(threadId, device, req, res);
     if (method === 'GET' && sub === 'draft') return todo.conversationDraft(threadId, res);
-    if (method === 'GET' && sub === 'efforts') return todo.conversationEfforts(threadId, res);
+    if (method === 'GET' && sub === 'efforts') return efforts.list(threadId, res);
     if (method === 'PUT' && sub === 'draft') return putDraft(threadId, device, req, res);
     if (method === 'POST' && sub === 'routing-preview') return routingPreview.forThread(threadId, req, res);
     if (method === 'GET' && sub === 'children') {

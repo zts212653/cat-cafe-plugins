@@ -107,6 +107,20 @@ enum PageZoom {
     """
 }
 
+/// An icon drawn here grows with the text beside it, as an SF Symbol does, and in a bar stops where the bar stops: the
+/// size is read where the icon is, not by the view that holds the bar.
+struct DrawnIcon<Icon: View>: View {
+    @ScaledMetric private var side: CGFloat
+    private let icon: (CGFloat) -> Icon
+
+    init(side: CGFloat, relativeTo style: Font.TextStyle, @ViewBuilder icon: @escaping (CGFloat) -> Icon) {
+        _side = ScaledMetric(wrappedValue: side, relativeTo: style)
+        self.icon = icon
+    }
+
+    var body: some View { icon(side) }
+}
+
 extension View {
     /// A bar, or a button of a set shape: it grows with the text for as long as that shape holds it, as the system's bars do.
     func barTextSize() -> some View { dynamicTypeSize(...DynamicTypeSize.xxLarge) }

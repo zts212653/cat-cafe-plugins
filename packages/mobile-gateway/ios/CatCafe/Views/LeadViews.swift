@@ -3,11 +3,10 @@ import SwiftUI
 import UIKit
 
 // The lead presentation (PROTOCOL.md "What the app shows"): each cat reply reads like text
-// messages, its process folded into one card above the bubbles, and its choices writing the
-// host draft instead of acting.
+// messages, and its choices write the host draft instead of acting.
 
 /// A cat reply in the lead presentation: the name plate when it starts a run of this cat's
-/// replies, the process card, the paragraphs as bubbles, then the cards.
+/// replies, what it did on the way, the paragraphs as bubbles, then the cards.
 struct LeadReplyView: View {
     let message: Message
     let cat: CatRef
@@ -15,6 +14,9 @@ struct LeadReplyView: View {
     var startsRun: Bool
     let store: ConversationStore
     var highlighted = false
+    /// The icons stand under the last of a cat's replies in a row; a tap on an earlier one brings them there.
+    var showsActions = true
+    var onTap: (() -> Void)? = nil
     var onLink: (InAppLink) -> Void
     var onQuote: ((QuoteSelection) -> Void)? = nil
     var onCatTap: ((CatRef) -> Void)? = nil
@@ -29,16 +31,21 @@ struct LeadReplyView: View {
             // Inside the reply, so a run's pull-up below keeps it clear and the highlight takes it in.
             if message.whisperTo != nil { WhisperMark(message: message) }
             if let quote = message.quote { QuoteBlock(text: quote.text) }
-            // The desktop keeps thinking in the execution record, or on its own line when there is none.
-            if message.process == nil, let thinking = message.thinking { ReplyThinkingRow(text: thinking, messageId: message.id) }
-            if let process = message.process {
-                ProcessCard(messageId: message.id, process: process, thinking: message.thinking, store: store)
-            } else if !message.earlier.isEmpty {
-                EarlierFold(message: message)
+            ProcessLine(message: message, store: store, onQuote: onQuote)
+            if message.earlierIsTheAnswer {
+                ForEach(Array(message.earlier.enumerated()), id: \.offset) { index, part in
+                    FoldedBody(text: part.text, key: "\(message.id)#\(index)") {
+                        MarkdownView(text: part.text, fill: false, onQuote: onQuote.map { quote in { quote($0.inEarlier(index)) } })
+                            .bubble()
+                    }
+                }
             }
             // The bubbles fold together, by the lines of the whole reply, as the desktop's body does.
-            FoldedBody(text: message.text, key: message.id) {
-                BubbleStack(bubbles: message.leadBubbles, message: message, onQuote: onQuote)
+            if message.hasLastWord {
+                FoldedBody(text: message.text, key: message.id) {
+                    BubbleStack(bubbles: message.leadBubbles, message: message, onQuote: onQuote)
+                }
+                .onTapAlongside(onTap)
             }
             MessageBlocksView(
                 message: message,
@@ -52,7 +59,7 @@ struct LeadReplyView: View {
             if let subagents = message.subagents {
                 SubagentsLine(subagents: subagents, messageId: message.id, ruled: message.saysSomething, open: onSubagents)
             }
-            MessageActionRow(message: message, onQuote: onQuote)
+            MessageActionRow(message: message, showsIcons: showsActions, onQuote: onQuote)
         }
         // A run of one cat's replies reads as one turn.
         .padding(.top, startsRun ? 0 : -10)
@@ -151,183 +158,6 @@ extension View {
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.hairline))
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.trailing, 28)
-    }
-}
-
-// MARK: - Process card
-
-/// What the cat did on the way: 「N 次工具调用 · 1 分 40 秒」 and 简略 / 细节. Brief is the cat's
-/// own lines between tool calls; detail is each tool call, fetched once per reply. The view
-/// is one switch for the whole conversation, remembered on the host.
-struct ProcessCard: View {
-    @Environment(AppModel.self) private var app
-    let messageId: String
-    let process: ProcessSummary
-    /// The reply's thinking: first in the card, in both views, as it opens the desktop's execution record.
-    var thinking: String? = nil
-    let store: ConversationStore
-
-    var body: some View {
-        let view = store.processView
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 8) {
-                Text(headline)
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(Palette.ink)
-                    .lines(1)
-                    .minimumScaleFactor(0.85)
-                Spacer(minLength: 6)
-                ProcessViewSwitch(selection: view, messageId: messageId) { store.setProcessView($0) }
-            }
-            if let thinking { ReplyThinkingRow(text: thinking, messageId: messageId) }
-            switch view {
-            case .brief: brief
-            case .detail: detail
-            }
-        }
-        .padding(.horizontal, 11)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.hairline))
-        .task(id: view) {
-            if view == .detail { store.loadProcessDetail(messageId) }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("process-\(messageId)")
-    }
-
-    private var headline: String {
-        let title = process.toolCalls > 0 ? app.todo.t("replyLayersCopy.record.toolCalls", args: [.int(process.toolCalls)])
-            : app.todo.t("replyLayersCopy.record.title")
-        guard let ms = process.durationMs else { return title }
-        return title + " · " + app.todo.t("replyLayersCopy.record.duration", args: [.int64(ms)])
-    }
-
-    @ViewBuilder private var brief: some View {
-        let lines = process.briefLines { app.todo.copyStore.hasKey($0) ? app.todo.t($0) : nil }
-        if !lines.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text("·").foregroundStyle(Palette.muted).frame(width: 12, alignment: .trailing)
-                        Text(line).foregroundStyle(Palette.body).fixedSize(horizontal: false, vertical: true)
-                    }
-                    .font(.subheadline)
-                    .lineSpacing(2)
-                }
-            }
-        }
-    }
-
-    @ViewBuilder private var detail: some View {
-        switch store.processDetails[messageId] {
-        case .loaded(let detail)?:
-            VStack(alignment: .leading, spacing: 5) {
-                if detail.steps.isEmpty {
-                    Text(app.todo.t("replyLayersCopy.record.toolCalls", args: [.int(0)])).font(.subheadline).foregroundStyle(Palette.muted)
-                }
-                ForEach(Array(detail.steps.enumerated()), id: \.offset) { index, step in
-                    ProcessStepRow(number: index + 1, step: step)
-                        .accessibilityIdentifier("processStep-\(messageId)-\(index + 1)")
-                }
-                if detail.more > 0 {
-                    Text(app.todo.t("trajectoryCopy.hidden", args: [.int(detail.more)]))
-                        .font(.footnote)
-                        .foregroundStyle(Palette.muted)
-                        .padding(.leading, 18)
-                        .accessibilityIdentifier("processMore-\(messageId)")
-                }
-            }
-        case .failed(let reason)?:
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(app.todo.t("replyLayersCopy.status.failedBecause", args: [.string(reason)]))
-                    .font(.footnote)
-                    .foregroundStyle(Palette.criticalText)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 4)
-                Button(app.todo.t("processTalkCopy.retry")) { store.loadProcessDetail(messageId) }
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(Palette.primaryActive)
-                    .accessibilityIdentifier("processRetry-\(messageId)")
-            }
-        case .loading?, nil:
-            HStack(spacing: 7) {
-                ProgressView().controlSize(.small)
-                Text(app.todo.t("processTalkCopy.loading")).font(.footnote).foregroundStyle(Palette.muted)
-            }
-            .accessibilityIdentifier("processLoading-\(messageId)")
-        }
-    }
-}
-
-/// One tool call: its number, the tool, what it did; a mark when it failed or is still running.
-struct ProcessStepRow: View {
-    @Environment(AppModel.self) private var app
-    let number: Int
-    let step: ProcessStep
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text("\(number)")
-                .font(.footnote)
-                .monospacedDigit()
-                .foregroundStyle(Palette.muted)
-                .frame(minWidth: 12, alignment: .trailing)
-            (Text(step.toolCopyKey.flatMap { app.todo.copyStore.hasKey($0) ? app.todo.t($0) : nil } ?? step.tool).fontWeight(.medium).foregroundColor(Palette.ink)
-                + Text(step.summary.isEmpty ? "" : "  \(step.summary)").foregroundColor(Palette.body))
-                .font(.subheadline)
-                .lineSpacing(2)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            switch step.status {
-            case .error:
-                Image(systemName: "exclamationmark.circle.fill")
-                    .font(.footnote)
-                    .foregroundStyle(Palette.critical)
-                    .accessibilityLabel(app.todo.t("trajectoryCopy.error"))
-            case .running:
-                ProgressView().controlSize(.mini).accessibilityLabel(app.todo.t("trajectoryCopy.running"))
-            case .ok, .unknown:
-                EmptyView()
-            }
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// 简略 / 细节, small enough to sit in the card's header.
-struct ProcessViewSwitch: View {
-    @Environment(AppModel.self) private var app
-    let selection: ProcessView
-    let messageId: String
-    var onSelect: (ProcessView) -> Void
-
-    var body: some View {
-        HStack(spacing: 0) {
-            segment(.brief, app.todo.t("replyLayersCopy.settings.collapsed"), id: "processBrief-\(messageId)")
-            segment(.detail, app.todo.t("replyLayersCopy.settings.expanded"), id: "processDetail-\(messageId)")
-        }
-        .padding(2)
-        .background(Palette.surface3, in: RoundedRectangle(cornerRadius: 7))
-        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Palette.hairlineStrong))
-        .fixedSize()
-    }
-
-    private func segment(_ view: ProcessView, _ label: String, id: String) -> some View {
-        let on = selection == view
-        return Button { onSelect(view) } label: {
-            Text(label)
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(on ? Palette.ink : Palette.muted)
-                .padding(.horizontal, 9)
-                .frame(minHeight: 24)
-                .background(on ? Palette.canvas : .clear, in: RoundedRectangle(cornerRadius: 5))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
-        .accessibilityIdentifier(id)
     }
 }
 

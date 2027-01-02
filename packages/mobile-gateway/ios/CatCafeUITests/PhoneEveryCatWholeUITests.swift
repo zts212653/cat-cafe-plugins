@@ -1,6 +1,6 @@
 import XCTest
 
-/// In an ordinary conversation a cat other than the one leading it is shown whole, with its face and name,
+/// In a conversation shown with its lead cat, a cat other than that one is shown whole, with its face and name,
 /// drawn like the lead cat: no one-line fold to tap open one by one.
 ///
 ///   python3 DevMock/mock_gateway.py
@@ -13,8 +13,10 @@ final class PhoneEveryCatWholeUITests: XCTestCase {
         continueAfterFailure = false
         guard let link = env["CATCAFE_PAIR_LINK"], !link.isEmpty else { throw XCTSkip("Requires the local DevMock") }
         let mock = try XCTUnwrap(MockGateway(link: link))
-        // opus55 leads; gemini-neon answers with two paragraphs.
-        mock.call("POST", "dev/cat-card-conversation", body: ["lead": true])
+        // opus55 leads; gemini-neon answers with two paragraphs. In a lead conversation no long case writes in: the
+        // phone keeps what it read, and the two would scroll away above it.
+        let conversation = "thread_demo_lead_old"
+        mock.call("POST", "dev/cat-card-conversation", body: ["conversationId": conversation, "lead": true])
         app.launchArguments = ["-AppleLanguages", "(zh-Hans,en)", "-AppleLocale", "zh_CN"]
         app.launchEnvironment["CATCAFE_UI_LANGUAGE"] = "zh"
         app.launch()
@@ -23,9 +25,9 @@ final class PhoneEveryCatWholeUITests: XCTestCase {
             app.open(try XCTUnwrap(URL(string: link)))
             if app.buttons["pairConnect"].waitForExistence(timeout: 5) { app.buttons["pairConnect"].tap() }
         }
-        let mainStar = element("star-thread_demo_main")
-        XCTAssertTrue(mainStar.waitForExistence(timeout: 20))
-        mainStar.tap()
+        let star = element("star-" + conversation)
+        XCTAssertTrue(star.waitForExistence(timeout: 20))
+        star.tap()
 
         // The other cat's second paragraph is on screen without a tap: nothing is folded.
         XCTAssertTrue(text("这一段在折叠时是看不见的").waitForExistence(timeout: 15),

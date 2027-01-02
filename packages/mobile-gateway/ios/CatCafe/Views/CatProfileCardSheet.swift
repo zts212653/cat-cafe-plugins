@@ -7,6 +7,7 @@ struct CatProfileCardSheet: View {
     @Environment(AppModel.self) private var app
     let cat: CatRef
     let store: ConversationStore
+    let efforts: ConversationEfforts
     let onMention: (String) -> Void
     let onOnlyCat: (String) -> Void
     let onInspect: (HomeLiveExecution) -> Void
@@ -39,6 +40,7 @@ struct CatProfileCardSheet: View {
             VStack(alignment: .leading, spacing: 0) {
                 header(info: info, tint: tint)
                 bodySection(info: info)
+                effortSection
                 footer(info: info)
             }
             .onGeometryChange(for: CGFloat.self, of: \.size.height) { measured in
@@ -54,6 +56,8 @@ struct CatProfileCardSheet: View {
         .task(id: cat.id) {
             await loadMetadataAndExecution()
         }
+        .task { await efforts.load(store.id, app: app) }
+        .toast(Bindable(store).toast)
     }
 
     // MARK: - Sections
@@ -142,6 +146,21 @@ struct CatProfileCardSheet: View {
             .padding(.horizontal, 20)
             .padding(.top, 4)
             .padding(.bottom, 14)
+        }
+    }
+
+    @ViewBuilder private var effortSection: some View {
+        if let effort = efforts[cat.id], !effort.options.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(app.todo.mobileText("mobile.effort.title"))
+                    .font(.footnote)
+                    .foregroundStyle(Palette.muted)
+                EffortChoices(effort: effort, saving: efforts.saving.contains(cat.id)) { level in Task { await efforts.choose(level, for: cat.id, in: store, app: app) } }
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 16)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("catCardEffort")
         }
     }
 

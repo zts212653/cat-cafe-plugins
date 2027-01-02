@@ -561,7 +561,7 @@ struct AuthorLine: View {
 
     private var identity: some View {
         HStack(spacing: 7) {
-            AvatarView(cat: cat, size: 22)
+            AvatarView(cat: cat, size: 26)
             Text(cat.name)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Palette.catNameColor(cat.id))
@@ -574,8 +574,13 @@ struct AuthorLine: View {
 /// Markdown text, and its cards. (The lead presentation is `LeadReplyView`.)
 struct CatMessageView: View {
     let message: Message
+    /// Who says it, above the first of its replies in a row.
     var author: CatRef?
+    let store: ConversationStore
     var highlighted = false
+    /// The icons stand under the last of a cat's replies in a row; a tap on an earlier one brings them there.
+    var showsActions = true
+    var onTap: (() -> Void)? = nil
     var onLink: (InAppLink) -> Void
     var onQuote: ((QuoteSelection) -> Void)? = nil
     var onSubagents: () -> Void = {}
@@ -587,11 +592,12 @@ struct CatMessageView: View {
                 AuthorLine(cat: author, at: message.at, messageId: message.id, onTap: onCatTap.map { tap in { tap(author) } })
             }
             if let quote = message.quote { QuoteBlock(text: quote.text) }
-            MessageContent(message: message, onLink: onLink, onQuote: onQuote)
+            ProcessLine(message: message, store: store, onQuote: onQuote)
+            MessageContent(message: message, onTap: onTap, onLink: onLink, onQuote: onQuote)
             if let subagents = message.subagents {
                 SubagentsLine(subagents: subagents, messageId: message.id, ruled: message.saysSomething, open: onSubagents)
             }
-            MessageActionRow(message: message, onQuote: onQuote)
+            MessageActionRow(message: message, showsIcons: showsActions, onQuote: onQuote)
         }
         .padding(.vertical, 6)
         .padding(.horizontal, 10)
@@ -653,87 +659,38 @@ struct GuestMessageView: View {
     }
 }
 
-/// The body of a cat reply in the plain presentation: the earlier parts, then the final part,
-/// as consecutive messages, then its cards (an approval's is its To-do card).
+/// The words of a reply in the plain presentation, then its cards (an approval's is its To-do card). What a cat said
+/// before its last word is behind its `ProcessLine`, unless nothing came after it.
 struct MessageContent: View {
     let message: Message
     var size: ReadingText = .main
+    var onTap: (() -> Void)? = nil
     var onLink: (InAppLink) -> Void
     var onQuote: ((QuoteSelection) -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             // Each part folds on its own, as each is its own message on the desktop.
-            ForEach(Array(message.earlier.enumerated()), id: \.offset) { index, part in
-                FoldedBody(text: part.text, key: "\(message.id)#\(index)") {
-                    MarkdownView(text: part.text, size: size, onQuote: onQuote.map { handler in
-                        { selected in
-                            var earlier = selected
-                            earlier.earlierIndex = index
-                            handler(earlier)
-                        }
-                    })
+            if message.author.kind != .cat || message.earlierIsTheAnswer {
+                ForEach(Array(message.earlier.enumerated()), id: \.offset) { index, part in
+                    FoldedBody(text: part.text, key: "\(message.id)#\(index)") {
+                        MarkdownView(text: part.text, size: size, onQuote: onQuote.map { quote in { quote($0.inEarlier(index)) } })
+                    }
+                    .onTapAlongside(onTap)
+                    .padding(.bottom, 6)
                 }
-                .padding(.bottom, 6)
             }
             if !message.text.isEmpty {
                 FoldedBody(text: message.text, key: message.id) {
                     MarkdownView(text: message.text, size: size, onQuote: onQuote)
                 }
+                .onTapAlongside(onTap)
             }
             let authorCat: CatRef? = message.author.catId.map {
                 CatRef(id: $0, name: message.author.name ?? $0, model: message.author.model, avatarUrl: "/v1/avatars/\($0)")
             }
-            // Under the words and above the cards, where the desktop's plain reply puts it.
-            if let thinking = message.thinking { ReplyThinkingRow(text: thinking, messageId: message.id) }
             MessageBlocksView(message: message, authorCat: authorCat, onLink: onLink)
         }
-    }
-}
-
-/// A reply's earlier parts behind 「前面还有 N 段话 ›」, expanding inline: the lead presentation's
-/// fold for replies that carry no process card (from gateways older than the process card).
-struct EarlierFold: View {
-    @Environment(AppModel.self) private var app
-    let message: Message
-    @State private var earlierOpen = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            earlierToggle
-            if earlierOpen {
-                VStack(alignment: .leading, spacing: 12) {
-                    ForEach(Array(message.earlier.enumerated()), id: \.offset) { _, part in
-                        MarkdownView(text: part.text, size: .beside)
-                    }
-                }
-                .padding(.leading, 12)
-                .overlay(alignment: .leading) { Rectangle().fill(Palette.hairlineStrong).frame(width: 2) }
-                .transition(.opacity)
-            }
-        }
-    }
-
-    private var earlierToggle: some View {
-        Button {
-            withAnimation(.easeOut(duration: 0.18)) { earlierOpen.toggle() }
-        } label: {
-            HStack(spacing: 4) {
-                Text(earlierOpen ? app.todo.t("messageReadingCopy.collapse")
-                     : app.todo.t("processTalkCopy.earlier", args: [.int(message.earlier.count)]))
-                Image(systemName: earlierOpen ? "chevron.up" : "chevron.right")
-                    .font(.footnote.weight(.semibold)).imageScale(.small)
-            }
-            .font(.footnote.weight(.medium))
-            .foregroundStyle(Palette.muted)
-            .padding(.horizontal, 10)
-            .frame(minHeight: 26)
-            .background(Palette.surface2, in: Capsule())
-            .overlay(Capsule().strokeBorder(Palette.hairline))
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("earlier-\(message.id)")
     }
 }
 

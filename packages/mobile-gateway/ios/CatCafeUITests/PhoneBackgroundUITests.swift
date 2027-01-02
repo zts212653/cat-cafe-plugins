@@ -33,7 +33,7 @@ final class PhoneBackgroundUITests: XCTestCase {
         try shot("conversation")
         app.navigationBars.buttons.element(boundBy: 0).tap()
 
-        for (row, done) in [("drawerAccounts", "accountsDone"), ("drawerMore", "moreDone")] {
+        for (row, done) in [("drawerAccounts", "accountsDone")] {
             app.buttons["drawerButton"].tap()
             wait(element(row))
             element(row).tap()

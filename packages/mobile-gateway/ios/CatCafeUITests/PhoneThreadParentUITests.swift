@@ -19,7 +19,9 @@ final class PhoneThreadParentUITests: XCTestCase {
     }
 
     private func at(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: 12), "not at \(title)", file: file, line: line)
+        let header = element("conversationHeader")
+        let there = expectation(for: NSPredicate(format: "label BEGINSWITH %@", title), evaluatedWith: header)
+        XCTAssertEqual(XCTWaiter().wait(for: [there], timeout: 12), .completed, "not at \(title): \(header.label)", file: file, line: line)
     }
 
     private func openMap(from id: String, file: StaticString = #filePath, line: UInt = #line) {
@@ -61,10 +63,9 @@ final class PhoneThreadParentUITests: XCTestCase {
         must(app.buttons["drawerRow-\(leaf)"])
         app.buttons["drawerRow-\(leaf)"].tap()
 
-        // It opened none: no line of its own for them, only the planet.
+        // It opened none: the planet alone, without a count.
         must(element("familyButton"))
         XCTAssertEqual(element("familyButton").label, "Opened from 家里的卡片规范")
-        XCTAssertFalse(element("childrenRow").exists)
         try shot("family-leaf-header")
         openMap(from: "familyButton")
         XCTAssertFalse(element("childrenAll").exists)
@@ -73,16 +74,15 @@ final class PhoneThreadParentUITests: XCTestCase {
 
         element("familyParent").tap()
         at("家里的卡片规范")
-        must(element("childrenRow"))
-        XCTAssertFalse(element("familyButton").exists, "the line of sub-threads has the planet")
-        openMap(from: "childrenRow")
+        XCTAssertTrue(element("familyButton").label.hasPrefix("Sub-threads "), element("familyButton").label)
+        openMap(from: "familyButton")
         XCTAssertTrue(app.buttons["row-\(leaf)"].exists)
         XCTAssertFalse(element("childrenAll").exists, "all of them are on the map")
         try shot("family-middle-map")
 
         element("familyParent").tap()
         at("「总」「指挥」家里的大事")
-        openMap(from: "childrenRow")
+        openMap(from: "familyButton")
         XCTAssertFalse(element("familyParent").exists, "the top has nothing above it")
         try shot("family-top-map")
         element("childrenAll").tap()
@@ -97,7 +97,7 @@ final class PhoneThreadParentUITests: XCTestCase {
     func testADotSaysItsNameBeforeItLeadsThere() throws {
         try launch(language: "zh")
         element("star-thread_demo_cards").tap()
-        openMap(from: "childrenRow")
+        openMap(from: "familyButton")
         // As many dots as the orbit has room for, what needs a look nearest: the avatars one is not among them.
         let dot = element("familySibling-thread_demo_silent")
         must(dot)
@@ -115,7 +115,7 @@ final class PhoneThreadParentUITests: XCTestCase {
         try launch(language: "zh")
         element("star-thread_demo_main").tap()
         for _ in 0 ..< 2 {
-            openMap(from: "childrenRow")
+            openMap(from: "familyButton")
             app.buttons["row-thread_demo_avatars"].tap()
             at("示例：头像缓存")
             openMap(from: "familyButton")

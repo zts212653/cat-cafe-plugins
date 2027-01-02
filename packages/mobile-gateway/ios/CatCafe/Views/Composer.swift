@@ -46,6 +46,9 @@ struct ComposerBar: View {
     var onRemoveNote: ((String) -> Void)? = nil
     var onClearQuote: (() -> Void)? = nil
     var onNotice: ((String) -> Void)? = nil
+    /// Set while a cat is at work here: with nothing to send, the send button stops it.
+    var onStop: (() -> Void)? = nil
+    var stopping = false
     /// Reports whether any photo/camera pick is currently preparing asynchronously.
     var onPreparingChanged: ((Bool) -> Void)? = nil
     var onSend: () -> Void
@@ -59,15 +62,16 @@ struct ComposerBar: View {
     @State private var pickerRoom = 1
     /// Picked pictures still being prepared to send.
     @State private var preparing = 0
+    @State private var sentAt = Date.distantPast
     @State private var selection: TextSelection?
     @State private var selectionText = ""
+    /// He has been in the field since this screen opened.
+    @State private var wasFocused = false
     /// Set when dictated words reach the draft; focus follows once the field shows as editable again.
     @State private var focusAfterDictation = false
     @State private var dictation = MacDictation()
     /// The emote panel is open above the field (`emoteButton`).
     @State private var emotesOpen = false
-    /// The cat face grows with the words, as a symbol at `.body` would.
-    @ScaledMetric(relativeTo: .body) private var faceSide: CGFloat = 26
     @Environment(\.scenePhase) private var scenePhase
 
     private var hasAttachmentsSupport: Bool { onPick != nil || onPickFile != nil }
@@ -98,9 +102,15 @@ struct ComposerBar: View {
             && pictureSurplus == 0 && fileSurplus == 0 && totalSurplus == 0 && !bodyTooLarge
     }
 
+    private var inField: Bool { wasFocused || focused.wrappedValue }
+
+    /// Where he is in the field, once he has been in it. Before that the system's own answer for a kept draft is a place
+    /// right after its first `@`: the picker would open there, and an emote would land inside the cat's name.
+    private var caret: TextSelection? { inField && selectionText == text ? selection : nil }
+
     private var cursorUTF16: Int {
-        if let selection, selectionText == text {
-            switch selection.indices {
+        if let caret {
+            switch caret.indices {
             case .selection(let range):
                 if let offset = Self.safeUTF16Offset(of: range.upperBound, in: text) {
                     return offset
@@ -132,7 +142,7 @@ struct ComposerBar: View {
 
     /// The desktop's `@` picker over the same host data; like the desktop, it stays open with no match and says so.
     private var activeMention: (trigger: MentionTrigger, content: MentionPanelContent)? {
-        guard !app.mentionPanelCats.isEmpty,
+        guard inField, !app.mentionPanelCats.isEmpty,
               let trigger = MentionPicker.detectTrigger(in: text, cursorUTF16: cursorUTF16)
         else { return nil }
         let content = MentionPanel.build(MentionPanelInput(
@@ -194,9 +204,15 @@ struct ComposerBar: View {
         }
         .padding(.top, 6)
         .padding(.bottom, 6)
-        .onDisappear { dictation.finish(notice: nil) }
+        .onDisappear {
+            dictation.finish(notice: nil)
+            wasFocused = false
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { dictation.end() }
+        }
+        .onChange(of: focused.wrappedValue, initial: true) { _, now in
+            if now { wasFocused = true }
         }
         .onChange(of: selection) { _, _ in
             selectionText = text
@@ -338,19 +354,11 @@ struct ComposerBar: View {
                 .disabled(dictation.state == .finishing || busy)
                 .accessibilityLabel(app.todo.t(dictation.state == .idle ? "chatComposerCopy.voice" : "chatComposerCopy.stopRecording"))
                 .accessibilityIdentifier("macDictation")
-                Button(action: send) {
-                    Image(systemName: "arrow.up")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(canSend ? Palette.canvas : Palette.muted)
-                        .frame(width: 36, height: 36)
-                        .background(canSend ? Palette.primary : Palette.surface3, in: Circle())
+                if let onStop, !hasContent, preparing == 0, !offline, dictation.state == .idle {
+                    stopButton(onStop)
+                } else {
+                    sendButton
                 }
-                .buttonStyle(.plain)
-                .barTextSize()
-                .padding(.bottom, buttonLift)
-                .disabled(!canSend)
-                .accessibilityLabel(app.todo.t("chatComposerCopy.send"))
-                .accessibilityIdentifier("composerSend")
             }
             if busy {
                 HStack(spacing: 6) {
@@ -401,6 +409,45 @@ struct ComposerBar: View {
         .shadow(color: Palette.ink.opacity(0.08), radius: 14, y: 6)
     }
 
+    private var sendButton: some View {
+        Button(action: send) {
+            Image(systemName: "arrow.up")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(canSend ? Palette.canvas : Palette.muted)
+                .frame(width: 36, height: 36)
+                .background(canSend ? Palette.primary : Palette.surface3, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .barTextSize()
+        .padding(.bottom, buttonLift)
+        .disabled(!canSend)
+        .accessibilityLabel(app.todo.t("chatComposerCopy.send"))
+        .accessibilityIdentifier("composerSend")
+    }
+
+    private func stopButton(_ stop: @escaping () -> Void) -> some View {
+        Button {
+            // It stands where send was: the second tap of a double one is no stop.
+            if Date.now.timeIntervalSince(sentAt) > 1 { stop() }
+        } label: {
+            ZStack {
+                if stopping {
+                    ProgressView().controlSize(.small).tint(Palette.canvas)
+                } else {
+                    Image(systemName: "stop.fill").font(.subheadline).foregroundStyle(Palette.canvas)
+                }
+            }
+            .frame(width: 36, height: 36)
+            .background(Palette.ink, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .barTextSize()
+        .padding(.bottom, buttonLift)
+        .disabled(stopping)
+        .accessibilityLabel(app.todo.t("chatComposerCopy.stop"))
+        .accessibilityIdentifier("stopButton")
+    }
+
     private var dictationStatus: String {
         if dictation.enabling { return app.todo.mobileText("mobile.input.starting") }
         switch dictation.state {
@@ -421,7 +468,7 @@ struct ComposerBar: View {
     /// shows, over an `@` being typed as well (`emotesShown`).
     private var emoteButton: some View {
         Button { emotesOpen.toggle() } label: {
-            CatEmoteFaceIcon(side: faceSide)
+            DrawnIcon(side: 26, relativeTo: .body) { CatEmoteFaceIcon(side: $0) }
                 .foregroundStyle(emotesShown ? Palette.primary : Palette.ink)
                 .frame(width: 36, height: 38).contentShape(Rectangle())
         }
@@ -446,7 +493,7 @@ struct ComposerBar: View {
 
     /// The field's selection in UTF-16 units; when none is known, a place past the end (the code goes last).
     private var selectedUTF16: NSRange {
-        if let selection, selectionText == text, case .selection(let range) = selection.indices,
+        if let caret, case .selection(let range) = caret.indices,
            let lower = Self.safeUTF16Offset(of: range.lowerBound, in: text),
            let upper = Self.safeUTF16Offset(of: range.upperBound, in: text) {
             return NSRange(location: lower, length: upper - lower)
@@ -477,6 +524,7 @@ struct ComposerBar: View {
     private func send() {
         guard dictation.state == .idle else { return }
         guard canSend else { return }
+        sentAt = .now
         onSend()
         // Picking stays open for the next one; once it is sent the panel steps aside for the reply, the keyboard stays.
         emotesOpen = false

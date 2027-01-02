@@ -64,18 +64,7 @@ final class SubagentsTests: XCTestCase {
         XCTAssertNil(message.subagents)
     }
 
-    // MARK: Whose words these are
-
     private func said(_ id: String, _ cat: String?) -> Message {
         Message(id: id, conversationId: "c", author: cat.map { Author(kind: .cat, catId: $0) } ?? .owner, text: id, at: 1)
-    }
-
-    func testTheLeadingCatIsNamedOnlyWhereOtherCatsAnswerInTheSameTurn() {
-        let talk = [said("q1", nil), said("a1", "lead"), said("q2", nil), said("a2", "lead"), said("b2", "other"), said("q3", nil), said("a3", "lead")]
-        XCTAssertEqual(Timeline.repliesAmongSeveralCats(talk), ["a2", "b2"])
-        XCTAssertEqual(Timeline.repliesAmongSeveralCats(talk, live: ["other"]), ["a2", "b2", "a3"], "another cat's reply is arriving")
-        XCTAssertEqual(Timeline.repliesAmongSeveralCats(talk, live: ["lead"]), ["a2", "b2"])
-        XCTAssertEqual(Timeline.catsSinceOwner(talk), ["lead"])
-        XCTAssertEqual(Timeline.catsSinceOwner([said("q", nil)]), [])
     }
 }

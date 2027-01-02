@@ -23,6 +23,8 @@ Dev-only behaviour, to reach every state of the app from the simulator:
   run behind the app's back, so the next stop gets 409 execution_replaced.
 - A message containing 清空首页 empties the stars and what waits on them (the empty
   state); one containing 旧主机 also drops `starsAsOf` (a host without home data).
+- GET /v1/conversations/:id/efforts lists two cats with their levels; PATCH .../efforts/:catId {"effort"} sets one
+  (null: back to its own), and answers 400 for a level that cat's model does not take.
 - PUT /v1/conversations/:id/home {"onHome": bool} pins or unpins the conversation
   (homePinned everywhere it shows; a star past the first twelve folds again when
   unpinned) and pushes a home event, like the gateway's 「首页」 label.
@@ -361,6 +363,12 @@ def split_bubbles(text):
     return out
 
 
+EFFORTS = {  # cat -> what its model takes, and its own level
+    "codex61-sol": (["low", "medium", "high", "xhigh"], "xhigh"),
+    "opus55": (["low", "medium", "high", "xhigh", "max"], "max"),
+}
+
+
 def made_up_process(earlier, process=None):
     """A reply's process card summary: given, or made up from its earlier parts."""
     if process is not None:
@@ -539,6 +547,8 @@ class State(home_asks.HomeAsks):
         self.conversations = {}       # id -> Conversation
         self.messages = {}            # id -> [Message], oldest first
         self.process_views = {}       # id -> "brief" | "detail"
+        self.efforts = {"codex61-sol": "high"}  # cat -> the level set in a conversation, the same in each until changed
+        self.efforts_set = {}         # (conversation id, cat) -> level or None
         self.drafts = {}              # id -> {"text", "revision"}
         self.process_fail_once = set()  # message ids whose next process fetch fails
         self.home_delay_ms = 0            # dev: the next home read answers this late, with the home of when it came
@@ -1765,6 +1775,24 @@ figcaption{{font-size:13px;color:#5F5D57;margin-top:6px}}img{{display:block;widt
             reactions = list(stuck)
         self.emit("reactions", {"conversationId": cid, "messageId": mid, "reactions": reactions})
         return 200, {"active": bool(active), "reactions": reactions}
+
+    def member_efforts(self, cid):
+        with self.lock:
+            rows = []
+            for cat, (options, own) in EFFORTS.items():
+                chosen = self.efforts_set.get((cid, cat), self.efforts.get(cat))
+                rows.append({"catId": cat, "displayName": {"opus55": "宪宪", "codex61-sol": "小太阳"}.get(cat, cat),
+                             "options": options, "override": chosen, "inherited": own, "effective": chosen or own,
+                             "isParticipant": True})
+            return rows
+
+    def set_member_effort(self, cid, cat, level):
+        options, _ = EFFORTS.get(cat, ([], None))
+        if level is not None and level not in options or not options:
+            return None
+        with self.lock:
+            self.efforts_set[(cid, cat)] = level
+        return next(row for row in self.member_efforts(cid) if row["catId"] == cat)
 
     def save_choice(self, cid, mid, body):
         """PATCH …/block-state: the host's answered state on the choice, as the web's patchBlockState leaves it."""
@@ -3303,7 +3331,9 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["dev", "avatar-asks"]:
             with STATE.lock:
                 return self.send_json(200, {"asks": list(STATE.avatar_asks)})
-        request_path = self.path if parts[:3] == ["v1", "home", "portraits"] and parts[-1] == "image" else url.path
+        # Which ones were asked for is in the query: a face's picture, the slips read together.
+        asks = (parts[:3] == ["v1", "home", "portraits"] and parts[-1] == "image") or parts == ["v1", "glance"]
+        request_path = self.path if asks else url.path
         STATE.log_request("GET", request_path, None)
         if not self.authorized():
             return
@@ -3489,8 +3519,7 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["v1", "schedule", "templates"]:
             return self.send_json(200, {"templates": [{"templateId": "tpl_digest", "label": "Digest", "paramSchema": {"targetCatId": {"type": "string"}}}]})
         if len(parts) == 4 and parts[:2] == ["v1", "conversations"] and parts[3] == "efforts":
-            return self.send_json(200, {"threadId": parts[2], "members": [
-                {"catId": "codex61-sol", "override": "high", "inherited": "xhigh"}, {"catId": "opus55", "override": None, "inherited": "max"}]})
+            return self.send_json(200, {"threadId": parts[2], "members": STATE.member_efforts(parts[2])})
         if len(parts) == 3 and parts[:2] == ["v1", "schedule-proposals"]:
             orig = STATE.todo_originals.get(parts[2])
             if not orig:
@@ -4195,6 +4224,9 @@ class Handler(BaseHTTPRequestHandler):
         if len(parts) == 6 and parts[:2] == ["v1", "conversations"] and parts[3] == "messages" and parts[5] == "block-state":
             status, answer = STATE.save_choice(parts[2], parts[4], body)
             return self.send_json(status, answer) if status == 200 else self.error(status, answer["code"], answer["message"])
+        if len(parts) == 5 and parts[:2] == ["v1", "conversations"] and parts[3] == "efforts":
+            row = STATE.set_member_effort(parts[2], parts[4], body.get("effort"))
+            return self.send_json(200, row) if row else self.error(400, "bad_request", "This cat does not take that level")
         if len(parts) == 4 and parts[:2] == ["v1", "conversations"] and parts[3] == "home":
             cid = parts[2]
             with STATE.lock:

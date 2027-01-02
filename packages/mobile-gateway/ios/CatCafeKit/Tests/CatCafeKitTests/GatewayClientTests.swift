@@ -228,16 +228,17 @@ final class GatewayClientTests: XCTestCase {
         XCTAssertEqual(StubProtocol.recorded.map(\.path), ["/v1/conversations/thread_demo_main/messages/msg_demo_0203/subagents/\(key)"])
     }
 
-    func testSetProcessViewSendsPutWithTheView() async throws {
-        StubProtocol.answer(status: 200, body: #"{"conversationId":"thread_demo_main","processView":"detail"}"#)
-        let response = try await client().setProcessView("thread_demo_main", view: .detail)
-        XCTAssertEqual(response, SetProcessViewResponse(conversationId: "thread_demo_main", processView: .detail))
+    func testSetMemberEffortSaysNullForTheCatsOwn() async throws {
+        StubProtocol.answer(status: 200, body: #"{"catId":"opus55","options":["low","max"],"override":null,"inherited":"max","effective":"max","isParticipant":true}"#)
+        let row = try await client().setMemberEffort("thread_demo_main", catId: "opus55", level: nil)
+        XCTAssertEqual(row.effective, "max")
+        StubProtocol.answer(status: 200, body: #"{"catId":"opus55","options":["low","max"],"override":"low","inherited":"max","effective":"low","isParticipant":true}"#)
+        _ = try await client().setMemberEffort("thread_demo_main", catId: "opus55", level: "low")
 
         let sent = StubProtocol.recorded
-        XCTAssertEqual(sent.map(\.method), ["PUT"])
-        XCTAssertEqual(sent.map(\.path), ["/v1/conversations/thread_demo_main/process-view"])
-        XCTAssertEqual(sent.first?.contentType, "application/json; charset=utf-8")
-        XCTAssertEqual(try sent.map { try JSONDecoder().decode([String: String].self, from: $0.body) }, [["view": "detail"]])
+        XCTAssertEqual(sent.map(\.method), ["PATCH", "PATCH"])
+        XCTAssertEqual(Set(sent.map(\.path)), ["/v1/conversations/thread_demo_main/efforts/opus55"])
+        XCTAssertEqual(sent.map { String(decoding: $0.body, as: UTF8.self) }, [#"{"effort":null}"#, #"{"effort":"low"}"#])
     }
 
     func testSaveDraftSendsTextAndExpectedRevision() async throws {

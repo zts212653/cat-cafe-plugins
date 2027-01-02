@@ -123,31 +123,4 @@ extension Timeline {
     public static func helpersAtWork(_ messages: [Message]) -> Bool {
         messages.contains { ($0.subagents?.running ?? 0) > 0 }
     }
-
-    /// The cats answering in one turn (from one thing the owner says to the next).
-    /// Without a name plate the leading cat's words read as if they belonged to whoever spoke before, so when
-    /// several cats answer in a turn it is named too. Returns the replies of such turns; `live` are the cats
-    /// whose replies are still arriving, in the last turn.
-    public static func repliesAmongSeveralCats(_ messages: [Message], live: Set<String> = []) -> Set<String> {
-        var out = Set<String>()
-        var turn: [(id: String, cat: String)] = []
-        func close(_ alsoHere: Set<String>) {
-            if alsoHere.union(turn.map(\.cat)).count > 1 { out.formUnion(turn.map(\.id)) }
-            turn = []
-        }
-        for message in messages {
-            switch message.author.kind {
-            case .user: close([])
-            case .cat: if let cat = message.author.catId { turn.append((message.id, cat)) }
-            default: break
-            }
-        }
-        close(live)
-        return out
-    }
-
-    /// The cats that answered since the owner last spoke.
-    public static func catsSinceOwner(_ messages: [Message]) -> Set<String> {
-        Set(messages.reversed().prefix { $0.author.kind != .user }.compactMap { $0.author.kind == .cat ? $0.author.catId : nil })
-    }
 }

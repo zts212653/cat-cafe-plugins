@@ -72,8 +72,20 @@ struct SelectableTextView: UIViewRepresentable {
             options: [.usesLineFragmentOrigin, .usesFontLeading],
             context: nil
         )
-        let fitted = fill && wraps ? width : min(width, max(1, ceil(bounds.width)))
+        // The measured width starts at the leftmost line, not at the edge: a list, where every line is set in, would come
+        // out that much too narrow, and its last word would wrap to a line the height has no room for.
+        let fitted = fill && wraps ? width : min(width, max(1, ceil(bounds.width + setIn)))
         return CGSize(width: fitted, height: max(1, ceil(bounds.height)))
+    }
+
+    /// How far in the leftmost paragraph starts.
+    private var setIn: CGFloat {
+        var least = CGFloat.greatestFiniteMagnitude
+        attributedText.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: attributedText.length)) { value, _, _ in
+            let style = value as? NSParagraphStyle
+            least = min(least, style?.firstLineHeadIndent ?? 0, style?.headIndent ?? 0)
+        }
+        return least == .greatestFiniteMagnitude ? 0 : least
     }
 
     final class QuoteTextView: UITextView {

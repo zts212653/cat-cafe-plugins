@@ -89,7 +89,7 @@ final class AppModel {
             updateFocus()
         }
     }
-    var showMore = false { didSet { updateSheetFlag() } }
+    var showScheduled = false { didSet { updateSheetFlag() } }
     var showSettings = false { didSet { updateSheetFlag() } }
     var showTodo = false { didSet { updateSheetFlag() } }
     var showAccounts = false { didSet { updateSheetFlag() } }
@@ -341,7 +341,7 @@ final class AppModel {
         path = []
         selectedTab = .home
         drawerOpen = false
-        showMore = false
+        showScheduled = false
         showSettings = false
         askNotice = nil
         showTodo = false
@@ -1080,7 +1080,7 @@ final class AppModel {
     }
 
     private func updateSheetFlag() {
-        let next = showMore || showSettings || showTodo || showAccounts || presentedWork != nil
+        let next = showScheduled || showSettings || showTodo || showAccounts || presentedWork != nil
         guard next != sheetShown else { return }
         sheetShown = next
         if next {

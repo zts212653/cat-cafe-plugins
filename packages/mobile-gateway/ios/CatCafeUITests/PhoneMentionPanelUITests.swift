@@ -173,18 +173,6 @@ final class PhoneMentionPanelUITests: XCTestCase {
         }
     }
 
-    /// The composer's words are this phone's and outlast a relaunch, so an earlier case may have left some: with the
-    /// field focused, they are deleted from the end until only the placeholder is left.
-    private func emptyComposer(_ field: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
-        for _ in 0..<3 {
-            let words = field.value as? String ?? ""
-            if words.isEmpty || words == field.placeholderValue { return }
-            field.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.9)).tap()
-            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: words.count + 1))
-        }
-        XCTFail("the composer still holds \(field.value ?? "")", file: file, line: line)
-    }
-
     /// Where the composer's field ends right now.
     private func composerBottom() -> CGFloat { element("composerField").frame.maxY }
 
@@ -228,5 +216,19 @@ final class PhoneMentionPanelUITests: XCTestCase {
             try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? img.pngRepresentation.write(to: url)
         }
+    }
+}
+
+extension XCTestCase {
+    /// The composer's words are this phone's and outlast a relaunch, so an earlier case may have left some: with the
+    /// field focused, they are deleted from the end until only the placeholder is left.
+    func emptyComposer(_ field: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        for _ in 0..<3 {
+            let words = field.value as? String ?? ""
+            if words.isEmpty || words == field.placeholderValue { return }
+            field.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.9)).tap()
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: words.count + 1))
+        }
+        XCTFail("the composer still holds \(field.value ?? "")", file: file, line: line)
     }
 }

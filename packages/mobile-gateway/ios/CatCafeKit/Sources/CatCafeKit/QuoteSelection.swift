@@ -36,6 +36,13 @@ public struct QuoteSelection: Sendable {
         return Self(text: text, range: NSRange(location: parent.location + range.location, length: range.length))
     }
 
+    /// Words of the reply's earlier part at `index`, not of its last word.
+    public func inEarlier(_ index: Int) -> Self {
+        var out = self
+        out.earlierIndex = index
+        return out
+    }
+
     public func inBody(_ spans: [ReplyPositions.Span]?) -> Self {
         guard let spans, let range else { return self }
         guard let first = spans.first(where: { $0.start <= range.location && range.location < $0.end }),

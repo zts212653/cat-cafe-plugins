@@ -206,6 +206,8 @@ struct HomeUpcomingSchedule: View {
     let today: [HomeScheduledEntry]
     let later: [HomeScheduledEntry]
     let controlsEnabled: Bool
+    /// The Mac could not read its schedule: what is missing here is not known to be nothing.
+    var incomplete = false
     let onCancel: (HomeHoldWait) async -> Void
 
     var body: some View {
@@ -220,8 +222,16 @@ struct HomeUpcomingSchedule: View {
                 if !later.isEmpty {
                     Section(app.todo.t("happeningCopy.scheduled.laterCount", args: [.int(later.count)])) { rows(later) }
                 }
+                if incomplete {
+                    Text(app.todo.t("happeningCopy.scheduleUnavailable")).font(.footnote).foregroundStyle(Palette.muted)
+                }
             }
             .scrollContentBackground(.hidden)
+            .overlay {
+                if overdue.isEmpty && today.isEmpty && later.isEmpty && !incomplete {
+                    Text(app.todo.mobileText("mobile.scheduled.empty")).font(.subheadline).foregroundStyle(Palette.muted)
+                }
+            }
             .pageBackground()
             .navigationTitle(app.todo.t("happeningCopy.groups.scheduled"))
             .navigationBarTitleDisplayMode(.inline)

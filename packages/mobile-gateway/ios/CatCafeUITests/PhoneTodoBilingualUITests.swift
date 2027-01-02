@@ -392,9 +392,9 @@ final class PhoneTodoBilingualUITests: XCTestCase {
         app.buttons["todoCloseButton"].tap()
         must(element("star-thread_demo_main"), 10, tag: "home-after-todo")
         element("star-thread_demo_main").tap()
-        let childrenRow = element("childrenRow")
-        must(childrenRow, 10, tag: "en-subthreads-row")
-        XCTAssertTrue(childrenRow.label.contains("Sub-threads"), "Sub-threads strip must switch to English desktop copy, saw: \(childrenRow.label)")
+        let familyButton = element("familyButton")
+        must(familyButton, 10, tag: "en-subthreads-row")
+        XCTAssertTrue(familyButton.label.contains("Sub-threads"), "Sub-threads strip must switch to English desktop copy, saw: \(familyButton.label)")
     }
 
     /// The same fixture content must go from read-only on v1 to actionable on v2.
@@ -562,22 +562,23 @@ final class PhoneTodoBilingualUITests: XCTestCase {
             let conversation = element("star-thread_demo_main")
             must(conversation, 20)
             conversation.tap()
-            let group = app.buttons["originalToggle"]
-            must(group, 10)
-            XCTAssertEqual(group.label, zh ? "群聊" : "Group chat")
-            let collapsed = app.buttons["processBrief-msg_demo_0203"]
-            let expanded = app.buttons["processDetail-msg_demo_0203"]
+            let process = app.buttons["process-msg_demo_0203"]
             // The light row under each reply makes the conversation taller: go back up to that reply.
-            scrollBack(to: collapsed, maxSwipes: 6)
-            must(collapsed, 10)
-            XCTAssertEqual(collapsed.label, zh ? "收起" : "Collapsed")
-            XCTAssertEqual(expanded.label, zh ? "展开" : "Expanded")
-            must(app.staticTexts[zh ? "4 次工具调用 · 42 秒" : "4 tool calls · 42s"], 8)
+            scrollBack(to: process, maxSwipes: 16)
+            must(process, 10)
+            XCTAssertEqual(process.label, "Worked for 42s")
+            XCTAssertEqual(process.value as? String, zh ? "收起" : "Collapsed")
             shot("conversation-\(language)-activity")
-            group.tap()
-            XCTAssertEqual(group.label, zh ? "执行记录" : "Activity")
+            app.buttons["conversationMore"].tap()
+            let group = app.switches["pageGroupChat"].firstMatch
+            must(group, 10)
+            XCTAssertTrue(group.label.contains(zh ? "群聊" : "Group chat"), group.label)
+            group.switches.firstMatch.tap()
+            app.buttons["conversationPageDone"].tap()
+            XCTAssertTrue(element("conversationPage").waitForNonExistence(timeout: 6))
             let text = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", "目标是单卡")).firstMatch
             must(text, 8)
+            scrollBack(to: text, maxSwipes: 6)
             // A long-press in the middle of the words selects one and opens the edit menu, 「引用回复」 first.
             // (XCUIElement's own hit point can be the first glyph, which selects nothing.)
             text.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1)

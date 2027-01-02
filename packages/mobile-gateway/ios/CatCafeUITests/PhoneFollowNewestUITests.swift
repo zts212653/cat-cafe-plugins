@@ -76,10 +76,14 @@ final class PhoneFollowNewestUITests: XCTestCase {
     }
 
     /// So many short messages, there before the conversation is opened.
-    private func seed(_ mark: String, _ count: Int) throws {
+    private func seed(_ mark: String, _ count: Int, tall: Bool = false) throws {
         mock = try XCTUnwrap(MockGateway(link: try pairLink()))
-        for n in 1...count { say("\(mark) 第 \(n) 句") }
+        for n in 1...count { say("\(mark) 第 \(n) 句" + (tall ? Self.moreLines : "")) }
     }
+
+    /// Makes a message tall enough that the twelve of one page do not fit a screen: the older page is then asked for by
+    /// a drag, not as the conversation opens. No digits: `goUp` reads a message's number from them.
+    private static let moreLines = "\n示例：第二行。\n示例：第三行。"
 
     private func pairLink() throws -> String {
         guard let link = env["CATCAFE_PAIR_LINK"] else { throw XCTSkip("Requires the local DevMock") }
@@ -99,8 +103,8 @@ final class PhoneFollowNewestUITests: XCTestCase {
         }
         XCTAssertTrue(element("star-thread_demo_main").waitForExistence(timeout: 20))
         element("star-thread_demo_main").tap()
-        XCTAssertTrue(element("childrenRow").waitForExistence(timeout: 12))
-        element("childrenRow").tap()
+        XCTAssertTrue(element("familyButton").waitForExistence(timeout: 12))
+        element("familyButton").tap()
         XCTAssertTrue(app.buttons["row-\(conversation)"].waitForExistence(timeout: 12))
         app.buttons["row-\(conversation)"].tap()
         XCTAssertTrue(element("composerField").waitForExistence(timeout: 12))
@@ -152,24 +156,26 @@ final class PhoneFollowNewestUITests: XCTestCase {
     /// waited belongs to messages no longer there, and the reader, still at the top, gets the one before the new list.
     func testAnOlderPageForAListThatStartedOverIsAskedForAnew() throws {
         let held = "前-\(Int.random(in: 1000...9999))"
-        try seed(held, 60)
+        try seed(held, 60, tall: true)
         try open()
         // With an event's id in hand, the phone asks to go on from there and is told that it cannot.
         say("\(held) 第 61 句")
         XCTAssertTrue(words("\(held) 第 61 句").waitForExistence(timeout: 8))
+        // Part of the way first: one drag is shorter than what is above, and where this one ends no page is due yet.
+        drag(from: 0.4, to: 0.62, hold: 0.1)
         let mark = "后-\(Int.random(in: 1000...9999))"
         let mock = mock!, conversation = conversation
         let before = mock.lastSeq()
         let away = expectation(description: "the gateway was away")
         DispatchQueue.global().async {
-            Thread.sleep(forTimeInterval: 4)
+            Thread.sleep(forTimeInterval: 10) // the drag is at the top by then, on a busy Mac too
             mock.call("POST", "dev/offline", body: ["seconds": 3])
-            for n in 1...45 { mock.call("POST", "dev/says", body: ["conversationId": conversation, "text": "\(mark) 第 \(n) 句"]) }
+            for n in 1...45 { mock.call("POST", "dev/says", body: ["conversationId": conversation, "text": "\(mark) 第 \(n) 句" + Self.moreLines]) }
             mock.call("POST", "dev/restart", body: ["forget": true])
             away.fulfill()
         }
-        drag(from: 0.32, to: 0.7, hold: 16)
-        wait(for: [away], timeout: 20)
+        drag(from: 0.2, to: 0.82, hold: 20) // and on to the top
+        wait(for: [away], timeout: 30)
         sleep(2)
         try shot("follow-started-over")
         let list = "/v1/conversations/\(conversation)"

@@ -2,7 +2,7 @@ import XCTest
 
 /// The slip under an approved open-thread card, as on the desktop (F124 b+d②): who is on the conversation it opened,
 /// whether it runs or waits for him, the last thing a cat said there and the work it delivered. Its state is home's;
-/// its words are one `GET /v1/glance` for the slips on screen.
+/// its words are read with `GET /v1/glance`, in one read for the slips that are wanted together.
 ///
 ///   python3 DevMock/mock_gateway.py
 ///   TEST_RUNNER_CATCAFE_PAIR_LINK='catcafe://pair?...' xcodebuild test -only-testing:CatCafeUITests/PhoneDispatchSlipUITests ...
@@ -78,6 +78,13 @@ final class PhoneDispatchSlipUITests: XCTestCase {
         XCTAssertTrue(mock.requests().contains { $0.method == "GET" && $0.path == "/v1/home" }, "the app is paired with another gateway")
     }
 
+    /// The conversations the slips were read for, read by read.
+    private func glances(since: Int) -> [[String]] {
+        mock.requests(since: since).filter { $0.method == "GET" }.compactMap { URLComponents(string: $0.path) }
+            .filter { $0.path == "/v1/glance" }
+            .map { ($0.queryItems?.first { $0.name == "ids" }?.value ?? "").split(separator: ",").map(String.init) }
+    }
+
     func testEachApprovedCardCarriesItsConversationsSlip() throws {
         try launch()
         let since = mock.lastSeq()
@@ -98,10 +105,20 @@ final class PhoneDispatchSlipUITests: XCTestCase {
         waitForLabel(element("dispatchSlipTitle-" + quiet), containing: "示例：大窗收尾")
         try shot("dispatch-slips")
 
-        // The slips on screen were read together, not one read each.
-        let reads = mock.requests(since: since).filter { $0.method == "GET" && $0.path == "/v1/glance" }
-        XCTAssertFalse(reads.isEmpty)
-        XCTAssertLessThanOrEqual(reads.count, 2, "\(reads.map(\.path))")
+        // Scrolling up brings them in one after another, and each is read as it comes, once.
+        let read = glances(since: since).flatMap { $0 }
+        XCTAssertEqual(read.sorted(), Set(read).sorted())
+        XCTAssertTrue(Set(read).isSuperset(of: [running, waiting, quiet]), "\(read)")
+
+        // Back in the app, those on screen are wanted at the same moment: one read for them, not one each.
+        let beforeBack = mock.lastSeq()
+        XCUIDevice.shared.press(.home)
+        sleep(2)
+        app.activate()
+        let together = expectation(for: NSPredicate { _, _ in
+            self.glances(since: beforeBack).contains { Set($0).isSuperset(of: [self.running, self.waiting]) }
+        }, evaluatedWith: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [together], timeout: 12), .completed, "read apart: \(glances(since: beforeBack))")
 
         // The same cat goes on working there and says something new: only home's time for it moves, and the slip
         // reads its words again.
@@ -109,7 +126,7 @@ final class PhoneDispatchSlipUITests: XCTestCase {
         mock.call("POST", "dev/dispatch-slip-says", body: ["conversationId": running, "text": "示例：第二句也接上了。"])
         waitForLabel(element("dispatchSlipLatest-" + running), containing: "第二句也接上了")
         waitForLabel(element("dispatchSlipStatus-" + running), containing: "在做")
-        XCTAssertTrue(mock.requests(since: beforeMore).contains { $0.method == "GET" && $0.path == "/v1/glance" })
+        XCTAssertTrue(glances(since: beforeMore).joined().contains(running))
         try shot("dispatch-slip-same-cat-again")
 
         // A saved work opens in the work viewer.

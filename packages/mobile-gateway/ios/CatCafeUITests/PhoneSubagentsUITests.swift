@@ -57,8 +57,8 @@ final class PhoneSubagentsUITests: XCTestCase {
     /// A conversation one cat leads, in the plain presentation.
     private func openPlain() {
         element("star-thread_demo_main").tap()
-        wait(element("childrenRow"))
-        element("childrenRow").tap()
+        wait(element("familyButton"))
+        element("familyButton").tap()
         wait(app.buttons["row-thread_demo_avatars"])
         app.buttons["row-thread_demo_avatars"].tap()
         wait(element("composerField"))
@@ -71,14 +71,11 @@ final class PhoneSubagentsUITests: XCTestCase {
         let (lead, codex, agy) = (try XCTUnwrap(ids["lead"]), try XCTUnwrap(ids["codex"]), try XCTUnwrap(ids["agy"]))
         waitForLabel(element("subagents-\(lead)"), containing: "子代理 2 · 都完成了")
         waitForLabel(element("subagents-\(codex)"), containing: "子代理 2 · 1 个失败")
-        XCTAssertFalse(element("subagents-\(agy)").exists, "folded, with nothing left to know")
         XCTAssertTrue(app.staticTexts["宪宪"].exists, "the leading cat says its name when others answer too")
         sleep(1)
         try shot("subagents-several")
 
-        app.staticTexts["奶盖"].firstMatch.tap()
         waitForLabel(element("subagents-\(agy)"), containing: "子代理 1 · 都完成了")
-        try shot("subagents-several-unfolded")
 
         // A provider that gives no words for the work leaves its task id; the reason is whole where it opens.
         element("subagents-\(codex)").tap()

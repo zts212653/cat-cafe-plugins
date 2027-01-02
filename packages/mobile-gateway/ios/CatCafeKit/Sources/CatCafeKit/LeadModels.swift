@@ -1,78 +1,26 @@
 import Foundation
 
-// The lead presentation (PROTOCOL.md "What the app shows"): reply bubbles, the process card
-// and its remembered view, the process detail, and the host draft that choices write into.
+// The lead presentation (PROTOCOL.md "What the app shows"): reply bubbles, what a cat did before it
+// answered, and the host draft that choices write into.
 
-// MARK: - Process card
+// MARK: - Process
 
-/// What a cat did on the way to a reply, folded into one card above its bubbles.
+/// What a cat did on the way to a reply, folded into one line above its words.
 public struct ProcessSummary: Codable, Hashable, Sendable {
     public var toolCalls: Int
     public var durationMs: Int64?
-    /// One line per earlier part (what the cat wrote between tool calls), or one mechanical
-    /// line counting the tools by kind when it wrote none.
-    public var brief: [String]
 
-    public struct ToolCount: Codable, Hashable, Sendable {
-        public var tool: String
-        public var toolCopyKey: String?
-        public var count: Int
-    }
-
-    /// Present only for generated summaries. Never interpret the author's own lines as tool labels.
-    public var briefTools: [ToolCount]?
-
-    public func briefLines(label: (String) -> String?) -> [String] {
-        guard let tools = briefTools, !tools.isEmpty else { return brief }
-        var parts = tools.map { entry in
-            (entry.toolCopyKey.flatMap(label) ?? entry.tool) + " ×" + String(entry.count)
-        }
-        if tools.reduce(0, { $0 + $1.count }) < toolCalls { parts.append("…") }
-        return [parts.joined(separator: " · ")]
-    }
-
-    public init(toolCalls: Int, durationMs: Int64? = nil, brief: [String] = []) {
+    public init(toolCalls: Int, durationMs: Int64? = nil) {
         self.toolCalls = toolCalls
         self.durationMs = durationMs
-        self.brief = brief
     }
 
-    enum CodingKeys: String, CodingKey { case toolCalls, durationMs, brief, briefTools }
+    enum CodingKeys: String, CodingKey { case toolCalls, durationMs }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         toolCalls = try c.decodeIfPresent(Int.self, forKey: .toolCalls) ?? 0
         durationMs = try c.decodeIfPresent(Int64.self, forKey: .durationMs)
-        brief = try c.decodeIfPresent([String].self, forKey: .brief) ?? []
-        briefTools = try c.decodeIfPresent([ToolCount].self, forKey: .briefTools)
-    }
-
-    /// The card's header: 「6 次工具调用 · 1 分 35 秒」, or 「过程记录」 for a reply that has earlier
-    /// parts but called no tools; without the duration when it is unknown.
-    public var headline: String {
-        let what = toolCalls > 0 ? "\(toolCalls) 次工具调用" : "过程记录"
-        guard let durationMs else { return what }
-        return "\(what) · \(Self.durationText(ms: durationMs))"
-    }
-
-    /// 「42 秒」, 「1 分 40 秒」, 「2 分」, 「1 小时 5 分」.
-    public static func durationText(ms: Int64) -> String {
-        let seconds = max(1, Int((Double(ms) / 1000).rounded()))
-        if seconds < 60 { return "\(seconds) 秒" }
-        let minutes = seconds / 60, restSeconds = seconds % 60
-        if minutes < 60 { return restSeconds == 0 ? "\(minutes) 分" : "\(minutes) 分 \(restSeconds) 秒" }
-        let hours = minutes / 60, restMinutes = minutes % 60
-        return restMinutes == 0 ? "\(hours) 小时" : "\(hours) 小时 \(restMinutes) 分"
-    }
-}
-
-/// The process card's view, remembered per conversation on the host. Anything this build
-/// does not know (and a missing value) is brief.
-public enum ProcessView: String, Codable, Hashable, Sendable {
-    case brief, detail
-
-    public init(from decoder: Decoder) throws {
-        self = ProcessView(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .brief
     }
 }
 
@@ -152,21 +100,6 @@ public struct ProcessStep: Codable, Hashable, Sendable {
     }
 }
 
-/// `PUT /v1/conversations/:id/process-view`.
-public struct SetProcessViewRequest: Codable, Hashable, Sendable {
-    public var view: ProcessView
-}
-
-public struct SetProcessViewResponse: Codable, Hashable, Sendable {
-    public var conversationId: String
-    public var processView: ProcessView
-
-    public init(conversationId: String, processView: ProcessView) {
-        self.conversationId = conversationId
-        self.processView = processView
-    }
-}
-
 // MARK: - Host draft
 
 /// The host's draft of a conversation (the same one the desktop composer shows).
@@ -216,8 +149,20 @@ public extension Message {
     /// when an older gateway sent none.
     var leadBubbles: [String] {
         if !bubbles.isEmpty { return bubbles }
-        return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? [] : [text]
+        return hasLastWord ? [text] : []
     }
+}
+
+public extension Message {
+    /// The reply ends in words of its own. One cut short, or one that closes with a card, may have only what the cat
+    /// said on the way.
+    var hasLastWord: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    /// What the cat said on the way, when nothing came after it: then it is the answer, and is read in full.
+    var earlierIsTheAnswer: Bool { !hasLastWord && !earlier.isEmpty }
+
+    /// What the line above the words opens: thinking and steps, and what the cat said before its last word.
+    var hasProcess: Bool { process != nil || (!earlier.isEmpty && !earlierIsTheAnswer) }
 }
 
 public extension MessageBlock.Card {

@@ -1341,16 +1341,6 @@
         }
       }
     },
-    "定时任务": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Scheduled tasks"
-          }
-        }
-      }
-    },
     "对话分组": {
       "localizations": {
         "en": {
@@ -1701,26 +1691,6 @@
         }
       }
     },
-    "手机查看即将上线": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Viewing it on the phone is coming soon"
-          }
-        }
-      }
-    },
-    "手机管理即将上线": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Managing them on the phone is coming soon"
-          }
-        }
-      }
-    },
     "打开作品：%@": {
       "localizations": {
         "en": {
@@ -1931,16 +1901,6 @@
         }
       }
     },
-    "更多": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "More"
-          }
-        }
-      }
-    },
     "更早的消息": {
       "localizations": {
         "en": {
@@ -1977,16 +1937,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Recent"
-          }
-        }
-      }
-    },
-    "最近：%@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Latest: %@"
           }
         }
       }
@@ -2117,16 +2067,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Connecting to your Mac…"
-          }
-        }
-      }
-    },
-    "没切过去：%@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't switch: %@"
           }
         }
       }
@@ -2577,26 +2517,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "The video stopped loading: %@"
-          }
-        }
-      }
-    },
-    "记忆": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Memory"
-          }
-        }
-      }
-    },
-    "记忆、定时任务": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Memory, scheduled tasks"
           }
         }
       }

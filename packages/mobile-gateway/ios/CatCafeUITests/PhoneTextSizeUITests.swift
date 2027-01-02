@@ -111,6 +111,7 @@ final class PhoneTextSizeUITests: XCTestCase {
         sleep(1)
         try shot("\(label)-conversation-2")
         element("composerField").tap()
+        emptyComposer(element("composerField")) // an earlier case's words
         element("composerField").typeText("@")
         wait(element("mentionPopup"))
         sleep(1)

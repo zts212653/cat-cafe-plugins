@@ -18,13 +18,7 @@ struct BackgroundSection: View {
                     .padding(.horizontal, 4)
                 VStack(alignment: .leading, spacing: 12) {
                     LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
-                        tile(app.todo.mobileText("mobile.background.desktop"), url: background.offer?.desktop?.url,
-                             choice: .desktop, id: "backgroundChoiceDesktop")
-                        tile(app.todo.t("backgroundCopy.none"), url: nil, choice: .none, id: "backgroundChoiceNone")
-                        ForEach(background.offer?.choices ?? []) { offered in
-                            tile(app.todo.t("backgroundCopy.\(offered.key)"), url: offered.url,
-                                 choice: .picture(offered.url), id: "backgroundChoice-\(offered.key)")
-                        }
+                        ForEach(BackgroundTile.all(background, app: app)) { $0 }
                     }
                     if background.failed {
                         HStack(spacing: 8) {
@@ -37,7 +31,7 @@ struct BackgroundSection: View {
                     }
                     if background.image != nil {
                         Divider()
-                        opacity(background)
+                        BackgroundOpacity()
                     }
                 }
                 .padding(14)
@@ -47,8 +41,28 @@ struct BackgroundSection: View {
             .task { await background.refresh(app.client) }
         }
     }
+}
 
-    private func tile(_ label: String, url: String?, choice: BackgroundChoice, id: String) -> some View {
+/// One thing the pages can stand on: a small picture of it and its name.
+struct BackgroundTile: View, Identifiable {
+    @Environment(AppModel.self) private var app
+    let label: String
+    let url: String?
+    let choice: BackgroundChoice
+    let id: String
+
+    /// The desktop's own, none, then each picture the Mac offers.
+    @MainActor static func all(_ background: BackgroundSetting, app: AppModel) -> [BackgroundTile] {
+        [BackgroundTile(label: app.todo.mobileText("mobile.background.desktop"), url: background.offer?.desktop?.url,
+                        choice: .desktop, id: "backgroundChoiceDesktop"),
+         BackgroundTile(label: app.todo.t("backgroundCopy.none"), url: nil, choice: .none, id: "backgroundChoiceNone")]
+            + (background.offer?.choices ?? []).map { offered in
+                BackgroundTile(label: app.todo.t("backgroundCopy.\(offered.key)"), url: offered.url,
+                               choice: .picture(offered.url), id: "backgroundChoice-\(offered.key)")
+            }
+    }
+
+    var body: some View {
         let background = app.background
         let selected = background.choice == choice
         return Button {
@@ -85,8 +99,14 @@ struct BackgroundSection: View {
             if let url { await background.thumbnail(url, client: app.client) }
         }
     }
+}
 
-    private func opacity(_ background: BackgroundSetting) -> some View {
+/// How strongly the picture shows, and a word when that makes the quietest text hard to read.
+struct BackgroundOpacity: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let background = app.background
         VStack(alignment: .leading, spacing: 6) {
             RowOrColumn(spacing: 12) {
                 Text(app.todo.t("backgroundCopy.opacity")).font(.body).foregroundStyle(Palette.ink)

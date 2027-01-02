@@ -45,15 +45,6 @@ final class SecondBatchCopyAndGateTests: XCTestCase {
         XCTAssertEqual(copy.text("originalApprovalCopy.kind.F231", language: .en), "Profile update")
     }
 
-    func testOnlyGeneratedToolNamesAreTranslated() throws {
-        let copy = ShellCopyStore()
-        let raw = #"{"toolCalls":5,"brief":["读文件 ×2 · lookup ×1 · …"],"briefTools":[{"tool":"读文件","toolCopyKey":"replyLayersCopy.status.compact.read","count":2},{"tool":"lookup","count":1}]}"#
-        let summary = try JSONDecoder().decode(ProcessSummary.self, from: Data(raw.utf8))
-        XCTAssertEqual(summary.briefLines { copy.text($0, language: .en) }, ["Read ×2 · lookup ×1 · …"])
-        let authored = ProcessSummary(toolCalls: 2, brief: ["读文件 ×2"])
-        XCTAssertEqual(authored.briefLines { _ in XCTFail("Authored text"); return nil }, ["读文件 ×2"])
-    }
-
     func testMessageAndProcessCopyUsesHostArguments() throws {
         let copy = ShellCopyStore()
         let reason = RoutingPreview(targets: [], reason: "recent_replier")

@@ -10,6 +10,8 @@ final class PhoneCatProfileCardUITests: XCTestCase {
     private let app = XCUIApplication()
     private var mock: MockGateway!
     private var env: [String: String] { ProcessInfo.processInfo.environment }
+    /// One no other case writes in: the phone keeps what it read, and the two cats would scroll away above it.
+    private static let conversation = "thread_demo_trip"
 
     func testTapCatAvatarOpensCardMentionsAndFiltersSingleCat() throws {
         try openTwoCatConversation()
@@ -19,10 +21,10 @@ final class PhoneCatProfileCardUITests: XCTestCase {
         wait(opusMessage, seconds: 15)
         wait(neonMessage, seconds: 15)
 
-        // 1. Tap gemini-neon's nameplate -> Cat Profile Card opens with name, identity, model, personality, no Settings.
-        let neonPlate = element("namePlate-msg_card_neon")
-        wait(neonPlate, seconds: 10)
-        neonPlate.tap()
+        // 1. Tap gemini-neon's name -> Cat Profile Card opens with name, identity, model, personality, no Settings.
+        let neonName = element("authorLine-msg_card_neon")
+        wait(neonName, seconds: 10)
+        neonName.tap()
 
         let card = element("catProfileCard-gemini-neon")
         XCTAssertTrue(
@@ -56,12 +58,12 @@ final class PhoneCatProfileCardUITests: XCTestCase {
                        "Composer should receive @gemini-neon ; saw: \(String(describing: composer.value))")
 
         // Dismiss keyboard if covering the message plate, then reopen the card.
-        if !neonPlate.isHittable {
+        if !neonName.isHittable {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.25)).tap()
             sleep(1)
         }
-        wait(neonPlate, seconds: 8)
-        neonPlate.tap()
+        wait(neonName, seconds: 8)
+        neonName.tap()
         wait(card, seconds: 8)
 
         // 3. Tap「只看它的回话」-> other cat's message disappears and narrow top banner shows.
@@ -89,6 +91,28 @@ final class PhoneCatProfileCardUITests: XCTestCase {
         waitGone(banner, seconds: 8)
         wait(opusMessage, seconds: 10)
         wait(neonMessage, seconds: 8)
+
+        // 5. Coming back to the draft with the `@` in it does not open the cat picker over the conversation.
+        app.terminate()
+        app.launch()
+        let star = element("star-" + Self.conversation)
+        wait(star, seconds: 20)
+        star.tap()
+        wait(neonMessage)
+        sleep(2)
+        XCTAssertTrue(((composer.value as? String) ?? "").contains("@gemini-neon"), "the draft is kept")
+        XCTAssertFalse(element("mentionPopup").exists, "no picker until he is in the field")
+        // An emote picked without going into the field goes last, not inside the cat's name.
+        app.buttons["composerEmotes"].tap()
+        let emote = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'composerEmote-'")).firstMatch
+        wait(emote)
+        emote.tap()
+        let after = (composer.value as? String) ?? ""
+        XCTAssertTrue(after.hasPrefix("@gemini-neon") && after.hasSuffix("]"), "saw \(after)")
+        app.buttons["composerEmotes"].tap()
+        try shot("cat-card-draft-kept")
+        // The draft is not left for the next test either.
+        emptyComposer(composer)
     }
 
     // MARK: Helpers
@@ -97,7 +121,7 @@ final class PhoneCatProfileCardUITests: XCTestCase {
         continueAfterFailure = false
         guard let link = env["CATCAFE_PAIR_LINK"], !link.isEmpty else { throw XCTSkip("Requires the local DevMock") }
         mock = try XCTUnwrap(MockGateway(link: link))
-        mock.call("POST", "dev/cat-card-conversation")
+        mock.call("POST", "dev/cat-card-conversation", body: ["conversationId": Self.conversation])
         app.launchArguments = ["-AppleLanguages", "(zh-Hans,en)", "-AppleLocale", "zh_CN"]
         app.launchEnvironment["CATCAFE_UI_LANGUAGE"] = "zh"
         app.launch()
@@ -106,9 +130,9 @@ final class PhoneCatProfileCardUITests: XCTestCase {
             app.open(try XCTUnwrap(URL(string: link)))
             if app.buttons["pairConnect"].waitForExistence(timeout: 5) { app.buttons["pairConnect"].tap() }
         }
-        let mainStar = element("star-thread_demo_main")
-        wait(mainStar, seconds: 20)
-        mainStar.tap()
+        let star = element("star-" + Self.conversation)
+        wait(star, seconds: 20)
+        star.tap()
     }
 
     private func element(_ id: String) -> XCUIElement {

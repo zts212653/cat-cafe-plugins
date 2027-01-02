@@ -114,7 +114,7 @@ final class ConversationStore: TodoMentionReplySender {
         case failed(String)
     }
 
-    /// One reply's process detail, fetched the first time its card shows detail.
+    /// The steps of one reply, fetched the first time its line is opened.
     enum ProcessDetailState: Equatable {
         case loading
         case loaded(ProcessDetail)
@@ -140,8 +140,6 @@ final class ConversationStore: TodoMentionReplySender {
     /// Bumped whenever rows change, so the view can follow the bottom.
     private(set) var version = 0
     var toast: String?
-    /// The process card view of every card here, remembered on the host (`processView`).
-    private(set) var processView: ProcessView = .brief
     private(set) var processDetails: [String: ProcessDetailState] = [:]
     /// The composer's words and quote, on this phone only (kept in the pending buffer on disk). The host's
     /// thread draft is the desktop's: the phone neither reads it nor writes it.
@@ -221,8 +219,6 @@ final class ConversationStore: TodoMentionReplySender {
     @ObservationIgnored private var readSending = false
     /// Whether this conversation is currently visible in the foreground (no sheet/dialog over it).
     @ObservationIgnored private var isViewing = false
-    /// Process view switches on their way: a fetch landing meanwhile does not undo them.
-    @ObservationIgnored private var processViewWrites = 0
     /// His unsent draft, composer pictures and sends on disk (`UnsentCopies`: saved only once written, no copy given
     /// up before the next is written). Nil once let go (`letGo`).
     @ObservationIgnored private var copies: UnsentCopies<PendingMessage>?
@@ -610,7 +606,6 @@ final class ConversationStore: TodoMentionReplySender {
         } else if detail.conversation.status.kind.isActive, let runningCat = detail.conversation.status.cat {
             optimisticHeaderCat = runningCat
         }
-        if processViewWrites == 0 { processView = detail.processView }
         let olderThanPage = messages.first.map { first in detail.messages.first.map { first.at < $0.at } ?? false } ?? false
         let read = reconciled(detail.messages, readAt: readAt)
         if replacing || messages.isEmpty {
@@ -1306,37 +1301,9 @@ final class ConversationStore: TodoMentionReplySender {
         save { $0.saveDraft(composerDraft.buffer) }
     }
 
-    /// Keeps the cached conversation's process view current, so a cold start offline shows the host's choice.
-    private func patchCache(_ change: (inout ConversationDetail) -> Void) {
-        guard let disk = app?.disk, let data = disk.read(key: "conversation-\(id)"),
-              var cached = try? JSONDecoder().decode(ConversationDetail.self, from: data) else { return }
-        change(&cached)
-        disk.write(cached, key: "conversation-\(id)")
-    }
+    // MARK: Process
 
-    // MARK: Process card
-
-    /// Switches every process card here; remembered on the host. Shown at once, and put back
-    /// with a notice when the host refuses.
-    func setProcessView(_ view: ProcessView) {
-        guard view != processView, let client else { return }
-        let previous = processView
-        processView = view
-        processViewWrites += 1
-        Task {
-            defer { processViewWrites -= 1 }
-            do {
-                try await client.setProcessView(id, view: view)
-                patchCache { $0.processView = view }
-            } catch {
-                app?.handle(error)
-                if processView == view { processView = previous }
-                toast = String(ui: "没切过去：\(AppModel.describe(error))")
-            }
-        }
-    }
-
-    /// Fetches one reply's process detail when its card shows detail: once, or again after a failure.
+    /// Fetches the steps of one reply when its line is opened: once, or again after a failure.
     func loadProcessDetail(_ messageId: String) {
         switch processDetails[messageId] {
         case .loading?, .loaded?: return

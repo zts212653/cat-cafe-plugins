@@ -30,11 +30,11 @@ extension EnvironmentValues {
 }
 
 /// A point of UIKit at the body's top, for where the body is in the list's scroll view.
-private final class FoldAnchorBox {
+final class FoldAnchorBox {
     weak var view: UIView?
 }
 
-private struct FoldAnchor: UIViewRepresentable {
+struct FoldAnchor: UIViewRepresentable {
     let box: FoldAnchorBox
 
     func makeUIView(context: Context) -> UIView {

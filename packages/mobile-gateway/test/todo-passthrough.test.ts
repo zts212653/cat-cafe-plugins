@@ -264,6 +264,16 @@ test('to-do passthrough: forwards owner-attention, approval-hub, shell-copy ETag
     assert.equal(efforts.status, 200);
     assert.deepEqual(efforts.body.members.map((m: { catId: string; override: string }) => [m.catId, m.override]), [['opus55', 'high']]);
     assert.equal((await call(g.port, 'GET', '/v1/conversations/default/efforts', { key })).status, 400, 'the shared conversation holds none');
+    const setEffort = (catId: string, body: unknown, conversation: string = MAIN) =>
+      call(g.port, 'PATCH', `/v1/conversations/${conversation}/efforts/${catId}`, { key, body });
+    const low = await setEffort('opus55', { effort: 'low' });
+    assert.deepEqual([low.status, low.body.catId, low.body.effective], [200, 'opus55', 'low'], "the host's own row comes back");
+    const own = await setEffort('opus55', { effort: null });
+    assert.deepEqual([own.status, own.body.override, own.body.effective], [200, null, 'max'], 'null is back to its own');
+    assert.equal((await setEffort('opus55', { effort: 'ultra' })).status, 400, "the host's refusal passes through");
+    for (const body of [{}, { effort: 3 }, { effort: 'low', catId: 'x' }]) assert.equal((await setEffort('opus55', body)).status, 400);
+    assert.equal((await setEffort('opus55', { effort: 'low' }, 'thread_unknown')).status, 404);
+    assert.equal((await call(g.port, 'PATCH', `/v1/conversations/${MAIN}/efforts/opus55`, { body: { effort: 'low' } })).status, 401);
     const templates = await call(g.port, 'GET', '/v1/schedule/templates', { key });
     assert.deepEqual([templates.status, templates.body.templates[0].label], [200, '定时提醒']);
     assert.ok('targetCatId' in templates.body.templates[0].paramSchema);
@@ -342,4 +352,16 @@ test('to-do passthrough: forwards owner-attention, approval-hub, shell-copy ETag
   } finally {
     await g.close();
   }
+});
+
+test('efforts: with Cat Café not answering, the phone hears that and not a fault of the gateway', async (t) => {
+  const g = await boot(state());
+  t.after(g.close);
+  const { key } = await pairDevice(g);
+  assert.equal((await call(g.port, 'GET', `/v1/conversations/${MAIN}/efforts`, { key })).status, 200);
+  await g.upstream.close();
+  const read = await call(g.port, 'GET', `/v1/conversations/${MAIN}/efforts`, { key });
+  assert.deepEqual([read.status, read.body.error?.code ?? read.body.code], [503, 'upstream_unavailable']);
+  const pick = await call(g.port, 'PATCH', `/v1/conversations/${MAIN}/efforts/opus55`, { key, body: { effort: 'low' } });
+  assert.deepEqual([pick.status, pick.body.error?.code ?? pick.body.code], [503, 'upstream_unavailable']);
 });

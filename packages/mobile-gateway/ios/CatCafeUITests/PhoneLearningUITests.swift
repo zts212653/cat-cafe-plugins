@@ -123,7 +123,8 @@ final class PhoneLearningUITests: XCTestCase {
     func testThreadShelfAndMessageWork() throws {
         try launch()
         element("star-thread_demo_main").tap()
-        let works = app.buttons["conversationWorks"]
+        app.buttons["conversationMore"].tap()
+        let works = app.buttons["pageWorks"]
         wait(works)
         XCTAssertTrue(works.label.contains("2"))
         works.tap()
