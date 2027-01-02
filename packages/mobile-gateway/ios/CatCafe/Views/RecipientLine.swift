@@ -95,7 +95,7 @@ struct RecipientLine: View {
         Text(model && cats.count == 1 ? cats[0].nameWithModel : cats.map(\.name).listed)
             .foregroundStyle(Palette.body)
             .lineLimit(1)
-        Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+        Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).imageScale(.small)
     }
 
     private var spoken: String {
@@ -135,7 +135,7 @@ struct RecipientLine: View {
                 let set = rows.contains { $0.override != nil }
                 HStack(spacing: 4) {
                     Text(label(rows))
-                    Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+                    Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).imageScale(.small)
                 }
                 // Grey runs at the cat's own; the accent says he changed it here.
                 .foregroundStyle(set ? Palette.primaryActive : Palette.muted)
