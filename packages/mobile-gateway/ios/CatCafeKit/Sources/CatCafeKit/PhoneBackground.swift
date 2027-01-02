@@ -139,7 +139,7 @@ public extension GatewayClient {
     static func backgroundImageSrc(_ url: String, thumbnail: Bool = false) -> String {
         var components = URLComponents()
         components.path = "/v1/background/image"
-        components.queryItems = [URLQueryItem(name: "u", value: url)] + (thumbnail ? [URLQueryItem(name: "thumb", value: "1")] : [])
+        components.setFormQuery([URLQueryItem(name: "u", value: url)] + (thumbnail ? [URLQueryItem(name: "thumb", value: "1")] : []))
         return components.string ?? components.path
     }
 }

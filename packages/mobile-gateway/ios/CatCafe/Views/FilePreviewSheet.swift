@@ -141,7 +141,8 @@ struct FilePreviewSheet: View {
             case .directory:
                 reason(app.todo.mobileText("mobile.filePreview.folder"))
             case .file:
-                if let lines = preview.preview {
+                switch preview.shown {
+                case .lines(let lines):
                     if Self.isMarkdown(name: name, mime: preview.mime), preview.line == nil {
                         ScrollView {
                             VStack(alignment: .leading, spacing: 12) {
@@ -156,7 +157,9 @@ struct FilePreviewSheet: View {
                             window(lines, of: preview.lineCount)
                         }
                     }
-                } else {
+                case .pastEnd(let line):
+                    reason(String(format: app.todo.mobileText("mobile.filePreview.pastEnd"), line))
+                case .tooLong, nil:
                     reason(app.todo.mobileText("mobile.filePreview.binary"))
                 }
             }
@@ -165,9 +168,8 @@ struct FilePreviewSheet: View {
 
     /// Which lines are shown, when they are not the whole file.
     @ViewBuilder private func window(_ lines: ChatReferencePreview.Lines, of count: Int?) -> some View {
-        let last = lines.startLine + lines.lines.count - 1
-        if let count, lines.startLine > 1 || last < count {
-            Text(verbatim: String(format: app.todo.mobileText("mobile.filePreview.window"), lines.startLine, last, count))
+        if let count, let shown = lines.shownRange(of: count) {
+            Text(verbatim: String(format: app.todo.mobileText("mobile.filePreview.window"), shown.lowerBound, shown.upperBound, count))
                 .font(.footnote).foregroundStyle(Palette.muted)
                 .accessibilityIdentifier("filePreviewWindow")
         } else if count == nil, lines.truncated {
@@ -204,8 +206,7 @@ struct FilePreviewSheet: View {
             state = .preview(try await references.preview(open))
         } catch let error as GatewayError {
             switch error {
-            case .unreachable: state = .unreachable
-            case .http(503, _, _): state = .unreachable
+            case _ where error.isDesktopAway: state = .unreachable
             case .http(403, _, _): state = .denied
             default: state = .failed
             }

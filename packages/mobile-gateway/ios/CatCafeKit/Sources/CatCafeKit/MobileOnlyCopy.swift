@@ -457,6 +457,13 @@ public enum MobileOnlyCopy {
             en: "Lines %d–%d of %d"
         ),
         MobileCopyEntry(
+            key: "mobile.filePreview.pastEnd",
+            platform: .ios,
+            scene: "File preview when the reply named a line the file no longer has (it got shorter since)",
+            reason: "The phone reads the file as it is now, not as it was when the cat wrote the reply.",
+            en: "The file has no line %d now."
+        ),
+        MobileCopyEntry(
             key: "mobile.filePreview.more",
             platform: .ios,
             scene: "Under a file preview that shows only the start of the file, when the whole length is not known",

@@ -34,9 +34,10 @@ final class FileReferences {
         do {
             found[message.id] = try await client.references(conversationId: conversationId, messageId: message.id, asks)
         } catch {
-            // Gone from the screen, or the line broke: asked again when the reply shows. A gateway that said no (an
-            // older one has no such route) is not asked again; the paths stay words.
-            if Task.isCancelled || (error as? GatewayError)?.isUnreachable == true { asked[message.id] = nil }
+            // Gone from the screen, or the desktop away for now (the line broke, or its workspace is restarting):
+            // asked again when the reply shows. A gateway that said no (an older one has no such route) is not asked
+            // again; the paths stay words.
+            if Task.isCancelled || (error as? GatewayError)?.isDesktopAway == true { asked[message.id] = nil }
         }
     }
 

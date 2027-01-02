@@ -55,6 +55,8 @@ final class PhoneBackgroundTests: XCTestCase {
     func testAPictureIsReadByTheGatewayPathWithItsHostPathAsked() {
         XCTAssertEqual(GatewayClient.backgroundImageSrc("/backgrounds/cafe-night.jpg"), "/v1/background/image?u=/backgrounds/cafe-night.jpg")
         XCTAssertEqual(GatewayClient.backgroundImageSrc("/uploads/a.png", thumbnail: true), "/v1/background/image?u=/uploads/a.png&thumb=1")
+        // The gateway reads the query as a form, where a bare `+` is a space.
+        XCTAssertEqual(GatewayClient.backgroundImageSrc("/uploads/a+b.png"), "/v1/background/image?u=/uploads/a%2Bb.png")
     }
 
     func testTheChoiceIsKeptAsWordsAndAnythingElseFollowsTheDesktop() {

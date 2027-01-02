@@ -341,6 +341,8 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
         var method: String
         var path: String
         var query: String? = nil
+        /// The query as sent, before any percent sign is read back.
+        var encodedQuery: String? = nil
         var authorization: String?
         var contentType: String?
         var body: Data
@@ -379,6 +381,7 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
             method: request.httpMethod ?? "GET",
             path: request.url?.path ?? "",
             query: request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.query },
+            encodedQuery: request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.percentEncodedQuery },
             authorization: request.value(forHTTPHeaderField: "Authorization"),
             contentType: request.value(forHTTPHeaderField: "Content-Type"),
             body: request.httpBody ?? request.httpBodyStream.map(Self.readAll) ?? Data()

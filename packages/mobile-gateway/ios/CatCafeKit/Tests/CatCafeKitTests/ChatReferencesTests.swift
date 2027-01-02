@@ -76,6 +76,52 @@ final class ChatReferencesTests: XCTestCase {
         XCTAssertEqual(located.map(\.reference), ["docs/x.md"])
     }
 
+    /// A `+` in a path (`GatewayClient+References.swift`) reaches the gateway as a `+`: it reads the query as a form
+    /// (`URLSearchParams`), where a bare `+` is a space, and would not find that path in the message.
+    func testAPlusInAPathReachesTheGatewayAsAPlus() async throws {
+        defer { StubProtocol.reset() }
+        StubProtocol.answer(status: 200, body: #"{"kind":"file","name":"GatewayClient+References.swift","directory":"Sources/","line":12}"#)
+        let endpoint = GatewayEndpoint(host: nil, ip: "127.0.0.1", port: 8743, fingerprint: String(repeating: "ab", count: 32))
+        let client = GatewayClient(endpoint: endpoint, deviceKey: "mgk_demo_key", protocolClasses: [StubProtocol.self])
+        let reference = "Sources/GatewayClient+References.swift:12"
+        _ = try await client.referencePreview(conversationId: "thread_demo_main", messageId: "msg_demo", reference: reference)
+        let query = try XCTUnwrap(StubProtocol.recorded.first?.encodedQuery)
+        let value = try XCTUnwrap(query.split(separator: "=", maxSplits: 1).last)
+        XCTAssertEqual(String(value).replacingOccurrences(of: "+", with: " ").removingPercentEncoding, reference)
+    }
+
+    /// A text file's preview shows its lines, or says why none came: the named line is past the end of a file that got
+    /// shorter (line 150 of 20), or the first line alone is longer than the gateway sends (`#527`'s answers for both).
+    func testWhatAPreviewShows() {
+        func preview(line: Int?, count: Int?, _ lines: ChatReferencePreview.Lines?) -> ChatReferencePreview {
+            ChatReferencePreview(kind: .file, name: "app.ts", line: line, lineCount: count, preview: lines)
+        }
+        let some = ChatReferencePreview.Lines(startLine: 130, lines: ["a", "b"], truncated: true)
+        let empty = ChatReferencePreview.Lines(startLine: 1, lines: [], truncated: false)
+        XCTAssertEqual(preview(line: 150, count: 200, some).shown, .lines(some))
+        XCTAssertEqual(preview(line: 150, count: 20, .init(startLine: 130, lines: [], truncated: true)).shown, .pastEnd(line: 150))
+        XCTAssertEqual(preview(line: nil, count: 1, .init(startLine: 1, lines: [], truncated: true)).shown, .tooLong)
+        XCTAssertEqual(preview(line: nil, count: 0, empty).shown, .lines(empty))
+        XCTAssertNil(preview(line: nil, count: nil, nil).shown)
+    }
+
+    /// Which lines are shown, when they are not the whole file; never a range that runs backwards.
+    func testTheShownRange() {
+        XCTAssertEqual(ChatReferencePreview.Lines(startLine: 130, lines: Array(repeating: "x", count: 71), truncated: true).shownRange(of: 200), 130...200)
+        XCTAssertEqual(ChatReferencePreview.Lines(startLine: 1, lines: ["a"], truncated: true).shownRange(of: 5), 1...1)
+        XCTAssertNil(ChatReferencePreview.Lines(startLine: 1, lines: ["a", "b"], truncated: false).shownRange(of: 2))
+        XCTAssertNil(ChatReferencePreview.Lines(startLine: 130, lines: [], truncated: true).shownRange(of: 20))
+        XCTAssertNil(ChatReferencePreview.Lines(startLine: 1, lines: [], truncated: true).shownRange(of: 1))
+    }
+
+    /// The desktop away for now (no line, or its workspace restarting) is asked again; a refusal is not.
+    func testTheDesktopAwayIsAskedAgain() {
+        XCTAssertTrue(GatewayError.unreachable("no route").isDesktopAway)
+        XCTAssertTrue(GatewayError.http(status: 503, code: "workspace_unavailable", message: nil).isDesktopAway)
+        XCTAssertFalse(GatewayError.http(status: 404, code: "not_found", message: nil).isDesktopAway)
+        XCTAssertFalse(GatewayError.http(status: 403, code: "file_access_denied", message: nil).isDesktopAway)
+    }
+
     func testTargetAndPreviewDecode() throws {
         let results = try JSONDecoder().decode(ChatReferenceResults.self, from: Data("""
         {"results":[

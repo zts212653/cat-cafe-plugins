@@ -30,7 +30,7 @@ public struct HomePortrait: Decodable, Identifiable, Sendable {
     public static func imagePath(catId: String, ref: String) -> String {
         var components = URLComponents()
         components.path = "/v1/home/portraits/\(catId)/image"
-        components.queryItems = [URLQueryItem(name: "ref", value: ref)]
+        components.setFormQuery([URLQueryItem(name: "ref", value: ref)])
         return components.string ?? ""
     }
 }

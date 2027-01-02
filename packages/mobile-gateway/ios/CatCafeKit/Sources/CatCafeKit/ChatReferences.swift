@@ -187,3 +187,40 @@ public struct ChatReferencePreview: Codable, Hashable, Sendable {
         self.reason = reason
     }
 }
+
+extension ChatReferencePreview {
+    /// What a text file's preview shows: its lines, or why none came.
+    public enum Shown: Equatable, Sendable {
+        case lines(Lines)
+        /// The named line is past the end of the file: it got shorter since the reply.
+        case pastEnd(line: Int)
+        /// Its first line alone is longer than the gateway sends (a minified file), or the host read none of it.
+        case tooLong
+    }
+
+    /// nil when there are no lines to show (`reason`, a folder, a gone file).
+    public var shown: Shown? {
+        guard let preview else { return nil }
+        guard preview.lines.isEmpty, preview.truncated else { return .lines(preview) }
+        if let line, let lineCount, line > lineCount { return .pastEnd(line: line) }
+        return .tooLong
+    }
+}
+
+extension ChatReferencePreview.Lines {
+    /// The first and last shown line, when they are not the whole file of `count` lines.
+    public func shownRange(of count: Int) -> ClosedRange<Int>? {
+        guard !lines.isEmpty else { return nil }
+        let last = startLine + lines.count - 1
+        return startLine > 1 || last < count ? startLine...last : nil
+    }
+}
+
+extension GatewayError {
+    /// The desktop is away for now: no line to it, or its workspace answered 503 (restarting). The same ask may work
+    /// later.
+    public var isDesktopAway: Bool {
+        if case .http(503, _, _) = self { return true }
+        return isUnreachable
+    }
+}
