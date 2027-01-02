@@ -42,6 +42,13 @@ final class ConversationEfforts {
     }
 }
 
+extension AppModel {
+    /// A cat whose own level only its own tool knows has none to name.
+    func effortTitle(_ level: String) -> String {
+        level.isEmpty ? todo.mobileText("mobile.effort.default") : MemberEffort.title(level)
+    }
+}
+
 /// The levels one cat's model takes, the one it runs at marked, and where the pick counts.
 struct EffortChoices: View {
     @Environment(AppModel.self) private var app
@@ -52,10 +59,10 @@ struct EffortChoices: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             FlowLayout(spacing: 8) {
-                ForEach(effort.options, id: \.self) { level in
+                ForEach(effort.levels, id: \.self) { level in
                     let on = level == effort.effective
                     Button { onPick(level) } label: {
-                        Text(MemberEffort.title(level))
+                        Text(app.effortTitle(level))
                             .font(.subheadline.weight(on ? .semibold : .regular))
                             .foregroundStyle(on ? Palette.primaryActive : Palette.body)
                             .padding(.horizontal, 13)
