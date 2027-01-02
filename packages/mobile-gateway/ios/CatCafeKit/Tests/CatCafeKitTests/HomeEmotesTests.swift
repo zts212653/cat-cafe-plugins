@@ -17,16 +17,18 @@ final class HomeEmotesTests: XCTestCase {
         return String(((try? AttributedString(markdown: markdown, options: options)) ?? AttributedString(markdown)).characters)
     }
 
-    func testTheBundledTableIsTheHostsFiftyOneWithTheIcedCoffeeHidden() throws {
-        XCTAssertEqual(HomeEmotes.all.count, 51)
-        XCTAssertEqual(HomeEmotes.visible.count, 50)
+    func testTheBundledTableIsTheHostsWithTheIcedCoffeeHidden() throws {
+        XCTAssertEqual(HomeEmotes.all.count, 53)
+        XCTAssertEqual(HomeEmotes.visible.count, 52)
         XCTAssertEqual(HomeEmotes.emote(code: "[捂脸]")?.id, "facepalm")
         XCTAssertEqual(HomeEmotes.emote(code: "[贴贴]")?.id, "snuggle")
+        XCTAssertEqual(HomeEmotes.emote(code: "[不撒手]")?.id, "hold-tight")
+        XCTAssertEqual(HomeEmotes.emote(code: "[抱成一团]")?.id, "huddle")
         let iced = try XCTUnwrap(HomeEmotes.emote(code: "[冰美式]"))
         XCTAssertEqual(iced.id, "iced-coffee")
         XCTAssertEqual(iced.secret, true)
         XCTAssertFalse(HomeEmotes.visible.contains(iced))
-        XCTAssertEqual(Set(HomeEmotes.all.map(\.id)).count, 51)
+        XCTAssertEqual(Set(HomeEmotes.all.map(\.id)).count, 53)
     }
 
     func testOnlyKnownCodesMatchAndAnUnknownBracketStaysWords() {

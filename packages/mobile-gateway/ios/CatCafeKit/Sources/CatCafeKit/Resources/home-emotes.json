@@ -67,6 +67,16 @@
       "enName": "Hug"
     },
     {
+      "id": "hold-tight",
+      "name": "不撒手",
+      "enName": "Never Letting Go"
+    },
+    {
+      "id": "huddle",
+      "name": "抱成一团",
+      "enName": "Group Hug"
+    },
+    {
       "id": "okhead",
       "name": "好的",
       "enName": "On It"
