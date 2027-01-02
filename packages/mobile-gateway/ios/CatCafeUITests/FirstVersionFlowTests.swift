@@ -497,6 +497,7 @@ final class FirstVersionFlowTests: XCTestCase {
         func pinsAsked() -> [MockGateway.Request] {
             mock.requests(since: seqBeforePins).filter { $0.path == "/v1/conversations/thread_demo_garden/home" }
         }
+        XCTAssertEqual(pinsAsked().count, 1, "the pin is still being written, so the unpin waits")
         for _ in 0..<20 where pinsAsked().count < 2 { sleep(1) }
         sleep(2)
         let pinWrites = pinsAsked()
@@ -637,8 +638,10 @@ final class FirstVersionFlowTests: XCTestCase {
     /// Waits until the element stands still: a press goes to where it was when it was looked for.
     private func settle(_ element: XCUIElement) {
         var last = CGRect.null
-        for _ in 0..<10 where element.frame != last {
-            last = element.frame
+        for _ in 0..<10 {
+            let now = element.frame
+            if now == last { return }
+            last = now
             usleep(300_000)
         }
     }
